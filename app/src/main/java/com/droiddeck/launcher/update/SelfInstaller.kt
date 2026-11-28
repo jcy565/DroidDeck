@@ -27,10 +27,13 @@ object SelfInstaller {
     }
 
     fun canInstall(context: Context): Boolean =
-        Build.VERSION.SDK_INT < 26 || context.packageManager.canRequestPackageInstalls()
+        OfficialUpdatePolicy.allowsOfficialInstall(context.packageName) &&
+            (Build.VERSION.SDK_INT < 26 || context.packageManager.canRequestPackageInstalls())
 
-    fun permissionIntent(context: Context): Intent =
-        Intent(Settings.ACTION_MANAGE_UNKNOWN_APP_SOURCES, Uri.parse("package:${context.packageName}"))
+    fun permissionIntent(context: Context): Intent {
+        requireOfficialInstall(context)
+        return Intent(Settings.ACTION_MANAGE_UNKNOWN_APP_SOURCES, Uri.parse("package:${context.packageName}"))
+    }
 
     fun download(context: Context, apk: AppUpdates.Apk, progress: (Int) -> Unit): File {
         requireOfficialInstall(context)

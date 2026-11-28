@@ -7,6 +7,7 @@ import android.hardware.camera2.CaptureRequest
 import android.hardware.camera2.CaptureResult
 import android.hardware.camera2.TotalCaptureResult
 import android.util.Log
+import com.droiddeck.launcher.BuildConfig
 import com.droiddeck.launcher.glasses.Vec3
 import java.io.BufferedWriter
 import java.io.File
@@ -187,7 +188,7 @@ internal class HandCameraRecorder private constructor(private val dir: File, pri
         private const val FLUSH_EVERY = 30
 
         fun start(context: Context, output: File?, preview: Boolean, camera: TrackingCamera): HandCameraRecorder? {
-            if (!File(context.filesDir, FLAG).exists()) return null
+            if (!BuildConfig.DEBUG || !File(context.filesDir, FLAG).isFile) return null
             return runCatching {
                 val stamp = SimpleDateFormat("yyyyMMdd-HHmmss", Locale.ROOT).format(Date())
                 val dir = File(context.cacheDir, "handcam-rec/$stamp-${if (preview) "check" else "track"}").apply { mkdirs() }

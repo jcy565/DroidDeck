@@ -231,15 +231,6 @@ object HomeApp {
             .startAppDetailsActivity(app.component, app.user ?: Process.myUserHandle(), null, null)
     }
 
-    fun canUninstall(app: LaunchableApp): Boolean = !app.system && !app.work
-
-    fun uninstall(context: Context, app: LaunchableApp) {
-        context.startActivity(
-            Intent(Intent.ACTION_DELETE, Uri.fromParts("package", app.packageName, null))
-                .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK),
-        )
-    }
-
     fun isActiveSteamSession(): Boolean =
         SessionState.running && SessionState.mode == SessionService.MODE_STEAM
 

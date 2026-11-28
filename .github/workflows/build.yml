@@ -755,6 +755,10 @@ jobs:
             cp /tmp/sig.txt app/build/apk-inventory/signature.txt
             if [[ "$GITHUB_REF_NAME" == ai-* ]]; then
               grep -Fx "package: com.droiddeck.launcher.ai" "app/build/apk-inventory/$(basename "$apk").permissions.txt"
+              if grep -E 'android[.]permission[.]REQUEST_(INSTALL|DELETE)_PACKAGES' "app/build/apk-inventory/$(basename "$apk").permissions.txt"; then
+                echo "::error::Independent APK requests Android package management permissions"
+                exit 1
+              fi
             fi
             previous="$RUNNER_TEMP/previous-apk-inventory/$(basename "$apk").permissions.txt"
             if [ -f "$previous" ]; then

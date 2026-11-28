@@ -642,10 +642,6 @@ private fun AppMenu(
                 onDismiss()
                 runCatching { HomeApp.openAppInfo(ctx, app) }
             }
-            if (HomeApp.canUninstall(app)) MenuItem(stringResource(R.string.apps_uninstall), checked = false) {
-                onDismiss()
-                runCatching { HomeApp.uninstall(ctx, app) }
-            }
         }
     }
 }
