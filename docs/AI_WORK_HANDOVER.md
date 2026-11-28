@@ -390,3 +390,5 @@
 - 차단된 fc57f72 해시의 로컬 서명을 거부하는 회귀 포함 AI release tool tests 46200567179 성공. AI_SECURITY_REVIEW.md에 권한 축소와 마이크·저장소·접근성 코드 검토 범위 및 미검증 항목 기록. 앱 빌드 46200390949의 원본 APK 권한/테스트 결과 확인 중.
 
 - 46200390949 패키징 통과. APK 인벤토리 15285775838 ZIP SHA-256 확인, 소스 1340f092. fc57f72의 실제 aapt 권한 목록과 비교해 REQUEST_INSTALL_PACKAGES와 REQUEST_DELETE_PACKAGES 두 개만 제거, 신규 0. v2/v3 true. CI 인벤토리상 APK SHA-256 a810b62659f34abb90eb5756c3f18e1ace550c1c45f9314f2e0f613a3d31577d. Android 단위 테스트 진행 중.
+
+- 46200390949 최종 성공(필수 9개 성공, 공식 배포 4개 생략). unit-test-results 15285891831 XML을 이전판과 직접 비교: 동일 테스트 4303/4303 통과, 실패·누락·중복·skip 0. droiddeck-apk 15285569969 내부 APK SHA-256 a810b62659f34abb90eb5756c3f18e1ace550c1c45f9314f2e0f613a3d31577d 및 1015개 파일의 해시를 인벤토리와 대조 완료. 새 후보는 보안 검토용, 실기 승인 없음. 기기 차단 원인과 공급자 검토, 광범위한 저장소·접근성·네이티브 검토는 미완료.
