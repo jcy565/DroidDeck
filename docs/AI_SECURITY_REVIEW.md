@@ -48,3 +48,15 @@ Reviewed source at fc57f72eca36b3930177bc521b752dfeca230044 (build 46139567549),
 - `files/StorageRoots.kt`, `storage/StorageScan.kt`: the file manager enumerates storage roots and measures game/library data. Review explicit user-selected scope, writes, traversal and symlink boundaries, and protection of unrelated personal files and official saves.
 - `handtracking/HandCamera.kt`, `handtracking/TrackingCameras.kt`, `handtracking/HandCameraRecorder.kt`: camera supports hand tracking; diagnostic recording is gated by a local flag and writes frame metadata and optional JPEGs into app cache. Review opt-in, visibility, retention, access and cleanup of recorded images. Microphone purpose and complete runtime consent flow are not yet verified.
 - These are source-level observations, not verified device behavior. No proof of malware or false positive. No executable code, manifest, signing identity or APK changed to evade security detection. Quarantine the rejected artifact and seek official security-provider review; do not retry or bypass the block. Next: inventory actual dependencies, compare versions against published advisories and audit build provenance, then remediate substantiated defects with regression tests. Release remains blocked pending safety review and normal platform acceptance.
+
+## Review candidate 1340f092
+
+The independent launcher no longer offers direct Android app removal. Its App info menu opens the selected app's system settings. The manifest merger removes both package-management permission requests, including declarations contributed by dependencies. The update downloader and installer already checked the independent-app policy. The permission probe and settings-intent factory now check it too.
+
+The hand-tracking diagnostic recorder previously accepted a persistent private flag in release builds. Its startup now requires a debug build and a regular flag file before creating a recording directory, trace flag, JPEG, or frame metadata. This change covers the diagnostic recorder. Normal hand tracking still uses camera input.
+
+The session microphone preference defaults to off in SessionPrefs. SessionService checks the preference and Android permission. FrontEndActivity also checks the saved preference when requesting permissions at startup. WowChat has a separate user-triggered voice-input permission path. Real-device consent, lifecycle, and native audio handling still need review.
+
+StorageScan uses lstat when walking sizes. FileOps.delete checks directory links before descending. These checks alone do not establish containment for every shared-storage write. The accessibility window watcher is restricted to supported dual-screen models and SDK versions. It reads window package names and logs changes to the current external-display holders. Device behavior, retention and scope are still under review.
+
+The device-blocked fc57f72 build remains on hold. The owner signing helper rejects its reviewed SHA-256 before starting signing. The new candidate is for regression analysis. Platform classification and normal device acceptance remain unresolved.
