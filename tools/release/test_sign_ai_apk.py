@@ -108,6 +108,13 @@ else:
                 self.assertFalse(self.out.exists())
                 self.assertEqual(list(self.dir.glob('.dd-ai-sign.*')), [])
 
+    def test_device_blocked_build_is_on_hold(self):
+        blocked = '8c10d68b3a9e9e48b1caab45299ffda436f2cb18a03577f82ff6e959b10889b6'
+        result = self.invoke(sha=blocked)
+        self.assertNotEqual(result.returncode, 0)
+        self.assertIn('on hold for device security review', result.stderr)
+        self.assertFalse(self.out.exists())
+
     def test_never_overwrite(self):
         self.out.write_bytes(b'old')
         self.assertNotEqual(self.invoke().returncode, 0)
