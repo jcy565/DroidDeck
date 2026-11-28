@@ -17,6 +17,8 @@ fail() { echo "$*" >&2; exit 1; }
 [[ -f "$input" && -f "$keystore" && ! -e "$output" && ! -L "$output" ]] || fail "Check inputs and choose a new output file."
 [[ "$approved" =~ ^[a-f0-9]{64}$ && "$expected" =~ ^[a-f0-9]{64}$ ]] || fail "Expected SHA-256 digests are required."
 [[ "$expected" != "$test_cert" && "$expected" != "$official_cert" ]] || fail "Independent release certificate required."
+[[ "$approved" != 8c10d68b3a9e9e48b1caab45299ffda436f2cb18a03577f82ff6e959b10889b6 ]] \
+  || fail "This development APK is on hold for device security review."
 umask 077
 work=$(mktemp -d "$(dirname "$output")/.dd-ai-sign.XXXXXXXX")
 trap 'rm -rf -- "$work"' EXIT
