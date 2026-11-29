@@ -552,6 +552,21 @@ class GamePatchTest {
         assertTrue(combined.contains("메모리 부족 종료 기록"))
     }
 
+    @Test fun distinguishesExitInfoFromAllocationErrorsAndSubreasons() {
+        val memoryExit = "reason=3 (LOW_MEMORY)"
+        val result = LocalGameAdvisor.diagnose("process=game $memoryExit subreason=0 (UNKNOWN)")
+        assertTrue(result.contains(memoryExit))
+        assertTrue(result.contains("메모리 부족 종료 기록"))
+        for (other in listOf("subreason=3 (LOW_MEMORY)", "reason=2 (LOW_MEMORY)", "reason LOW_MEMORY_TEST")) {
+            assertFalse(LocalGameAdvisor.diagnose(other).contains("메모리 부족 종료 기록"))
+        }
+        val alloc = LocalGameAdvisor.diagnose("java.lang.OutOfMemoryError\nVK_ERROR_OUT_OF_HOST_MEMORY")
+        assertTrue(alloc.contains("Java 런타임"))
+        assertTrue(alloc.contains("호스트 메모리"))
+        assertFalse(alloc.contains("메모리 부족 종료 기록"))
+        assertFalse(alloc.contains("GPU 메모리"))
+    }
+
     @Test fun distinguishesAudioFailuresWithoutInferringMemoryFailure() {
         val report = LocalGameAdvisor.diagnose("AAUDIO_ERROR_DISCONNECTED\nAUDIOFOCUS_REQUEST_FAILED\nthe AAudio fallback failed too")
         assertTrue(report.contains("오디오 연결이 끊겼다는"))

@@ -855,3 +855,7 @@ Source review found that GamePatchStore compared the target bytes before its fin
 
 ### Bind device preparation to the final signed development artifact (2026-11-29 KST)
 - The normal manual independent Build APK run now invokes the existing Maven and Rust advisory workflows at its own SHA, requires the expected 227 Go coordinates and zero findings, and compares the packaged native bytes after zipalign/test signing and signature verification. This binds the recorded APK hash to the final test artifact for subsequent independent verification. Local five readiness/packaging regression checks passed. Source compile at 8977923 passed (46225585803). Run 46225585807 at that older SHA has a failed regression job due to the two manual-only assertions; followup keeps both intact. Quota unavailable.
+
+
+### Offline memory diagnosis for real Android exit-history text (2026-11-29 KST)
+- Local analyzer recognizes the Android ApplicationExitInfo reason=3 (LOW_MEMORY) form and the existing reason LOW_MEMORY label, preserves the observed spelling and distinguishes Vulkan host allocation errors and Java OutOfMemoryError from a system low-memory kill. Regression covers subreason, wrong reason code, longer labels and mixed allocation errors. No platform collection, uploads, background work or settings changes. Host/Android tests pending followup integration. Nothing establishes what killed the historical RE7 session. Quota unavailable.
