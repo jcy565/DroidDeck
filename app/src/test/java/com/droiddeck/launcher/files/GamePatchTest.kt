@@ -478,4 +478,14 @@ class GamePatchTest {
         assertTrue(combined.contains("앱 메모리 제한"))
         assertTrue(combined.contains("메모리 부족 종료 기록"))
     }
+
+    @Test fun distinguishesAudioFailuresWithoutInferringMemoryFailure() {
+        val report = LocalGameAdvisor.diagnose("AAUDIO_ERROR_DISCONNECTED\nAUDIOFOCUS_REQUEST_FAILED\nthe AAudio fallback failed too")
+        assertTrue(report.contains("오디오 연결이 끊겼다는"))
+        assertTrue(report.contains("오디오 포커스 요청이 실패"))
+        assertTrue(report.contains("대체 출력 모두 실패"))
+        assertTrue(report.contains("원인은 이 기록만으로 확정할 수 없습니다"))
+        assertFalse(report.contains("메모리 부족 종료 기록"))
+        assertTrue(LocalGameAdvisor.diagnose("black screen").contains("확정하기 어렵"))
+    }
 }
