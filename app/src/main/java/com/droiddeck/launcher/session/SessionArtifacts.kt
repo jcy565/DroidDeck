@@ -278,14 +278,31 @@ object SessionArtifacts {
     }
 
     fun scrubbedFiles(dir: File): Set<String> {
-        val lines = try { File(dir, SCRUBBED_TREE_MARKER).takeIf { it.isFile }?.readLines() } catch (e: Exception) { null }
-            ?: return emptySet()
+        if (!SessionLogTree.isDirectory(dir)) return emptySet()
+        val marker = File(dir, SCRUBBED_TREE_MARKER).toPath()
+        val lines = try {
+            if (!Files.isRegularFile(marker, NOFOLLOW_LINKS)) return emptySet()
+            Files.newInputStream(marker, java.nio.file.StandardOpenOption.READ, NOFOLLOW_LINKS)
+                .bufferedReader(Charsets.UTF_8).use { it.readLines() }
+        } catch (e: Exception) { return emptySet() }
         if (lines.firstOrNull() != "rules ${LogRedactor.RULES_VERSION}") return emptySet()
         return lines.drop(1).mapNotNull { line ->
             val parts = line.split('\t', limit = 3)
             if (parts.size != 3) return@mapNotNull null
-            val f = File(dir, parts[2])
-            parts[2].takeIf { f.isFile && f.length().toString() == parts[0] && f.lastModified().toString() == parts[1] }
+            val relative = runCatching { java.nio.file.Paths.get(parts[2]) }.getOrNull()
+                ?: return@mapNotNull null
+            if (relative.isAbsolute || parts[2].isBlank() ||
+                relative.any { it.toString() == ".." || it.toString() == "." }) return@mapNotNull null
+            var candidate = dir.toPath()
+            for (segment in relative) {
+                candidate = candidate.resolve(segment)
+                if (Files.isSymbolicLink(candidate)) return@mapNotNull null
+            }
+            val attrs = runCatching {
+                Files.readAttributes(candidate, java.nio.file.attribute.BasicFileAttributes::class.java, NOFOLLOW_LINKS)
+            }.getOrNull() ?: return@mapNotNull null
+            parts[2].takeIf { attrs.isRegularFile && attrs.size().toString() == parts[0] &&
+                attrs.lastModifiedTime().toMillis().toString() == parts[1] }
         }.toSet()
     }
 

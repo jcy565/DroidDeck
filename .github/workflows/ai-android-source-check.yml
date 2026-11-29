@@ -41,6 +41,7 @@ on:
       - 'app/src/main/java/com/droiddeck/launcher/session/SessionLogTree.kt'
       - 'app/src/main/java/com/droiddeck/launcher/session/SessionArtifacts.kt'
       - 'app/src/test/java/com/droiddeck/launcher/session/SessionLogScrubBoundaryTest.kt'
+      - 'app/src/test/java/com/droiddeck/launcher/session/SessionLogShareTest.kt'
       - 'app/src/test/java/com/droiddeck/launcher/session/SessionLogDeletionTest.kt'
       - 'app/src/test/java/com/droiddeck/launcher/session/LogMigrationTest.kt'
       - 'app/src/main/java/com/droiddeck/launcher/files/StorageRoots.kt'
@@ -89,6 +90,7 @@ jobs:
             --tests 'com.droiddeck.launcher.session.LogMigrationTest' \
             --tests 'com.droiddeck.launcher.session.SessionLogDeletionTest' \
             --tests 'com.droiddeck.launcher.session.SessionLogScrubBoundaryTest' \
+            --tests 'com.droiddeck.launcher.session.SessionLogShareTest' \
             --tests 'com.droiddeck.launcher.files.StorageRootsTest' \
             --tests 'com.droiddeck.launcher.files.StorageRootsVolumeTest' \
             --tests 'com.droiddeck.launcher.audio.BoundedProcessOutputTest' \

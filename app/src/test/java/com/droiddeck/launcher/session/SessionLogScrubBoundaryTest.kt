@@ -51,4 +51,30 @@ class SessionLogScrubBoundaryTest {
         assertFalse(SessionArtifacts.scrubAndMark(alias))
         assertEquals("keep", marker.readText())
     }
+
+    @Test fun scrubRecordRejectsOutsideAndLinkedPaths() {
+        val session = tmp.newFolder("session")
+        val outside = tmp.newFolder("outside")
+        val own = File(session, "own.log").apply { writeText("own") }
+        val data = File(outside, "other.log").apply { writeText("keep") }
+        Files.createSymbolicLink(File(session, "linked").toPath(), outside.toPath())
+        val rows = listOf("own.log" to own, "../outside/other.log" to data,
+            "linked/other.log" to data, data.absolutePath to data)
+        File(session, SessionArtifacts.SCRUBBED_TREE_MARKER).writeText(
+            "rules ${LogRedactor.RULES_VERSION}\n" +
+                rows.joinToString("") { (name, file) -> "${file.length()}\t${file.lastModified()}\t$name\n" }
+        )
+        assertEquals(setOf("own.log"), SessionArtifacts.scrubbedFiles(session))
+    }
+
+    @Test fun scrubRecordLinkIsNotTrusted() {
+        val session = tmp.newFolder("session")
+        val own = File(session, "own.log").apply { writeText("own") }
+        val outside = tmp.newFile("external-record").apply {
+            writeText("rules ${LogRedactor.RULES_VERSION}\n${own.length()}\t${own.lastModified()}\town.log\n")
+        }
+        Files.createSymbolicLink(File(session, SessionArtifacts.SCRUBBED_TREE_MARKER).toPath(), outside.toPath())
+        assertTrue(SessionArtifacts.scrubbedFiles(session).isEmpty())
+    }
+
 }
