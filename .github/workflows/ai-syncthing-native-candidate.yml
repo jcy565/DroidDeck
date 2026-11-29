@@ -5,6 +5,8 @@ on:
     paths:
       - '.github/workflows/ai-syncthing-native-candidate.yml'
       - 'tools/syncthing/build-reviewed-candidate.sh'
+      - 'tools/syncthing/patches/**'
+      - 'tools/syncthing/reviewed-modules.jsonstream'
       - 'tools/ci/replay_reviewed_syncthing.py'
       - 'tools/ci/verify_syncthing_native_metadata.py'
       - 'docs/AI_SYNCTHING_REVIEWED_CANDIDATE.json'
@@ -30,13 +32,9 @@ jobs:
         with:
           persist-credentials: false
       - name: Verify fixed inputs and reviewed toolchain
-        env:
-          GH_TOKEN: ${{ github.token }}
         run: |
           set -euo pipefail
           mkdir -p audit
-          gh api "repos/$GITHUB_REPOSITORY/actions/artifacts/15294933199/zip" > "$RUNNER_TEMP/reviewed.zip"
-          echo "5eb09d4eda2853aedffbeb9388d37011e146f2a8e012d38e427ce164260739e6  $RUNNER_TEMP/reviewed.zip" | sha256sum -c -
           git submodule update --init --recursive tools/syncthing/syncthing-android
           ndk="$ANDROID_HOME/ndk/30.0.16248370"
           if [ ! -x "$ndk/toolchains/llvm/prebuilt/linux-x86_64/bin/aarch64-linux-android26-clang" ]; then
@@ -55,7 +53,7 @@ jobs:
         run: |
           set -euo pipefail
           bash -n tools/syncthing/build-reviewed-candidate.sh
-          bash tools/syncthing/build-reviewed-candidate.sh "$RUNNER_TEMP/reviewed.zip" "$RUNNER_TEMP/native-candidate" 2>&1 | tee audit/build.log
+          bash tools/syncthing/build-reviewed-candidate.sh tools/syncthing/patches "$RUNNER_TEMP/native-candidate" 2>&1 | tee audit/build.log
           git -C tools/syncthing/syncthing-android/syncthing/src/github.com/syncthing/syncthing diff --exit-code
       - name: Inspect native binary without executing it
         run: |
@@ -75,17 +73,10 @@ jobs:
       - name: Compare linked dependencies with reviewed graph and repeat-build digest
         run: |
           set -euo pipefail
-          python3 - <<'PY'
-          import os, pathlib, zipfile
-          report = pathlib.Path(os.environ['RUNNER_TEMP']) / 'reviewed.zip'
-          with zipfile.ZipFile(report) as z:
-              name = 'candidate-modules.jsonstream'
-              info = z.getinfo(name)
-              if info.file_size > 4 * 1024 * 1024:
-                  raise SystemExit('Unexpected module report size')
-              pathlib.Path(os.environ['RUNNER_TEMP'], 'reviewed-modules.jsonstream').write_bytes(z.read(info))
-          PY
-          python3 tools/ci/verify_syncthing_native_metadata.py "$RUNNER_TEMP/reviewed-modules.jsonstream" audit/native-go-metadata.txt | tee audit/native-metadata-comparison.json
+          graph=tools/syncthing/reviewed-modules.jsonstream
+          expected=$(jq -er '.reviewed_modules_sha256' docs/AI_SYNCTHING_REVIEWED_CANDIDATE.json)
+          echo "$expected  $graph" | sha256sum -c -
+          python3 tools/ci/verify_syncthing_native_metadata.py "$graph" audit/native-go-metadata.txt | tee audit/native-metadata-comparison.json
           python3 - <<'PY'
           import json, pathlib
           expected = '371b5ada4ce87d161a306fc147bcaa1bacbc48f8f63b28e42fc364f2228e52f9'

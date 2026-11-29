@@ -5,6 +5,7 @@ on:
     paths:
       - '.github/workflows/ai-syncthing-source-replay.yml'
       - 'tools/ci/replay_reviewed_syncthing.py'
+      - 'tools/syncthing/patches/**'
       - 'docs/AI_SYNCTHING_REVIEWED_CANDIDATE.json'
 permissions:
   contents: read
@@ -26,22 +27,15 @@ jobs:
       - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
         with:
           persist-credentials: false
-      - name: Obtain the exact reviewed report
-        env:
-          GH_TOKEN: ${{ github.token }}
-        run: |
-          set -euo pipefail
-          mkdir -p audit
-          gh api "repos/$GITHUB_REPOSITORY/actions/artifacts/15294933199/zip" > "$RUNNER_TEMP/reviewed.zip"
-          echo "5eb09d4eda2853aedffbeb9388d37011e146f2a8e012d38e427ce164260739e6  $RUNNER_TEMP/reviewed.zip" | sha256sum -c -
       - name: Verify baseline and replay into disposable source
         run: |
           set -euo pipefail
+          mkdir -p audit
           git submodule update --init --recursive tools/syncthing/syncthing-android
           fork=tools/syncthing/syncthing-android
           src="$fork/syncthing/src/github.com/syncthing/syncthing"
           test "$(git -C "$fork" rev-parse HEAD)" = f8819078e7dec1e8a954eec839febd9f7385294e
-          python3 tools/ci/replay_reviewed_syncthing.py "$src" "$RUNNER_TEMP/reviewed.zip" docs/AI_SYNCTHING_REVIEWED_CANDIDATE.json "$RUNNER_TEMP/reviewed-source" | tee audit/replay.log
+          python3 tools/ci/replay_reviewed_syncthing.py "$src" tools/syncthing/patches docs/AI_SYNCTHING_REVIEWED_CANDIDATE.json "$RUNNER_TEMP/reviewed-source" | tee audit/replay.log
           git -C "$src" diff --exit-code
       - name: Recheck exact module graph and advisory gate
         run: |

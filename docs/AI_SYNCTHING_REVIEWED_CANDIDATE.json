@@ -34,5 +34,6 @@
   "production_integration_verified": false,
   "native_binary_verified": false,
   "device_acceptance_verified": false,
-  "release_approved": false
+  "release_approved": false,
+  "reviewed_modules_sha256": "a2612c9dc8f3dd008985ff1b2bb34a1093bcdfa4565cb5fcefe5dc98708af034"
 }
