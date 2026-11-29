@@ -49,7 +49,17 @@ internal object LocalGameAdvisor {
         RegexOption.IGNORE_CASE
     )
 
+    // A time duration or a relative bound is not an exact supported setting target.
+    private val durationTarget = Regex(
+        """[0-9]+(?:\.[0-9]+)?\s*(?:밀리초|초(?!과)|분|시간|ms\b|sec(?:ond)?s?\b|min(?:ute)?s?\b|hours?\b)""",
+        RegexOption.IGNORE_CASE
+    )
+    private val relativeTarget = Regex("""이상|이하|초과|미만|부터|까지|말고|제외|하지\s*마|[~～]""")
+
     private fun preset(command: String): Preset {
+        require(!durationTarget.containsMatchIn(command) && !relativeTarget.containsMatchIn(command)) {
+            "시간, 범위 또는 제외 조건 대신 정확한 설정 목표 하나를 요청하세요."
+        }
         val choices = mutableSetOf<Preset>()
         val remainder = numericTarget.replace(command) { match ->
             val (number, height, unit) = match.destructured

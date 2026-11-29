@@ -549,6 +549,16 @@ class GamePatchTest {
         }
     }
 
+    @Test fun refusesDurationRangesAndExcludedTargetsBeforePreview() {
+        val unreal = "[/Script/Engine.GameUserSettings]\nResolutionSizeX=1920\nResolutionSizeY=1080\nFrameRateLimit=0"
+        for (command in listOf("30초 후 종료", "30 초", "30 seconds", "720 ms", "900분", "30 FPS 이상",
+            "720p 이하", "720p~900p", "720p 말고", "720p로 변경하지 마")) {
+            assertThrows(IllegalArgumentException::class.java) { LocalGameAdvisor.optimize(unreal, command) }
+        }
+        assertEquals("30.000000", LocalGameAdvisor.optimize(unreal, "30 FPS").changes.single().after)
+        assertEquals("720", LocalGameAdvisor.optimize(unreal, "720p").changes.single { it.key == "ResolutionSizeY" }.after)
+    }
+
     @Test fun distinguishesAndroidMemoryLimiterFromGeneralLowMemory() {
         val report = LocalGameAdvisor.diagnose("reason OTHER description MemoryLimiter:AnonSwap")
         assertTrue(report.contains("앱 메모리 제한"))
