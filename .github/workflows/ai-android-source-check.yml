@@ -1,10 +1,14 @@
 name: Independent AI Android source check
 on:
   push:
-    branches: [ai-independent-apk-verification-next, ai-folder-analysis-budget-next, ai-legacy-log-integrity-next]
+    branches: [ai-independent-apk-verification-next, ai-folder-analysis-budget-next, ai-legacy-log-integrity-next, ai-memory-snapshot-validation-next]
     paths:
       - '.github/workflows/ai-android-source-check.yml'
       - 'app/build.gradle'
+      - 'app/src/main/java/com/droiddeck/launcher/compatibility/GameplayBudget.kt'
+      - 'app/src/main/java/com/droiddeck/launcher/compatibility/SmartMemory.kt'
+      - 'app/src/test/java/com/droiddeck/launcher/compatibility/GameplayBudgetTest.kt'
+      - 'app/src/test/java/com/droiddeck/launcher/compatibility/SmartMemoryTest.kt'
       - 'tools/ci/syncthing_packaging_evidence.py'
       - 'tools/ci/test_syncthing_packaging_evidence.py'
       - 'app/src/localAi/java/**'
@@ -98,7 +102,9 @@ jobs:
             --tests 'com.droiddeck.launcher.audio.BoundedProcessOutputTest' \
             --tests 'com.droiddeck.launcher.input.BottomScreenGuestsTest' \
             --tests 'com.droiddeck.launcher.input.SystemKeyCaptureTest' \
-            --tests 'com.droiddeck.launcher.input.SystemKeyCaptureHeldKeysTest'
+            --tests 'com.droiddeck.launcher.input.SystemKeyCaptureHeldKeysTest' \
+            --tests 'com.droiddeck.launcher.compatibility.GameplayBudgetTest' \
+            --tests 'com.droiddeck.launcher.compatibility.SmartMemoryTest'
       - name: Preserve focused regression XML diagnostics
         if: always()
         uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02

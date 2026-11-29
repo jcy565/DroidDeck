@@ -37,6 +37,17 @@ class SmartMemoryTest {
         val report = SmartMemory.describe(GameplayBudget.MemorySnapshot(50, 1000, 100, true))
         assertTrue(report.guidance.contains("분석을 보류"))
     }
+    @Test fun inconsistentReadingsDoNotExposeInvalidMemorySizes() {
+        val snapshot = GameplayBudget.MemorySnapshot(200, 1000, 100, false)
+        for (invalid in listOf(snapshot.copy(availableBytes = -1),
+            snapshot.copy(availableBytes = 1001), snapshot.copy(totalBytes = 0),
+            snapshot.copy(thresholdBytes = -1), snapshot.copy(thresholdBytes = 1001))) {
+            val report = SmartMemory.describe(invalid)
+            assertNull(report.availableBytes)
+            assertNull(report.totalBytes)
+            assertTrue(report.guidance.contains("확인할 수 없습니다"))
+        }
+    }
     @Test fun missingReading() {
         val report = SmartMemory.describe(null)
         assertNull(report.availableBytes)
