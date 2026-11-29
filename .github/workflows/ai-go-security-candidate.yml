@@ -46,6 +46,9 @@ jobs:
             go mod verify
           ) > audit/baseline-verification.log
           (cd "$src"; GOOS=android GOARCH=arm64 go list -m -json all) > audit/baseline-modules.jsonstream
+          (cd "$src"; GOOS=android GOARCH=arm64 go mod graph) > audit/baseline-module-edges.txt
+          test -s audit/baseline-module-edges.txt
+          sha256sum audit/baseline-module-edges.txt > audit/baseline-module-edges-sha256.txt
           git -C "$src" diff --exit-code -- go.mod go.sum
           (
             cd "$src"
@@ -54,6 +57,9 @@ jobs:
             go mod verify
           ) > audit/candidate-verification.log
           (cd "$src"; GOOS=android GOARCH=arm64 go list -m -json all) > audit/candidate-modules.jsonstream
+          (cd "$src"; GOOS=android GOARCH=arm64 go mod graph) > audit/candidate-module-edges.txt
+          test -s audit/candidate-module-edges.txt
+          sha256sum audit/candidate-module-edges.txt > audit/candidate-module-edges-sha256.txt
           git -C "$src" diff -- go.mod go.sum > audit/candidate-dependency.diff
           git -C "$src" diff --name-only | sort > audit/changed-paths.txt
           test -z "$(grep -Ev '^(go.mod|go.sum)$' audit/changed-paths.txt || true)"
