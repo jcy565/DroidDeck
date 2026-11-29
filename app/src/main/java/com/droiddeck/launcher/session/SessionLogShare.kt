@@ -43,13 +43,8 @@ object SessionLogShare {
     }
 
     fun details(folder: File): Details {
-        var size = 0L
-        var modified = folder.lastModified()
-        folder.walkTopDown().filter { it.isFile }.forEach { file ->
-            size += file.length()
-            modified = maxOf(modified, file.lastModified())
-        }
-        return Details(size, modified)
+        val stats = SessionLogTree.stats(folder)
+        return Details(stats.sizeBytes, stats.modifiedAt)
     }
 
     fun deleteSession(context: Context, folder: File): Boolean {
