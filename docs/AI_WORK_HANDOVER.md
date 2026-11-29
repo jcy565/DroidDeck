@@ -997,3 +997,7 @@ Source review found that GamePatchStore compared the target bytes before its fin
 
 ### Integrated Syncthing audit stage passed (2026-11-29 KST)
 - Full run 46248210527/job 141300739004: add-on packs, source pin, Go setup, Build and audit reviewed Syncthing, and Record independent Syncthing packaging input evidence completed success; APK Build step in progress. No failed steps observed. Reviewed pinned build.yml: audit uses go_osv_audit.py with reviewed candidate module graph, exits on failure before installing native component into build input. Exact new coordinate counts/digests not independently read; active job log download returned 404 BlobNotFound and final evidence artifact not yet listed. Do not claim final APK clearance from step success. Next inspect completed log and evidence ZIP, verify component identity in built APK, signature, and 4351 Android IDs. Integration untouched; no duplicate build, release, install or protection changes. Quota unavailable; checkpoint saved separately.
+
+### 자연어 설정 목표 해석 및 통합 빌드 추적
+- 통합 빌드 46248210527, 소스 91888a3, Android 작업 141300739004 컴파일 진행 중. 이전 기준 15303793352 XML ZIP을 확보하고 API 기록과 동일한 SHA-256 및 ZIP CRC를 확인했다. 설치 차단 원인 및 실기 D01~D08은 미확인.
+- 별도 브랜치 ai-advisor-request-validation-next에서 1280×720 / 1600x900 표기를 지원하고, 지원 범위 밖의 숫자 및 상충하는 목표를 미리보기 전에 거절하도록 변경했다. 설정 원본은 기존 검토 및 승인 흐름을 따른다. 집중 JVM CI 결과 확인 후 통합한다. 공식 잔여 할당량 조회 불가로 단계 기록.

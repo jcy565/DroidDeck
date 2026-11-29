@@ -42,16 +42,50 @@ internal object LocalGameAdvisor {
 
     private const val UNREAL = "/Script/Engine.GameUserSettings"
 
+    private enum class Preset { HD, BALANCED, BATTERY }
+
+    private val numericTarget = Regex(
+        """(?<![a-z0-9.])([0-9]+(?:\.[0-9]+)?)(?:\s*[x×]\s*([0-9]+))?\s*(fps|프레임|p|픽셀)?(?![a-z0-9.])""",
+        RegexOption.IGNORE_CASE
+    )
+
+    private fun preset(command: String): Preset {
+        val choices = mutableSetOf<Preset>()
+        val remainder = numericTarget.replace(command) { match ->
+            val (number, height, unit) = match.destructured
+            val choice = when {
+                height.isNotEmpty() && unit.isEmpty() -> when (number to height) {
+                    "1280" to "720" -> Preset.HD
+                    "1600" to "900" -> Preset.BALANCED
+                    else -> null
+                }
+                height.isNotEmpty() -> null
+                number == "30" && unit.lowercase() in setOf("", "fps", "프레임") -> Preset.BATTERY
+                unit.lowercase() in setOf("", "p", "픽셀") && number == "720" -> Preset.HD
+                unit.lowercase() in setOf("", "p", "픽셀") && number == "900" -> Preset.BALANCED
+                else -> null
+            }
+            choices += requireNotNull(choice) { "지원하는 목표는 720p, 900p, 30 FPS입니다." }
+            " "
+        }
+        require(remainder.none { it.isDigit() }) { "요청한 설정값을 확인하세요." }
+        if ("균형" in remainder) choices += Preset.BALANCED
+        if ("배터리" in remainder) choices += Preset.BATTERY
+        require(choices.size <= 1) { "비교할 설정 목표를 한 번에 하나씩 선택하세요." }
+        return choices.singleOrNull() ?: Preset.HD
+    }
+
     fun optimize(original: String, command: String = ""): GameConfigPreview.Preview {
         val unreal = original.removePrefix("\uFEFF").lineSequence().any { GameConfigPreview.sectionName(it) == UNREAL }
-        if (command.contains("30") || command.contains("배터리")) {
+        val requested = preset(command)
+        if (requested == Preset.BATTERY) {
             require(unreal) { "이 파일에서 지원하는 프레임 제한 설정을 찾지 못했습니다." }
             val plan = GameConfigPreview.preview(original, UNREAL, mapOf("FrameRateLimit" to "30.000000"))
             val value = plan.changes.singleOrNull()?.before?.toDoubleOrNull() ?: if (plan.changes.isEmpty()) 30.0 else Double.NaN
             require(value == 0.0 || value in 30.0..1000.0) { "현재 프레임 제한을 높이거나 해석할 수 없는 값은 변경하지 않습니다." }
             return plan
         }
-        val height = if ("900" in command || "균형" in command) 900 else 720
+        val height = if (requested == Preset.BALANCED) 900 else 720
         val width = height * 16 / 9
         val plan: GameConfigPreview.Preview
         val w: Int?
