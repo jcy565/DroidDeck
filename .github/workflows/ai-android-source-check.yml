@@ -22,6 +22,8 @@ on:
       - 'app/src/main/java/com/droiddeck/launcher/files/ChatGptExchange.kt'
       - 'app/src/main/java/com/droiddeck/launcher/files/ExchangeCheckpoint.kt'
       - 'app/src/main/java/com/droiddeck/launcher/files/GamePatchStore.kt'
+      - 'app/src/main/java/com/droiddeck/launcher/files/FolderUsage.kt'
+      - 'app/src/test/java/com/droiddeck/launcher/files/GamePatchTest.kt'
       - 'app/src/main/java/com/droiddeck/launcher/input/HomeButtonService.kt'
       - 'app/src/test/java/com/droiddeck/launcher/input/SystemKeyCaptureTest.kt'
       - 'app/src/main/java/com/droiddeck/launcher/input/BottomScreenGuests.kt'

@@ -6,10 +6,13 @@ import java.nio.file.*
 import java.nio.file.attribute.BasicFileAttributes
 
 internal object FolderUsage {
+    private const val MAX_ENTRIES = 10000
     data class Report(val files: Int, val bytes: Long, val temporaryBytes: Long,
                       val candidates: List<String>, val partial: Boolean)
 
-    fun inspect(root: File, limit: Int = 10000, checkpoint: () -> Unit = {}): Report {
+    fun inspect(root: File, limit: Int = MAX_ENTRIES, checkpoint: () -> Unit = {}): Report {
+        require(limit in 1..MAX_ENTRIES) { "Invalid folder analysis limit" }
+        checkpoint()
         val start = root.toPath()
         require(Files.isDirectory(start, LinkOption.NOFOLLOW_LINKS))
         var visited = 0
@@ -47,10 +50,12 @@ internal object FolderUsage {
                 return next()
             }
             override fun postVisitDirectory(dir: Path, exc: IOException?): FileVisitResult {
+                checkpoint()
                 if (exc != null) partial = true
                 return FileVisitResult.CONTINUE
             }
         })
+        checkpoint()
         return Report(files, bytes, temporary, candidates, partial)
     }
 }

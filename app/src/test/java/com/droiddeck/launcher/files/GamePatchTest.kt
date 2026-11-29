@@ -438,6 +438,37 @@ class GamePatchTest {
         assertThrows(IllegalArgumentException::class.java) { LocalGameAdvisor.decode(byteArrayOf(0, 65)) }
     }
 
+    @Test fun folderAnalysisEnforcesItsHardEntryLimit() {
+        val root = temp.newFolder()
+        root.resolve("keep.txt").writeText("keep")
+        for (limit in listOf(-1, 0, 10001, Int.MAX_VALUE)) {
+            assertThrows(IllegalArgumentException::class.java) { FolderUsage.inspect(root, limit) }
+        }
+        assertTrue(FolderUsage.inspect(root, 1).partial)
+        val report = FolderUsage.inspect(root, 2)
+        assertFalse(report.partial)
+        assertEquals(1, report.files)
+        assertEquals(4L, report.bytes)
+        assertEquals("keep", root.resolve("keep.txt").readText())
+    }
+
+    @Test fun folderAnalysisChecksCancellationBeforeReturningEvenForAnEmptyFolder() {
+        val root = temp.newFolder()
+        var count = 0
+        assertFalse(FolderUsage.inspect(root) { count++ }.partial)
+        // Entry, directory visit, directory exit and final publication.
+        assertEquals(4, count)
+        var seen = 0
+        val cancelled = java.util.concurrent.CancellationException("stop")
+        val error = runCatching {
+            FolderUsage.inspect(root) {
+                if (++seen == count) throw cancelled
+            }
+        }.exceptionOrNull()
+        assertSame(cancelled, error)
+        assertTrue(root.isDirectory)
+    }
+
     @Test fun folderAnalysisSkipsLinksAndFlagsCandidatesWithoutDeleting() {
         val root = temp.newFolder()
         root.resolve("cache").mkdir()
