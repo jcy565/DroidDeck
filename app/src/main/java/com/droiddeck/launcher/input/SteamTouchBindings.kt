@@ -6,6 +6,26 @@ import android.graphics.BitmapFactory
 import android.util.LruCache
 import java.io.File
 
+// Keep negative lookups bounded and safe across icon-loading threads.
+internal class IconMissCache(private val capacity: Int = 512) {
+    init { require(capacity > 0) }
+    private val keys = LinkedHashSet<String>()
+
+    @Synchronized operator fun contains(key: String): Boolean = key in keys
+
+    @Synchronized fun remember(key: String) {
+        // File names are short; do not retain oversized malformed lookup keys.
+        if (key.length > 1024 || !keys.add(key)) return
+        if (keys.size > capacity) {
+            val iterator = keys.iterator()
+            iterator.next()
+            iterator.remove()
+        }
+    }
+
+    @Synchronized fun clear() = keys.clear()
+}
+
 object SteamTouchBindings {
 
     val PALETTE = listOf(
@@ -212,8 +232,9 @@ object SteamTouchBindings {
 
     internal fun releaseCachedIcons() {
         if (bitmapCache.isInitialized()) cache.evictAll()
+        missing.clear()
     }
-    private val missing = HashSet<String>()
+    private val missing = IconMissCache()
 
     fun libraryDir(context: Context) = File(SteamTouchConfig.steamRoot(context), "tenfoot/resource/images/library/controller/binding_icons")
 
@@ -233,6 +254,7 @@ object SteamTouchBindings {
     }
 
     fun icon(context: Context, appId: Int, name: String, size: Int = 128): Bitmap? {
+        if (size <= 0) return null
         val key = "$appId/$name/$size"
         cache.get(key)?.let { return it }
         if (key in missing) return null
@@ -244,11 +266,12 @@ object SteamTouchBindings {
             while (bounds.outWidth / (sample * 2) >= size) sample *= 2
             BitmapFactory.decodeFile(it.path, BitmapFactory.Options().apply { inSampleSize = sample })
         }
-        if (bitmap == null) missing += key else cache.put(key, bitmap)
+        if (bitmap == null) missing.remember(key) else cache.put(key, bitmap)
         return bitmap
     }
 
-    fun cachedIcon(appId: Int, name: String, size: Int = 128): Bitmap? = cache.get("$appId/$name/$size")
+    fun cachedIcon(appId: Int, name: String, size: Int = 128): Bitmap? =
+        if (size <= 0 || !bitmapCache.isInitialized()) null else cache.get("$appId/$name/$size")
 
     fun iconNames(context: Context, appId: Int): List<String> {
         val own = gameIconsDir(context, appId)?.list()?.filter { it.endsWith(".png", true) }?.sorted().orEmpty()
