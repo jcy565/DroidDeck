@@ -275,6 +275,65 @@ esac
         self.assertRegex(upload['uses'], r'^actions/upload-artifact@[a-f0-9]{40}\Z')
         self.assertNotIn('continue-on-error', build)
 
+    def test_private_file_and_agent_manifest_boundaries(self):
+        from xml.etree import ElementTree as ET
+
+        android = '{http://schemas.android.com/apk/res/android}'
+        root = ET.parse(ROOT / 'app/src/main/AndroidManifest.xml').getroot()
+        app = root.find('application')
+        self.assertIsNotNone(app)
+        self.assertEqual(app.get(android + 'allowBackup'), 'false')
+
+        def component(tag, name):
+            matches = [node for node in app.findall(tag)
+                       if node.get(android + 'name') == name]
+            self.assertEqual(len(matches), 1, name)
+            return matches[0]
+
+        logs = component('provider', 'androidx.core.content.FileProvider')
+        self.assertEqual(logs.get(android + 'exported'), 'false')
+        self.assertEqual(logs.get(android + 'grantUriPermissions'), 'true')
+        self.assertEqual(logs.get(android + 'authorities'), '${applicationId}.logs')
+        self.assertEqual(logs.find('meta-data').get(android + 'resource'), '@xml/log_share_paths')
+        paths = ET.parse(ROOT / 'app/src/main/res/xml/log_share_paths.xml').getroot()
+        self.assertEqual([(child.tag, child.get('path')) for child in paths],
+                         [('cache-path', 'share/')])
+        docs = component('provider', '.files.AppFilesProvider')
+        self.assertEqual(docs.get(android + 'permission'), 'android.permission.MANAGE_DOCUMENTS')
+        self.assertEqual(docs.get(android + 'authorities'), '${applicationId}.documents')
+        for tag, name in (('provider', '.agent.AgentBridgeProvider'),
+                          ('receiver', '.agent.AgentCallReceiver'),
+                          ('activity', '.agent.AgentStartActivity')):
+            node = component(tag, name)
+            self.assertEqual(node.get(android + 'permission'), 'android.permission.DUMP', name)
+            if tag == 'provider':
+                self.assertEqual(node.get(android + 'grantUriPermissions'), 'false')
+                self.assertEqual(node.get(android + 'authorities'), '${applicationId}.agent')
+        for tag, name in (('activity', '.sync.SyncthingWebActivity'),
+                          ('activity', '.files.FileManagerActivity'),
+                          ('activity', '.files.FilePickerActivity'),
+                          ('activity', '.stores.StoreLoginActivity'),
+                          ('activity', '.stores.xbox.XboxLoginActivity'),
+                          ('service', '.stores.xbox.XboxCloudTokenService'),
+                          ('service', '.sync.SyncthingService'),
+                          ('service', '.runtime.RuntimeInstallService')):
+            self.assertEqual(component(tag, name).get(android + 'exported'), 'false', name)
+
+    def test_network_cleartext_exception_stays_loopback_only(self):
+        from xml.etree import ElementTree as ET
+
+        root = ET.parse(ROOT / 'app/src/main/res/xml/network_security_config.xml').getroot()
+        self.assertEqual(root.tag, 'network-security-config')
+        self.assertEqual(len(root), 1)
+        config = root[0]
+        self.assertEqual(config.tag, 'domain-config')
+        self.assertEqual(config.attrib, {'cleartextTrafficPermitted': 'true'})
+        self.assertEqual(len(config), 2)
+        self.assertEqual({node.text.strip() for node in config}, {'127.0.0.1', 'localhost'})
+        for node in config:
+            self.assertEqual(node.tag, 'domain')
+            self.assertEqual(node.attrib, {'includeSubdomains': 'false'})
+
     def test_ai_ci_worker_recycling_keeps_unfiltered_test_gate(self):
         gradle = (ROOT / 'app/build.gradle').read_text()
         self.assertRegex(
