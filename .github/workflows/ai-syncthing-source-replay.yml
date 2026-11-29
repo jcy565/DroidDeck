@@ -1,0 +1,75 @@
+name: AI reviewed Syncthing source replay
+on:
+  push:
+    branches: [ai-independent-apk-verification-next]
+    paths:
+      - '.github/workflows/ai-syncthing-source-replay.yml'
+      - 'tools/ci/replay_reviewed_syncthing.py'
+      - 'docs/AI_SYNCTHING_REVIEWED_CANDIDATE.json'
+permissions:
+  contents: read
+  actions: read
+jobs:
+  replay:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    env:
+      GOTOOLCHAIN: go1.27.4
+      GOSUMDB: sum.golang.org
+      GOPROXY: https://proxy.golang.org
+      GOPRIVATE: ''
+      GONOSUMDB: ''
+      GONOPROXY: ''
+      GOWORK: 'off'
+      GOFLAGS: '-mod=readonly'
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          persist-credentials: false
+      - name: Obtain the exact reviewed report
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          mkdir -p audit
+          gh api "repos/$GITHUB_REPOSITORY/actions/artifacts/15294933199/zip" > "$RUNNER_TEMP/reviewed.zip"
+          echo "5eb09d4eda2853aedffbeb9388d37011e146f2a8e012d38e427ce164260739e6  $RUNNER_TEMP/reviewed.zip" | sha256sum -c -
+      - name: Verify baseline and replay into disposable source
+        run: |
+          set -euo pipefail
+          git submodule update --init --recursive tools/syncthing/syncthing-android
+          fork=tools/syncthing/syncthing-android
+          src="$fork/syncthing/src/github.com/syncthing/syncthing"
+          test "$(git -C "$fork" rev-parse HEAD)" = f8819078e7dec1e8a954eec839febd9f7385294e
+          python3 tools/ci/replay_reviewed_syncthing.py "$src" "$RUNNER_TEMP/reviewed.zip" docs/AI_SYNCTHING_REVIEWED_CANDIDATE.json "$RUNNER_TEMP/reviewed-source" | tee audit/replay.log
+          git -C "$src" diff --exit-code
+      - name: Recheck exact module graph and advisory gate
+        run: |
+          set -euo pipefail
+          export GOPATH="$RUNNER_TEMP/replay-go"
+          export GOMODCACHE="$GOPATH/pkg/mod"
+          src="$RUNNER_TEMP/reviewed-source"
+          (
+            cd "$src"
+            test "$(go env GOVERSION)" = "$GOTOOLCHAIN"
+            go mod download
+            go mod verify
+          ) | tee audit/module-verification.log
+          (cd "$src"; GOOS=android GOARCH=arm64 go mod graph) > audit/module-edges.txt
+          echo "b7ecfbe7e75dc023973fa82849c7668ea4d09dec0fae185bce74e280c89b2303  audit/module-edges.txt" | sha256sum -c -
+          (cd "$src"; GOOS=android GOARCH=arm64 go list -m -json all) > audit/modules.jsonstream
+          python3 tools/ci/go_osv_audit.py audit/modules.jsonstream "$GOTOOLCHAIN" "$GITHUB_SHA" audit/go-osv.json
+          (cd "$src"; sha256sum go.mod go.sum internal/blob/s3/s3.go) > audit/source-sha256.txt
+          python3 - <<'PY'
+          import json, pathlib
+          expected = json.loads(pathlib.Path('docs/AI_SYNCTHING_REVIEWED_CANDIDATE.json').read_text())['candidate_sha256']
+          actual = {path: digest for digest, path in (line.split() for line in pathlib.Path('audit/source-sha256.txt').read_text().splitlines())}
+          if actual != expected:
+              raise SystemExit('Replayed source changed during dependency verification')
+          PY
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        if: always()
+        with:
+          name: ai-syncthing-source-replay-report
+          path: audit/
+          if-no-files-found: warn
