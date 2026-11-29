@@ -187,6 +187,38 @@ class GamePatchTest {
         assertEquals(listOf(file), root.listFiles()!!.toList())
     }
 
+    @Test fun oversizedBackupDirectoryReportsIncompleteHistoryWithoutDeleting() {
+        val root = temp.newFolder()
+        val backups = temp.newFolder()
+        val file = root.resolve("game.ini").apply { writeText("x=1") }
+        val backup = GamePatchStore.apply(root, file.name, file.readBytes(), "x=2".toByteArray(), backups)
+        repeat(GamePatchStore.HISTORY_ENTRY_LIMIT) { backups.resolve("unrelated-$it").createNewFile() }
+        val result = GamePatchStore.history(root, file.name, backups)
+        assertNull(result.restorable)
+        assertTrue(result.status.contains("모든 백업을 확인하지 못했습니다"))
+        assertTrue(backup.isFile)
+        assertEquals(GamePatchStore.HISTORY_ENTRY_LIMIT + 1, backups.list()!!.size)
+        assertEquals("x=2", file.readText())
+    }
+
+    @Test fun backupReadBudgetReportsIncompleteHistoryAndPreservesOlderBackup() {
+        val root = temp.newFolder()
+        val backups = temp.newFolder()
+        val file = root.resolve("game.ini").apply { writeText("x=1") }
+        val backup = GamePatchStore.apply(root, file.name, file.readBytes(), "x=2".toByteArray(), backups)
+        assertTrue(backup.setLastModified(100000L))
+        repeat(GamePatchStore.HISTORY_READ_LIMIT) {
+            val invalid = backups.resolve("ddpatch-invalid-$it.bak").apply { writeText("invalid") }
+            assertTrue(invalid.setLastModified(200000L))
+        }
+        val result = GamePatchStore.history(root, file.name, backups)
+        assertNull(result.restorable)
+        assertTrue(result.status.contains("모든 백업을 확인하지 못했습니다"))
+        assertTrue(backup.isFile)
+        assertEquals(GamePatchStore.HISTORY_READ_LIMIT + 1, backups.list()!!.size)
+        assertEquals("x=2", file.readText())
+    }
+
     @Test fun backupEnumerationCanStopWhenSessionStarts() {
         val root = temp.newFolder()
         val backups = temp.newFolder()

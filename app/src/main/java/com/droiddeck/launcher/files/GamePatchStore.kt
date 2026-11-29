@@ -11,6 +11,9 @@ internal object GamePatchStore {
     private const val LIMIT = 1024 * 1024
     private const val BACKUP_LIMIT = LIMIT + 196608
     private const val CHECKSUM_BYTES = 32
+    internal const val HISTORY_ENTRY_LIMIT = 2048
+    internal const val HISTORY_READ_LIMIT = 128
+    private const val HISTORY_INCOMPLETE = "백업 검색 한도에 도달했습니다. 모든 백업을 확인하지 못했습니다. 백업은 삭제하지 않았습니다."
     val extensions = setOf("ini", "cfg", "json", "xml", "csv", "tsv", "txt", "po", "yaml", "yml")
     data class Backup(val relativePath: String, val original: ByteArray, val appliedHash: String)
     private fun digest(bytes: ByteArray) = MessageDigest.getInstance("SHA-256").digest(bytes)
@@ -150,17 +153,26 @@ internal object GamePatchStore {
         val currentHash = hash(read(file, checkpoint))
         checkpoint()
         if (!backupDir.isDirectory || Files.isSymbolicLink(backupDir.toPath())) return History(null, "")
-        val candidates = Files.newDirectoryStream(backupDir.toPath()).use { entries ->
-            entries.mapNotNull { path ->
+        val candidates = mutableListOf<File>()
+        Files.newDirectoryStream(backupDir.toPath()).use { entries ->
+            var visited = 0
+            for (path in entries) {
                 checkpoint()
+                // Count unrelated entries too. An incomplete directory scan cannot
+                // reliably establish which backup is newest.
+                if (++visited > HISTORY_ENTRY_LIMIT) return History(null, HISTORY_INCOMPLETE)
                 val candidate = path.toFile()
-                candidate.takeIf { it.name.startsWith("ddpatch-") && it.extension == "bak" &&
-                    Files.isRegularFile(path, NOFOLLOW_LINKS) && it.length() <= BACKUP_LIMIT }
+                if (candidate.name.startsWith("ddpatch-") && candidate.extension == "bak" &&
+                    Files.isRegularFile(path, NOFOLLOW_LINKS) && candidate.length() <= BACKUP_LIMIT) {
+                    candidates.add(candidate)
+                }
             }
-        }.sortedByDescending { it.lastModified() }
+        }
+        candidates.sortByDescending { it.lastModified() }
         var status = ""
-        for (candidate in candidates) {
+        for ((index, candidate) in candidates.withIndex()) {
             checkpoint()
+            if (index >= HISTORY_READ_LIMIT) return History(null, HISTORY_INCOMPLETE)
             // A cancelled or budget-blocked read is not a corrupt backup.
             var checkpointFailure: Exception? = null
             val record = try {
