@@ -87,6 +87,27 @@ jobs:
           grep -E '^Pkg.Revision[[:space:]]*=[[:space:]]*30[.]0[.]16248370$' "$ndk/source.properties"
           (cd "$src"; go list -deps -tags noupgrade -json ./cmd/syncthing) > audit/android-package-graph.jsonstream
           sha256sum audit/android-package-graph.jsonstream > audit/android-package-graph-sha256.txt
+      - name: Official Go source vulnerability analysis (additional evidence only)
+        if: always() && steps.prepare.outcome == 'success'
+        run: |
+          set -euo pipefail
+          src=tools/syncthing/syncthing-android/syncthing/src/github.com/syncthing/syncthing
+          export GOPATH="$RUNNER_TEMP/go-candidate"
+          export GOMODCACHE="$GOPATH/pkg/mod"
+          export GOCACHE="$GOPATH/compile"
+          export GOBIN="$RUNNER_TEMP/go-audit-bin"
+          mkdir -p "$GOBIN"
+          GOOS=linux GOARCH=amd64 go install golang.org/x/vuln/cmd/govulncheck@v1.10.0
+          go version -m "$GOBIN/govulncheck" > audit/govulncheck-build-info.txt
+          export GOOS=android GOARCH=arm64 CGO_ENABLED=1
+          export CC="$ANDROID_HOME/ndk/30.0.16248370/toolchains/llvm/prebuilt/linux-x86_64/bin/aarch64-linux-android26-clang"
+          test -x "$CC"
+          (
+            cd "$src"
+            test "$(go env GOVERSION)" = "$GOTOOLCHAIN"
+            "$GOBIN/govulncheck" -mode=source -tags=noupgrade -show=verbose ./cmd/syncthing
+          ) 2>&1 | tee audit/govulncheck-android-source.log
+          sha256sum -c audit/candidate-input-sha256.txt
       - name: Test candidate protocol configuration and file operations on host
         if: always() && steps.prepare.outcome == 'success'
         run: |
