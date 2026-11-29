@@ -1,0 +1,38 @@
+{
+  "schema": 1,
+  "purpose": "Reviewed isolated Syncthing source candidate; not release authorization",
+  "source_commit": "f111690319db6d759980ed2f0acb4d246ff0be16",
+  "workflow_run": 46223912898,
+  "job": 141224550410,
+  "report_artifact": 15294933199,
+  "report_zip_sha256": "5eb09d4eda2853aedffbeb9388d37011e146f2a8e012d38e427ce164260739e6",
+  "fork_commit": "f8819078e7dec1e8a954eec839febd9f7385294e",
+  "syncthing_commit": "d6d0181f7d466381c4b39ec8fd944c364f939b32",
+  "go_toolchain": "go1.27.4",
+  "ndk": "30.0.16248370",
+  "android_api": 26,
+  "baseline_sha256": {
+    "go.mod": "71085a8e41ebd33ff833b613e220b2c72bab50c305b7c472a5df99b539167cdd",
+    "go.sum": "888fbbfff111555b58ab8abd4e5c931d315cc14fdc0bada31ae1fd5829c858d0"
+  },
+  "patch_sha256": {
+    "candidate-dependency.diff": "5ab59b05c7932f505882d0e70ea8b62e53f67724431588a44c959d2e9d32984b",
+    "aws-v2-source.diff": "866ff1e70c8081340323fdd8b74b6d5306e00221377e16ec6aa3e2ff05862392"
+  },
+  "candidate_sha256": {
+    "go.mod": "c3963aef912c4ddf60c4e32ddf860fe0357ba03eb3b39eaa00cdafb610b9cb96",
+    "go.sum": "9d6f06a35a031bcb939ff6bf9cb8f0696d3fe06382ea64e5f8887e38ebb163aa",
+    "internal/blob/s3/s3.go": "f421b8b9b5f8fb6cc9f8e8c86bacde2cf5cedcd439507f83d4813e5ee0d384c9"
+  },
+  "module_edges_sha256": "b7ecfbe7e75dc023973fa82849c7668ea4d09dec0fae185bce74e280c89b2303",
+  "advisory_scan": {
+    "coordinates": 227,
+    "affected": 0,
+    "complete": true,
+    "main_module_version_scanned": false
+  },
+  "production_integration_verified": false,
+  "native_binary_verified": false,
+  "device_acceptance_verified": false,
+  "release_approved": false
+}
