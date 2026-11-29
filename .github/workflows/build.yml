@@ -634,6 +634,28 @@ jobs:
           test -f app/src/main/assets/venus/libvulkan_virtio.so
           rm venus.tzst
 
+      - name: Record independent Syncthing packaging input evidence
+        if: startsWith(github.ref_name, 'ai-')
+        env:
+          SYNCTHING_SOURCE: ${{ steps.syncthing-src.outputs.commit }}
+          SYNCTHING_CACHE_HIT: ${{ steps.syncthing.outputs.cache-hit }}
+        run: |
+          set -euo pipefail
+          python3 -m unittest discover -s tools/ci -p test_syncthing_packaging_evidence.py -v
+          mkdir -p app/build/syncthing-packaging-evidence
+          report=app/build/syncthing-packaging-evidence
+          python3 tools/ci/syncthing_packaging_evidence.py record-input \
+            app/src/main/jniLibs/arm64-v8a/libsyncthingnative.so "$SYNCTHING_SOURCE" > "$report/input.json"
+          {
+            printf 'build_commit=%s\n' "$(git rev-parse HEAD)"
+            printf 'build_tree=%s\n' "$(git rev-parse 'HEAD^{tree}')"
+            printf 'syncthing_source=%s\n' "$SYNCTHING_SOURCE"
+            printf 'syncthing_fork=%s\n' "$(git -C tools/syncthing/syncthing-android rev-parse HEAD)"
+            printf 'cache_hit=%s\n' "$SYNCTHING_CACHE_HIT"
+            printf 'ndk_version=%s\n' "$NDK_VERSION"
+            sha256sum tools/syncthing/build.sh tools/syncthing/syncthing-android/gradle/libs.versions.toml
+          } > "$report/build-context.txt"
+
       - name: Build
         id: build
         env:
@@ -646,6 +668,27 @@ jobs:
           ./gradlew assembleRelease --console=plain -PndkVersion="$NDK_VERSION" 2>&1 | tee /tmp/build.log
           python3 tools/release/check_session_assets.py app/build/outputs/apk/release/app-release.apk
           python3 tools/release/runtime_inputs.py apk app/build/outputs/apk/release/app-release.apk
+
+      - name: Record packaged Syncthing evidence
+        if: startsWith(github.ref_name, 'ai-')
+        env:
+          SYNCTHING_SOURCE: ${{ steps.syncthing-src.outputs.commit }}
+        run: |
+          set -euo pipefail
+          report=app/build/syncthing-packaging-evidence
+          python3 tools/ci/syncthing_packaging_evidence.py compare-packaged \
+            app/build/outputs/apk/release/app-release.apk "$report/input.json" "$SYNCTHING_SOURCE" > "$report/packaged.json"
+          sha256sum app/build/outputs/apk/release/app-release.apk > "$report/apk-sha256.txt"
+          cat "$report/packaged.json"
+
+      - name: Preserve independent Syncthing packaging diagnostics
+        if: always() && startsWith(github.ref_name, 'ai-')
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        with:
+          name: syncthing-packaging-evidence
+          path: app/build/syncthing-packaging-evidence/
+          if-no-files-found: warn
+          retention-days: 30
 
       - name: Check the store engines' library
         run: |
