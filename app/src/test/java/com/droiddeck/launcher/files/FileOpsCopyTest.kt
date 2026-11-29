@@ -204,4 +204,29 @@ class FileOpsCopyTest {
         assertTrue(source.isDirectory)
         assertEquals("original", destination.readText())
     }
+
+    @Test fun typedNamesCannotEscapeTheSelectedDirectory() {
+        val parent = tmp.newFolder("parent")
+        val source = File(parent, "source").apply { writeText("keep") }
+        for (name in listOf("", " ", ".", "..", "../outside", "nested/child", "nested\\child", "bad\u0000name")) {
+            assertFalse(FileOps.renameEntry(source, name))
+            assertFalse(FileOps.createChildDirectory(parent, name))
+        }
+        assertEquals("keep", source.readText())
+        assertEquals(setOf("source"), parent.list()!!.toSet())
+        assertFalse(File(tmp.root, "outside").exists())
+    }
+
+    @Test fun typedRenameAndDirectoryCreationPreserveExistingEntries() {
+        val source = tmp.newFile("source").apply { writeText("source") }
+        val existing = tmp.newFile("existing").apply { writeText("keep") }
+        assertFalse(FileOps.renameEntry(source, "existing"))
+        assertFalse(FileOps.createChildDirectory(tmp.root, "existing"))
+        assertEquals("source", source.readText())
+        assertEquals("keep", existing.readText())
+        assertTrue(FileOps.renameEntry(source, "새 파일.txt"))
+        assertEquals("source", File(tmp.root, "새 파일.txt").readText())
+        assertTrue(FileOps.createChildDirectory(tmp.root, "새 폴더"))
+        assertTrue(File(tmp.root, "새 폴더").isDirectory)
+    }
 }
