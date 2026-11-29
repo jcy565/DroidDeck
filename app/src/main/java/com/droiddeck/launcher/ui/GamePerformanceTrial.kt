@@ -26,21 +26,23 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import java.util.Locale
 
-internal class TrialDatabase(context: Context, name: String = "game-trials.db") : SQLiteOpenHelper(context, name, null, 3) {
+internal class TrialDatabase(context: Context, name: String = "game-trials.db") : SQLiteOpenHelper(context, name, null, 4) {
     override fun onCreate(db: SQLiteDatabase) {
         db.execSQL("""CREATE TABLE trial (id INTEGER PRIMARY KEY, game TEXT NOT NULL,
             model TEXT NOT NULL, scene TEXT, gpu TEXT, driver TEXT, proton TEXT, width INTEGER, height INTEGER,
             recorded INTEGER NOT NULL, frames INTEGER NOT NULL, fps REAL NOT NULL, p95 REAL NOT NULL,
-            coverage_version INTEGER NOT NULL DEFAULT 0)""")
+            coverage_version INTEGER NOT NULL DEFAULT 0, os_build TEXT)""")
     }
     override fun onUpgrade(db: SQLiteDatabase, oldVersion: Int, newVersion: Int) {
-        require(oldVersion in 1..2 && newVersion == 3)
+        require(oldVersion in 1..3 && newVersion == 4)
         if (oldVersion == 1) db.execSQL("ALTER TABLE trial ADD COLUMN scene TEXT")
-        db.execSQL("ALTER TABLE trial ADD COLUMN coverage_version INTEGER NOT NULL DEFAULT 0")
+        if (oldVersion < 3) db.execSQL("ALTER TABLE trial ADD COLUMN coverage_version INTEGER NOT NULL DEFAULT 0")
+        db.execSQL("ALTER TABLE trial ADD COLUMN os_build TEXT")
     }
 
     fun record(values: ContentValues): String {
-        val stable = ContentValues(values)
+        val osBuild = Build.FINGERPRINT?.takeIf { it.isNotBlank() && it != Build.UNKNOWN }
+        val stable = ContentValues(values).apply { put("os_build", osBuild) }
         val sample = OptimizationComparison.Sample(requireNotNull(stable.getAsString("game")),
             requireNotNull(stable.getAsString("model")), requireNotNull(stable.getAsString("scene")),
             requireNotNull(stable.getAsInteger("width")), requireNotNull(stable.getAsInteger("height")),
@@ -52,8 +54,8 @@ internal class TrialDatabase(context: Context, name: String = "game-trials.db") 
         val db = writableDatabase
         db.beginTransaction()
         try {
-            val previous = db.rawQuery("SELECT fps, p95, gpu, driver, proton FROM trial WHERE game=? AND model=? AND scene=? AND width=? AND height=? AND coverage_version=1 ORDER BY id DESC LIMIT 1",
-                arrayOf(sample.gameId, sample.deviceId, sample.scene, sample.outputWidth.toString(), sample.outputHeight.toString())).use {
+            val previous = if (osBuild == null) null else db.rawQuery("SELECT fps, p95, gpu, driver, proton FROM trial WHERE game=? AND model=? AND scene=? AND width=? AND height=? AND os_build=? AND coverage_version=1 ORDER BY id DESC LIMIT 1",
+                arrayOf(sample.gameId, sample.deviceId, sample.scene, sample.outputWidth.toString(), sample.outputHeight.toString(), osBuild)).use {
                 if (it.moveToFirst()) sample.copy(fps = it.getDouble(0), p95Ms = it.getDouble(1)) to
                     runtimeLabel(it.getString(2), it.getString(3), it.getString(4)) else null
             }
@@ -63,7 +65,8 @@ internal class TrialDatabase(context: Context, name: String = "game-trials.db") 
             return listOfNotNull(previous?.let { "이전  " + format(it.first.fps, it.first.p95Ms) + "\n" + it.second },
                 "이번  " + format(sample.fps, sample.p95Ms) + "\n" +
                     runtimeLabel(stable.getAsString("gpu"), stable.getAsString("driver"), stable.getAsString("proton")),
-                previous?.let { OptimizationComparison.describe(OptimizationComparison.compare(it.first, sample)) } ?: "같은 장면과 출력 해상도의 첫 검증된 측정입니다.").joinToString("\n")
+                previous?.let { OptimizationComparison.describe(OptimizationComparison.compare(it.first, sample)) } ?: if (osBuild == null) "OS 빌드를 확인할 수 없어 이번 측정만 기록했습니다."
+                else "같은 OS 빌드, 장면, 출력 해상도의 첫 검증된 측정입니다.").joinToString("\n")
         } finally { db.endTransaction() }
     }
 

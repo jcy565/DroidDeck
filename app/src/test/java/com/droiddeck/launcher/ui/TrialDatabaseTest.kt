@@ -42,16 +42,17 @@ class TrialDatabaseTest {
         put("coverage_version", 1)
     }
 
-    @Test fun realHelperMigratesBothLegacyVersionsAndPreservesRecords() {
-        for (version in 1..2) {
+    @Test fun realHelperMigratesAllLegacyVersionsAndPreservesRecords() {
+        for (version in 1..3) {
             context.deleteDatabase(name)
             context.openOrCreateDatabase(name, Context.MODE_PRIVATE, null).use { db ->
-                val sceneColumn = if (version == 2) "scene TEXT," else ""
+                val sceneColumn = if (version >= 2) "scene TEXT," else ""
+                val coverageColumn = if (version == 3) ", coverage_version INTEGER NOT NULL DEFAULT 0" else ""
                 db.execSQL("""CREATE TABLE trial (id INTEGER PRIMARY KEY, game TEXT NOT NULL,
                     model TEXT NOT NULL, $sceneColumn gpu TEXT, driver TEXT, proton TEXT, width INTEGER, height INTEGER,
-                    recorded INTEGER NOT NULL, frames INTEGER NOT NULL, fps REAL NOT NULL, p95 REAL NOT NULL)""")
+                    recorded INTEGER NOT NULL, frames INTEGER NOT NULL, fps REAL NOT NULL, p95 REAL NOT NULL$coverageColumn)""")
                 val legacy = values(900.0).apply {
-                    remove("coverage_version")
+                    if (version < 3) remove("coverage_version")
                     if (version == 1) remove("scene")
                 }
                 db.insertOrThrow("trial", null, legacy)
@@ -66,15 +67,26 @@ class TrialDatabaseTest {
                 assertTrue(report.contains("Turnip A"))
                 assertTrue(report.contains("Turnip B"))
                 assertFalse(report.contains("900.0 FPS"))
-                assertEquals(3, history.writableDatabase.version)
+                assertEquals(4, history.writableDatabase.version)
                 history.writableDatabase.rawQuery("SELECT coverage_version FROM trial ORDER BY id", null).use {
                     val versions = mutableListOf<Int>()
                     while (it.moveToNext()) versions.add(it.getInt(0))
-                    assertEquals(listOf(0, 1, 1), versions)
+                    assertEquals(listOf(if (version == 3) 1 else 0, 1, 1), versions)
                 }
             } finally {
                 history.close()
             }
+        }
+    }
+
+    @Test fun differentSystemBuildIsRetainedButNotCompared() {
+        TrialDatabase(context, name).use { history ->
+            history.record(values(42.0))
+            history.writableDatabase.execSQL("UPDATE trial SET os_build='different-system-build'")
+            val first = history.record(values(55.0))
+            assertTrue(first.contains("첫 검증된 측정"))
+            assertFalse(first.contains("42.0 FPS"))
+            assertTrue(history.record(values(60.0)).contains("55.0 FPS"))
         }
     }
 

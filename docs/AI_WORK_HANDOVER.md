@@ -863,3 +863,7 @@ Source review found that GamePatchStore compared the target bytes before its fin
 
 ### Preserve game names in natural-language configuration requests (2026-11-29 KST)
 - Consolidated numeric target parsing so the game name RE7 in ‘RE7 900p’ does not add a spurious requested target. Reject negative resolution requests. Included both examples in the configuration regression. First full CI 46225585807 reached the normal reviewed native build; followup will fast-forward after the pinned build finishes. Quota unavailable.
+
+
+### Performance comparisons scoped to the observed Android system build (2026-11-29 KST)
+- Persist local OS build identity for new measurements, select baselines with the same known build as well as game/model/scene/output, and label unidentifiable environments. Preserve legacy v1/v2/v3 rows on migration without manufacturing OS identity. Added Robolectric migration and different-system baseline regression. Exercised actual DDL and selection SQL on host SQLite for all three versions; Android execution pending. The original full integration job has now successfully built and audited the vendored Syncthing input and is running Gradle. Quota unavailable.
