@@ -120,6 +120,11 @@ class CiChecksTest(unittest.TestCase):
         gate = jobs['checks']
         self.assertEqual(gate['name'], 'Compile and test APK')
         self.assertEqual(set(gate['needs']), {'build', 'python-tests'})
+        # Deliberately unrequested builds must not report a failed aggregate.
+        # For every requested build, keep the original fail-closed result check.
+        source_gate = jobs['source']['if']
+        self.assertTrue(source_gate.startswith("${{ ") and source_gate.endswith(" }}"))
+        self.assertEqual(gate['if'], "${{ !cancelled() && " + source_gate[4:])
         self.assertIn('!cancelled()', gate['if'])
         for build, python in itertools.product(('success', 'failure', 'cancelled', 'skipped'), repeat=2):
             with self.subTest(build=build, python=python):
