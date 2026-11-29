@@ -1,6 +1,7 @@
 package com.droiddeck.launcher.ui
 
 import android.view.KeyEvent
+import androidx.compose.runtime.snapshots.Snapshot
 import androidx.compose.ui.text.TextRange
 import androidx.compose.ui.text.input.CommitTextCommand
 import androidx.compose.ui.text.input.DeleteAllCommand
@@ -11,6 +12,7 @@ import androidx.compose.ui.text.input.TextFieldValue
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
+import org.junit.After
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
@@ -20,6 +22,13 @@ import org.robolectric.annotation.Config
 // These input-model tests need no launcher process-wide services or sockets.
 @Config(manifest = Config.NONE, application = android.app.Application::class)
 class BottomScreenTypingTest {
+    @After fun finishSnapshotChanges() {
+        // Complete state changes made outside a composition before the
+        // Robolectric sandbox is torn down. A Compose test may have installed
+        // global snapshot observers earlier in the same test worker.
+        Snapshot.sendApplyNotifications()
+    }
+
     @Test fun editsReplaceTheWholeFieldAndKeepTheCursor() {
         val edits = TypingRequest.editsFor(TextFieldValue("fall", TextRange(2, 4)))
         assertEquals(3, edits.size)
