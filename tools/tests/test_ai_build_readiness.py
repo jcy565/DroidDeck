@@ -1,4 +1,4 @@
-"""Static regression guards for the independent manual APK build route."""
+"""Static regression guards for the independent explicit APK build route."""
 import json
 import re
 import unittest
@@ -13,11 +13,25 @@ class IndependentBuildReadinessTest(unittest.TestCase):
         self.workflow = (ROOT / ".github/workflows/build.yml").read_text(encoding="utf-8")
         self.gradle = (ROOT / "app/build.gradle").read_text(encoding="utf-8")
 
-    def test_manual_only_and_ocr_enabled(self):
+    def test_explicit_build_only_and_ocr_enabled(self):
         push = re.search(r"(?m)^  push:\n    branches: \[([^\n]+)\]", self.workflow)
         self.assertIsNotNone(push)
-        self.assertNotIn(BRANCH, [v.strip() for v in push.group(1).split(",")])
+        self.assertIn(BRANCH, [v.strip() for v in push.group(1).split(",")])
         self.assertIn("  workflow_dispatch:\n", self.workflow)
+        source = re.search(r"(?ms)^  source:\n(.*?)(?=^  [\w-]+:\n|\Z)", self.workflow)
+        self.assertIsNotNone(source)
+        gate = re.search(r"(?m)^    if: (.+)$", source.group(1))
+        self.assertIsNotNone(gate)
+        # Require the actual compound condition, not merely the presence of
+        # the branch name and marker in unrelated parts of the expression.
+        condition = re.fullmatch(
+            r"\$\{\{ \(github\.event_name != 'pull_request' \|\| !github\.event\.pull_request\.draft\) && "
+            r"\(github\.event_name != 'push' \|\| !contains\(fromJSON\('([^']+)'\), github\.ref_name\) "
+            r"\|\| contains\(github\.event\.head_commit\.message, '\[build apk\]'\)\) \}\}",
+            gate.group(1),
+        )
+        self.assertIsNotNone(condition)
+        self.assertIn(BRANCH, json.loads(condition.group(1)))
         ocr = re.search(r"ORG_GRADLE_PROJECT_experimentalImageOcr: .*?fromJSON\('([^']+)'\)", self.workflow)
         self.assertIsNotNone(ocr)
         self.assertIn(BRANCH, json.loads(ocr.group(1)))
