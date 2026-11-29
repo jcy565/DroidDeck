@@ -466,4 +466,16 @@ class GamePatchTest {
         assertEquals(listOf("FrameRateLimit"), capped.changes.map { it.key })
         assertThrows(IllegalArgumentException::class.java) { LocalGameAdvisor.optimize(ini.replace("=0.0", "=24"), "배터리") }
     }
+
+    @Test fun distinguishesAndroidMemoryLimiterFromGeneralLowMemory() {
+        val report = LocalGameAdvisor.diagnose("reason OTHER description MemoryLimiter:AnonSwap")
+        assertTrue(report.contains("앱 메모리 제한"))
+        assertTrue(report.contains("종료 원인을 확정하지 않습니다"))
+        assertFalse(report.contains("메모리 부족 종료 기록"))
+        assertTrue(LocalGameAdvisor.diagnose("reason LOW_MEMORY").contains("메모리 부족 종료 기록"))
+        assertFalse(LocalGameAdvisor.diagnose("reason LOW_MEMORY").contains("앱 메모리 제한"))
+        val combined = LocalGameAdvisor.diagnose("reason LOW_MEMORY\nMemoryLimiter:AnonSwap")
+        assertTrue(combined.contains("앱 메모리 제한"))
+        assertTrue(combined.contains("메모리 부족 종료 기록"))
+    }
 }
