@@ -77,13 +77,17 @@ object FileOps {
             return false
         }
         if (src.isDirectory) {
+            // A failed enumeration is not an empty folder. Never report a
+            // successful copy (or let move delete the source) in that case.
+            val children = src.list() ?: return false
+            if (dst.exists() && !dst.isDirectory) return false
             val created = if (dst.exists()) false else {
                 if (!dst.mkdirs()) return false
                 true
             }
             try {
                 var allOk = true
-                src.list()?.forEach { name ->
+                children.forEach { name ->
                     if (!copyWithProgress(File(src, name), File(dst, name), done, total, progress, isCancelled)) {
                         Log.e(TAG, "Failed to copy: ${File(src, name)}")
                         allOk = false
