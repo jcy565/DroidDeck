@@ -1,0 +1,126 @@
+name: AI Syncthing clean provenance audit
+on:
+  workflow_dispatch:
+  push:
+    branches: [ai-independent-apk-verification-next]
+    paths:
+      - '.github/workflows/ai-syncthing-provenance-audit.yml'
+permissions:
+  contents: read
+  actions: read
+jobs:
+  reproduce:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 35
+    env:
+      NDK_VERSION: '30.0.16248370'
+      HISTORICAL_SOURCE: '1340f0920e0c7bc5178fec0186390e01bf2e113d'
+      GO_VERSION: '1.27.1'
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          ref: '1340f0920e0c7bc5178fec0186390e01bf2e113d'
+          persist-credentials: false
+      - name: Obtain fixed historical APK for read-only comparison
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          mkdir -p audit
+          gh api "repos/${GITHUB_REPOSITORY}/actions/artifacts/15285569969/zip" > audit/historical.zip
+          echo 'ff71c03d4cec0ecf8ecd8b8da10f691ba6e2eeb8cb4690bd319cd150bc2068e3  audit/historical.zip' | sha256sum -c -
+          python3 - <<'PY'
+          import hashlib, io, json, pathlib, zipfile
+          with zipfile.ZipFile('audit/historical.zip') as z:
+              members = [m for m in z.infolist() if pathlib.PurePosixPath(m.filename).name == 'app-release.apk']
+              if len(members) != 1 or members[0].file_size > 256 * 1024**2:
+                  raise ValueError('Unexpected APK artifact')
+              apk = z.read(members[0])
+          if hashlib.sha256(apk).hexdigest() != 'a810b62659f34abb90eb5756c3f18e1ace550c1c45f9314f2e0f613a3d31577d':
+              raise ValueError('Historical APK digest mismatch')
+          with zipfile.ZipFile(io.BytesIO(apk)) as z:
+              members = [m for m in z.infolist() if m.filename == 'lib/arm64-v8a/libsyncthingnative.so']
+              if len(members) != 1 or members[0].file_size > 128 * 1024**2:
+                  raise ValueError('Unexpected Syncthing member')
+              with z.open(members[0]) as f:
+                  digest = hashlib.file_digest(f, 'sha256').hexdigest()
+              record = dict(sha256=digest, size=members[0].file_size)
+          pathlib.Path('audit/historical.json').write_text(json.dumps(record, indent=2)+'\n')
+          print(record)
+          PY
+          rm audit/historical.zip
+      - name: Verify historical source and toolchain pins
+        run: |
+          set -euo pipefail
+          test "$(git rev-parse HEAD)" = "$HISTORICAL_SOURCE"
+          test "$(git rev-parse HEAD:tools/syncthing/build.sh)" = ca9338eb622ace561bda38c1822f9aee0506e7f8
+          git submodule update --init --recursive tools/syncthing/syncthing-android
+          fork=tools/syncthing/syncthing-android
+          src="$fork/syncthing/src/github.com/syncthing/syncthing"
+          test "$(git -C "$fork" rev-parse HEAD)" = f8819078e7dec1e8a954eec839febd9f7385294e
+          test "$(git -C "$src" rev-parse HEAD)" = d6d0181f7d466381c4b39ec8fd944c364f939b32
+          test "$(git -C "$fork" rev-parse HEAD:gradle/libs.versions.toml)" = aafa3804d1bc8117133ee115ed0206f1ed06e844
+          grep -Fx "CI_ANDROID_NDK_VERSION=$NDK_VERSION" tools/ci/toolchains.env
+          ndk="$ANDROID_HOME/ndk/$NDK_VERSION"
+          if [ ! -x "$ndk/toolchains/llvm/prebuilt/linux-x86_64/bin/aarch64-linux-android26-clang" ]; then
+            "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" --install "ndk;$NDK_VERSION"
+          fi
+          grep -E '^Pkg.Revision[[:space:]]*=[[:space:]]*30[.]0[.]16248370$' "$ndk/source.properties"
+          command -v go
+          export GOTOOLCHAIN="go$GO_VERSION"
+          {
+            git rev-parse HEAD
+            git -C "$fork" rev-parse HEAD
+            git -C "$src" rev-parse HEAD
+            cat "$ndk/source.properties"
+            "$ndk/toolchains/llvm/prebuilt/linux-x86_64/bin/clang" --version
+            go version
+            sha256sum "$src/go.mod" "$src/go.sum"
+          } > audit/environment.txt
+      - name: Verify Go modules and rebuild without native binary cache
+        run: |
+          set -euo pipefail
+          export NDK="$ANDROID_HOME/ndk/$NDK_VERSION"
+          export DROIDDECK_BUILD_CACHE="$(mktemp -d)"
+          export GOCACHE="$DROIDDECK_BUILD_CACHE/compile"
+          export GOPATH="$DROIDDECK_BUILD_CACHE/go"
+          export GOMODCACHE="$GOPATH/pkg/mod"
+          export GOTOOLCHAIN="go$GO_VERSION"
+          export GOSUMDB=sum.golang.org GOPROXY=https://proxy.golang.org GONOSUMDB= GOPRIVATE=
+          out=$(mktemp -d)
+          trap 'rm -rf "$out" "$DROIDDECK_BUILD_CACHE"' EXIT
+          src=tools/syncthing/syncthing-android/syncthing/src/github.com/syncthing/syncthing
+          (
+            cd "$src"
+            go mod download
+            go mod verify
+            go list -m -json all
+          ) > audit/modules.txt
+          git -C "$src" diff --exit-code -- go.mod go.sum
+          bash tools/syncthing/build.sh "$out" 2>&1 | tee audit/build.log
+          (cd "$src"; go mod verify)
+          python3 - "$out/libsyncthingnative.so" <<'PY'
+          import hashlib, json, pathlib, sys
+          p = pathlib.Path(sys.argv[1])
+          with p.open('rb') as f:
+              actual = hashlib.file_digest(f, 'sha256').hexdigest()
+          historical = json.loads(pathlib.Path('audit/historical.json').read_text())
+          result = dict(historical=historical, rebuilt=dict(sha256=actual, size=p.stat().st_size),
+                        native_cache_used=False, matches_historical=actual == historical['sha256'])
+          pathlib.Path('audit/comparison.json').write_text(json.dumps(result, indent=2)+'\n')
+          print(json.dumps(result, indent=2))
+          if not result['matches_historical']:
+              raise SystemExit('Historical binary not reproduced; review required')
+          PY
+      - name: Preserve reports only
+        if: always()
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        with:
+          name: ai-syncthing-provenance-report
+          path: |
+            audit/historical.json
+            audit/environment.txt
+            audit/modules.txt
+            audit/build.log
+            audit/comparison.json
+          if-no-files-found: warn
