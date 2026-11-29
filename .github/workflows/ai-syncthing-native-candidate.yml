@@ -1,0 +1,80 @@
+name: AI reviewed Syncthing native candidate audit
+on:
+  push:
+    branches: [ai-independent-apk-verification-next]
+    paths:
+      - '.github/workflows/ai-syncthing-native-candidate.yml'
+      - 'tools/syncthing/build-reviewed-candidate.sh'
+      - 'tools/ci/replay_reviewed_syncthing.py'
+      - 'docs/AI_SYNCTHING_REVIEWED_CANDIDATE.json'
+permissions:
+  contents: read
+  actions: read
+jobs:
+  audit:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 35
+    env:
+      GOTOOLCHAIN: go1.27.4
+      GOSUMDB: sum.golang.org
+      GOPROXY: https://proxy.golang.org
+      GOPRIVATE: ''
+      GONOSUMDB: ''
+      GONOPROXY: ''
+      GOINSECURE: ''
+      GOWORK: 'off'
+      GOENV: 'off'
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          persist-credentials: false
+      - name: Verify fixed inputs and reviewed toolchain
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          mkdir -p audit
+          gh api "repos/$GITHUB_REPOSITORY/actions/artifacts/15294933199/zip" > "$RUNNER_TEMP/reviewed.zip"
+          echo "5eb09d4eda2853aedffbeb9388d37011e146f2a8e012d38e427ce164260739e6  $RUNNER_TEMP/reviewed.zip" | sha256sum -c -
+          git submodule update --init --recursive tools/syncthing/syncthing-android
+          ndk="$ANDROID_HOME/ndk/30.0.16248370"
+          if [ ! -x "$ndk/toolchains/llvm/prebuilt/linux-x86_64/bin/aarch64-linux-android26-clang" ]; then
+            "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" --install 'ndk;30.0.16248370'
+          fi
+          grep -E '^Pkg.Revision[[:space:]]*=[[:space:]]*30[.]0[.]16248370$' "$ndk/source.properties"
+          echo "NDK=$ndk" >> "$GITHUB_ENV"
+          {
+            git rev-parse HEAD
+            cat "$ndk/source.properties"
+            "$ndk/toolchains/llvm/prebuilt/linux-x86_64/bin/clang" --version
+            go version
+            sha256sum tools/syncthing/build-reviewed-candidate.sh tools/ci/replay_reviewed_syncthing.py docs/AI_SYNCTHING_REVIEWED_CANDIDATE.json
+          } > audit/environment.txt
+      - name: Build isolated native candidate without shared binary cache
+        run: |
+          set -euo pipefail
+          bash -n tools/syncthing/build-reviewed-candidate.sh
+          bash tools/syncthing/build-reviewed-candidate.sh "$RUNNER_TEMP/reviewed.zip" "$RUNNER_TEMP/native-candidate" 2>&1 | tee audit/build.log
+          git -C tools/syncthing/syncthing-android/syncthing/src/github.com/syncthing/syncthing diff --exit-code
+      - name: Inspect native binary without executing it
+        run: |
+          set -euo pipefail
+          bin="$RUNNER_TEMP/native-candidate/libsyncthingnative.so"
+          sha256sum "$bin" > audit/native-sha256.txt
+          readelf -W -h -l -d -n "$bin" > audit/native-elf.txt
+          grep -E 'Machine:[[:space:]]+AArch64' audit/native-elf.txt
+          go version -m "$bin" > audit/native-go-metadata.txt
+          grep -F 'go1.27.4' audit/native-go-metadata.txt
+          grep -E '^[[:space:]]+build[[:space:]]+GOOS=android$' audit/native-go-metadata.txt
+          grep -E '^[[:space:]]+build[[:space:]]+GOARCH=arm64$' audit/native-go-metadata.txt
+          if grep -E '^[[:space:]]+dep[[:space:]]+github[.]com/aws/aws-sdk-go[[:space:]]' audit/native-go-metadata.txt; then
+            echo 'Legacy AWS SDK appears in binary metadata'
+            exit 1
+          fi
+      - name: Preserve only audit reports
+        if: always()
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        with:
+          name: ai-syncthing-native-candidate-report
+          path: audit/
+          if-no-files-found: warn
