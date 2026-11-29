@@ -1,0 +1,28 @@
+name: AI full Python regression replay
+on:
+  push:
+    branches: [ai-compose-fixture-repair-next]
+    paths:
+      - '.github/workflows/ai-python-full-regression.yml'
+      - 'tools/**'
+permissions:
+  contents: read
+jobs:
+  python-regression:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          ref: ${{ github.sha }}
+          fetch-depth: 0
+          persist-credentials: false
+      - name: Verify exact revision
+        run: test "$(git rev-parse HEAD)" = "$GITHUB_SHA"
+      - name: Install same Python test dependencies as APK build
+        timeout-minutes: 7
+        run: bash tools/ci/install-ubuntu-packages.sh python3-yaml gcc-aarch64-linux-gnu libc6-dev-arm64-cross qemu-user libvulkan-dev mesa-vulkan-drivers
+      - name: Resolve the pinned Android NDK
+        run: bash tools/ci/resolve-ndk.sh
+      - name: Replay full unfiltered Python regression
+        run: bash tools/ci/run-python-tests.sh
