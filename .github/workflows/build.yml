@@ -4,6 +4,9 @@ run-name: ${{ github.event_name == 'pull_request' && format('building pr {0} on 
 on:
   push:
     branches: [ main, ai-assistant-stable, ai-compatibility-history, ai-recovery-review-next, ai-version-integration-next, ai-chatgpt-exchange-next, ai-png-compose-integration-next, ai-integrated-ci-diagnostic-next, ai-device-validation-next, ai-independent-apk-verification-next ]
+    # The explicit [build apk] marker is evaluated only after this path filter.
+    # A documentation-only checkpoint cannot trigger a build; use a non-ignored
+    # build request commit or workflow_dispatch for the intended branch.
     paths-ignore:
       - '**/*.md'
       - 'LICENSE'
