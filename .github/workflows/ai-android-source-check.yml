@@ -22,6 +22,8 @@ on:
       - 'app/src/main/java/com/droiddeck/launcher/files/ChatGptExchange.kt'
       - 'app/src/main/java/com/droiddeck/launcher/files/ExchangeCheckpoint.kt'
       - 'app/src/main/java/com/droiddeck/launcher/files/GamePatchStore.kt'
+      - 'app/src/main/java/com/droiddeck/launcher/input/BottomScreenGuests.kt'
+      - 'app/src/test/java/com/droiddeck/launcher/input/BottomScreenGuestsTest.kt'
       - 'app/src/main/java/com/droiddeck/launcher/audio/BoundedProcessOutput.java'
       - 'app/src/main/java/com/droiddeck/launcher/audio/PulseAudioComponent.java'
       - 'app/src/test/java/com/droiddeck/launcher/audio/BoundedProcessOutputTest.java'
@@ -63,7 +65,8 @@ jobs:
             --tests 'com.droiddeck.launcher.files.FileOpsLinksTest' \
             --tests 'com.droiddeck.launcher.files.FileOpsCancellationTest' \
             --tests 'com.droiddeck.launcher.files.FileOpsCopyTest' \
-            --tests 'com.droiddeck.launcher.audio.BoundedProcessOutputTest'
+            --tests 'com.droiddeck.launcher.audio.BoundedProcessOutputTest' \
+            --tests 'com.droiddeck.launcher.input.BottomScreenGuestsTest'
       - name: Compile the opt-in local inference adapter
         run: |
           ./gradlew :app:compileReleaseKotlin --console=plain --max-workers=2 \
