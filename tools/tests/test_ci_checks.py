@@ -220,8 +220,11 @@ esac
         self.assertIn('ai-png-compose-integration-next', triggers['push']['branches'])
         self.assertIn('ai-integrated-ci-diagnostic-next', triggers['push']['branches'])
         self.assertIn('ai-device-validation-next', triggers['push']['branches'])
-        self.assertNotIn('ai-independent-apk-verification-next', triggers['push']['branches'])
+        self.assertIn('ai-independent-apk-verification-next', triggers['push']['branches'])
         gate = workflow['jobs']['source']['if']
+        self.assertIn('ai-independent-apk-verification-next', gate)
+        self.assertIn("github.event_name != 'push' || !contains(fromJSON(", gate)
+        self.assertIn("), github.ref_name) || contains(github.event.head_commit.message, '[build apk]'))", gate)
         self.assertIn('ai-compatibility-history', gate)
         self.assertIn('ai-recovery-review-next', gate)
         self.assertIn('ai-png-compose-integration-next', gate)
