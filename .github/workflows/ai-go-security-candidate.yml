@@ -1,0 +1,71 @@
+name: AI Go security update candidate
+on:
+  push:
+    branches: [ai-independent-apk-verification-next]
+    paths:
+      - '.github/workflows/ai-go-security-candidate.yml'
+permissions:
+  contents: read
+jobs:
+  candidate:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 25
+    env:
+      GOTOOLCHAIN: go1.27.4
+      GOSUMDB: sum.golang.org
+      GOPROXY: https://proxy.golang.org
+      GOPRIVATE: ''
+      GONOSUMDB: ''
+      GONOPROXY: ''
+      GOWORK: 'off'
+      GOFLAGS: '-mod=readonly'
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          persist-credentials: false
+      - name: Verify reviewed baseline and prepare isolated candidate
+        run: |
+          set -euo pipefail
+          mkdir -p audit
+          git submodule update --init --recursive tools/syncthing/syncthing-android
+          fork=tools/syncthing/syncthing-android
+          src="$fork/syncthing/src/github.com/syncthing/syncthing"
+          test "$(git -C "$fork" rev-parse HEAD)" = f8819078e7dec1e8a954eec839febd9f7385294e
+          test "$(git -C "$src" rev-parse HEAD)" = d6d0181f7d466381c4b39ec8fd944c364f939b32
+          export GOPATH="$RUNNER_TEMP/go-candidate"
+          export GOMODCACHE="$GOPATH/pkg/mod"
+          export GOCACHE="$GOPATH/compile"
+          test "$(go env GOVERSION)" = "$GOTOOLCHAIN"
+          printf '%s\n' "$GITHUB_SHA" > audit/source-revision.txt
+          printf '%s\n' "$GOTOOLCHAIN" > audit/go-version.txt
+          sha256sum "$src/go.mod" "$src/go.sum" > audit/baseline-input-sha256.txt
+          (
+            cd "$src"
+            go mod download
+            go mod verify
+            go list -m -json all
+          ) > audit/baseline-modules.jsonstream
+          git -C "$src" diff --exit-code -- go.mod go.sum
+          (
+            cd "$src"
+            GOFLAGS=-mod=mod go get filippo.io/edwards25519@v1.1.1 github.com/klauspost/compress@v1.20.2 github.com/yuin/goldmark@v1.7.17 golang.org/x/net@v0.62.0 google.golang.org/grpc@v1.83.2
+            go mod download
+            go mod verify
+            GOOS=android GOARCH=arm64 go list -m -json all
+          ) > audit/candidate-modules.jsonstream
+          git -C "$src" diff -- go.mod go.sum > audit/candidate-dependency.diff
+          git -C "$src" diff --name-only | sort > audit/changed-paths.txt
+          test -z "$(grep -Ev '^(go.mod|go.sum)$' audit/changed-paths.txt || true)"
+          sha256sum "$src/go.mod" "$src/go.sum" > audit/candidate-input-sha256.txt
+      - name: Query candidate advisories without waivers
+        run: |
+          set -euo pipefail
+          python3 -m unittest discover -s tools/ci -p test_go_osv_audit.py -v
+          python3 tools/ci/go_osv_audit.py audit/candidate-modules.jsonstream "$GOTOOLCHAIN" "$GITHUB_SHA" audit/go-osv-candidate.json
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        if: always()
+        with:
+          name: ai-go-security-candidate-report
+          path: audit/
+          if-no-files-found: error
+          retention-days: 30
