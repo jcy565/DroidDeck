@@ -36,6 +36,19 @@ concurrency:
   cancel-in-progress: ${{ github.event_name == 'pull_request' || github.event_name == 'push' }}
 
 jobs:
+  reviewed-maven-audit:
+    if: github.event_name == 'workflow_dispatch' && github.ref_name == 'ai-independent-apk-verification-next'
+    permissions:
+      contents: read
+      actions: read
+    uses: ./.github/workflows/ai-gradle-runtime-audit.yml
+
+  reviewed-rust-audit:
+    if: github.event_name == 'workflow_dispatch' && github.ref_name == 'ai-independent-apk-verification-next'
+    permissions:
+      contents: read
+    uses: ./.github/workflows/ai-rust-dependency-audit.yml
+
   source:
     name: Pin source tree
     if: ${{ (github.event_name != 'pull_request' || !github.event.pull_request.draft) && (github.event_name != 'push' || !contains(fromJSON('["ai-compatibility-history","ai-recovery-review-next","ai-version-integration-next","ai-chatgpt-exchange-next","ai-png-compose-integration-next","ai-integrated-ci-diagnostic-next","ai-device-validation-next"]'), github.ref_name) || contains(github.event.head_commit.message, '[build apk]')) }}
@@ -603,6 +616,7 @@ jobs:
           report=app/build/syncthing-packaging-evidence
           mkdir -p "$report"
           python3 tools/ci/go_osv_audit.py "$native/modules.jsonstream" go1.27.4 "$GITHUB_SHA" "$report/go-osv.json"
+          jq -e '.complete == true and .queried_coordinates == 227 and .findings == []' "$report/go-osv.json"
           install -D -m755 "$native/libsyncthingnative.so" app/src/main/jniLibs/arm64-v8a/libsyncthingnative.so
 
       - name: Note when the proot pack pin is behind this build
@@ -664,27 +678,6 @@ jobs:
           ./gradlew assembleRelease --console=plain -PndkVersion="$NDK_VERSION" 2>&1 | tee /tmp/build.log
           python3 tools/release/check_session_assets.py app/build/outputs/apk/release/app-release.apk
           python3 tools/release/runtime_inputs.py apk app/build/outputs/apk/release/app-release.apk
-
-      - name: Record packaged Syncthing evidence
-        if: startsWith(github.ref_name, 'ai-')
-        env:
-          SYNCTHING_SOURCE: ${{ steps.syncthing-src.outputs.commit }}
-        run: |
-          set -euo pipefail
-          report=app/build/syncthing-packaging-evidence
-          python3 tools/ci/syncthing_packaging_evidence.py compare-packaged \
-            app/build/outputs/apk/release/app-release.apk "$report/input.json" "$SYNCTHING_SOURCE" > "$report/packaged.json"
-          sha256sum app/build/outputs/apk/release/app-release.apk > "$report/apk-sha256.txt"
-          jq -e '.same_component_bytes == true and .packaged.sha256 == "371b5ada4ce87d161a306fc147bcaa1bacbc48f8f63b28e42fc364f2228e52f9"' "$report/packaged.json"
-
-      - name: Preserve independent Syncthing packaging diagnostics
-        if: always() && startsWith(github.ref_name, 'ai-')
-        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
-        with:
-          name: syncthing-packaging-evidence
-          path: app/build/syncthing-packaging-evidence/
-          if-no-files-found: warn
-          retention-days: 30
 
       - name: Check the store engines' library
         run: |
@@ -754,6 +747,27 @@ jobs:
           done
           grep -qi "CN=Android, OU=Android, O=Android" /tmp/sig.txt \
             || { echo "::error::apk is not signed with the AOSP testkey"; exit 1; }
+
+      - name: Record packaged Syncthing evidence
+        if: startsWith(github.ref_name, 'ai-')
+        env:
+          SYNCTHING_SOURCE: ${{ steps.syncthing-src.outputs.commit }}
+        run: |
+          set -euo pipefail
+          report=app/build/syncthing-packaging-evidence
+          python3 tools/ci/syncthing_packaging_evidence.py compare-packaged \
+            app/build/outputs/apk/release/app-release.apk "$report/input.json" "$SYNCTHING_SOURCE" > "$report/packaged.json"
+          sha256sum app/build/outputs/apk/release/app-release.apk > "$report/apk-sha256.txt"
+          jq -e '.same_component_bytes == true and .packaged.sha256 == "371b5ada4ce87d161a306fc147bcaa1bacbc48f8f63b28e42fc364f2228e52f9"' "$report/packaged.json"
+
+      - name: Preserve independent Syncthing packaging diagnostics
+        if: always() && startsWith(github.ref_name, 'ai-')
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        with:
+          name: syncthing-packaging-evidence
+          path: app/build/syncthing-packaging-evidence/
+          if-no-files-found: warn
+          retention-days: 30
 
       - name: Find previous successful inventory
         if: startsWith(github.ref_name, 'ai-')

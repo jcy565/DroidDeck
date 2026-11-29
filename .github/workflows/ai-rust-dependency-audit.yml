@@ -1,5 +1,6 @@
 name: AI Rust dependency audit
 on:
+  workflow_call:
   push:
     branches: [ai-independent-apk-verification-next]
     paths:

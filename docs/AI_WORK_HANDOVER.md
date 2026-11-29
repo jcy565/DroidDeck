@@ -851,3 +851,7 @@ Source review found that GamePatchStore compared the target bytes before its fin
 
 ### Independent audit inputs survive Actions artifact expiry (2026-11-29 KST)
 - Recovered original report 15294933199, verified locked archive digest and CRC, compared both committed patch files byte-for-byte, extracted its exact candidate-modules.jsonstream (SHA256 a2612c9dc8f3dd008985ff1b2bb34a1093bcdfa4565cb5fcefe5dc98708af034). Source replay and independent native CI now use vendored inputs; native metadata comparison still uses the frozen reviewed graph. Fresh builds, fresh OSV, fixed source/graph and exact byte gates retained. Workflow YAML parsed locally. Five workflow regression checks passed on the manual-only correction, including both assertions which failed in initial CI. Full APK job remains under observation. Quota unavailable.
+
+
+### Bind device preparation to the final signed development artifact (2026-11-29 KST)
+- The normal manual independent Build APK run now invokes the existing Maven and Rust advisory workflows at its own SHA, requires the expected 227 Go coordinates and zero findings, and compares the packaged native bytes after zipalign/test signing and signature verification. This binds the recorded APK hash to the final test artifact for subsequent independent verification. Local five readiness/packaging regression checks passed. Source compile at 8977923 passed (46225585803). Run 46225585807 at that older SHA has a failed regression job due to the two manual-only assertions; followup keeps both intact. Quota unavailable.

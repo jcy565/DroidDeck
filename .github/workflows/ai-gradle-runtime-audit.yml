@@ -1,5 +1,6 @@
 name: AI Gradle runtime audit
 on:
+  workflow_call:
   push:
     branches: [ai-independent-apk-verification-next]
     paths:
