@@ -3,7 +3,7 @@ run-name: ${{ github.event_name == 'pull_request' && format('building pr {0} on 
 
 on:
   push:
-    branches: [ main, ai-assistant-stable, ai-compatibility-history, ai-recovery-review-next, ai-version-integration-next, ai-chatgpt-exchange-next, ai-png-compose-integration-next, ai-integrated-ci-diagnostic-next, ai-device-validation-next ]
+    branches: [ main, ai-assistant-stable, ai-compatibility-history, ai-recovery-review-next, ai-version-integration-next, ai-chatgpt-exchange-next, ai-png-compose-integration-next, ai-integrated-ci-diagnostic-next, ai-device-validation-next, ai-independent-apk-verification-next ]
     paths-ignore:
       - '**/*.md'
       - 'LICENSE'
@@ -38,7 +38,7 @@ concurrency:
 jobs:
   source:
     name: Pin source tree
-    if: ${{ (github.event_name != 'pull_request' || !github.event.pull_request.draft) && (github.event_name != 'push' || !contains(fromJSON('["ai-compatibility-history","ai-recovery-review-next","ai-version-integration-next","ai-chatgpt-exchange-next","ai-png-compose-integration-next","ai-integrated-ci-diagnostic-next","ai-device-validation-next"]'), github.ref_name) || contains(github.event.head_commit.message, '[build apk]')) }}
+    if: ${{ (github.event_name != 'pull_request' || !github.event.pull_request.draft) && (github.event_name != 'push' || !contains(fromJSON('["ai-compatibility-history","ai-recovery-review-next","ai-version-integration-next","ai-chatgpt-exchange-next","ai-png-compose-integration-next","ai-integrated-ci-diagnostic-next","ai-device-validation-next","ai-independent-apk-verification-next"]'), github.ref_name) || contains(github.event.head_commit.message, '[build apk]')) }}
     runs-on: ubuntu-24.04
     timeout-minutes: 5
     outputs:
@@ -341,7 +341,6 @@ jobs:
     needs: [source, components, xbox, build-runner]
     name: Compile APK and Android tests
     env:
-      # The independent verification branch is manual-dispatch only (not in the push allowlist).
       ORG_GRADLE_PROJECT_experimentalImageOcr: ${{ contains(fromJSON('["ai-chatgpt-exchange-next","ai-png-compose-integration-next","ai-integrated-ci-diagnostic-next","ai-device-validation-next","ai-independent-apk-verification-next"]'), github.ref_name) && 'true' || 'false' }}
     if: ${{ github.event_name != 'pull_request' || !github.event.pull_request.draft }}
     runs-on: ${{ fromJSON(needs.build-runner.outputs.labels) }}
@@ -591,23 +590,20 @@ jobs:
           set -euo pipefail
           git submodule update --init --recursive tools/syncthing/syncthing-android
           echo "commit=$(git -C tools/syncthing/syncthing-android/syncthing/src/github.com/syncthing/syncthing rev-parse HEAD)" >> "$GITHUB_OUTPUT"
-      - name: Cache Syncthing
-        id: syncthing
-        uses: actions/cache@v4
-        with:
-          path: app/src/main/jniLibs/arm64-v8a/libsyncthingnative.so
-          key: syncthing-${{ env.NDK_VERSION }}-${{ hashFiles('tools/syncthing/build.sh', 'tools/syncthing/syncthing-android/gradle/libs.versions.toml') }}-${{ steps.syncthing-src.outputs.commit }}
       - uses: actions/setup-go@v5
-        if: steps.syncthing.outputs.cache-hit != 'true'
         with:
           go-version: stable
           cache: false
-      - name: Build Syncthing
-        if: steps.syncthing.outputs.cache-hit != 'true'
+      - name: Build and audit reviewed Syncthing
         run: |
           set -euo pipefail
           export NDK="$ANDROID_HOME/ndk/$NDK_VERSION"
-          tools/syncthing/build.sh app/src/main/jniLibs/arm64-v8a
+          native="$RUNNER_TEMP/reviewed-syncthing"
+          bash tools/syncthing/build-reviewed-candidate.sh tools/syncthing/patches "$native"
+          report=app/build/syncthing-packaging-evidence
+          mkdir -p "$report"
+          python3 tools/ci/go_osv_audit.py "$native/modules.jsonstream" go1.27.4 "$GITHUB_SHA" "$report/go-osv.json"
+          install -D -m755 "$native/libsyncthingnative.so" app/src/main/jniLibs/arm64-v8a/libsyncthingnative.so
 
       - name: Note when the proot pack pin is behind this build
         run: |
@@ -638,7 +634,7 @@ jobs:
         if: startsWith(github.ref_name, 'ai-')
         env:
           SYNCTHING_SOURCE: ${{ steps.syncthing-src.outputs.commit }}
-          SYNCTHING_CACHE_HIT: ${{ steps.syncthing.outputs.cache-hit }}
+          SYNCTHING_CACHE_HIT: 'false'
         run: |
           set -euo pipefail
           python3 -m unittest discover -s tools/ci -p test_syncthing_packaging_evidence.py -v
@@ -653,7 +649,7 @@ jobs:
             printf 'syncthing_fork=%s\n' "$(git -C tools/syncthing/syncthing-android rev-parse HEAD)"
             printf 'cache_hit=%s\n' "$SYNCTHING_CACHE_HIT"
             printf 'ndk_version=%s\n' "$NDK_VERSION"
-            sha256sum tools/syncthing/build.sh tools/syncthing/syncthing-android/gradle/libs.versions.toml
+            sha256sum tools/syncthing/build-reviewed-candidate.sh tools/syncthing/patches/*.diff tools/ci/replay_reviewed_syncthing.py docs/AI_SYNCTHING_REVIEWED_CANDIDATE.json
           } > "$report/build-context.txt"
 
       - name: Build
@@ -679,7 +675,7 @@ jobs:
           python3 tools/ci/syncthing_packaging_evidence.py compare-packaged \
             app/build/outputs/apk/release/app-release.apk "$report/input.json" "$SYNCTHING_SOURCE" > "$report/packaged.json"
           sha256sum app/build/outputs/apk/release/app-release.apk > "$report/apk-sha256.txt"
-          cat "$report/packaged.json"
+          jq -e '.same_component_bytes == true and .packaged.sha256 == "371b5ada4ce87d161a306fc147bcaa1bacbc48f8f63b28e42fc364f2228e52f9"' "$report/packaged.json"
 
       - name: Preserve independent Syncthing packaging diagnostics
         if: always() && startsWith(github.ref_name, 'ai-')

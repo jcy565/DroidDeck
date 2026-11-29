@@ -1,7 +1,6 @@
 #!/usr/bin/env bash
-# Isolated native candidate audit only. Never use this as release authorization.
 set -euo pipefail
-[[ $# == 2 ]] || { echo "Usage: $0 reviewed-report.zip NEW_OUTPUT_DIRECTORY" >&2; exit 2; }
+[[ $# == 2 ]] || { echo "Usage: $0 PATCH_DIRECTORY_OR_REPORT_ZIP NEW_OUTPUT_DIRECTORY" >&2; exit 2; }
 HERE=$(cd "$(dirname "$0")" && pwd)
 ROOT=$(cd "$HERE/../.." && pwd)
 : "${NDK:?set NDK to the reviewed Android NDK root}"
@@ -13,9 +12,20 @@ SRC="$FORK/syncthing/src/github.com/syncthing/syncthing"
 LOCK="$ROOT/docs/AI_SYNCTHING_REVIEWED_CANDIDATE.json"
 test "$(git -C "$FORK" rev-parse HEAD)" = f8819078e7dec1e8a954eec839febd9f7385294e
 grep -E '^Pkg.Revision[[:space:]]*=[[:space:]]*30[.]0[.]16248370$' "$NDK/source.properties"
-CC="$NDK/toolchains/llvm/prebuilt/linux-x86_64/bin/aarch64-linux-android26-clang"
+case "$(uname -s):$(uname -m)" in
+  Linux:x86_64) host=linux-x86_64 ;;
+  Linux:aarch64|Linux:arm64) host=linux-aarch64 ;;
+  Darwin:*) host=darwin-x86_64 ;;
+  *) echo "Unsupported Android NDK host" >&2; exit 1 ;;
+esac
+toolchain="$NDK/toolchains/llvm/prebuilt/$host"
+if [[ "$host" == linux-aarch64 && ! -d "$toolchain" ]]; then
+  toolchain="$NDK/toolchains/llvm/prebuilt/linux-x86_64"
+fi
+CC="$toolchain/bin/aarch64-linux-android26-clang"
 test -x "$CC"
-test "$(uname -s):$(uname -m)" = Linux:x86_64
+checksum=(sha256sum)
+if ! command -v sha256sum >/dev/null; then checksum=(shasum -a 256); fi
 grep -E '^version-name *= *"2[.]1[.]7[.]0"$' "$FORK/gradle/libs.versions.toml"
 WORK=$(mktemp -d)
 cleanup() {
@@ -49,7 +59,8 @@ export SOURCE_DATE_EPOCH
   go mod download
   go mod verify
   GOOS=android GOARCH=arm64 go mod graph > "$WORK/graph"
-  echo "b7ecfbe7e75dc023973fa82849c7668ea4d09dec0fae185bce74e280c89b2303  $WORK/graph" | sha256sum -c -
+  echo "b7ecfbe7e75dc023973fa82849c7668ea4d09dec0fae185bce74e280c89b2303  $WORK/graph" | "${checksum[@]}" -c -
+  GOOS=android GOARCH=arm64 go list -m -json all > "$WORK/modules.jsonstream"
   go run build.go -goos android -goarch arm64 -cc "$CC" -version v2.1.7 -no-upgrade build
   go mod verify
   GOOS=android GOARCH=arm64 go mod graph > "$WORK/graph-after"
@@ -64,6 +75,10 @@ for name, expected in json.loads(lock.read_text())['candidate_sha256'].items():
             raise SystemExit('Source changed during build: ' + name)
 PY
 test -s "$WORK/source/syncthing"
+echo "371b5ada4ce87d161a306fc147bcaa1bacbc48f8f63b28e42fc364f2228e52f9  $WORK/source/syncthing" | "${checksum[@]}" -c -
+go version -m "$WORK/source/syncthing" > "$WORK/metadata.txt"
+python3 "$ROOT/tools/ci/verify_syncthing_native_metadata.py" "$WORK/modules.jsonstream" "$WORK/metadata.txt"
 mkdir "$OUT"
+install -m 644 "$WORK/modules.jsonstream" "$OUT/modules.jsonstream"
 install -m 755 "$WORK/source/syncthing" "$OUT/libsyncthingnative.so"
-echo "Isolated native candidate built; not a signed APK or release."
+echo "Reviewed Syncthing native digest and linked dependency metadata verified."

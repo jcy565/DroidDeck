@@ -837,3 +837,8 @@ Source review found that GamePatchStore compared the target bytes before its fin
 
 ### Durable reviewed patch inputs (2026-11-29 KST)
 - Resumed at 5f17815, confirmed Actions run 46224989662/job 141227920184 succeeded including the independent digest gate. Preserved both original diff files under tools/syncthing/patches. ZIP CRC, backup SHA256 fe27e0020c31e7ca773ac1ce578fc0d1aaa21eab95ecfbd58b172081b6386c33 and both locked patch digests matched. Quota unavailable. APK integration, historical holds, warning evidence and device acceptance pending.
+
+
+### Reviewed native integration and device warning evidence (2026-11-29 KST)
+- Patch preservation confirmed at 7277a0f. Both ordinary native helper and APK CI now build the reviewed vendored patches, verify linked metadata and exact independently reproduced digest before packaging. APK CI bypasses native binary cache, requires fresh Go OSV results and matching packaged bytes. Gradle preserves the reviewed library bytes. Explicit [build apk] push enabled for this branch, official publication remains main-only. Local shell/Python/YAML syntax checks passed; remote full build and security gates pending. Cross-host reproducibility untested; exact digest required.
+- Inspected both original user-provided installation screenshots. Both show ‘악성 앱으로 의심’ and explicitly say a malicious report or similarity with a reported app triggered the phishing-related installation restriction. Screens show no detector ID, matched component, or package hash. Exact classifier trigger and false-positive status unknown. No repeat install, protection change, or submission. Keep historical holds. Quota unavailable.

@@ -1,6 +1,7 @@
 #!/usr/bin/env python3
 """Replay a reviewed Syncthing source candidate in a new disposable directory."""
 import argparse
+from contextlib import nullcontext
 import hashlib
 import json
 import pathlib
@@ -41,9 +42,13 @@ def replay(baseline, archive, lock_path, output):
     check_files(baseline, lock["baseline_sha256"])
     require(git(baseline, "hash-object", "internal/blob/s3/s3.go") ==
             "e86de4f10db1c009113dc8e9dbed7a9f9b0f72b3", "Unexpected S3 baseline")
-    require(archive.is_file() and not archive.is_symlink(), "Missing report ZIP")
-    require(archive.stat().st_size <= 4 * 1024 * 1024, "Report ZIP too large")
-    require(digest(archive) == lock["report_zip_sha256"], "Report ZIP hash mismatch")
+    vendored = archive.is_dir()
+    if vendored:
+        check_files(archive, lock["patch_sha256"])
+    else:
+        require(archive.is_file() and not archive.is_symlink(), "Missing report ZIP")
+        require(archive.stat().st_size <= 4 * 1024 * 1024, "Report ZIP too large")
+        require(digest(archive) == lock["report_zip_sha256"], "Report ZIP hash mismatch")
     require(not output.exists() and not output.is_symlink(), "Output already exists")
     allowed = {
         "candidate-dependency.diff": {"go.mod", "go.sum"},
@@ -54,13 +59,17 @@ def replay(baseline, archive, lock_path, output):
         tmp = pathlib.Path(tmp)
         source = tmp / "source"
         shutil.copytree(baseline, source, symlinks=True, ignore=shutil.ignore_patterns(".git"))
-        with zipfile.ZipFile(archive) as report:
-            require(len(report.namelist()) == len(set(report.namelist())), "Duplicate ZIP members")
+        with (nullcontext(None) if vendored else zipfile.ZipFile(archive)) as report:
+            if report is not None:
+                require(len(report.namelist()) == len(set(report.namelist())), "Duplicate ZIP members")
             for name, paths in allowed.items():
-                info = report.getinfo(name)
-                require(not info.is_dir() and info.file_size <= 1024 * 1024, "Invalid patch member")
                 patch = tmp / name
-                patch.write_bytes(report.read(info))
+                if report is None:
+                    shutil.copyfile(archive / name, patch)
+                else:
+                    info = report.getinfo(name)
+                    require(not info.is_dir() and info.file_size <= 1024 * 1024, "Invalid patch member")
+                    patch.write_bytes(report.read(info))
                 require(digest(patch) == lock["patch_sha256"][name], "Patch hash mismatch")
                 changes = git(source, "apply", "--numstat", str(patch)).splitlines()
                 require({line.split("\t")[-1] for line in changes} == paths and

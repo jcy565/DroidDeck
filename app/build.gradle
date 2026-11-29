@@ -224,6 +224,7 @@ android {
             excludes += ['META-INF/versions/9/OSGI-INF/MANIFEST.MF']
         }
         jniLibs {
+            keepDebugSymbols += ['**/libsyncthingnative.so']
             useLegacyPackaging = true
             pickFirsts += ['**/libtermux.so']
             excludes += ['**/libproot.so', '**/libproot-loader.so', '**/libopencv_java4.so', '**/libmediapipe_tasks_jni.so']
