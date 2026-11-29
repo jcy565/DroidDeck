@@ -9,6 +9,9 @@ import com.droiddeck.launcher.wayland.WaylandCompositor
 import java.io.File
 import java.io.Writer
 import java.nio.file.Files
+import java.nio.file.LinkOption.NOFOLLOW_LINKS
+import java.nio.file.StandardOpenOption.CREATE_NEW
+import java.nio.file.StandardOpenOption.WRITE
 import java.nio.file.StandardCopyOption
 import java.text.SimpleDateFormat
 import java.util.Date
@@ -130,7 +133,11 @@ object SessionArtifacts {
         beforeReplace: (File) -> Unit,
         listFiles: (File) -> Array<File>?,
     ): Boolean {
-        val files = listFiles(dir)?.filter { f -> f.isFile && !f.name.startsWith(".") && f !in record.files }
+        val children = listFiles(dir)
+        if (children?.any { Files.isSymbolicLink(it.toPath()) } == true) record.failed = true
+        val files = children?.filter { f ->
+            Files.isRegularFile(f.toPath(), NOFOLLOW_LINKS) && !f.name.startsWith(".") && f !in record.files
+        }
         if (files == null) {
             record.failed = true
             return true
@@ -157,9 +164,16 @@ object SessionArtifacts {
         beforeReplace: (File) -> Unit,
     ): ScrubResult {
         val tmp = File(dir, ".${f.name}.scrub")
+        var ownsTemporary = false
         return try {
+            if (!SessionLogTree.isDirectory(dir) || !Files.isRegularFile(f.toPath(), NOFOLLOW_LINKS)) {
+                return ScrubResult.Failed
+            }
             val before = Scrubbed(f.length(), f.lastModified())
-            val scrubbed = tmp.bufferedWriter().use { w -> LogRedactor.scrubTo(f, w, shouldStop) }
+            val scrubbed = Files.newBufferedWriter(tmp.toPath(), Charsets.UTF_8, CREATE_NEW, WRITE).use { w ->
+                ownsTemporary = true
+                LogRedactor.scrubTo(f, w, shouldStop)
+            }
             if (!scrubbed) {
                 tmp.delete()
                 return ScrubResult.Deferred
@@ -181,7 +195,9 @@ object SessionArtifacts {
                         return ScrubResult.Deferred
                     }
                     beforeReplace(f)
-                    if (f.length() != before.length || f.lastModified() != before.modified) {
+                    if (!SessionLogTree.isDirectory(dir) || !Files.isRegularFile(f.toPath(), NOFOLLOW_LINKS) ||
+                        !Files.isRegularFile(tmp.toPath(), NOFOLLOW_LINKS) ||
+                        f.length() != before.length || f.lastModified() != before.modified) {
                         tmp.delete()
                         return ScrubResult.Failed
                     }
@@ -195,7 +211,7 @@ object SessionArtifacts {
             }
         } catch (e: Exception) {
             Log.w(TAG, "could not scrub ${f.name}", e)
-            tmp.delete()
+            if (ownsTemporary) tmp.delete()
             ScrubResult.Failed
         }
     }
@@ -234,6 +250,7 @@ object SessionArtifacts {
 
     private fun markScrubbed(record: Record): Boolean {
         val dir = record.dir
+        if (!SessionLogTree.isDirectory(dir)) return false
         val tree = File(dir, SCRUBBED_TREE_MARKER)
         dir.listFiles { f -> OLD_SCRUBBED_MARKER.matches(f.name) }?.forEach { it.delete() }
         if (record.failed) {
@@ -242,13 +259,16 @@ object SessionArtifacts {
             return false
         }
         return try {
-            File(dir, SCRUBBED_MARKER).writeText("scrubbed ${now()}\n")
+            Files.write(File(dir, SCRUBBED_MARKER).toPath(), "scrubbed ${now()}\n".toByteArray(), CREATE_NEW, WRITE)
             val lines = StringBuilder("rules ${LogRedactor.RULES_VERSION}\n")
             record.files.forEach { (f, s) ->
                 lines.append(s.length).append('\t').append(s.modified).append('\t')
                     .append(f.relativeTo(dir).invariantSeparatorsPath).append('\n')
             }
-            tree.writeText(lines.toString())
+            // Never truncate an existing path (including a link to unrelated data).
+            if (Files.isSymbolicLink(tree.toPath())) throw java.io.IOException("Linked scrub marker")
+            if (Files.isRegularFile(tree.toPath(), NOFOLLOW_LINKS)) Files.delete(tree.toPath())
+            Files.write(tree.toPath(), lines.toString().toByteArray(), CREATE_NEW, WRITE)
             true
         } catch (e: Exception) {
             tree.delete()
@@ -296,7 +316,15 @@ object SessionArtifacts {
         beforeReplace: (File) -> Unit = {},
         shouldStop: () -> Boolean = { false },
     ): Record {
-        for (dir in record.dir.walkTopDown().filter { it.isDirectory }) {
+        if (!SessionLogTree.isDirectory(record.dir)) {
+            record.failed = true
+            return record
+        }
+        val folders = record.dir.walkTopDown().onEnter { candidate ->
+            if (SessionLogTree.isDirectory(candidate)) true
+            else { record.failed = true; false }
+        }.onFail { _, _ -> record.failed = true }
+        for (dir in folders.filter { SessionLogTree.isDirectory(it) }) {
             if (shouldStop() || !scrubFolder(dir, record, shouldStop, beforeReplace, listFiles)) {
                 record.failed = true
                 record.deferred = true
