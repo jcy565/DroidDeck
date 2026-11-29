@@ -18,7 +18,24 @@ test -x "$CC"
 test "$(uname -s):$(uname -m)" = Linux:x86_64
 grep -E '^version-name *= *"2[.]1[.]7[.]0"$' "$FORK/gradle/libs.versions.toml"
 WORK=$(mktemp -d)
-trap 'rm -rf "$WORK"' EXIT
+cleanup() {
+  local status=$?
+  trap - EXIT
+  # Go extracts modules into read-only directories. Only make directories in
+  # this invocation's private cache writable; do not follow symbolic links.
+  if [[ -d "$WORK/go/pkg/mod" ]]; then
+    if ! find "$WORK/go/pkg/mod" -type d -exec chmod u+w {} +; then
+      echo "Could not prepare private module cache for cleanup" >&2
+      if [[ "$status" == 0 ]]; then status=1; fi
+    fi
+  fi
+  if ! rm -rf -- "$WORK"; then
+    echo "Could not remove private build directory" >&2
+    if [[ "$status" == 0 ]]; then status=1; fi
+  fi
+  exit "$status"
+}
+trap cleanup EXIT
 python3 "$ROOT/tools/ci/replay_reviewed_syncthing.py" "$SRC" "$REPORT" "$LOCK" "$WORK/source"
 export GOTOOLCHAIN=go1.27.4 GOENV=off GOWORK=off GOFLAGS='-buildvcs=false -mod=readonly'
 export GOPATH="$WORK/go" GOMODCACHE="$WORK/go/pkg/mod" GOCACHE="$WORK/compile"
