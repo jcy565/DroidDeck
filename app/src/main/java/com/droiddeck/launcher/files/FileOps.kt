@@ -23,6 +23,36 @@ object FileOps {
         return String.format(Locale.ENGLISH, "%.2f", bytes / Math.pow(1024.0, group.toDouble())) + " " + units[group]
     }
 
+    // Names typed in the file manager are a single entry, never a path.
+    internal fun validEntryName(name: String): Boolean =
+        name.isNotBlank() && name != "." && name != ".." &&
+            name.none { it == '/' || it == '\\' || it.isISOControl() }
+
+    internal fun renameEntry(file: File, name: String): Boolean {
+        if (!validEntryName(name)) return false
+        val parent = file.absoluteFile.parentFile ?: return false
+        return try {
+            Files.move(file.toPath(), File(parent, name).toPath())
+            true
+        } catch (_: IOException) {
+            false
+        } catch (_: SecurityException) {
+            false
+        }
+    }
+
+    internal fun createChildDirectory(parent: File, name: String): Boolean {
+        if (!validEntryName(name)) return false
+        return try {
+            Files.createDirectory(File(parent, name).toPath())
+            true
+        } catch (_: IOException) {
+            false
+        } catch (_: SecurityException) {
+            false
+        }
+    }
+
     fun isSymlink(file: File): Boolean = try { Files.isSymbolicLink(file.toPath()) } catch (e: Exception) { false }
 
     fun delete(target: File?, isCancelled: () -> Boolean = { false }): Boolean {
