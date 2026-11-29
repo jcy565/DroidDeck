@@ -30,6 +30,7 @@ on:
       - 'app/src/main/java/com/droiddeck/launcher/audio/PulseAudioComponent.java'
       - 'app/src/test/java/com/droiddeck/launcher/audio/BoundedProcessOutputTest.java'
       - 'app/src/main/java/com/droiddeck/launcher/files/FileOps.kt'
+      - 'app/src/main/java/com/droiddeck/launcher/files/FileManagerScreen.kt'
       - 'app/src/test/java/com/droiddeck/launcher/files/FileOps*Test.kt'
       - 'app/src/main/java/com/droiddeck/launcher/files/TranslationDraftStore.kt'
       - 'app/src/main/java/com/droiddeck/launcher/files/ImageAssetDecoder.kt'
