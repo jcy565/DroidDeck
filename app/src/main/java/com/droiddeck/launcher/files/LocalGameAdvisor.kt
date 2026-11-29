@@ -45,7 +45,7 @@ internal object LocalGameAdvisor {
     private enum class Preset { HD, BALANCED, BATTERY }
 
     private val numericTarget = Regex(
-        """(?<![a-z0-9.])([0-9]+(?:\.[0-9]+)?)(?:\s*[x×]\s*([0-9]+))?\s*(fps|프레임|p|픽셀)?(?![a-z0-9.])""",
+        """(?<![a-z0-9.+−-])([0-9]+(?:\.[0-9]+)?)(?:\s*[x×]\s*([0-9]+))?\s*(fps|프레임|p|픽셀)?(?![a-z0-9]|\.[0-9])""",
         RegexOption.IGNORE_CASE
     )
 
@@ -69,6 +69,14 @@ internal object LocalGameAdvisor {
             " "
         }
         require(remainder.none { it.isDigit() }) { "요청한 설정값을 확인하세요." }
+        if (Regex("fps|프레임", RegexOption.IGNORE_CASE).containsMatchIn(remainder)) {
+            require(choices == setOf(Preset.BATTERY) || (choices.isEmpty() && "배터리" in remainder)) {
+                "프레임 제한은 30 FPS만 지원합니다."
+            }
+        }
+        require("해상도" !in remainder || Preset.BATTERY !in choices && "배터리" !in remainder) {
+            "해상도와 프레임 제한을 따로 요청하세요."
+        }
         if ("균형" in remainder) choices += Preset.BALANCED
         if ("배터리" in remainder) choices += Preset.BATTERY
         require(choices.size <= 1) { "비교할 설정 목표를 한 번에 하나씩 선택하세요." }

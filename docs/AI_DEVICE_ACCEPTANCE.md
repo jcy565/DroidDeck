@@ -170,3 +170,15 @@ Java JarFile(verify=true)으로 각 일반 ZIP 항목을 끝까지 읽고 서명
 - Prior bounded-output source check 46207611252/job 141173800279 started, source compile in progress at inspection; targeted tests not yet verified.
 - PulseAudioComponent previously used the current pid in its asynchronous fallback guard without a guard identity, so a previous guard could continue after a stop/restart. Commit df564a93a1bd663d15e7962aef96c96376b471ee serializes start/stop per component instance, tracks the guard thread, invalidates and interrupts it before stopping the daemon, attempts to terminate its owned pactl client, and checks the active guard identity before launching commands under the same monitor and accepting results. A previous guard's cleanup only clears its own thread/client identity. This reduces stale guard work within one component; it does not guarantee cancellation of commands already received by the audio server, cross-instance coordination, suspend-client lifetime, or OS-level process termination. Added interruption/cancellation host regression to BoundedProcessOutputTest (996c970ba1e932be17b52b5f49141bd27d3513e2); this tests collector interruption, not the full Android guard lifecycle.
 - Actual source-check runs 46207708108 and 46207720749 in progress at inspection. No new tests counted as passed. Next: check all three source-check outcomes, validate repeated stop/start and suspend lifecycle on approved test environment, review native/shared-storage and accessibility. No APK built for distribution, no permission/signing/platform protection changes. Quarantined build remains on hold. Quota unavailable; handover saved.
+
+### Galaxy 설치 차단 판정 문의
+
+Galaxy S23+의 기존 화면에는 ‘악성 앱으로 의심’이라는 제목, 악성으로 신고되었거나 그와 유사하다는 설명, 설치 제한을 끌 수 없다는 안내가 보인다. 화면에 판정 기관, 탐지 항목, APK 지문은 표시되지 않는다. 이미 차단된 파일을 다시 실행할 필요 없이 기존 화면으로 문의할 수 있다.
+
+삼성 멤버스 문의 문안:
+
+> Galaxy S23+ (SM-S916N, Android 17, One UI 9.0)에서 독립 개발용 앱 com.droiddeck.launcher.ai 설치가 첨부 화면과 같이 차단됐습니다. 이 화면의 판정 담당 기관과 개발자가 해당 버전의 판정 근거를 문의할 수 있는 절차를 알려주세요.
+
+당시 설치 시각과 화면이 있으면 함께 제공한다. 파일 지문이 필요하면 **차단 당시 선택한 APK**에서 확인한 SHA-256을 사용한다. 후속 빌드의 지문은 별도 후보를 식별한다. 사용자가 제출할 내용을 먼저 검토하고 회신에서 판정 주체, 대상 버전, 근거를 확인한 뒤 후속 조치를 기록한다.
+
+[삼성전자서비스의 삼성 멤버스 오류 보내기 안내](https://www.samsungsvc.co.kr/solution/98474)

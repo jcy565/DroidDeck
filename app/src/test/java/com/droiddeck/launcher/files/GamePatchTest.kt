@@ -532,12 +532,13 @@ class GamePatchTest {
 
     @Test fun resolutionRequestsKeepTheirExplicitTarget() {
         val config = "[Render]\nResolution=1920x1080"
-        for (command in listOf("1280×720으로", "해상도 720P")) {
+        for (command in listOf("1280×720으로", "해상도 720P.")) {
             assertEquals("1280x720", LocalGameAdvisor.optimize(config, command).changes.single().after)
         }
         assertEquals("1600x900", LocalGameAdvisor.optimize(config, "1600 x 900 균형").changes.single().after)
         val unreal = "[/Script/Engine.GameUserSettings]\nResolutionSizeX=1920\nResolutionSizeY=1080\nFrameRateLimit=0"
-        for (command in listOf("해상도 1080p", "1920x720", "해상도 1900", "30p", "900fps", "720p 900p", "720p 배터리", "균형 60 FPS")) {
+        assertEquals("FrameRateLimit", LocalGameAdvisor.optimize(unreal, "FPS 30").changes.single().key)
+        for (command in listOf("해상도 1080p", "1920x720", "해상도 1900", "30p", "900fps", "720p 900p", "720p 배터리", "균형 60 FPS", "FPS 900", "해상도 30", "-720p", "−30 FPS")) {
             assertThrows(IllegalArgumentException::class.java) { LocalGameAdvisor.optimize(unreal, command) }
         }
     }
