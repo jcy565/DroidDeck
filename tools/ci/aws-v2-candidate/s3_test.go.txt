@@ -1,6 +1,11 @@
 package s3
 
 import (
+	"bytes"
+	"io"
+	"os"
+	"path/filepath"
+	"time"
 	"context"
 	"fmt"
 	"net/http"
@@ -49,4 +54,68 @@ func TestCandidateCancelledList(t *testing.T) {
 	cancel()
 	if _, err := s.LatestKey(ctx); err == nil { t.Fatal("expected cancellation error") }
 	if requests.Load() != 0 { t.Fatal("cancelled request reached server") }
+}
+
+func TestCandidateSmallUploadAndDownload(t *testing.T) {
+	payload := []byte("synthetic S3 transfer fixture")
+	var uploaded atomic.Int32
+	var downloaded atomic.Int32
+	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if r.URL.Path != "/fixture/object.bin" {
+			t.Errorf("unexpected request path: %s", r.URL.Path)
+			http.Error(w, "unexpected path", http.StatusBadRequest)
+			return
+		}
+		switch r.Method {
+		case http.MethodPut:
+			body, err := io.ReadAll(io.LimitReader(r.Body, 65536))
+			if err != nil || !bytes.Equal(body, payload) {
+				t.Errorf("unexpected upload body: len=%d err=%v", len(body), err)
+				http.Error(w, "incorrect upload", http.StatusBadRequest)
+				return
+			}
+			uploaded.Add(1)
+			w.Header().Set("ETag", "\"fixture\"")
+			w.WriteHeader(http.StatusOK)
+		case http.MethodGet, http.MethodHead:
+			if r.Method == http.MethodGet { downloaded.Add(1) }
+			w.Header().Set("ETag", "\"fixture\"")
+			http.ServeContent(w, r, "object.bin", time.Unix(1735689600, 0), bytes.NewReader(payload))
+		default:
+			t.Errorf("unexpected method: %s", r.Method)
+			http.Error(w, "unexpected method", http.StatusMethodNotAllowed)
+		}
+	}))
+	defer server.Close()
+	s, err := NewSession(server.URL, "us-east-1", "fixture", "test-only", "test-only")
+	if err != nil { t.Fatal(err) }
+	ctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
+	defer cancel()
+	if err := s.Upload(ctx, "object.bin", bytes.NewReader(payload)); err != nil {
+		t.Fatalf("upload: %v", err)
+	}
+	if uploaded.Load() != 1 { t.Fatalf("upload count=%d", uploaded.Load()) }
+	dst, err := os.Create(filepath.Join(t.TempDir(), "download.bin"))
+	if err != nil { t.Fatal(err) }
+	defer dst.Close()
+	if err := s.Download(ctx, "object.bin", dst); err != nil {
+		t.Fatalf("download: %v", err)
+	}
+	got, err := os.ReadFile(dst.Name())
+	if err != nil || !bytes.Equal(got, payload) || downloaded.Load() == 0 {
+		t.Fatalf("download mismatch: len=%d requests=%d err=%v", len(got), downloaded.Load(), err)
+	}
+}
+
+func TestCandidateMissingListMetadataFails(t *testing.T) {
+	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		w.Header().Set("Content-Type", "application/xml")
+		fmt.Fprint(w, "<ListBucketResult><IsTruncated>false</IsTruncated><Contents><Key>invalid</Key></Contents></ListBucketResult>")
+	}))
+	defer server.Close()
+	s, err := NewSession(server.URL, "us-east-1", "fixture", "test-only", "test-only")
+	if err != nil { t.Fatal(err) }
+	ctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
+	defer cancel()
+	if _, err := s.LatestKey(ctx); err == nil { t.Fatal("expected missing metadata error") }
 }
