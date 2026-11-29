@@ -118,6 +118,57 @@ jobs:
                       subprocess.run(
                           ['readelf', '-W', '-h', '-S', '-l', '-d', '-n', str(binary)],
                           stdout=out, stderr=subprocess.STDOUT, check=True, timeout=30)
+          # Compare section bytes as additional evidence; do not modify either file.
+          import struct
+          def allocated_sections(data):
+              if len(data) < 64 or data[:6] != b'\x7fELF\x02\x01':
+                  raise ValueError('Expected little-endian ELF64')
+              _, machine, _ = struct.unpack_from('<HHI', data, 16)
+              if machine != 183:
+                  raise ValueError('Expected AArch64')
+              offset = struct.unpack_from('<Q', data, 40)[0]
+              stride, count, names_index = struct.unpack_from('<HHH', data, 58)
+              if stride != 64 or not 0 < count <= 4096 or names_index >= count or offset > len(data) or count * stride > len(data) - offset:
+                  raise ValueError('Invalid section table')
+              sections = [struct.unpack_from('<IIQQQQIIQQ', data, offset+i*stride) for i in range(count)]
+              def contents(start, size):
+                  if start > len(data) or size > len(data)-start:
+                      raise ValueError('Section exceeds file')
+                  return data[start:start+size]
+              names = sections[names_index]
+              if names[1] != 3:
+                  raise ValueError('Invalid section names table')
+              strings = contents(names[4], names[5])
+              result = {}
+              for name_offset, kind, flags, addr, start, size, _, _, alignment, entry_size in sections:
+                  if not flags & 2:
+                      continue
+                  end = strings.find(b'\x00', name_offset)
+                  if name_offset >= len(strings) or end < 0:
+                      raise ValueError('Invalid section name')
+                  name = strings[name_offset:end].decode('ascii')
+                  if not name or name in result:
+                      raise ValueError('Unexpected allocated section name')
+                  result[name] = {
+                      'type': kind, 'flags': flags, 'address': addr, 'size': size,
+                      'alignment': alignment, 'entry_size': entry_size,
+                      'sha256': None if kind == 8 else sha(contents(start, size)),
+                  }
+              if not result:
+                  raise ValueError('No allocated sections')
+              return result
+          previous, rebuilt = allocated_sections(old), allocated_sections(new)
+          differences = sorted(k for k in previous.keys() | rebuilt.keys()
+                               if previous.get(k) != rebuilt.get(k))
+          section_report = {
+              'historical': previous, 'rebuilt': rebuilt,
+              'different_allocated_sections': differences,
+              'allocated_sections_match': not differences,
+              'full_file_equality_required': True,
+              'device_acceptance': False,
+          }
+          pathlib.Path('audit/allocated-sections.json').write_text(json.dumps(section_report, indent=2)+'\n')
+          print('Allocated-section differences:', differences)
           if old != new:
               raise SystemExit('Rebuilt output differs; provenance review remains open')
           PY
