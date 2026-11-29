@@ -99,6 +99,14 @@ jobs:
           mkdir -p "$GOBIN"
           GOOS=linux GOARCH=amd64 go install golang.org/x/vuln/cmd/govulncheck@v1.10.0
           go version -m "$GOBIN/govulncheck" > audit/govulncheck-build-info.txt
+          # Generate the actual upstream GUI assets, not the noassets test stub.
+          (
+            cd "$src"
+            GOOS=linux GOARCH=amd64 go generate ./lib/api/auto
+            test -s lib/api/auto/gui.files.go
+          ) 2>&1 | tee audit/govulncheck-assets.log
+          sha256sum "$src/lib/api/auto/gui.files.go" > audit/govulncheck-assets-sha256.txt
+          sha256sum -c audit/candidate-input-sha256.txt
           export GOOS=android GOARCH=arm64 CGO_ENABLED=1
           export CC="$ANDROID_HOME/ndk/30.0.16248370/toolchains/llvm/prebuilt/linux-x86_64/bin/aarch64-linux-android26-clang"
           test -x "$CC"
