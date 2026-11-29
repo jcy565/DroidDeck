@@ -3,9 +3,38 @@ package com.droiddeck.launcher.input
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertNull
+import org.junit.Assert.assertTrue
+import org.junit.Assert.assertFalse
 import org.junit.Test
 
 class SteamTouchBindingsTest {
+    @Test fun missingIconsAreBoundedAndCanBeCleared() {
+        val missing = IconMissCache(2)
+        missing.remember("first")
+        missing.remember("second")
+        missing.remember("second")
+        assertTrue("first" in missing)
+        missing.remember("third")
+        assertFalse("first" in missing)
+        assertTrue("second" in missing)
+        assertTrue("third" in missing)
+        missing.clear()
+        assertFalse("second" in missing)
+        assertFalse("third" in missing)
+    }
+
+    @Test fun oversizedMissingIconKeysAreNotRetained() {
+        val missing = IconMissCache(2)
+        val huge = "x".repeat(1025)
+        missing.remember(huge)
+        assertFalse(huge in missing)
+    }
+
+    @Test fun invalidCachedIconSizeReturnsWithoutInitializingBitmapCache() {
+        assertNull(SteamTouchBindings.cachedIcon(1, "icon.png", 0))
+        assertNull(SteamTouchBindings.cachedIcon(1, "icon.png", -1))
+    }
+
     private val config = """
 "controller_mappings"
 {

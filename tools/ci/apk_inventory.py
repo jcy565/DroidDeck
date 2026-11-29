@@ -4,14 +4,36 @@ import hashlib
 import json
 import zipfile
 
+def checked_files(archive):
+    """Return regular archive entries after rejecting ambiguous member names."""
+    names = {}
+    files = {}
+    for entry in archive.infolist():
+        name = entry.filename
+        raw = entry.orig_filename
+        if raw != name or '\\' in name or any(ord(c) < 32 or ord(c) == 127 for c in name):
+            raise ValueError("Invalid ZIP entry name")
+        directory = entry.is_dir()
+        key = name[:-1] if directory else name
+        if not key or any(part in ('', '.', '..') for part in key.split('/')):
+            raise ValueError("Invalid ZIP entry path")
+        if key in names:
+            raise ValueError("Duplicate or conflicting ZIP entry: " + key)
+        names[key] = directory
+        if not directory:
+            files[key] = entry
+    for key in names:
+        parts = key.split('/')
+        for end in range(1, len(parts)):
+            if names.get('/'.join(parts[:end])) is False:
+                raise ValueError("ZIP file used as a directory")
+    return files
+
+
 def inventory(path):
     with zipfile.ZipFile(path) as apk:
         entries = {}
-        for info in apk.infolist():
-            if info.is_dir():
-                continue
-            if info.filename in entries:
-                raise ValueError("Duplicate ZIP entry: " + info.filename)
+        for info in checked_files(apk).values():
             digest = hashlib.sha256()
             with apk.open(info) as stream:
                 for chunk in iter(lambda: stream.read(1024 * 1024), b""):

@@ -17,5 +17,9 @@ class GameplayBudgetTest {
     @Test fun systemLowMemory() = assertEquals(GameplayBudget.MemoryAdvice.DEFER_OPTIONAL_WORK, GameplayBudget.memoryAdvice(snapshot.copy(lowMemory = true)))
     @Test fun thresholdReached() = assertEquals(GameplayBudget.MemoryAdvice.DEFER_OPTIONAL_WORK, GameplayBudget.memoryAdvice(snapshot.copy(availableBytes = 100)))
     @Test fun invalidMemory() = assertEquals(GameplayBudget.MemoryAdvice.UNKNOWN, GameplayBudget.memoryAdvice(snapshot.copy(availableBytes = 1001)))
+    @Test fun invalidThresholdExceedsTotalMemory() =
+        assertEquals(GameplayBudget.MemoryAdvice.UNKNOWN, GameplayBudget.memoryAdvice(snapshot.copy(thresholdBytes = 1001)))
+    @Test fun negativeThresholdIsUnknown() =
+        assertEquals(GameplayBudget.MemoryAdvice.UNKNOWN, GameplayBudget.memoryAdvice(snapshot.copy(thresholdBytes = -1)))
     @Test fun unavailableMemory() = assertEquals(GameplayBudget.MemoryAdvice.UNKNOWN, GameplayBudget.memoryAdvice(null))
 }

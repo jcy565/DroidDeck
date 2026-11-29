@@ -39,6 +39,28 @@ class InventoryTests(unittest.TestCase):
             with self.assertRaises(ValueError):
                 module.inventory(path)
 
+    def test_ambiguous_paths_and_file_directory_conflicts_are_rejected(self):
+        with tempfile.TemporaryDirectory() as directory:
+            path = Path(directory) / "ambiguous.apk"
+            for members in (["/root"], ["a/../b"], ["a/./b"], ["a//b"],
+                            ["a\\\\b"], ["a\nname"], ["a", "a/"],
+                            ["a", "a/b"], ["a/", "a/"]):
+                with self.subTest(members=members), warnings.catch_warnings():
+                    warnings.simplefilter("ignore", UserWarning)
+                    with zipfile.ZipFile(path, "w") as archive:
+                        for name in members:
+                            archive.writestr(name, b"")
+                    with self.assertRaises(ValueError):
+                        module.inventory(path)
+
+    def test_explicit_directory_and_ordinary_nested_file_are_valid(self):
+        with tempfile.TemporaryDirectory() as directory:
+            path = Path(directory) / "normal.apk"
+            with zipfile.ZipFile(path, "w") as archive:
+                archive.writestr("assets/", b"")
+                archive.writestr("assets/data.bin", b"data")
+            self.assertEqual(list(module.inventory(path)), ["assets/data.bin"])
+
     def test_invalid_zip(self):
         with tempfile.TemporaryDirectory() as directory:
             path = Path(directory) / "invalid.apk"

@@ -21,7 +21,8 @@ internal object GameplayBudget {
 
     fun memoryAdvice(snapshot: MemorySnapshot?): MemoryAdvice = when {
         snapshot == null || snapshot.totalBytes <= 0 || snapshot.availableBytes < 0 ||
-            snapshot.availableBytes > snapshot.totalBytes || snapshot.thresholdBytes < 0 -> MemoryAdvice.UNKNOWN
+            snapshot.availableBytes > snapshot.totalBytes || snapshot.thresholdBytes < 0 ||
+            snapshot.thresholdBytes > snapshot.totalBytes -> MemoryAdvice.UNKNOWN
         snapshot.lowMemory || snapshot.availableBytes <= snapshot.thresholdBytes -> MemoryAdvice.DEFER_OPTIONAL_WORK
         else -> MemoryAdvice.NORMAL
     }
