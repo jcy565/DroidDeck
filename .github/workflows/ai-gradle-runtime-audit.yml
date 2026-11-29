@@ -8,6 +8,14 @@ on:
       - 'tools/ci/gradle_osv_audit.py'
       - 'tools/ci/test_gradle_osv_audit.py'
       - 'app/build.gradle'
+      - 'ai-core/build.gradle'
+      - 'build.gradle'
+      - 'settings.gradle'
+      - 'gradle.properties'
+      - 'gradle/**'
+      - 'gradlew'
+      - 'gradlew.bat'
+      - 'buildSrc/**'
 permissions:
   contents: read
   actions: read
@@ -72,7 +80,7 @@ jobs:
           path: app/build/reports/security/maven-osv-audit.json
           if-no-files-found: warn
           retention-days: 30
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
         if: always()
         with:
           name: ai-gradle-runtime-inventory
