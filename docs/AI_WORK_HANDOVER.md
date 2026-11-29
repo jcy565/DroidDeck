@@ -1001,3 +1001,6 @@ Source review found that GamePatchStore compared the target bytes before its fin
 ### 자연어 설정 목표 해석 및 통합 빌드 추적
 - 통합 빌드 46248210527, 소스 91888a3, Android 작업 141300739004 컴파일 진행 중. 이전 기준 15303793352 XML ZIP을 확보하고 API 기록과 동일한 SHA-256 및 ZIP CRC를 확인했다. 설치 차단 원인 및 실기 D01~D08은 미확인.
 - 별도 브랜치 ai-advisor-request-validation-next에서 1280×720 / 1600x900 표기를 지원하고, 지원 범위 밖의 숫자 및 상충하는 목표를 미리보기 전에 거절하도록 변경했다. 설정 원본은 기존 검토 및 승인 흐름을 따른다. 집중 JVM CI 결과 확인 후 통합한다. 공식 잔여 할당량 조회 불가로 단계 기록.
+
+### Focused advisor regression passed and Galaxy warning inspected
+- Staging 5092ab96, run 46249104279 / job 141302975689, JUnitCore OK (145 tests). Screenshot from the prior failed installation directly reads ‘악성 앱으로 의심’ and describes a reported malicious app or similarity, with an enforced installation restriction. No provider identity, exact matched indicator, or package hash is displayed. A different signing identity alone cannot establish a remedy. No sample or device log submitted externally. Integrated CI remains at 91888a3. Quota unavailable.
