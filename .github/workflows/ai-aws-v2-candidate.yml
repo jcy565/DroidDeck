@@ -67,9 +67,10 @@ jobs:
             GOFLAGS=-mod=mod go mod tidy
             # Tidy pruned the previously reviewed indirect version constraints.
             # Restore them after tidy; the full resolved graph is still scanned.
-            GOFLAGS=-mod=mod go get github.com/yuin/goldmark@v1.7.17 google.golang.org/grpc@v1.83.2
+            GOFLAGS=-mod=mod go get github.com/yuin/goldmark@v1.7.17 google.golang.org/grpc@v1.83.2 golang.org/x/crypto@v0.59.0
             test "$(go list -m -f '{{.Version}}' github.com/yuin/goldmark)" = v1.7.17
             test "$(go list -m -f '{{.Version}}' google.golang.org/grpc)" = v1.83.2
+            test "$(go list -m -f '{{.Version}}' golang.org/x/crypto)" = v0.59.0
             go mod download
             go mod verify
           ) > audit/aws-v2-preparation.log
