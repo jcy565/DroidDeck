@@ -79,4 +79,34 @@ public class BoundedProcessOutputTest {
         assertNull(BoundedProcessOutput.collect(c, 100, 16));
         assertTrue(c.destroyed);
     }
+
+    @Test(timeout = 3000) public void interruptionCancelsOwnedClient() throws Exception {
+        CountDownLatch reading = new CountDownLatch(1);
+        CountDownLatch release = new CountDownLatch(1);
+        Client c = new Client(new InputStream() {
+            @Override public int read() throws IOException {
+                reading.countDown();
+                try { release.await(); return -1; }
+                catch (InterruptedException e) { Thread.currentThread().interrupt(); throw new IOException(e); }
+            }
+        }, 0);
+        java.util.concurrent.atomic.AtomicBoolean interrupted = new java.util.concurrent.atomic.AtomicBoolean();
+        Thread caller = new Thread(() -> {
+            try { BoundedProcessOutput.collect(c, 5000, 16); }
+            catch (InterruptedException e) { interrupted.set(true); }
+        });
+        caller.setDaemon(true);
+        caller.start();
+        try {
+            assertTrue(reading.await(1, TimeUnit.SECONDS));
+            caller.interrupt();
+            caller.join(1000);
+            assertFalse(caller.isAlive());
+            assertTrue(interrupted.get());
+            assertTrue(c.destroyed);
+        } finally {
+            release.countDown();
+            caller.interrupt();
+        }
+    }
 }
