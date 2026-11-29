@@ -81,7 +81,7 @@ object SessionPaths {
     }
 
     fun isSessionFolder(f: File): Boolean =
-        f.isDirectory && (NAMED.matches(f.name) || LEGACY.matches(f.name))
+        SessionLogTree.isDirectory(f) && (NAMED.matches(f.name) || LEGACY.matches(f.name))
 
     val chronological: Comparator<File> = compareBy { f ->
         NAMED.matchEntire(f.name)?.groupValues?.let { g -> "${g[1]}${g[2]}${g[3]}1${g[4].padStart(6, '0')}" }

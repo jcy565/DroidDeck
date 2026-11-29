@@ -36,6 +36,10 @@ on:
       - 'app/src/test/java/com/droiddeck/launcher/audio/BoundedProcessOutputTest.java'
       - 'app/src/main/java/com/droiddeck/launcher/files/FileOps.kt'
       - 'app/src/main/java/com/droiddeck/launcher/session/LogMigration.kt'
+      - 'app/src/main/java/com/droiddeck/launcher/session/SessionPaths.kt'
+      - 'app/src/main/java/com/droiddeck/launcher/session/SessionLogShare.kt'
+      - 'app/src/main/java/com/droiddeck/launcher/session/SessionLogTree.kt'
+      - 'app/src/test/java/com/droiddeck/launcher/session/SessionLogDeletionTest.kt'
       - 'app/src/test/java/com/droiddeck/launcher/session/LogMigrationTest.kt'
       - 'app/src/main/java/com/droiddeck/launcher/files/StorageRoots.kt'
       - 'app/src/test/java/com/droiddeck/launcher/files/StorageRoots*Test.kt'
@@ -81,6 +85,7 @@ jobs:
             --tests 'com.droiddeck.launcher.files.FileOpsCopyTest' \
             --tests 'com.droiddeck.launcher.files.GamePatchTest' \
             --tests 'com.droiddeck.launcher.session.LogMigrationTest' \
+            --tests 'com.droiddeck.launcher.session.SessionLogDeletionTest' \
             --tests 'com.droiddeck.launcher.files.StorageRootsTest' \
             --tests 'com.droiddeck.launcher.files.StorageRootsVolumeTest' \
             --tests 'com.droiddeck.launcher.audio.BoundedProcessOutputTest' \
