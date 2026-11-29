@@ -29,6 +29,9 @@ internal object LocalGameAdvisor {
             "VK_ERROR_OUT_OF_DEVICE_MEMORY" to "GPU 메모리 할당 실패가 기록됐습니다. 같은 장면에서 텍스처 품질을 한 단계 낮춰 비교하세요.",
             "MemoryLimiter:AnonSwap" to "Android의 앱 메모리 제한 관련 신호입니다. 실제 종료 원인과 시각을 확인하고 선택적 분석을 줄인 상태에서 비교하세요. 이 문자열만으로 종료 원인을 확정하지 않습니다.",
             "reason LOW_MEMORY" to "Android의 메모리 부족 종료 기록입니다. 기록 시각과 게임 종료 시각을 비교하세요.",
+            "AAUDIO_ERROR_DISCONNECTED" to "Android 오디오 연결이 끊겼다는 기록입니다. 오디오 출력 장치와 세션 상태를 확인하세요. 운영체제 제한이나 무음의 원인은 이 기록만으로 확정할 수 없습니다.",
+            "AUDIOFOCUS_REQUEST_FAILED" to "오디오 포커스 요청이 실패했습니다. 앱이 화면에 표시된 상태에서 사용자가 시작한 재생인지 확인하세요.",
+            "the AAudio fallback failed too" to "DirectAudio와 AAudio 대체 출력 모두 실패한 기록입니다. audio.log의 첫 오류와 세션 상태를 확인하세요.",
             "VK_ERROR_DEVICE_LOST" to "Vulkan 장치 연결 손실이 기록됐습니다. 드라이버 버전과 최초 오류 시각을 확인하세요.",
             "DXGI_ERROR_DEVICE_REMOVED" to "DirectX 장치 손실이 기록됐습니다. DXVK 또는 VKD3D 로그의 첫 오류를 확인하세요."
         )
