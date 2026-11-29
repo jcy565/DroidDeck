@@ -1,0 +1,139 @@
+name: AI isolated AWS SDK v2 migration candidate
+on:
+  push:
+    branches: [ai-independent-apk-verification-next]
+    paths:
+      - '.github/workflows/ai-aws-v2-candidate.yml'
+      - 'tools/ci/aws-v2-candidate/**'
+permissions:
+  contents: read
+jobs:
+  candidate:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 25
+    env:
+      GOTOOLCHAIN: go1.27.4
+      GOSUMDB: sum.golang.org
+      GOPROXY: https://proxy.golang.org
+      GOPRIVATE: ''
+      GONOSUMDB: ''
+      GONOPROXY: ''
+      GOWORK: 'off'
+      GOFLAGS: '-mod=readonly'
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          persist-credentials: false
+      - name: Verify reviewed baseline and prepare isolated candidate
+        id: prepare
+        run: |
+          set -euo pipefail
+          mkdir -p audit
+          git submodule update --init --recursive tools/syncthing/syncthing-android
+          fork=tools/syncthing/syncthing-android
+          src="$fork/syncthing/src/github.com/syncthing/syncthing"
+          test "$(git -C "$fork" rev-parse HEAD)" = f8819078e7dec1e8a954eec839febd9f7385294e
+          test "$(git -C "$src" rev-parse HEAD)" = d6d0181f7d466381c4b39ec8fd944c364f939b32
+          export GOPATH="$RUNNER_TEMP/go-candidate"
+          export GOMODCACHE="$GOPATH/pkg/mod"
+          export GOCACHE="$GOPATH/compile"
+          test "$(go env GOVERSION)" = "$GOTOOLCHAIN"
+          printf '%s\n' "$GITHUB_SHA" > audit/source-revision.txt
+          printf '%s\n' "$GOTOOLCHAIN" > audit/go-version.txt
+          sha256sum "$src/go.mod" "$src/go.sum" > audit/baseline-input-sha256.txt
+          (
+            cd "$src"
+            go mod download
+            go mod verify
+          ) > audit/baseline-verification.log
+          (cd "$src"; GOOS=android GOARCH=arm64 go list -m -json all) > audit/baseline-modules.jsonstream
+          (cd "$src"; GOOS=android GOARCH=arm64 go mod graph) > audit/baseline-module-edges.txt
+          test -s audit/baseline-module-edges.txt
+          sha256sum audit/baseline-module-edges.txt > audit/baseline-module-edges-sha256.txt
+          git -C "$src" diff --exit-code -- go.mod go.sum
+          (
+            cd "$src"
+            GOFLAGS=-mod=mod go get filippo.io/edwards25519@v1.1.1 github.com/klauspost/compress@v1.20.2 github.com/yuin/goldmark@v1.7.17 golang.org/x/net@v0.62.0 google.golang.org/grpc@v1.83.2 github.com/go-jose/go-jose/v4@v4.1.9 go.opentelemetry.io/otel@v1.47.0 go.opentelemetry.io/otel/sdk@v1.47.0 go.opentelemetry.io/otel/trace@v1.47.0
+            go mod download
+            go mod verify
+          ) > audit/candidate-verification.log
+          test "$(git -C "$src" hash-object internal/blob/s3/s3.go)" = e86de4f10db1c009113dc8e9dbed7a9f9b0f72b3
+          cp tools/ci/aws-v2-candidate/s3.go.txt "$src/internal/blob/s3/s3.go"
+          cp tools/ci/aws-v2-candidate/s3_test.go.txt "$src/internal/blob/s3/ai_candidate_test.go"
+          (
+            cd "$src"
+            gofmt -w internal/blob/s3/s3.go internal/blob/s3/ai_candidate_test.go
+            GOFLAGS=-mod=mod go get github.com/aws/aws-sdk-go-v2@v1.47.4 github.com/aws/aws-sdk-go-v2/credentials@v1.20.10 github.com/aws/aws-sdk-go-v2/service/s3@v1.114.5 github.com/aws/aws-sdk-go-v2/feature/s3/transfermanager@v0.4.19
+            GOFLAGS=-mod=mod go mod tidy
+            go mod verify
+          ) > audit/aws-v2-preparation.log
+          sha256sum "$src/internal/blob/s3/s3.go" "$src/internal/blob/s3/ai_candidate_test.go" > audit/aws-v2-source-sha256.txt
+          (cd "$src"; GOOS=android GOARCH=arm64 go list -m -json all) > audit/candidate-modules.jsonstream
+          (cd "$src"; GOOS=android GOARCH=arm64 go mod graph) > audit/candidate-module-edges.txt
+          test -s audit/candidate-module-edges.txt
+          sha256sum audit/candidate-module-edges.txt > audit/candidate-module-edges-sha256.txt
+          git -C "$src" diff -- go.mod go.sum > audit/candidate-dependency.diff
+          git -C "$src" diff -- internal/blob/s3/s3.go > audit/aws-v2-source.diff
+          git -C "$src" diff --name-only | sort > audit/changed-paths.txt
+          test -z "$(grep -Ev '^(go[.]mod|go[.]sum|internal/blob/s3/s3[.]go)$' audit/changed-paths.txt || true)"
+          sha256sum "$src/go.mod" "$src/go.sum" > audit/candidate-input-sha256.txt
+      - name: Query candidate advisories without waivers
+        run: |
+          set -euo pipefail
+          python3 -m unittest discover -s tools/ci -p test_go_osv_audit.py -v
+          python3 tools/ci/go_osv_audit.py audit/candidate-modules.jsonstream "$GOTOOLCHAIN" "$GITHUB_SHA" audit/go-osv-candidate.json
+      - name: Record Android arm64 package graph separately from version scan
+        if: always() && steps.prepare.outcome == 'success'
+        run: |
+          set -euo pipefail
+          src=tools/syncthing/syncthing-android/syncthing/src/github.com/syncthing/syncthing
+          export GOPATH="$RUNNER_TEMP/go-candidate"
+          export GOMODCACHE="$GOPATH/pkg/mod"
+          export GOCACHE="$GOPATH/compile"
+          export GOOS=android GOARCH=arm64 CGO_ENABLED=1
+          ndk="$ANDROID_HOME/ndk/30.0.16248370"
+          export CC="$ndk/toolchains/llvm/prebuilt/linux-x86_64/bin/aarch64-linux-android26-clang"
+          if [ ! -x "$CC" ]; then
+            "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" --install 'ndk;30.0.16248370'
+          fi
+          test -x "$CC"
+          grep -E '^Pkg.Revision[[:space:]]*=[[:space:]]*30[.]0[.]16248370$' "$ndk/source.properties"
+          (cd "$src"; go list -deps -tags noupgrade -json ./cmd/syncthing) > audit/android-package-graph.jsonstream
+          sha256sum audit/android-package-graph.jsonstream > audit/android-package-graph-sha256.txt
+      - name: Verify legacy AWS module is no longer required
+        if: always() && steps.prepare.outcome == 'success'
+        run: |
+          set -euo pipefail
+          src=tools/syncthing/syncthing-android/syncthing/src/github.com/syncthing/syncthing
+          export GOPATH="$RUNNER_TEMP/go-candidate"
+          export GOMODCACHE="$GOPATH/pkg/mod"
+          export GOCACHE="$GOPATH/compile"
+          (cd "$src"; go list -m all) > audit/aws-v2-module-list.txt
+          if grep -E '^github[.]com/aws/aws-sdk-go([[:space:]]|$)' audit/aws-v2-module-list.txt; then
+            echo 'Legacy AWS SDK still required; migration incomplete'
+            exit 1
+          fi
+      - name: Test candidate protocol configuration and file operations on host
+        if: always() && steps.prepare.outcome == 'success'
+        run: |
+          set -euo pipefail
+          src=tools/syncthing/syncthing-android/syncthing/src/github.com/syncthing/syncthing
+          export GOPATH="$RUNNER_TEMP/go-candidate"
+          export GOMODCACHE="$GOPATH/pkg/mod"
+          export GOCACHE="$GOPATH/compile"
+          export GOOS=linux GOARCH=amd64 CGO_ENABLED=1
+          (
+            cd "$src"
+            test "$(go env GOVERSION)" = "$GOTOOLCHAIN"
+            go test -count=1 -timeout=5m -tags noupgrade ./internal/blob/s3 ./lib/protocol ./lib/config ./lib/fs
+            go mod verify
+          ) 2>&1 | tee audit/candidate-host-tests.log
+          sha256sum -c audit/candidate-input-sha256.txt
+          sha256sum -c audit/aws-v2-source-sha256.txt
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        if: always()
+        with:
+          name: ai-aws-v2-candidate-report
+          path: audit/
+          if-no-files-found: error
+          retention-days: 30

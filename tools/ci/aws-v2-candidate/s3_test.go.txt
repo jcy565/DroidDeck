@@ -1,0 +1,52 @@
+package s3
+
+import (
+	"context"
+	"fmt"
+	"net/http"
+	"net/http/httptest"
+	"sync/atomic"
+	"testing"
+)
+
+func TestCandidateLatestKeyAcrossPages(t *testing.T) {
+	var requests atomic.Int32
+	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		requests.Add(1)
+		if r.URL.Path != "/fixture" || r.URL.Query().Get("list-type") != "2" {
+			t.Errorf("unexpected list request: %s", r.URL)
+			http.Error(w, "unexpected request", 400)
+			return
+		}
+		w.Header().Set("Content-Type", "application/xml")
+		if r.URL.Query().Get("continuation-token") == "" {
+			fmt.Fprint(w, "<ListBucketResult><IsTruncated>true</IsTruncated><NextContinuationToken>next</NextContinuationToken><Contents><Key>old</Key><LastModified>2025-01-01T00:00:00Z</LastModified></Contents></ListBucketResult>")
+		} else if r.URL.Query().Get("continuation-token") == "next" {
+			fmt.Fprint(w, "<ListBucketResult><IsTruncated>false</IsTruncated><Contents><Key>new</Key><LastModified>2025-01-02T00:00:00Z</LastModified></Contents></ListBucketResult>")
+		} else {
+			http.Error(w, "unexpected continuation", 400)
+		}
+	}))
+	defer server.Close()
+	s, err := NewSession(server.URL, "us-east-1", "fixture", "test-only", "test-only")
+	if err != nil { t.Fatal(err) }
+	key, err := s.LatestKey(context.Background())
+	if err != nil || key != "new" || requests.Load() != 2 {
+		t.Fatalf("key=%q requests=%d err=%v", key, requests.Load(), err)
+	}
+}
+
+func TestCandidateCancelledList(t *testing.T) {
+	var requests atomic.Int32
+	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		requests.Add(1)
+		http.Error(w, "unexpected request", 400)
+	}))
+	defer server.Close()
+	s, err := NewSession(server.URL, "us-east-1", "fixture", "test-only", "test-only")
+	if err != nil { t.Fatal(err) }
+	ctx, cancel := context.WithCancel(context.Background())
+	cancel()
+	if _, err := s.LatestKey(ctx); err == nil { t.Fatal("expected cancellation error") }
+	if requests.Load() != 0 { t.Fatal("cancelled request reached server") }
+}

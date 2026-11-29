@@ -1,0 +1,103 @@
+// Copyright (C) 2024 The Syncthing Authors.
+//
+// This Source Code Form is subject to the terms of the Mozilla Public
+// License, v. 2.0. If a copy of the MPL was not distributed with this file,
+// You can obtain one at https://mozilla.org/MPL/2.0/.
+
+package s3
+
+import (
+	"context"
+	"fmt"
+	"io"
+	"time"
+
+	"github.com/aws/aws-sdk-go-v2/aws"
+	"github.com/aws/aws-sdk-go-v2/credentials"
+	"github.com/aws/aws-sdk-go-v2/feature/s3/transfermanager"
+	"github.com/aws/aws-sdk-go-v2/service/s3"
+	"github.com/aws/aws-sdk-go-v2/service/s3/types"
+	"github.com/syncthing/syncthing/internal/blob"
+)
+
+var _ blob.Store = (*Session)(nil)
+
+type Session struct {
+	bucket string
+	client *s3.Client
+}
+
+type Object = types.Object
+
+func NewSession(endpoint, region, bucket, accessKeyID, secretKey string) (*Session, error) {
+	cfg := aws.Config{
+		Region: region,
+		Credentials: aws.NewCredentialsCache(credentials.NewStaticCredentialsProvider(accessKeyID, secretKey, "")),
+	}
+	client := s3.NewFromConfig(cfg, func(o *s3.Options) {
+		o.UsePathStyle = true
+		if endpoint != "" {
+			o.BaseEndpoint = aws.String(endpoint)
+		}
+	})
+	return &Session{bucket: bucket, client: client}, nil
+}
+
+func (s *Session) Upload(ctx context.Context, key string, r io.Reader) error {
+	_, err := transfermanager.New(s.client).UploadObject(ctx, &transfermanager.UploadObjectInput{
+		Bucket: aws.String(s.bucket),
+		Key: aws.String(key),
+		Body: r,
+	})
+	return err
+}
+
+func (s *Session) Download(ctx context.Context, key string, w blob.Writer) error {
+	_, err := transfermanager.New(s.client).DownloadObject(ctx, &transfermanager.DownloadObjectInput{
+		Bucket: aws.String(s.bucket),
+		Key: aws.String(key),
+		WriterAt: w,
+	})
+	return err
+}
+
+func (s *Session) LatestKey(ctx context.Context) (string, error) {
+	var latestKey string
+	var lastModified time.Time
+	var invalid bool
+	if err := s.list(ctx, func(obj *Object) bool {
+		if obj.Key == nil || obj.LastModified == nil {
+			invalid = true
+			return false
+		}
+		if latestKey == "" || obj.LastModified.After(lastModified) {
+			latestKey = *obj.Key
+			lastModified = *obj.LastModified
+		}
+		return true
+	}); err != nil {
+		return "", err
+	}
+	if invalid {
+		return "", fmt.Errorf("S3 list response missing key or modification time")
+	}
+	return latestKey, nil
+}
+
+func (s *Session) list(ctx context.Context, fn func(*Object) bool) error {
+	pager := s3.NewListObjectsV2Paginator(s.client, &s3.ListObjectsV2Input{
+		Bucket: aws.String(s.bucket),
+	})
+	for pager.HasMorePages() {
+		page, err := pager.NextPage(ctx)
+		if err != nil {
+			return err
+		}
+		for i := range page.Contents {
+			if !fn(&page.Contents[i]) {
+				return nil
+			}
+		}
+	}
+	return nil
+}
