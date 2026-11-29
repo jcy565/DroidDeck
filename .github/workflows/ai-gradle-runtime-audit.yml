@@ -5,6 +5,8 @@ on:
     paths:
       - '.github/workflows/ai-gradle-runtime-audit.yml'
       - 'tools/ci/gradle-runtime-inventory.init.gradle'
+      - 'tools/ci/gradle_osv_audit.py'
+      - 'tools/ci/test_gradle_osv_audit.py'
       - 'app/build.gradle'
 permissions:
   contents: read
@@ -58,7 +60,20 @@ jobs:
           assert r['profile'] == {'experimentalImageOcr': True, 'experimentalLocalAi': False}
           print(f"Components: {len(r['components'])}; dependencies: {len(r['dependencies'])}; artifacts: {len(r['artifacts'])}")
           PY
+      - name: Test and query known Maven advisories
+        run: |
+          set -euo pipefail
+          python3 -m unittest discover -s tools/ci -p test_gradle_osv_audit.py -v
+          python3 tools/ci/gradle_osv_audit.py app/build/reports/security/release-runtime-inventory.json "$GITHUB_SHA" app/build/reports/security/maven-osv-audit.json
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        if: always()
+        with:
+          name: ai-maven-osv-audit
+          path: app/build/reports/security/maven-osv-audit.json
+          if-no-files-found: warn
+          retention-days: 30
       - uses: actions/upload-artifact@v4
+        if: always()
         with:
           name: ai-gradle-runtime-inventory
           path: app/build/reports/security/release-runtime-inventory.json
