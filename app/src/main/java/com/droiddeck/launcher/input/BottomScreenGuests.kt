@@ -54,7 +54,8 @@ class BottomScreenWatch(private val service: AccessibilityService) {
     private val arrivals = ConcurrentHashMap<Int, Arrival>()
     private var homes: Set<String> = emptySet()
     private var keyboards: Set<String> = emptySet()
-    private var holders: Map<Int, String?> = emptyMap()
+    private var occupiedDisplays: Set<Int> = emptySet()
+    @Volatile private var stopped = false
     private var ownWindows: Map<Int, Set<Int>> = emptyMap()
     private val ownShownAt = mutableMapOf<Int, Long>()
     private val check = Runnable { evaluate() }
@@ -73,10 +74,13 @@ class BottomScreenWatch(private val service: AccessibilityService) {
     }
 
     fun onEvent(event: AccessibilityEvent) {
+        if (stopped) return
         when (event.eventType) {
             AccessibilityEvent.TYPE_WINDOW_STATE_CHANGED -> {
                 val pkg = event.packageName?.toString() ?: return
                 if (event.displayId == Display.DEFAULT_DISPLAY || pkg == own || pkg == SYSTEM_UI) return
+                val display = service.getSystemService(DisplayManager::class.java)?.getDisplay(event.displayId)
+                if (display == null || !DualScreen.builtIn(display)) return
                 arrivals[event.displayId] = Arrival(pkg, event.eventTime)
             }
             AccessibilityEvent.TYPE_WINDOWS_CHANGED -> Unit
@@ -87,8 +91,16 @@ class BottomScreenWatch(private val service: AccessibilityService) {
     }
 
     fun stop() {
+        stopped = true
+        arrivals.clear()
         handler.removeCallbacksAndMessages(null)
         handler.post {
+            arrivals.clear()
+            homes = emptySet()
+            keyboards = emptySet()
+            occupiedDisplays = emptySet()
+            ownWindows = emptyMap()
+            ownShownAt.clear()
             if (current === this) {
                 current = null
                 DualScreen.setTaken(emptySet())
@@ -98,10 +110,11 @@ class BottomScreenWatch(private val service: AccessibilityService) {
     }
 
     private fun evaluate() {
+        if (stopped) return
         val seen = HashMap(arrivals)
         val all = runCatching { service.windowsOnAllDisplays }.getOrNull() ?: return
         val displays = service.getSystemService(DisplayManager::class.java) ?: return
-        val taken = mutableMapOf<Int, String?>()
+        val taken = mutableSetOf<Int>()
         val shown = mutableMapOf<Int, Set<Int>>()
         val now = SystemClock.uptimeMillis()
         for (i in 0 until all.size()) {
@@ -118,13 +131,16 @@ class BottomScreenWatch(private val service: AccessibilityService) {
             val topPkg = windows.firstNotNullOfOrNull { it.second?.takeUnless { pkg -> pkg == own } }
             val arrival = seen[id]?.takeIf { BottomScreenGuests.current(it.at, ownShownAt[id]) }
             seen[id]?.takeIf { topPkg != null || arrival == null }?.let { arrivals.remove(id, it) }
-            BottomScreenGuests.holder(topPkg, arrival?.pkg?.takeUnless { it in keyboards }, homes)?.let { taken[id] = it }
+            if (BottomScreenGuests.holder(topPkg, arrival?.pkg?.takeUnless { it in keyboards }, homes) != null) taken += id
         }
+        for ((id, arrival) in seen) if (id !in shown) arrivals.remove(id, arrival)
         ownWindows = shown
-        if (current !== this) return
-        if (taken != holders) Log.i(TAG, "bottom screen holders: $taken")
-        holders = taken
-        DualScreen.setTaken(taken.keys)
+        if (stopped || current !== this) return
+        // Only the display occupancy is needed outside this evaluation. Do not log or retain
+        // the identities of other apps as the current screen holder.
+        if (taken != occupiedDisplays) Log.i(TAG, "bottom screen occupancy changed: ${taken.size} display(s)")
+        occupiedDisplays = taken.toSet()
+        DualScreen.setTaken(occupiedDisplays)
     }
 
     private fun cover(window: AccessibilityWindowInfo, display: Display): Float {
