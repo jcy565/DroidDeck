@@ -193,6 +193,17 @@ esac
                 'BottomScreenBarTest', 'BottomScreenTypingTest', 'CloudMessageTest',
                 'ComponentDownloadsDrawerTest', 'ComponentsPageProfileTest')])
             self.assertTrue((output / 'component-navigation/results/test.xml').is_file())
+            expected_counts = {
+                'component-navigation': 23, 'target-pair': 13,
+                'predecessors-drawer': 15, 'predecessors-profile': 18,
+                'class-ComponentDownloadsDrawerTest': 5,
+                'class-ComponentsPageProfileTest': 8,
+            }
+            for name, count in expected_counts.items():
+                evidence = json.loads((output / name / 'evidence.json').read_text())
+                self.assertEqual(evidence['expected_count'], count)
+                self.assertFalse(evidence['all_selectors_observed_passing'])
+
             rows = (output / 'summary.tsv').read_text().splitlines()
             self.assertEqual(rows[0], 'test\\texit_code'.replace('\\t', '\t'))
             expected = [
@@ -215,6 +226,9 @@ esac
                 method = row.split('\t')[0]
                 dest = output / method.rsplit('.', 1)[1]
                 self.assertTrue((dest / 'run.log').is_file())
+                evidence = json.loads((dest / 'evidence.json').read_text())
+                self.assertEqual(evidence['expected_count'], 1)
+                self.assertFalse(evidence['all_selectors_observed_passing'])
                 self.assertEqual((dest / 'results/test.xml').read_text().strip(), method)
 
     def test_staging_build_is_explicit_and_isolated_from_original(self):

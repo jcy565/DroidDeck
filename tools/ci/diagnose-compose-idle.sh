@@ -21,8 +21,8 @@ tests=(
     'com.droiddeck.launcher.ui.ModeHeaderFocusTest.reenteringCompositionWithNonEmptyQueryDoesNotStealFocus'
 )
 run_case() {
-    local test="$1" dest="$2" summary="$3" code=0
-    shift 3
+    local test="$1" dest="$2" summary="$3" expected="$4" code=0
+    shift 4
     local filters=()
     for selector in "$@"; do
         filters+=(--tests "$selector")
@@ -41,7 +41,7 @@ run_case() {
     fi
     # An exit status is not evidence that the requested cases actually ran.
     # Keep diagnostics going even when a report cannot be summarized.
-    if ! python3 "$script_dir/compose_probe_summary.py" "$dest" "$code" "$@" > "$dest/evidence.json"; then
+    if ! python3 "$script_dir/compose_probe_summary.py" "$dest" "$code" "$@" --expected-count "$expected" > "$dest/evidence.json"; then
         rm -f "$dest/evidence.json"
         printf '%s\n' 'Unable to summarize probe XML' > "$dest/evidence-error.txt"
     fi
@@ -52,7 +52,7 @@ run_case() {
 # build 67's worker 52 together. Gradle controls their execution order.
 prefix=com.droiddeck.launcher.ui
 printf 'test\texit_code\n' > "$out/group-summary.tsv"
-run_case component-navigation "$out/component-navigation" "$out/group-summary.tsv" \
+run_case component-navigation "$out/component-navigation" "$out/group-summary.tsv" 23 \
     "$prefix.BottomScreenBarTest" "$prefix.BottomScreenTypingTest" "$prefix.CloudMessageTest" \
     "$prefix.ComponentDownloadsDrawerTest" "$prefix.ComponentsPageProfileTest"
 cat "$out/group-summary.tsv"
@@ -64,20 +64,20 @@ printf 'test\texit_code\n' > "$out/subset-summary.tsv"
 for name in target-pair predecessors-drawer predecessors-profile; do
     rm -rf "$out/$name"
 done
-if (( group_exit != 0 )); then
+if (( group_exit != 0 )) || ! python3 -c 'import json, sys; sys.exit(0 if json.load(open(sys.argv[1]))["all_selectors_observed_passing"] else 1)' "$out/component-navigation/evidence.json"; then
     predecessors=("$prefix.BottomScreenBarTest" "$prefix.BottomScreenTypingTest" "$prefix.CloudMessageTest")
-    run_case target-pair "$out/target-pair" "$out/subset-summary.tsv" \
+    run_case target-pair "$out/target-pair" "$out/subset-summary.tsv" 13 \
         "$prefix.ComponentDownloadsDrawerTest" "$prefix.ComponentsPageProfileTest"
-    run_case predecessors-drawer "$out/predecessors-drawer" "$out/subset-summary.tsv" \
+    run_case predecessors-drawer "$out/predecessors-drawer" "$out/subset-summary.tsv" 15 \
         "${predecessors[@]}" "$prefix.ComponentDownloadsDrawerTest"
-    run_case predecessors-profile "$out/predecessors-profile" "$out/subset-summary.tsv" \
+    run_case predecessors-profile "$out/predecessors-profile" "$out/subset-summary.tsv" 18 \
         "${predecessors[@]}" "$prefix.ComponentsPageProfileTest"
 fi
 cat "$out/subset-summary.tsv"
 
 printf 'test\texit_code\n' > "$out/summary.tsv"
 for test in "${tests[@]}"; do
-    run_case "$test" "$out/${test##*.}" "$out/summary.tsv" "$test"
+    run_case "$test" "$out/${test##*.}" "$out/summary.tsv" 1 "$test"
 done
 cat "$out/summary.tsv"
 
@@ -90,6 +90,11 @@ classes=(
 )
 printf 'test\texit_code\n' > "$out/class-summary.tsv"
 for test in "${classes[@]}"; do
-    run_case "$test" "$out/class-${test##*.}" "$out/class-summary.tsv" "$test"
+    case "$test" in
+        *.ComponentDownloadsDrawerTest) expected=5 ;;
+        *.ComponentsPageProfileTest) expected=8 ;;
+        *) printf 'Unknown diagnostic class: %s\n' "$test" >&2; exit 1 ;;
+    esac
+    run_case "$test" "$out/class-${test##*.}" "$out/class-summary.tsv" "$expected" "$test"
 done
 cat "$out/class-summary.tsv"
