@@ -67,9 +67,16 @@ object SessionPaths {
     @Synchronized
     fun release(context: Context, ended: File) {
         if (dir == ended) dir = null
-        if (ended != null && ended.path.startsWith(context.cacheDir.path)) {
-            com.droiddeck.launcher.core.FileUtils.delete(ended)
+        if (isTemporarySession(context.cacheDir, ended)) {
+            if (!SessionLogTree.delete(ended)) Log.w(TAG, "Temporary session cleanup incomplete")
         }
+    }
+
+    internal fun isTemporarySession(cache: File, folder: File): Boolean {
+        val parent = File(cache, "session-logs")
+        if (!SessionLogTree.isDirectory(parent) || !isSessionFolder(folder)) return false
+        return folder.absoluteFile.toPath().normalize().parent ==
+            parent.absoluteFile.toPath().normalize()
     }
 
     fun label(mode: String, program: String?): String = when (mode) {
