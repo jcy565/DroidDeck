@@ -22,6 +22,8 @@ on:
       - 'app/src/main/java/com/droiddeck/launcher/files/ChatGptExchange.kt'
       - 'app/src/main/java/com/droiddeck/launcher/files/ExchangeCheckpoint.kt'
       - 'app/src/main/java/com/droiddeck/launcher/files/GamePatchStore.kt'
+      - 'app/src/main/java/com/droiddeck/launcher/files/FileOps.kt'
+      - 'app/src/test/java/com/droiddeck/launcher/files/FileOps*Test.kt'
       - 'app/src/main/java/com/droiddeck/launcher/files/TranslationDraftStore.kt'
       - 'app/src/main/java/com/droiddeck/launcher/files/ImageAssetDecoder.kt'
       - 'app/src/main/java/com/droiddeck/launcher/files/ImagePatch*.kt'
@@ -51,6 +53,13 @@ jobs:
         run: |
           ./gradlew :app:compileReleaseKotlin --console=plain --max-workers=2 \
             -PexperimentalImageOcr=true -PskipRust=true -x :app:buildVkBridgeServer
+      - name: Run focused file operation regression tests
+        run: |
+          ./gradlew :app:testReleaseUnitTest --console=plain --max-workers=2 \
+            -PexperimentalImageOcr=true -PskipRust=true -x :app:buildVkBridgeServer \
+            --tests 'com.droiddeck.launcher.files.FileOpsLinksTest' \
+            --tests 'com.droiddeck.launcher.files.FileOpsCancellationTest' \
+            --tests 'com.droiddeck.launcher.files.FileOpsCopyTest'
       - name: Compile the opt-in local inference adapter
         run: |
           ./gradlew :app:compileReleaseKotlin --console=plain --max-workers=2 \
