@@ -10,6 +10,26 @@ SCRIPT = Path(__file__).resolve().parents[1] / "ci" / "compose_probe_summary.py"
 
 
 class ComposeProbeSummaryTest(unittest.TestCase):
+    def test_expected_count_rejects_partial_or_extra_class_reports(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            folder = Path(tmp) / "results"
+            folder.mkdir()
+            (folder / "TEST-a.xml").write_text(
+                '<testsuite tests="2"><testcase classname="pkg.A" name="one"/>'
+                '<testcase classname="pkg.A" name="two"/></testsuite>')
+            for expected in (1, 2, 3):
+                with self.subTest(expected=expected):
+                    result = json.loads(subprocess.check_output(
+                        [sys.executable, str(SCRIPT), tmp, "0", "pkg.A",
+                         "--expected-count", str(expected)], text=True))
+                    self.assertEqual(result["expected_count"], expected)
+                    self.assertEqual(result["all_selectors_observed_passing"], expected == 2)
+                    self.assertEqual(bool(result["problems"]), expected != 2)
+            invalid = subprocess.run(
+                [sys.executable, str(SCRIPT), tmp, "0", "pkg.A", "--expected-count", "0"],
+                capture_output=True)
+            self.assertNotEqual(invalid.returncode, 0)
+
     def test_missing_duplicate_unexpected_and_unsuccessful_cases(self):
         with tempfile.TemporaryDirectory() as tmp:
             directory = Path(tmp)

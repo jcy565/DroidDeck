@@ -15,6 +15,10 @@ on:
       - 'tools/tests/test_ai_device_packages.py'
       - 'tools/tests/test_ai_build_readiness.py'
       - 'tools/tests/test_ci_checks.py'
+      - 'tools/ci/compose_probe_summary.py'
+      - 'tools/ci/android_test_summary.py'
+      - 'tools/tests/test_compose_probe_summary.py'
+      - 'tools/tests/test_android_test_summary.py'
       - 'tools/ci/install-ubuntu-packages.sh'
       - 'tools/ci/diagnose-compose-idle.sh'
       - 'tools/release/report-build.sh'
@@ -42,3 +46,5 @@ jobs:
           python3 -m unittest discover -s tools/tests -p test_ai_build_readiness.py
           python3 -m unittest discover -s tools/tests -p test_verify_development_apk.py
           /usr/bin/python3 -m unittest discover -s tools/tests -p test_ci_checks.py
+          python3 -m unittest discover -s tools/tests -p test_compose_probe_summary.py
+          python3 -m unittest discover -s tools/tests -p test_android_test_summary.py

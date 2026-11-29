@@ -1,14 +1,14 @@
 #!/usr/bin/env python3
 """Record evidence for each filtered Compose diagnostic, never a release gate."""
+import argparse
 import json
 from pathlib import Path
-import sys
 import xml.etree.ElementTree as ET
 
 from android_test_summary import validated_cases
 
 
-def summarize(directory, selectors, exit_code):
+def summarize(directory, selectors, exit_code, expected_count=None):
     observed = {}
     problems = []
     files = sorted((directory / "results").glob("TEST-*.xml"))
@@ -37,7 +37,10 @@ def summarize(directory, selectors, exit_code):
     missing = [selector for selector, names in matched.items() if not names]
     counts = {status: sum(values.count(status) for values in observed.values())
               for status in ("passed", "failed", "error", "skipped")}
+    if expected_count is not None and len(observed) != expected_count:
+        problems.append(f"Expected {expected_count} distinct cases, observed {len(observed)}")
     return {
+        "expected_count": expected_count,
         "gradle_exit_code": exit_code, "report_files": len(files), "counts": counts,
         "selectors": matched, "missing_selectors": missing, "unexpected_cases": unexpected,
         "problems": problems, "observed": observed,
@@ -47,9 +50,16 @@ def summarize(directory, selectors, exit_code):
 
 
 def main():
-    directory = Path(sys.argv[1])
-    selectors = sys.argv[3:]
-    print(json.dumps(summarize(directory, selectors, int(sys.argv[2])), indent=2))
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("directory", type=Path)
+    parser.add_argument("exit_code", type=int)
+    parser.add_argument("selectors", nargs="+")
+    parser.add_argument("--expected-count", type=int)
+    args = parser.parse_args()
+    if args.expected_count is not None and args.expected_count <= 0:
+        parser.error("--expected-count must be positive")
+    print(json.dumps(summarize(args.directory, args.selectors, args.exit_code,
+                               args.expected_count), indent=2))
 
 
 if __name__ == "__main__":
