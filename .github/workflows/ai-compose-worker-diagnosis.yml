@@ -24,12 +24,15 @@ jobs:
           echo "ebe86c44c92a47a5b25807e22712dd5d14c778b83ff754131e1801e8617c1579  $RUNNER_TEMP/packs.zip" | sha256sum -c -
           mkdir -p app/build/packs
           unzip -q "$RUNNER_TEMP/packs.zip" -d app/build/packs
-      - name: Isolate each possible predecessor without changing UI or test timing
+      - name: Check combined predecessors without changing UI or test timing
         run: |
           set -euo pipefail
           out=app/build/compose-worker-isolation
           mkdir -p "$out"
           git rev-parse HEAD > "$out/source.txt"
+          java -version > "$out/java-version.txt" 2>&1
+          ./gradlew --version > "$out/gradle-version.txt"
+          printf 'GITHUB_REF_NAME=%s\nGITHUB_ACTIONS=%s\n' "$GITHUB_REF_NAME" "$GITHUB_ACTIONS" > "$out/test-environment.txt"
           printf 'probe\texit_code\n' > "$out/summary.tsv"
           prefix=com.droiddeck.launcher.ui
           targets=("$prefix.ComponentDownloadsDrawerTest" "$prefix.ComponentsPageProfileTest")
@@ -50,10 +53,15 @@ jobs:
             fi
             python3 tools/ci/compose_probe_summary.py "$dest" "$status" "$@" > "$dest/evidence.json"
           }
-          run_probe control "${targets[@]}"
-          for predecessor in BottomScreenBarTest BottomScreenTypingTest CloudMessageTest; do
-            run_probe "$predecessor" "$prefix.$predecessor" "${targets[@]}"
-          done
+          bar="$prefix.BottomScreenBarTest"
+          typing="$prefix.BottomScreenTypingTest"
+          cloud="$prefix.CloudMessageTest"
+          # First reproduce the original five-class group under this exact
+          # diagnostic configuration, then test every two-predecessor subset.
+          run_probe full-group "$bar" "$typing" "$cloud" "${targets[@]}"
+          run_probe bar-typing "$bar" "$typing" "${targets[@]}"
+          run_probe bar-cloud "$bar" "$cloud" "${targets[@]}"
+          run_probe typing-cloud "$typing" "$cloud" "${targets[@]}"
           cat "$out/summary.tsv"
           # Fail on an incomplete probe or any test failure; diagnostic success
           # is not a substitute for the mandatory unfiltered APK regression.
@@ -61,7 +69,7 @@ jobs:
           import json
           from pathlib import Path
           root = Path('app/build/compose-worker-isolation')
-          names = ['control', 'BottomScreenBarTest', 'BottomScreenTypingTest', 'CloudMessageTest']
+          names = ['full-group', 'bar-typing', 'bar-cloud', 'typing-cloud']
           reports = [json.loads((root / name / 'evidence.json').read_text()) for name in names]
           if not all(r['all_selectors_observed_passing'] for r in reports):
               raise SystemExit('One or more isolated probes failed; inspect preserved evidence')
