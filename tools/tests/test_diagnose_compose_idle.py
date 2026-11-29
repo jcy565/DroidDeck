@@ -1,4 +1,5 @@
 """Regression checks for diagnostic orchestration, not Android UI tests."""
+import json
 import os
 from pathlib import Path
 import subprocess
@@ -44,10 +45,19 @@ printf '%s' "$3" > app/build/test-results/testReleaseUnitTest/TEST.xml
             group = (out / "group-summary.tsv").read_text().splitlines()
             self.assertEqual([methods[0], "component-navigation\t0"], group)
             first_group_selector = "com.droiddeck.launcher.ui.BottomScreenBarTest"
-            expected_calls = [first_group_selector] + [
+            # A zero exit with malformed XML must still trigger all subsets.
+            expected_calls = [first_group_selector,
+                              "com.droiddeck.launcher.ui.ComponentDownloadsDrawerTest",
+                              first_group_selector, first_group_selector] + [
                 row.split("\t")[0] for row in methods[1:] + classes[1:]
             ]
             self.assertEqual(expected_calls, (root / "calls.txt").read_text().splitlines())
+            self.assertEqual(["test\texit_code", "target-pair\t7",
+                              "predecessors-drawer\t0", "predecessors-profile\t0"],
+                             (out / "subset-summary.tsv").read_text().splitlines())
+            evidence = json.loads((out / "component-navigation/evidence.json").read_text())
+            self.assertFalse(evidence["all_selectors_observed_passing"])
+            self.assertTrue(evidence["problems"])
             self.assertEqual(first_group_selector,
                              (out / "component-navigation/results/TEST.xml").read_text())
             self.assertTrue(methods[2].endswith("\t4"))

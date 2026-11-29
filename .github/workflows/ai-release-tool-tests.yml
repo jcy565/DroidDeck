@@ -1,7 +1,7 @@
 name: AI release tool tests
 on:
   push:
-    branches: [ai-independent-apk-verification-next, ai-image-cancellation-staging-next, ai-packaging-evidence-integration-next, ai-legacy-log-integrity-next, ai-build-gate-regression-next, ai-apk-entry-integrity-next, ai-provider-isolation-audit-next]
+    branches: [ai-independent-apk-verification-next, ai-image-cancellation-staging-next, ai-packaging-evidence-integration-next, ai-legacy-log-integrity-next, ai-build-gate-regression-next, ai-apk-entry-integrity-next, ai-provider-isolation-audit-next, ai-compose-fixture-repair-next]
     paths:
       - '.github/workflows/ai-release-tool-tests.yml'
       - 'tools/ci/apk_signer_report.py'
@@ -25,6 +25,8 @@ on:
       - 'tools/tests/test_android_test_summary.py'
       - 'tools/ci/install-ubuntu-packages.sh'
       - 'tools/ci/diagnose-compose-idle.sh'
+      - 'tools/tests/test_diagnose_compose_idle.py'
+      - 'tools/tests/test_grouped_compose_diagnostics.py'
       - 'tools/release/report-build.sh'
       - '.github/workflows/build.yml'
       - 'app/build.gradle'
@@ -52,5 +54,7 @@ jobs:
           python3 -m unittest discover -s tools/ci -p test_apk_inventory.py
           python3 -m unittest discover -s tools/ci -p test_compare_official_apk.py
           /usr/bin/python3 -m unittest discover -s tools/tests -p test_ci_checks.py
+          python3 -m unittest discover -s tools/tests -p test_diagnose_compose_idle.py
+          python3 -m unittest discover -s tools/tests -p test_grouped_compose_diagnostics.py
           python3 -m unittest discover -s tools/tests -p test_compose_probe_summary.py
           python3 -m unittest discover -s tools/tests -p test_android_test_summary.py

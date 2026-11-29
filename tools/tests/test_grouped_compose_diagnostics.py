@@ -8,6 +8,7 @@ import unittest
 
 SCRIPT = Path(__file__).resolve().parents[1] / "ci" / "diagnose-compose-idle.sh"
 PREFIX = "com.droiddeck.launcher.ui."
+CLASS_COUNTS = {"com.droiddeck.launcher.ui.BottomScreenBarTest":4,"com.droiddeck.launcher.ui.BottomScreenTypingTest":4,"com.droiddeck.launcher.ui.CloudMessageTest":2,"com.droiddeck.launcher.ui.ComponentDownloadsDrawerTest":5,"com.droiddeck.launcher.ui.ComponentsPageProfileTest":8}
 GROUP = [PREFIX + name for name in (
     "BottomScreenBarTest", "BottomScreenTypingTest", "CloudMessageTest",
     "ComponentDownloadsDrawerTest", "ComponentsPageProfileTest",
@@ -16,8 +17,8 @@ GROUP = [PREFIX + name for name in (
 
 class GroupedComposeDiagnosticsTest(unittest.TestCase):
     def test_all_group_filters_and_failure_do_not_suppress_later_cases(self):
-        for group_exit in (0, 17):
-            with self.subTest(group_exit=group_exit), tempfile.TemporaryDirectory() as tmp:
+        for group_exit, incomplete in ((0, False), (17, False), (0, True)):
+            with self.subTest(group_exit=group_exit, incomplete=incomplete), tempfile.TemporaryDirectory() as tmp:
                 root = Path(tmp)
                 gradle = root / "gradlew"
                 gradle.write_text('''#!/usr/bin/env python3
@@ -39,11 +40,16 @@ group_exit = int(os.environ["GROUP_EXIT"])
 code = group_exit if len(selectors) == 5 else (
     23 if selectors[-1].endswith("ComponentsPageProfileTest") else 17
 ) if len(selectors) == 4 else 0
-suite = ET.Element("testsuite", tests=str(len(selectors)), failures=str(int(code != 0)))
-for i, selector in enumerate(selectors):
-    cls, method = (selector, "example") if selector.endswith("Test") else selector.rsplit(".", 1)
+class_counts = {"com.droiddeck.launcher.ui.BottomScreenBarTest":4,"com.droiddeck.launcher.ui.BottomScreenTypingTest":4,"com.droiddeck.launcher.ui.CloudMessageTest":2,"com.droiddeck.launcher.ui.ComponentDownloadsDrawerTest":5,"com.droiddeck.launcher.ui.ComponentsPageProfileTest":8}
+rows = [(selector, "example" + str(i)) for selector in selectors
+        if selector in class_counts for i in range(class_counts[selector])]
+rows += [tuple(selector.rsplit(".", 1)) for selector in selectors if selector not in class_counts]
+if len(selectors) == 5 and os.environ["INCOMPLETE"] == "1":
+    rows.pop()
+suite = ET.Element("testsuite", tests=str(len(rows)), failures=str(int(code != 0)))
+for i, (cls, method) in enumerate(rows):
     case = ET.SubElement(suite, "testcase", classname=cls, name=method)
-    if code and i == len(selectors) - 1:
+    if code and i == len(rows) - 1:
         ET.SubElement(case, "failure").text = "synthetic diagnostic failure"
 ET.ElementTree(suite).write(results / "TEST-probe.xml", encoding="utf-8")
 print("diagnostic selectors:", selectors)
@@ -63,10 +69,11 @@ sys.exit(code)
                     stale.mkdir(parents=True)
                     (stale / "stale.xml").write_text("stale")
                 subprocess.run(["bash", str(SCRIPT)], cwd=root, check=True,
-                               env={**os.environ, "NDK_VERSION": "mock", "GROUP_EXIT": str(group_exit)},
+                               env={**os.environ, "NDK_VERSION": "mock", "GROUP_EXIT": str(group_exit), "INCOMPLETE": str(int(incomplete))},
                                capture_output=True, text=True)
                 calls = [json.loads(line) for line in (root / "calls.jsonl").read_text().splitlines()]
-                subsets = [GROUP[-2:], GROUP[:4], GROUP[:3] + GROUP[-1:]] if group_exit else []
+                needs_subsets = group_exit != 0 or incomplete
+                subsets = [GROUP[-2:], GROUP[:4], GROUP[:3] + GROUP[-1:]] if needs_subsets else []
                 self.assertEqual(14 + len(subsets), len(calls))
                 self.assertEqual(GROUP, calls[0])
                 self.assertEqual(["test\texit_code", f"component-navigation\t{group_exit}"],
@@ -76,7 +83,7 @@ sys.exit(code)
                 subset_summary = (out / "subset-summary.tsv").read_text().splitlines()
                 names = ["target-pair", "predecessors-drawer", "predecessors-profile"]
                 self.assertEqual(["test\texit_code"] + [
-                    f"{name}\t{code}" for name, code in zip(names, (0, 17, 23)) if group_exit
+                    f"{name}\t{code}" for name, code in zip(names, (0, 17, 23)) if needs_subsets
                 ], subset_summary)
                 self.assertEqual(subsets, calls[1:1 + len(subsets)])
                 for name, selectors in zip(names, subsets):
@@ -84,7 +91,7 @@ sys.exit(code)
                         (out / name / "results/TEST.xml").read_text()))
                 for name in names:
                     self.assertFalse((out / name / "results/stale.xml").exists())
-                if not group_exit:
+                if not needs_subsets:
                     self.assertTrue(all(not (out / name).exists() for name in names))
                 for filename, count, offset in (("summary.tsv", 11, 1 + len(subsets)),
                                                 ("class-summary.tsv", 2, 12 + len(subsets))):
@@ -115,10 +122,14 @@ sys.exit(code)
                         self.assertEqual(set(selectors), set(evidence["selectors"]))
                         self.assertEqual([], evidence["missing_selectors"])
                         self.assertEqual([], evidence["unexpected_cases"])
-                        self.assertEqual([], evidence["problems"])
-                        self.assertEqual(len(selectors) - int(code != 0), evidence["counts"]["passed"])
+                        expected = sum(CLASS_COUNTS.get(selector, 1) for selector in selectors)
+                        missing_case = name == "component-navigation" and incomplete
+                        observed = expected - int(missing_case)
+                        self.assertEqual([f"Expected {expected} distinct cases, observed {observed}"]
+                                         if missing_case else [], evidence["problems"])
+                        self.assertEqual(observed - int(code != 0), evidence["counts"]["passed"])
                         self.assertEqual(int(code != 0), evidence["counts"]["failed"])
-                        self.assertEqual(code == 0, evidence["all_selectors_observed_passing"])
+                        self.assertEqual(code == 0 and not missing_case, evidence["all_selectors_observed_passing"])
 
 
 
