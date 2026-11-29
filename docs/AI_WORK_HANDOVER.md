@@ -1010,3 +1010,6 @@ Source review found that GamePatchStore compared the target bytes before its fin
 
 ### Device review route and advisor command follow-up
 - Added a user-reviewable Samsung Members inquiry to AI_DEVICE_ACCEPTANCE.md using the prior screenshot. No external submission, device action or APK release. Added coverage for prefixed FPS, signed invalid targets, resolution/frame unit conflicts and sentence punctuation. First JVM run passed 145; follow-up run pending. Integration still at 91888a3; quota unavailable.
+
+### Backup fixture nondeterminism in follow-up CI
+- Run 46249408436/job 141303951469: 145 tests, 1 failure in rejectsSameLengthBackupCorruption; advisor cases passed. Old fixture overwrote the last byte of a path-dependent binary checksum with 65. If the byte already equalled 65 then the fixture supplied an intact backup. Changed fixture to flip one bit of the actual byte at the same offset; discovery, restore rejection and unchanged target assertions retained. No runtime backup/hash or restore behavior changed. Focused rerun pending; integrated CI independent and active. Quota unavailable.

@@ -310,7 +310,13 @@ class GamePatchTest {
         val backups = temp.newFolder()
         val file = root.resolve("game.ini").apply { writeText("x=1") }
         val backup = GamePatchStore.apply(root, file.name, file.readBytes(), "x=2".toByteArray(), backups)
-        java.io.RandomAccessFile(backup, "rw").use { it.seek(it.length() - 1); it.write(65) }
+        java.io.RandomAccessFile(backup, "rw").use { record ->
+            val last = record.length() - 1
+            record.seek(last)
+            val changed = record.readUnsignedByte() xor 1
+            record.seek(last)
+            record.write(changed)
+        }
         assertNull(GamePatchStore.findMatchingBackup(root, file.name, backups))
         assertThrows(IllegalArgumentException::class.java) { GamePatchStore.restore(root, backup) }
         assertEquals("x=2", file.readText())
