@@ -1026,3 +1026,7 @@ Source review found that GamePatchStore compared the target bytes before its fin
 
 ### Integration fast-forward verified and targeted CI started
 - Integration head 2b1eb478a29aed8cacbb252c22356700944e7396 (verified with git ls-remote); actual full-gate artifact remains pinned to 91888a3. Integration JVM 46250378856/job 141307024586 passed 145. Android source verification 46250378844/job 141307024544 progressing on standard compile. Store checkpoint on staging while integration source CI runs. Quota unavailable.
+
+
+### Conservative exact-target advisor follow-up (2026-11-29 KST)
+- Integration retry 46250378844 attempt 2 still in progress at 2b1eb478; do not alter integration while testing. Staging head 770b727 descends from same source. Static review found bare numeric matching could interpret '30초 후 종료' as 30 FPS or '720p 이하' as an exact target. Reject explicit duration, range and exclusion markers before proposal generation; ordinary exact requests retained. Added targeted regression case; no automatic writes or runtime security changes. Heuristic rejection, not full Korean semantic understanding. JVM CI pending, do not integrate until verified. Quota unavailable; saved on staging.
