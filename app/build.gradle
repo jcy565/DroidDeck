@@ -257,6 +257,11 @@ android {
             systemProperty 'robolectric.dependency.repo.url', 'https://repo.maven.apache.org/maven2'
             def logTarget = providers.systemProperty('robolectric.logging').orNull
             if (logTarget != null) systemProperty 'robolectric.logging', logTarget
+            // Robolectric 4.16.1 Logger uses logging.enabled, not logging.
+            if (providers.systemProperty('robolectric.logging.enabled').orNull == 'true') {
+                systemProperty 'robolectric.logging.enabled', 'true'
+                testLogging.exceptionFormat = 'full'
+            }
         }
     }
 
