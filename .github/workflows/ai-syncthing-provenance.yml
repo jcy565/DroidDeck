@@ -1,0 +1,120 @@
+name: AI Syncthing clean provenance audit
+on:
+  workflow_dispatch:
+  push:
+    branches: [ai-independent-apk-verification-next]
+    paths:
+      - '.github/workflows/ai-syncthing-provenance.yml'
+permissions:
+  contents: read
+  actions: read
+jobs:
+  reproduce:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 35
+    env:
+      NDK_VERSION: '30.0.16248370'
+      GOTOOLCHAIN: go1.27.1
+      GOSUMDB: sum.golang.org
+      GOPROXY: https://proxy.golang.org
+      GOPRIVATE: ''
+      GONOSUMDB: ''
+      GONOPROXY: ''
+      GOINSECURE: ''
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          ref: '1340f0920e0c7bc5178fec0186390e01bf2e113d'
+          persist-credentials: false
+      - name: Verify source and prepare clean inputs
+        run: |
+          set -euo pipefail
+          test "$(git rev-parse HEAD)" = 1340f0920e0c7bc5178fec0186390e01bf2e113d
+          git submodule update --init --recursive tools/syncthing/syncthing-android
+          fork=tools/syncthing/syncthing-android
+          src="$fork/syncthing/src/github.com/syncthing/syncthing"
+          test "$(git -C "$fork" rev-parse HEAD)" = f8819078e7dec1e8a954eec839febd9f7385294e
+          test "$(git -C "$src" rev-parse HEAD)" = d6d0181f7d466381c4b39ec8fd944c364f939b32
+          grep -E '^go_version *= *"1[.]27[.]1"$' "$fork/gradle/libs.versions.toml"
+          grep -E '^version-name *= *"2[.]1[.]7[.]0"$' "$fork/gradle/libs.versions.toml"
+          ndk="$ANDROID_HOME/ndk/$NDK_VERSION"
+          if [ ! -x "$ndk/toolchains/llvm/prebuilt/linux-x86_64/bin/aarch64-linux-android26-clang" ]; then
+            "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" --install "ndk;$NDK_VERSION"
+          fi
+          grep -E '^Pkg.Revision[[:space:]]*=[[:space:]]*30[.]0[.]16248370$' "$ndk/source.properties"
+          mkdir -p audit
+          echo "DROIDDECK_BUILD_CACHE=$RUNNER_TEMP/syncthing-clean" >> "$GITHUB_ENV"
+          echo "GOCACHE=$RUNNER_TEMP/syncthing-go-cache" >> "$GITHUB_ENV"
+          {
+            git rev-parse HEAD
+            git -C "$fork" rev-parse HEAD
+            git -C "$src" rev-parse HEAD
+            sha256sum tools/syncthing/build.sh "$src/go.mod" "$src/go.sum"
+            cat "$ndk/source.properties"
+            "$ndk/toolchains/llvm/prebuilt/linux-x86_64/bin/clang" --version
+            go version
+          } > audit/environment.txt
+      - name: Verify Go modules and rebuild without binary cache
+        run: |
+          set -euo pipefail
+          export GOPATH="$DROIDDECK_BUILD_CACHE/go"
+          export GOMODCACHE="$GOPATH/pkg/mod"
+          export NDK="$ANDROID_HOME/ndk/$NDK_VERSION"
+          src=tools/syncthing/syncthing-android/syncthing/src/github.com/syncthing/syncthing
+          (
+            cd "$src"
+            go mod download
+            go mod verify
+            git diff --exit-code -- go.mod go.sum
+            go list -mod=readonly -m -json all
+          ) > audit/modules.txt
+          out=$(mktemp -d)
+          echo "AUDIT_OUTPUT=$out" >> "$GITHUB_ENV"
+          bash tools/syncthing/build.sh "$out" 2>&1 | tee audit/build.log
+          (
+            cd "$src"
+            go mod verify
+          ) >> audit/modules.txt
+          go version -m "$out/libsyncthingnative.so" > audit/build-metadata.txt
+      - name: Compare against historical APK member without executing it
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          gh api "repos/${GITHUB_REPOSITORY}/actions/artifacts/15285569969/zip" > "$RUNNER_TEMP/historical-apk.zip"
+          echo 'ff71c03d4cec0ecf8ecd8b8da10f691ba6e2eeb8cb4690bd319cd150bc2068e3  '"$RUNNER_TEMP/historical-apk.zip" | sha256sum -c -
+          python3 - <<'PY'
+          import hashlib, json, os, pathlib, zipfile, io
+          def sha(data):
+              return hashlib.sha256(data).hexdigest()
+          def member(z, predicate, limit):
+              found = [x for x in z.infolist() if predicate(x.filename) and not x.is_dir()]
+              if len(found) != 1 or found[0].file_size > limit:
+                  raise ValueError('Unexpected archive membership')
+              return z.read(found[0])
+          with zipfile.ZipFile(pathlib.Path(os.environ['RUNNER_TEMP'])/'historical-apk.zip') as z:
+              apk = member(z, lambda n: n.endswith('.apk'), 256*1024**2)
+          if sha(apk) != 'a810b62659f34abb90eb5756c3f18e1ace550c1c45f9314f2e0f613a3d31577d':
+              raise ValueError('Historical APK digest mismatch')
+          with zipfile.ZipFile(io.BytesIO(apk)) as z:
+              old = member(z, lambda n: n == 'lib/arm64-v8a/libsyncthingnative.so', 64*1024**2)
+          new_path = pathlib.Path(os.environ['AUDIT_OUTPUT'])/'libsyncthingnative.so'
+          if not new_path.is_file() or new_path.is_symlink() or new_path.stat().st_size > 64*1024**2:
+              raise ValueError('Unexpected rebuilt component')
+          new = new_path.read_bytes()
+          report = {'historical_run': 46200390949, 'historical_sha256': sha(old),
+                    'rebuilt_sha256': sha(new), 'historical_size': len(old),
+                    'rebuilt_size': len(new), 'same_bytes': old == new,
+                    'binary_cache_used': False, 'device_acceptance': False}
+          pathlib.Path('audit/comparison.json').write_text(json.dumps(report, indent=2)+'\n')
+          print(json.dumps(report, indent=2))
+          if old != new:
+              raise SystemExit('Rebuilt output differs; provenance review remains open')
+          PY
+      - name: Preserve reports only
+        if: always()
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        with:
+          name: ai-syncthing-provenance-report
+          path: audit/
+          if-no-files-found: warn
