@@ -1,7 +1,7 @@
 name: Independent AI Android source check
 on:
   push:
-    branches: [ai-independent-apk-verification-next, ai-folder-analysis-budget-next]
+    branches: [ai-independent-apk-verification-next, ai-folder-analysis-budget-next, ai-legacy-log-integrity-next]
     paths:
       - '.github/workflows/ai-android-source-check.yml'
       - 'app/build.gradle'
@@ -35,6 +35,8 @@ on:
       - 'app/src/main/java/com/droiddeck/launcher/audio/PulseAudioComponent.java'
       - 'app/src/test/java/com/droiddeck/launcher/audio/BoundedProcessOutputTest.java'
       - 'app/src/main/java/com/droiddeck/launcher/files/FileOps.kt'
+      - 'app/src/main/java/com/droiddeck/launcher/session/LogMigration.kt'
+      - 'app/src/test/java/com/droiddeck/launcher/session/LogMigrationTest.kt'
       - 'app/src/main/java/com/droiddeck/launcher/files/StorageRoots.kt'
       - 'app/src/test/java/com/droiddeck/launcher/files/StorageRoots*Test.kt'
       - 'app/src/main/java/com/droiddeck/launcher/files/FileManagerScreen.kt'
@@ -78,6 +80,7 @@ jobs:
             --tests 'com.droiddeck.launcher.files.FileOpsCancellationTest' \
             --tests 'com.droiddeck.launcher.files.FileOpsCopyTest' \
             --tests 'com.droiddeck.launcher.files.GamePatchTest' \
+            --tests 'com.droiddeck.launcher.session.LogMigrationTest' \
             --tests 'com.droiddeck.launcher.files.StorageRootsTest' \
             --tests 'com.droiddeck.launcher.files.StorageRootsVolumeTest' \
             --tests 'com.droiddeck.launcher.audio.BoundedProcessOutputTest' \
