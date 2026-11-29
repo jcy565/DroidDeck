@@ -1,6 +1,7 @@
 package com.droiddeck.launcher.ui
 
 import android.view.KeyEvent
+import androidx.compose.runtime.snapshots.Snapshot
 import androidx.compose.ui.text.TextRange
 import androidx.compose.ui.text.input.CommitTextCommand
 import androidx.compose.ui.text.input.DeleteAllCommand
@@ -43,9 +44,13 @@ class BottomScreenTypingTest {
             TextFieldValue("a"), ImeOptions(imeAction = ImeAction.Search),
             { sent += it.text }, { actions += it }, { closed++ },
         )
-        request.send(TextFieldValue("ab"))
-        request.action()
-        request.close()
+        // Commit model writes synchronously instead of scheduling a global
+        // write notification on a Compose UI test's previous sandbox.
+        Snapshot.withMutableSnapshot {
+            request.send(TextFieldValue("ab"))
+            request.action()
+            request.close()
+        }
         assertEquals(listOf("ab"), sent)
         assertEquals("ab", request.value.text)
         assertEquals(listOf(ImeAction.Search), actions)
@@ -55,11 +60,19 @@ class BottomScreenTypingTest {
     @Test fun panelStopsOnlyItsOwnRequest() {
         val first = TypingRequest(TextFieldValue(""), ImeOptions.Default, {}, {})
         val second = TypingRequest(TextFieldValue(""), ImeOptions.Default, {}, {})
-        DualScreenPanel.startTyping(second)
-        DualScreenPanel.stopTyping(first)
-        assertEquals(second, DualScreenPanel.typing)
-        DualScreenPanel.stopTyping(second)
+        Snapshot.withMutableSnapshot {
+            DualScreenPanel.startTyping(second)
+            try {
+                DualScreenPanel.stopTyping(first)
+                assertEquals(second, DualScreenPanel.typing)
+                assertTrue(DualScreenPanel.typingShown)
+            } finally {
+                DualScreenPanel.stopTyping(second)
+            }
+            assertNull(DualScreenPanel.typing)
+        }
         assertNull(DualScreenPanel.typing)
+        assertEquals(false, DualScreenPanel.typingShown)
     }
 
     @Test fun triggersStepThroughSections() {
