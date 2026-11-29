@@ -115,6 +115,14 @@ else:
         self.assertIn('on hold for device security review', result.stderr)
         self.assertFalse(self.out.exists())
 
+    def test_unresolved_provenance_build_is_on_hold(self):
+        blocked = 'a810b62659f34abb90eb5756c3f18e1ace550c1c45f9314f2e0f613a3d31577d'
+        result = self.invoke(sha=blocked)
+        self.assertNotEqual(result.returncode, 0)
+        self.assertIn('on hold for unresolved native provenance review', result.stderr)
+        self.assertFalse(self.out.exists())
+        self.assertEqual(list(self.dir.glob('.dd-ai-sign.*')), [])
+
     def test_never_overwrite(self):
         self.out.write_bytes(b'old')
         self.assertNotEqual(self.invoke().returncode, 0)

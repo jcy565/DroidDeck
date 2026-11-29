@@ -19,6 +19,8 @@ fail() { echo "$*" >&2; exit 1; }
 [[ "$expected" != "$test_cert" && "$expected" != "$official_cert" ]] || fail "Independent release certificate required."
 [[ "$approved" != 8c10d68b3a9e9e48b1caab45299ffda436f2cb18a03577f82ff6e959b10889b6 ]] \
   || fail "This development APK is on hold for device security review."
+[[ "$approved" != a810b62659f34abb90eb5756c3f18e1ace550c1c45f9314f2e0f613a3d31577d ]] \
+  || fail "This development APK is on hold for unresolved native provenance review."
 umask 077
 work=$(mktemp -d "$(dirname "$output")/.dd-ai-sign.XXXXXXXX")
 trap 'rm -rf -- "$work"' EXIT
