@@ -67,7 +67,7 @@ jobs:
             -PexperimentalImageOcr=true -PskipRust=true -x :app:buildVkBridgeServer
       - name: Run focused file and audio operation regression tests
         run: |
-          ./gradlew :app:testReleaseUnitTest --console=plain --max-workers=2 \
+          ./gradlew :app:testReleaseUnitTest --console=plain --max-workers=2 --stacktrace \
             -PexperimentalImageOcr=true -PskipRust=true -x :app:buildVkBridgeServer \
             --tests 'com.droiddeck.launcher.files.FileOpsLinksTest' \
             --tests 'com.droiddeck.launcher.files.FileOpsCancellationTest' \
@@ -79,6 +79,14 @@ jobs:
             --tests 'com.droiddeck.launcher.input.BottomScreenGuestsTest' \
             --tests 'com.droiddeck.launcher.input.SystemKeyCaptureTest' \
             --tests 'com.droiddeck.launcher.input.SystemKeyCaptureHeldKeysTest'
+      - name: Preserve focused regression XML diagnostics
+        if: always()
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        with:
+          name: ai-android-source-test-xml-${{ github.run_attempt }}
+          path: app/build/test-results/testReleaseUnitTest/TEST-*.xml
+          if-no-files-found: warn
+          retention-days: 7
       - name: Compile the opt-in local inference adapter
         run: |
           ./gradlew :app:compileReleaseKotlin --console=plain --max-workers=2 \
