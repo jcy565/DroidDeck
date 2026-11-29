@@ -24,6 +24,7 @@ jobs:
         with:
           persist-credentials: false
       - name: Verify reviewed baseline and prepare isolated candidate
+        id: prepare
         run: |
           set -euo pipefail
           mkdir -p audit
@@ -62,6 +63,24 @@ jobs:
           set -euo pipefail
           python3 -m unittest discover -s tools/ci -p test_go_osv_audit.py -v
           python3 tools/ci/go_osv_audit.py audit/candidate-modules.jsonstream "$GOTOOLCHAIN" "$GITHUB_SHA" audit/go-osv-candidate.json
+      - name: Record Android arm64 package graph separately from version scan
+        if: always() && steps.prepare.outcome == 'success'
+        run: |
+          set -euo pipefail
+          src=tools/syncthing/syncthing-android/syncthing/src/github.com/syncthing/syncthing
+          export GOPATH="$RUNNER_TEMP/go-candidate"
+          export GOMODCACHE="$GOPATH/pkg/mod"
+          export GOCACHE="$GOPATH/compile"
+          export GOOS=android GOARCH=arm64 CGO_ENABLED=1
+          ndk="$ANDROID_HOME/ndk/30.0.16248370"
+          export CC="$ndk/toolchains/llvm/prebuilt/linux-x86_64/bin/aarch64-linux-android26-clang"
+          if [ ! -x "$CC" ]; then
+            "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" --install 'ndk;30.0.16248370'
+          fi
+          test -x "$CC"
+          grep -E '^Pkg.Revision[[:space:]]*=[[:space:]]*30[.]0[.]16248370$' "$ndk/source.properties"
+          (cd "$src"; go list -deps -tags noupgrade -json ./cmd/syncthing) > audit/android-package-graph.jsonstream
+          sha256sum audit/android-package-graph.jsonstream > audit/android-package-graph-sha256.txt
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
         if: always()
         with:
