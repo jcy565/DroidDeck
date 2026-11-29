@@ -1,0 +1,95 @@
+name: AI native provenance audit
+on:
+  workflow_dispatch:
+  push:
+    branches: [ai-independent-apk-verification-next]
+    paths:
+      - '.github/workflows/ai-native-provenance-audit.yml'
+permissions:
+  contents: read
+  actions: read
+jobs:
+  compare-reviewed-proot:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+      - name: Retrieve fixed historical inputs
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          mkdir -p audit
+          gh api "repos/${GITHUB_REPOSITORY}/actions/artifacts/15285802552/zip" > audit/packs.zip
+          gh api "repos/${GITHUB_REPOSITORY}/actions/artifacts/15285184014/zip" > audit/components.zip
+          echo '6e5455502b3dbe606284ae7db67d5fadb4b0457a85085a175fd5494383f2470f  audit/packs.zip' | sha256sum -c -
+          echo 'af1009c017778f4caaba0b3ace27746260178194e050a81c3d50b39d4873a64d  audit/components.zip' | sha256sum -c -
+      - name: Compare member bytes without filesystem extraction
+        run: |
+          set -euo pipefail
+          python3 - <<'PY'
+          import hashlib, json, pathlib, subprocess, tarfile, zipfile, io
+          root = pathlib.Path('audit')
+          names = {'libproot.so', 'libproot-loader.so'}
+          prefix = 'app/src/main/jniLibs/arm64-v8a/'
+          def sha(b):
+              return hashlib.sha256(b).hexdigest()
+          def zip_member(path, basename, limit):
+              with zipfile.ZipFile(path) as z:
+                  matches = [x for x in z.infolist() if pathlib.PurePosixPath(x.filename).name == basename and not x.is_dir()]
+                  if len(matches) != 1 or matches[0].file_size > limit:
+                      raise ValueError('Unexpected ZIP member: ' + basename)
+                  return z.read(matches[0])
+          pack = zip_member(root/'packs.zip', 'proot.tar.zst', 8 * 1024**2)
+          if sha(pack) != '02ba24947844eaf494aeb2c72dae8522cf77f8377f033041dc6c5ae2c1b5b248':
+              raise ValueError('Historical pack digest mismatch')
+          (root/'proot.tar.zst').write_bytes(pack)
+          # Historical input is digest-pinned; cap decompressed output.
+          with (root/'proot.tar').open('wb') as out:
+              subprocess.run(['zstd', '-q', '-d', '-c', str(root/'proot.tar.zst')], stdout=out, check=True)
+          if (root/'proot.tar').stat().st_size > 16 * 1024**2:
+              raise ValueError('Unexpected pack size')
+          def members(t, wanted, strict=False):
+              result = {}
+              seen = set()
+              for m in t:
+                  if strict and (m.name not in wanted or not m.isfile()):
+                      raise ValueError('Unexpected pack entry: ' + m.name)
+                  if m.name not in wanted:
+                      continue
+                  if m.name in seen or not m.isfile() or m.size > 8 * 1024**2:
+                      raise ValueError('Invalid or duplicate member: ' + m.name)
+                  seen.add(m.name)
+                  b = t.extractfile(m).read()
+                  result[m.name] = dict(sha256=sha(b), size=len(b), mode=oct(m.mode), mtime=m.mtime, uid=m.uid, gid=m.gid)
+              if seen != wanted:
+                  raise ValueError('Missing expected members')
+              return result
+          with tarfile.open(root/'proot.tar', 'r:') as t:
+              packaged = members(t, names, strict=True)
+          component_bytes = zip_member(root/'components.zip', 'prepared-components.tar.gz', 128 * 1024**2)
+          with tarfile.open(fileobj=io.BytesIO(component_bytes), mode='r:gz') as t:
+              prepared = members(t, {prefix+n for n in names})
+          with tarfile.open(fileobj=io.BytesIO(component_bytes), mode='r:gz') as t:
+              m = t.getmember('app/build/prepared-components.json')
+              if not m.isfile() or m.size > 16 * 1024**2:
+                  raise ValueError('Invalid handoff manifest')
+              manifest = json.load(t.extractfile(m))
+          pin = dict(line.split('=', 1) for line in pathlib.Path('tools/packs/proot/release.env').read_text().splitlines() if '=' in line)
+          comparison = {n: packaged[n]['sha256'] == prepared[prefix+n]['sha256'] == manifest['files'][prefix+n] for n in sorted(names)}
+          report = dict(historical_run=46200390949, pack_sha256=sha(pack), pack_size=len(pack),
+                        reference_pin=pin, handoff_tree=manifest['source_tree'], proot_recipe=manifest['recipes']['proot'],
+                        packaged=packaged, prepared=prepared, same_member_bytes=comparison,
+                        reference_pack_compared=False, independent_rebuild=False)
+          (root/'native-provenance.json').write_text(json.dumps(report, indent=2, sort_keys=True)+'\n')
+          print(json.dumps(report, indent=2, sort_keys=True))
+          if not all(comparison.values()):
+              raise ValueError('Prepared component and packaged member mismatch')
+          PY
+      - name: Preserve audit report
+        if: always()
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        with:
+          name: ai-native-provenance-report
+          path: audit/native-provenance.json
+          if-no-files-found: warn
