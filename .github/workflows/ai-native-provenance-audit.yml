@@ -24,6 +24,14 @@ jobs:
           gh api "repos/${GITHUB_REPOSITORY}/actions/artifacts/15285184014/zip" > audit/components.zip
           echo '6e5455502b3dbe606284ae7db67d5fadb4b0457a85085a175fd5494383f2470f  audit/packs.zip' | sha256sum -c -
           echo 'af1009c017778f4caaba0b3ace27746260178194e050a81c3d50b39d4873a64d  audit/components.zip' | sha256sum -c -
+      - name: Retrieve pinned upstream reference pack
+        run: |
+          set -euo pipefail
+          curl --fail --silent --show-error --location --retry 3 --max-time 90 \
+            'https://github.com/Droid-Deck/DroidDeck-Components/releases/download/pack-proot-5a2b7284e6357f88/proot.tar.zst' \
+            -o audit/reference-proot.tar.zst
+          echo '5a2b7284e6357f88a14a790abd54e61effbe5f202c63b6aaba9b974c559649c3  audit/reference-proot.tar.zst' | sha256sum -c -
+          test "$(stat -c %s audit/reference-proot.tar.zst)" = 96643
       - name: Compare member bytes without filesystem extraction
         run: |
           set -euo pipefail
@@ -67,6 +75,13 @@ jobs:
               return result
           with tarfile.open(root/'proot.tar', 'r:') as t:
               packaged = members(t, names, strict=True)
+          with (root/'reference-proot.tar').open('wb') as out:
+              subprocess.run(['zstd', '-q', '-d', '-c', str(root/'reference-proot.tar.zst')], stdout=out, check=True)
+          if (root/'reference-proot.tar').stat().st_size > 16 * 1024**2:
+              raise ValueError('Unexpected reference pack size')
+          with tarfile.open(root/'reference-proot.tar', 'r:') as t:
+              reference = members(t, names, strict=True)
+          reference_comparison = {n: packaged[n]['sha256'] == reference[n]['sha256'] for n in sorted(names)}
           component_bytes = zip_member(root/'components.zip', 'prepared-components.tar.gz', 128 * 1024**2)
           with tarfile.open(fileobj=io.BytesIO(component_bytes), mode='r:gz') as t:
               prepared = members(t, {prefix+n for n in names})
@@ -80,7 +95,11 @@ jobs:
           report = dict(historical_run=46200390949, pack_sha256=sha(pack), pack_size=len(pack),
                         reference_pin=pin, handoff_tree=manifest['source_tree'], proot_recipe=manifest['recipes']['proot'],
                         packaged=packaged, prepared=prepared, same_member_bytes=comparison,
-                        reference_pack_compared=False, independent_rebuild=False)
+                        reference_pack_compared=True, reference=reference,
+                        reference_source_commit='0f1b82aa26b906deddb1145421a63960579dbc5b',
+                        reference_build_run=39460148707,
+                        reference_member_matches=reference_comparison,
+                        independent_rebuild=False)
           (root/'native-provenance.json').write_text(json.dumps(report, indent=2, sort_keys=True)+'\n')
           print(json.dumps(report, indent=2, sort_keys=True))
           if not all(comparison.values()):
