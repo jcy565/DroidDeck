@@ -19,6 +19,28 @@ class FileOpsLinksTest {
     private fun link(at: File, target: String): Boolean =
         runCatching { Files.createSymbolicLink(at.toPath(), File(target).toPath()) }.isSuccess
 
+    @Test fun clearingDirectoryLinkDoesNotDeleteItsTargetContents() {
+        val outside = tmp.newFolder("outside")
+        val keep = File(outside, "keep.txt").apply { writeText("user data") }
+        val alias = File(tmp.root, "alias")
+        assumeTrue("symlinks unavailable here", link(alias, outside.absolutePath))
+
+        assertFalse(FileOps.clear(alias))
+        assertEquals("user data", keep.readText())
+        assertTrue(Files.isSymbolicLink(alias.toPath()))
+    }
+
+    @Test fun clearingOrdinaryDirectoryKeepsTheDirectoryAndRejectsARegularFile() {
+        val directory = tmp.newFolder("directory")
+        File(directory, "child").writeText("content")
+        val file = tmp.newFile("ordinary").apply { writeText("keep") }
+        assertTrue(FileOps.clear(directory))
+        assertTrue(directory.isDirectory)
+        assertTrue(directory.listFiles()!!.isEmpty())
+        assertFalse(FileOps.clear(file))
+        assertEquals("keep", file.readText())
+    }
+
     @Test fun aMovedFolderKeepsItsLinks() {
         val src = tmp.newFolder("game")
         File(src, "data.bin").writeText("x")

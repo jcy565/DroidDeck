@@ -36,7 +36,10 @@ object FileOps {
     }
 
     fun clear(dir: File, isCancelled: () -> Boolean = { false }): Boolean {
-        val children = dir.listFiles() ?: return true
+        // Clearing a directory must not traverse a symbolic-link entry.
+        if (Files.notExists(dir.toPath(), java.nio.file.LinkOption.NOFOLLOW_LINKS)) return true
+        if (!Files.isDirectory(dir.toPath(), java.nio.file.LinkOption.NOFOLLOW_LINKS)) return false
+        val children = dir.listFiles() ?: return false
         var ok = true
         for (child in children) if (!delete(child, isCancelled)) ok = false
         return ok
