@@ -1013,3 +1013,6 @@ Source review found that GamePatchStore compared the target bytes before its fin
 
 ### Backup fixture nondeterminism in follow-up CI
 - Run 46249408436/job 141303951469: 145 tests, 1 failure in rejectsSameLengthBackupCorruption; advisor cases passed. Old fixture overwrote the last byte of a path-dependent binary checksum with 65. If the byte already equalled 65 then the fixture supplied an intact backup. Changed fixture to flip one bit of the actual byte at the same offset; discovery, restore rejection and unchanged target assertions retained. No runtime backup/hash or restore behavior changed. Focused rerun pending; integrated CI independent and active. Quota unavailable.
+
+### Verified deterministic corruption fixture and advisor change
+- Run 46249513749, job 141304287866, staging f47a662: 145 JVM tests passed after deterministic one-bit mutation; includes both original restore assertions and explicit advisor targets. Compared prior and current APK inventories (15303307692 vs 15305282031): 1,015 paths each, zero added/removed, 8 changed (signing/metadata, baseline profile, classes2.dex, classes3.dex, pulseaudio.tzst). Awaiting signed APK bytes and final Android tests. Quota unavailable.
