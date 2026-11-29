@@ -1016,3 +1016,6 @@ Source review found that GamePatchStore compared the target bytes before its fin
 
 ### Verified deterministic corruption fixture and advisor change
 - Run 46249513749, job 141304287866, staging f47a662: 145 JVM tests passed after deterministic one-bit mutation; includes both original restore assertions and explicit advisor targets. Compared prior and current APK inventories (15303307692 vs 15305282031): 1,015 paths each, zero added/removed, 8 changed (signing/metadata, baseline profile, classes2.dex, classes3.dex, pulseaudio.tzst). Awaiting signed APK bytes and final Android tests. Quota unavailable.
+
+### Integrated Android XML verified, 4351/4351
+- Run 46248210527 at 91888a3. Verified artifact 15305254065 SHA-256 01c6731516dfaf84d80f43d25885f92f792044b3109b3ca8306f9de556dc3dbc, CRC clean, strict compare against baseline 15303793352: 4351 distinct tests all pass, zero missing, added, skipped or failed. Signed APK artifact 15305976084 uploaded; independent bytes verification in progress. Quota unavailable.
