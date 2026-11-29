@@ -54,6 +54,7 @@ object SystemKeyCapture {
     internal var isKeyboard: (KeyEvent) -> Boolean = ::fromKeyboard
 
     fun attach(owner: Any, active: () -> Boolean, send: (KeyEvent) -> Unit) {
+        if (this.owner !== owner) releaseHeld()
         this.owner = owner
         this.active = active
         this.send = send
@@ -61,12 +62,20 @@ object SystemKeyCapture {
 
     fun detach(owner: Any) {
         if (this.owner !== owner) return
-        held.values.forEach { send(KeyEvent.changeAction(it, KeyEvent.ACTION_UP)) }
-        releasing += held.keys
-        held.clear()
+        releaseHeld()
         this.owner = null
         active = { false }
         send = {}
+    }
+
+    // Drop retained key events and release the guest's pressed keys on interruption.
+    // A later physical key-up is consumed once, not forwarded to another session.
+    fun releaseHeld() {
+        val pending = held.values.toList()
+        releasing += held.keys
+        held.clear()
+        val deliver = send
+        pending.forEach { deliver(KeyEvent.changeAction(it, KeyEvent.ACTION_UP)) }
     }
 
     internal fun captures(keyCode: Int, metaState: Int): Boolean = when {
@@ -103,9 +112,13 @@ object SystemKeyCapture {
 
 class HomeButtonService : AccessibilityService(), InputManager.InputDeviceListener {
     private var bottomScreen: BottomScreenWatch? = null
+    private var listeningForDevices = false
 
     override fun onServiceConnected() {
-        getSystemService(InputManager::class.java).registerInputDeviceListener(this, Handler(Looper.getMainLooper()))
+        if (!listeningForDevices) {
+            getSystemService(InputManager::class.java).registerInputDeviceListener(this, Handler(Looper.getMainLooper()))
+            listeningForDevices = true
+        }
         if (bottomScreen == null && BottomScreenGuests.supported()) bottomScreen = BottomScreenWatch(this).also { it.start() }
     }
 
@@ -117,22 +130,32 @@ class HomeButtonService : AccessibilityService(), InputManager.InputDeviceListen
     override fun onKeyEvent(event: KeyEvent) =
         SystemKeyCapture.onKeyEvent(event) || HomeButtonShortcuts.onKeyEvent(this, event)
     override fun onAccessibilityEvent(event: AccessibilityEvent?) { event?.let { bottomScreen?.onEvent(it) } }
-    override fun onInterrupt() { HomeButtonShortcuts.release() }
+    override fun onInterrupt() {
+        HomeButtonShortcuts.release()
+        SystemKeyCapture.releaseHeld()
+    }
     override fun onInputDeviceAdded(deviceId: Int) {}
     override fun onInputDeviceChanged(deviceId: Int) {}
     override fun onInputDeviceRemoved(deviceId: Int) { HomeButtonShortcuts.onDeviceRemoved(deviceId) }
 
-    override fun onUnbind(intent: Intent?): Boolean {
+    private fun releaseServiceState() {
         HomeButtonShortcuts.release()
+        SystemKeyCapture.releaseHeld()
         stopBottomScreen()
+        if (listeningForDevices) {
+            getSystemService(InputManager::class.java).unregisterInputDeviceListener(this)
+            listeningForDevices = false
+        }
+    }
+
+    override fun onUnbind(intent: Intent?): Boolean {
+        releaseServiceState()
         com.droiddeck.launcher.core.SteamIntegration.syncShortcutsListing(this)
         return super.onUnbind(intent)
     }
 
     override fun onDestroy() {
-        HomeButtonShortcuts.release()
-        stopBottomScreen()
-        getSystemService(InputManager::class.java).unregisterInputDeviceListener(this)
+        releaseServiceState()
         super.onDestroy()
     }
 }
