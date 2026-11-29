@@ -68,4 +68,32 @@ class SystemKeyCaptureHeldKeysTest {
         SystemKeyCapture.detach(owner)
         assertFalse(SystemKeyCapture.onKeyEvent(key(KeyEvent.ACTION_DOWN)))
     }
+
+    @Test fun interruptionReleasesHeldKeysOnlyOnce() {
+        val owner = attached()
+        try {
+            assertTrue(SystemKeyCapture.onKeyEvent(key(KeyEvent.ACTION_DOWN)))
+            SystemKeyCapture.releaseHeld()
+            SystemKeyCapture.releaseHeld()
+            assertEquals(listOf(KeyEvent.ACTION_DOWN, KeyEvent.ACTION_UP), sent)
+            assertTrue(SystemKeyCapture.onKeyEvent(key(KeyEvent.ACTION_UP)))
+            assertEquals(2, sent.size)
+        } finally { SystemKeyCapture.detach(owner) }
+    }
+
+    @Test fun changingOwnerReleasesOldKeysBeforeForwardingToNewOwner() {
+        val previous = attached()
+        val next = Any()
+        val nextSent = mutableListOf<Int>()
+        try {
+            assertTrue(SystemKeyCapture.onKeyEvent(key(KeyEvent.ACTION_DOWN)))
+            SystemKeyCapture.attach(next, { true }) { nextSent += it.action }
+            assertEquals(listOf(KeyEvent.ACTION_DOWN, KeyEvent.ACTION_UP), sent)
+            assertTrue(SystemKeyCapture.onKeyEvent(key(KeyEvent.ACTION_UP)))
+            assertTrue(nextSent.isEmpty())
+        } finally {
+            SystemKeyCapture.detach(previous)
+            SystemKeyCapture.detach(next)
+        }
+    }
 }
