@@ -134,6 +134,31 @@ class GamePatchTest {
         assertEquals("x=1", file.readText())
     }
 
+    @Test fun externalEditDuringFinalCheckpointIsNotOverwritten() {
+        val root = temp.newFolder()
+        val backups = temp.newFolder()
+        val file = root.resolve("game.ini").apply { writeText("x=1") }
+        fun editAtCheckpoint(): () -> Unit {
+            var checks = 0
+            return { if (++checks == 2) file.writeText("x=9") }
+        }
+        assertThrows(IllegalArgumentException::class.java) {
+            GamePatchStore.apply(root, file.name, file.readBytes(), "x=2".toByteArray(),
+                backups, editAtCheckpoint())
+        }
+        assertEquals("x=9", file.readText())
+        assertEquals(listOf(file), root.listFiles()!!.toList())
+        file.writeText("x=1")
+        val backup = GamePatchStore.apply(root, file.name, file.readBytes(), "x=2".toByteArray(), backups)
+        val record = backup.readBytes()
+        assertThrows(IllegalArgumentException::class.java) {
+            GamePatchStore.restore(root, backup, file.name, editAtCheckpoint())
+        }
+        assertEquals("x=9", file.readText())
+        assertArrayEquals(record, backup.readBytes())
+        assertEquals(listOf(file), root.listFiles()!!.toList())
+    }
+
     @Test fun backupEnumerationCanStopWhenSessionStarts() {
         val root = temp.newFolder()
         val backups = temp.newFolder()
