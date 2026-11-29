@@ -1,10 +1,51 @@
 package com.droiddeck.launcher.files
 
+import java.io.File
+import java.io.IOException
+import java.nio.file.Files
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assume.assumeTrue
+import org.junit.Rule
+import org.junit.rules.TemporaryFolder
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class StorageRootsTest {
+    @get:Rule val tmp = TemporaryFolder()
+
+    @Test fun emulatedRootRequiresACompletePathSegment() {
+        assertTrue(StorageRoots.isEmulated(File("/storage/emulated")))
+        assertTrue(StorageRoots.isEmulated(File("/storage/emulated/0")))
+        assertFalse(StorageRoots.isEmulated(File("/storage/emulated-backup")))
+        assertFalse(StorageRoots.isEmulated(File("/storage/emulated2/0")))
+    }
+
+    @Test fun canonicalContainmentRejectsSiblingPrefixesAndUnresolvedPaths() {
+        val root = tmp.newFolder("volume")
+        val child = File(root, "child")
+        val sibling = tmp.newFolder("volume-other")
+        assertTrue(StorageRoots.isWithin(root, root))
+        assertTrue(StorageRoots.isWithin(child, root))
+        assertFalse(StorageRoots.isWithin(sibling, root))
+        val unreadableChild = object : File(child.absolutePath) {
+            override fun getCanonicalPath(): String = throw IOException("unavailable")
+        }
+        val unreadableRoot = object : File(root.absolutePath) {
+            override fun getCanonicalPath(): String = throw SecurityException("unavailable")
+        }
+        assertFalse(StorageRoots.isWithin(unreadableChild, root))
+        assertFalse(StorageRoots.isWithin(child, unreadableRoot))
+    }
+
+    @Test fun canonicalContainmentDoesNotFollowAnAliasOutsideTheVolume() {
+        val root = tmp.newFolder("volume")
+        val outside = tmp.newFolder("outside")
+        val alias = File(root, "alias")
+        assumeTrue(runCatching { Files.createSymbolicLink(alias.toPath(), outside.toPath()) }.isSuccess)
+        assertFalse(StorageRoots.isWithin(alias, root))
+    }
+
     @Test fun usbAndSdMountsAreFound() {
         val mounts = """
             /dev/fuse /mnt/user/0/emulated fuse rw,nosuid,nodev 0 0

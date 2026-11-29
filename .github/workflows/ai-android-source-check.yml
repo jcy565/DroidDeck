@@ -30,6 +30,8 @@ on:
       - 'app/src/main/java/com/droiddeck/launcher/audio/PulseAudioComponent.java'
       - 'app/src/test/java/com/droiddeck/launcher/audio/BoundedProcessOutputTest.java'
       - 'app/src/main/java/com/droiddeck/launcher/files/FileOps.kt'
+      - 'app/src/main/java/com/droiddeck/launcher/files/StorageRoots.kt'
+      - 'app/src/test/java/com/droiddeck/launcher/files/StorageRoots*Test.kt'
       - 'app/src/main/java/com/droiddeck/launcher/files/FileManagerScreen.kt'
       - 'app/src/test/java/com/droiddeck/launcher/files/FileOps*Test.kt'
       - 'app/src/main/java/com/droiddeck/launcher/files/TranslationDraftStore.kt'
@@ -68,6 +70,8 @@ jobs:
             --tests 'com.droiddeck.launcher.files.FileOpsLinksTest' \
             --tests 'com.droiddeck.launcher.files.FileOpsCancellationTest' \
             --tests 'com.droiddeck.launcher.files.FileOpsCopyTest' \
+            --tests 'com.droiddeck.launcher.files.StorageRootsTest' \
+            --tests 'com.droiddeck.launcher.files.StorageRootsVolumeTest' \
             --tests 'com.droiddeck.launcher.audio.BoundedProcessOutputTest' \
             --tests 'com.droiddeck.launcher.input.BottomScreenGuestsTest' \
             --tests 'com.droiddeck.launcher.input.SystemKeyCaptureTest' \

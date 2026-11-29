@@ -7,6 +7,7 @@ import android.os.storage.StorageManager
 import android.os.storage.StorageVolume
 import com.droiddeck.launcher.R
 import java.io.File
+import java.io.IOException
 
 data class StorageRoot(
     val label: String,
@@ -201,7 +202,10 @@ object StorageRoots {
             ?: context.getString(R.string.fm_drive_storage)
     }
 
-    private fun isEmulated(dir: File): Boolean = dir.absolutePath.startsWith(EMULATED_PREFIX)
+    internal fun isEmulated(dir: File): Boolean {
+        val path = dir.absolutePath
+        return path == EMULATED_PREFIX || path.startsWith("$EMULATED_PREFIX/")
+    }
 
     private fun present(state: String?): Boolean =
         isMounted(state) || state == Environment.MEDIA_UNMOUNTED || state == Environment.MEDIA_CHECKING ||
@@ -213,16 +217,19 @@ object StorageRoots {
     private fun canBrowse(dir: File?): Boolean =
         dir != null && dir.isDirectory && dir.canRead() && dir.listFiles() != null
 
-    private fun isWithin(child: File, ancestor: File): Boolean {
-        val c = canonicalPath(child)
-        val a = canonicalPath(ancestor)
+    internal fun isWithin(child: File, ancestor: File): Boolean {
+        // An unresolved path cannot establish membership in a storage volume.
+        val c = canonicalPath(child) ?: return false
+        val a = canonicalPath(ancestor) ?: return false
         return c == a || c.startsWith("$a/")
     }
 
-    private fun canonicalPath(file: File): String =
+    private fun canonicalPath(file: File): String? =
         try {
-            file.canonicalPath
-        } catch (e: Exception) {
-            file.absolutePath
-        }.trimEnd('/')
+            file.canonicalPath.trimEnd('/')
+        } catch (_: IOException) {
+            null
+        } catch (_: SecurityException) {
+            null
+        }
 }
