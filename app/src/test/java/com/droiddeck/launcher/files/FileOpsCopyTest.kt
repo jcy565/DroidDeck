@@ -169,4 +169,39 @@ class FileOpsCopyTest {
         assertTrue("destination symlink was replaced instead of written through", Files.isSymbolicLink(link.toPath()))
         assertEquals("replacement", realTarget.readText())
     }
+
+    @Test fun failedDirectoryEnumerationDoesNotLookLikeAnEmptyCopy() {
+        val source = tmp.newFolder("source")
+        File(source, "keep").writeText("user data")
+        val unreadableListing = object : File(source.absolutePath) {
+            override fun list(): Array<String>? = null
+        }
+        val destination = File(tmp.root, "destination")
+        assertFalse(FileOps.copyWithProgress(unreadableListing, destination, null))
+        assertFalse(destination.exists())
+        assertEquals("user data", File(source, "keep").readText())
+    }
+
+    @Test fun failedDirectoryEnumerationDoesNotDeleteSourceDuringMoveFallback() {
+        val source = tmp.newFolder("source")
+        File(source, "keep").writeText("user data")
+        val unreadableListing = object : File(source.absolutePath) {
+            override fun list(): Array<String>? = null
+        }
+        val destination = tmp.newFolder("destination")
+        File(destination, "existing").writeText("original")
+        assertFalse(FileOps.moveWithProgress(unreadableListing, destination, null))
+        assertEquals("user data", File(source, "keep").readText())
+        assertEquals("original", File(destination, "existing").readText())
+        assertEquals(setOf("existing"), destination.list()!!.toSet())
+    }
+
+    @Test fun emptyDirectoryCannotReplaceARegularFile() {
+        val source = tmp.newFolder("source")
+        val destination = tmp.newFile("destination").apply { writeText("original") }
+        assertFalse(FileOps.copyWithProgress(source, destination, null))
+        assertFalse(FileOps.moveWithProgress(source, destination, null))
+        assertTrue(source.isDirectory)
+        assertEquals("original", destination.readText())
+    }
 }
