@@ -28,6 +28,8 @@ class BottomScreenGuestsTest {
         assertTrue(BottomScreenGuests.supported("AYN Thor Max", 34))
         assertFalse(BottomScreenGuests.supported("AYN Odin 2", 36))
         assertFalse(BottomScreenGuests.supported("Pixel 8", 36))
+        assertFalse(BottomScreenGuests.supported("SM-S916N", 37))
+        assertFalse(BottomScreenGuests.supported("Galaxy S23+", 37))
     }
 
     @Test fun anyWindowButTheHomeScreenHoldsTheScreen() {
