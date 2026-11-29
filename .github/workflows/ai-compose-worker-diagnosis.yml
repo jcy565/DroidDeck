@@ -4,6 +4,7 @@ on:
     branches: [ai-independent-apk-verification-next]
     paths:
       - '.github/workflows/ai-compose-worker-diagnosis.yml'
+      - 'app/src/test/java/com/droiddeck/launcher/ui/BottomScreenTypingTest.kt'
 permissions:
   contents: read
   actions: read
@@ -37,8 +38,8 @@ jobs:
           prefix=com.droiddeck.launcher.ui
           targets=("$prefix.ComponentDownloadsDrawerTest" "$prefix.ComponentsPageProfileTest")
           run_probe() {
-            local name="$1" status=0
-            shift
+            local name="$1" expected="$2" status=0
+            shift 2
             local dest="$out/$name"
             mkdir -p "$dest"
             rm -rf app/build/test-results/testReleaseUnitTest app/build/reports/tests/testReleaseUnitTest
@@ -51,17 +52,17 @@ jobs:
             if [[ -d app/build/test-results/testReleaseUnitTest ]]; then
               cp -a app/build/test-results/testReleaseUnitTest "$dest/results"
             fi
-            python3 tools/ci/compose_probe_summary.py "$dest" "$status" "$@" > "$dest/evidence.json"
+            python3 tools/ci/compose_probe_summary.py "$dest" "$status" "$@" --expected-count "$expected" > "$dest/evidence.json"
           }
           bar="$prefix.BottomScreenBarTest"
           typing="$prefix.BottomScreenTypingTest"
           cloud="$prefix.CloudMessageTest"
           # First reproduce the original five-class group under this exact
           # diagnostic configuration, then test every two-predecessor subset.
-          run_probe full-group "$bar" "$typing" "$cloud" "${targets[@]}"
-          run_probe bar-typing "$bar" "$typing" "${targets[@]}"
-          run_probe bar-cloud "$bar" "$cloud" "${targets[@]}"
-          run_probe typing-cloud "$typing" "$cloud" "${targets[@]}"
+          run_probe full-group 23 "$bar" "$typing" "$cloud" "${targets[@]}"
+          run_probe bar-typing 21 "$bar" "$typing" "${targets[@]}"
+          run_probe bar-cloud 19 "$bar" "$cloud" "${targets[@]}"
+          run_probe typing-cloud 19 "$typing" "$cloud" "${targets[@]}"
           cat "$out/summary.tsv"
           # Fail on an incomplete probe or any test failure; diagnostic success
           # is not a substitute for the mandatory unfiltered APK regression.

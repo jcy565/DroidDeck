@@ -17,7 +17,8 @@ import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
 
 @RunWith(RobolectricTestRunner::class)
-@Config(manifest = Config.NONE)
+// These input-model tests need no launcher process-wide services or sockets.
+@Config(manifest = Config.NONE, application = android.app.Application::class)
 class BottomScreenTypingTest {
     @Test fun editsReplaceTheWholeFieldAndKeepTheCursor() {
         val edits = TypingRequest.editsFor(TextFieldValue("fall", TextRange(2, 4)))
