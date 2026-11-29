@@ -532,10 +532,10 @@ class GamePatchTest {
 
     @Test fun readsExplicitResolutionAndRejectsConflictingOrUnsupportedRequests() {
         val source = "[Render]\nResolution=1920x1080"
-        for (command in listOf("해상도 1600×900", "900P로 설정", "900 균형")) {
+        for (command in listOf("해상도 1600×900", "900P로 설정", "900 균형", "RE7 900p")) {
             assertEquals("1600x900", LocalGameAdvisor.optimize(source, command).changes.single().after)
         }
-        for (command in listOf("해상도 1920x900", "해상도 1080p", "해상도 1300", "720p 900p", "900p 30 FPS", "해상도 60프레임")) {
+        for (command in listOf("해상도 1920x900", "해상도 1080p", "해상도 1300", "해상도 -720p", "720p 900p", "900p 30 FPS", "해상도 60프레임")) {
             assertThrows(IllegalArgumentException::class.java) { LocalGameAdvisor.optimize(source, command) }
         }
     }

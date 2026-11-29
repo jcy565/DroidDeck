@@ -859,3 +859,7 @@ Source review found that GamePatchStore compared the target bytes before its fin
 
 ### Offline memory diagnosis for real Android exit-history text (2026-11-29 KST)
 - Local analyzer recognizes the Android ApplicationExitInfo reason=3 (LOW_MEMORY) form and the existing reason LOW_MEMORY label, preserves the observed spelling and distinguishes Vulkan host allocation errors and Java OutOfMemoryError from a system low-memory kill. Regression covers subreason, wrong reason code, longer labels and mixed allocation errors. No platform collection, uploads, background work or settings changes. Host/Android tests pending followup integration. Nothing establishes what killed the historical RE7 session. Quota unavailable.
+
+
+### Preserve game names in natural-language configuration requests (2026-11-29 KST)
+- Consolidated numeric target parsing so the game name RE7 in ‘RE7 900p’ does not add a spurious requested target. Reject negative resolution requests. Included both examples in the configuration regression. First full CI 46225585807 reached the normal reviewed native build; followup will fast-forward after the pinned build finishes. Quota unavailable.
