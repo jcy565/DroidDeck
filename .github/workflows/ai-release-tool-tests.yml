@@ -1,10 +1,12 @@
 name: AI release tool tests
 on:
   push:
-    branches: [ai-independent-apk-verification-next, ai-image-cancellation-staging-next, ai-packaging-evidence-integration-next, ai-legacy-log-integrity-next, ai-build-gate-regression-next]
+    branches: [ai-independent-apk-verification-next, ai-image-cancellation-staging-next, ai-packaging-evidence-integration-next, ai-legacy-log-integrity-next, ai-build-gate-regression-next, ai-apk-entry-integrity-next]
     paths:
       - '.github/workflows/ai-release-tool-tests.yml'
       - 'tools/ci/apk_signer_report.py'
+      - 'tools/ci/apk_inventory.py'
+      - 'tools/ci/test_apk_inventory.py'
       - 'tools/ci/verify-development-apk.py'
       - 'tools/tests/test_verify_development_apk.py'
       - 'tools/tests/test_apk_signer_report.py'
@@ -45,6 +47,7 @@ jobs:
           python3 -m unittest discover -s tools/tests -p test_ai_device_packages.py
           python3 -m unittest discover -s tools/tests -p test_ai_build_readiness.py
           python3 -m unittest discover -s tools/tests -p test_verify_development_apk.py
+          python3 -m unittest discover -s tools/ci -p test_apk_inventory.py
           /usr/bin/python3 -m unittest discover -s tools/tests -p test_ci_checks.py
           python3 -m unittest discover -s tools/tests -p test_compose_probe_summary.py
           python3 -m unittest discover -s tools/tests -p test_android_test_summary.py

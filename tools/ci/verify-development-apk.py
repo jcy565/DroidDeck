@@ -11,13 +11,11 @@ from contextlib import ExitStack, contextmanager
 from pathlib import Path
 
 from apk_signer_report import require_certificate
+from apk_inventory import checked_files
 
 
 def unique_files(archive):
-    files = [entry for entry in archive.infolist() if not entry.is_dir()]
-    if len(files) != len({entry.filename for entry in files}):
-        raise ValueError('Duplicate ZIP entry')
-    return {entry.filename: entry for entry in files}
+    return checked_files(archive)
 
 
 def digest(stream):
