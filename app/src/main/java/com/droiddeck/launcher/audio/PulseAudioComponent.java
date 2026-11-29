@@ -30,6 +30,9 @@ public class PulseAudioComponent extends SessionPart {
     private File logFile;
     private final String micFifoPath;
     private volatile int pid = -1;
+    private volatile Thread sinkGuard;
+    // Only accessed under this component's monitor.
+    private java.lang.Process guardClient;
 
     public PulseAudioComponent(Context context) {
         this(context, null);
@@ -63,7 +66,7 @@ public class PulseAudioComponent extends SessionPart {
     }
 
     @Override
-    public void start() {
+    public synchronized void start() {
         stop();
         if (!workingDir.isDirectory()) {
             workingDir.mkdirs();
@@ -125,7 +128,12 @@ public class PulseAudioComponent extends SessionPart {
                 });
         Thread guard = new Thread(() -> ensureClientSink(out), "pulse-sink-guard");
         guard.setDaemon(true);
+        sinkGuard = guard;
         guard.start();
+    }
+
+    private boolean guardActive() {
+        return sinkGuard == Thread.currentThread() && !Thread.currentThread().isInterrupted() && pid > 1;
     }
 
     private void ensureClientSink(java.io.PrintWriter out) {
@@ -137,11 +145,12 @@ public class PulseAudioComponent extends SessionPart {
             long deadline = started + 30000L;
             String sinks = null;
             boolean socketSeen = false;
-            while (System.currentTimeMillis() < deadline && pid > 1) {
+            while (System.currentTimeMillis() < deadline && guardActive()) {
                 socketSeen |= socket().exists();
                 if (socketSeen && (sinks = pactl("list", "short", "sinks")) != null) break;
                 try { Thread.sleep(250L); } catch (InterruptedException e) { Thread.currentThread().interrupt(); return; }
             }
+            if (!guardActive()) return;
             note(out, "client sink: daemon " + (sinks != null ? "answered" : "did not answer") + " after "
                     + (System.currentTimeMillis() - started) + " ms (socket " + (socketSeen ? "present" : "never appeared") + ", pactl "
                     + (new File(workingDir, "pactl").isFile() ? "present" : "MISSING") + ", daemon pid " + pid + ")");
@@ -155,8 +164,9 @@ public class PulseAudioComponent extends SessionPart {
                 // still switching the output route as the session starts (seen on a Galaxy S24 FE):
                 // try DirectAudio again, then the plain sink, a few times over ten seconds.
                 String loadedAs = null;
-                for (int attempt = 1; attempt <= 5 && loadedAs == null && pid > 1; attempt++) {
+                for (int attempt = 1; attempt <= 5 && loadedAs == null && guardActive(); attempt++) {
                     try { Thread.sleep(2000L); } catch (InterruptedException e) { Thread.currentThread().interrupt(); return; }
+                    if (!guardActive()) return;
                     if (pactl("load-module", "module-directaudio-native-sink", "sink_name=DirectAudio", "performance_mode=1",
                             "adaptive=1", "decay=0", "limiter=1", "watchdog=1", "volume=1.0", "control_dir=" + deviceControls) != null
                             && pactl("set-default-sink", "DirectAudio") != null) {
@@ -167,15 +177,21 @@ public class PulseAudioComponent extends SessionPart {
                         loadedAs = "the plain AAudio sink (AAudioSink) on attempt " + attempt;
                     }
                 }
+                if (!guardActive()) return;
                 line = loadedAs != null ? "== client sink: DirectAudio did not come up at start; retried and got " + loadedAs
                               : "== client sink: DirectAudio did not come up and the AAudio fallback failed too after 5 retries - no client sound."
                                 + " If audio.log shows AAUDIO_ERROR_DISCONNECTED, Android refused the audio output: rebooting the phone usually fixes this";
                 Log.w(TAG, line);
             }
+            if (!guardActive()) return;
             Log.i(TAG, line);
             if (out != null) synchronized (out) { out.println(line); out.flush(); }
         } catch (Throwable t) {
-            Log.w(TAG, "ensureClientSink failed", t);
+            if (guardActive()) Log.w(TAG, "ensureClientSink failed", t);
+        } finally {
+            synchronized (this) {
+                if (sinkGuard == Thread.currentThread()) sinkGuard = null;
+            }
         }
     }
 
@@ -189,7 +205,7 @@ public class PulseAudioComponent extends SessionPart {
     /** Runs pactl against this daemon; its stdout, or null when it failed or timed out. */
     private String pactl(String... args) {
         File pactl = new File(workingDir, "pactl");
-        if (!pactl.isFile() || pid <= 1) return null;
+        if (!pactl.isFile() || !guardActive()) return null;
         java.lang.Process process = null;
         try {
             File modules = new File(workingDir, "modules/arm64");
@@ -203,8 +219,13 @@ public class PulseAudioComponent extends SessionPart {
             builder.environment().put("HOME", workingDir.getAbsolutePath());
             builder.environment().put("TMPDIR", workingDir.getAbsolutePath());
             builder.environment().put("PULSE_SERVER", "unix:" + socket().getAbsolutePath());
-            process = builder.start();
-            return BoundedProcessOutput.collect(process, 5000L, 256 * 1024);
+            synchronized (this) {
+                if (!guardActive()) return null;
+                process = builder.start();
+                guardClient = process;
+            }
+            String result = BoundedProcessOutput.collect(process, 5000L, 256 * 1024);
+            return guardActive() ? result : null;
         } catch (InterruptedException e) {
             Thread.currentThread().interrupt();
             return null;
@@ -212,15 +233,22 @@ public class PulseAudioComponent extends SessionPart {
             return null;
         } finally {
             if (process != null && process.isAlive()) process.destroyForcibly();
+            synchronized (this) {
+                if (guardClient == process) guardClient = null;
+            }
         }
     }
 
     @Override
-    public void stop() {
-        if (pid != -1) {
-            Process.killProcess(pid);
-            pid = -1;
-        }
+    public synchronized void stop() {
+        Thread oldGuard = sinkGuard;
+        sinkGuard = null;
+        if (oldGuard != null) oldGuard.interrupt();
+        java.lang.Process oldClient = guardClient;
+        guardClient = null;
+        if (oldClient != null && oldClient.isAlive()) oldClient.destroyForcibly();
+        if (pid > 1) Process.killProcess(pid);
+        pid = -1;
     }
 
     public boolean setSinkSuspended(boolean suspended) {
