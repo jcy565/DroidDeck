@@ -74,6 +74,8 @@ internal object GamePatchStore {
             require(read(file).contentEquals(expected)) { "File changed; preview again" }
             checkWrite()
             // The final session/consent checkpoint may take time. Reject edits made during it.
+            require(Files.isRegularFile(temp, NOFOLLOW_LINKS)) { "Invalid temporary patch" }
+            require(read(temp.toFile()).contentEquals(bytes)) { "Temporary patch changed" }
             require(Files.isRegularFile(file.toPath(), NOFOLLOW_LINKS)) { "Invalid target file" }
             require(read(file).contentEquals(expected)) { "File changed; preview again" }
             Files.move(temp, file.toPath(), ATOMIC_MOVE, REPLACE_EXISTING)

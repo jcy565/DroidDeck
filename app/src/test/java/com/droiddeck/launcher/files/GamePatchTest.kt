@@ -159,6 +159,34 @@ class GamePatchTest {
         assertEquals(listOf(file), root.listFiles()!!.toList())
     }
 
+    @Test fun changedStagingContentsAtFinalCheckpointAreNotCommitted() {
+        val root = temp.newFolder()
+        val backups = temp.newFolder()
+        val file = root.resolve("game.ini").apply { writeText("x=1") }
+        fun corruptStageAtCheckpoint(): () -> Unit {
+            var checks = 0
+            return {
+                if (++checks == 2) {
+                    root.listFiles()!!.single { it.name.startsWith(".ddpatch-") }.writeText("x=9")
+                }
+            }
+        }
+        assertThrows(IllegalArgumentException::class.java) {
+            GamePatchStore.apply(root, file.name, file.readBytes(), "x=2".toByteArray(),
+                backups, corruptStageAtCheckpoint())
+        }
+        assertEquals("x=1", file.readText())
+        assertEquals(listOf(file), root.listFiles()!!.toList())
+        val backup = GamePatchStore.apply(root, file.name, file.readBytes(), "x=2".toByteArray(), backups)
+        val originalBackup = backup.readBytes()
+        assertThrows(IllegalArgumentException::class.java) {
+            GamePatchStore.restore(root, backup, file.name, corruptStageAtCheckpoint())
+        }
+        assertEquals("x=2", file.readText())
+        assertArrayEquals(originalBackup, backup.readBytes())
+        assertEquals(listOf(file), root.listFiles()!!.toList())
+    }
+
     @Test fun backupEnumerationCanStopWhenSessionStarts() {
         val root = temp.newFolder()
         val backups = temp.newFolder()
