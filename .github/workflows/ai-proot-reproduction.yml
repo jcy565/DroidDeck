@@ -1,0 +1,92 @@
+name: AI proot clean reproduction audit
+on:
+  workflow_dispatch:
+  push:
+    branches: [ai-independent-apk-verification-next]
+    paths:
+      - '.github/workflows/ai-proot-reproduction.yml'
+permissions:
+  contents: read
+jobs:
+  reproduce:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    strategy:
+      fail-fast: false
+      matrix:
+        replica: [a, b]
+    env:
+      NDK_VERSION: '30.0.16248370'
+      HISTORICAL_SOURCE: '1340f0920e0c7bc5178fec0186390e01bf2e113d'
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          ref: '1340f0920e0c7bc5178fec0186390e01bf2e113d'
+          persist-credentials: false
+      - name: Verify source and prepare historical toolchain
+        run: |
+          set -euo pipefail
+          test "$(git rev-parse HEAD)" = "$HISTORICAL_SOURCE"
+          test "$(git rev-parse HEAD:tools/proot/source.env)" = 1d705b893a0b3db071b27e51f00cb3a3dfaf2f98
+          test "$(git rev-parse HEAD:tools/proot/build.sh)" = 6285d18788cbd9e2c03c8e15641cdae500a55966
+          test "$(git rev-parse HEAD:tools/proot/patches)" = 970bb1d55248d470900e58363f8ad4752cd42274
+          grep -Fx "CI_ANDROID_NDK_VERSION=$NDK_VERSION" tools/ci/toolchains.env
+          ndk="$ANDROID_HOME/ndk/$NDK_VERSION"
+          if [ ! -x "$ndk/toolchains/llvm/prebuilt/linux-x86_64/bin/aarch64-linux-android26-clang" ]; then
+            "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" --install "ndk;$NDK_VERSION"
+          fi
+          grep -E '^Pkg.Revision[[:space:]]*=[[:space:]]*30[.]0[.]16248370$' "$ndk/source.properties"
+          if ! command -v gawk >/dev/null; then
+            sudo apt-get update
+            sudo apt-get install -y --no-install-recommends gawk
+          fi
+          mkdir -p audit
+          {
+            git rev-parse HEAD HEAD:tools/proot
+            cat "$ndk/source.properties"
+            "$ndk/toolchains/llvm/prebuilt/linux-x86_64/bin/clang" --version
+            sha256sum "$ndk/toolchains/llvm/prebuilt/linux-x86_64/bin/clang"
+            gawk --version
+            make --version
+            cat /etc/os-release
+          } > audit/environment.txt
+      - name: Build only the historical component without binary cache
+        run: |
+          set -euo pipefail
+          export NDK="$ANDROID_HOME/ndk/$NDK_VERSION"
+          out=$(mktemp -d)
+          trap 'rm -rf "$out"' EXIT
+          bash tools/proot/build.sh "$out" 2>&1 | tee audit/build.log
+          python3 - "$out" <<'PY'
+          import hashlib, json, os, pathlib, sys
+          expected = {
+              'libproot.so': 'da53599d5e6dd39e6f00416f212e38a8c890404957d0c8282a04689f05c5aff9',
+              'libproot-loader.so': '1da54355333cca3fb6ee10e3b82a24df24fb230c99241ce83809bf9e240609b5',
+          }
+          output = pathlib.Path(sys.argv[1])
+          report = {'source': os.environ['HISTORICAL_SOURCE'], 'ndk': os.environ['NDK_VERSION'],
+                    'historical_run': 46200390949, 'binary_cache_used': False, 'files': {}}
+          for name, digest in expected.items():
+              p = output / name
+              if not p.is_file() or p.is_symlink():
+                  raise ValueError('Missing regular output: ' + name)
+              with p.open('rb') as f:
+                  actual = hashlib.file_digest(f, 'sha256').hexdigest()
+              report['files'][name] = {'sha256': actual, 'size': p.stat().st_size,
+                                       'historical_sha256': digest, 'matches_historical': actual == digest}
+          report['matches_historical'] = all(f['matches_historical'] for f in report['files'].values())
+          pathlib.Path('audit/reproduction.json').write_text(json.dumps(report, indent=2, sort_keys=True) + '\n')
+          print(json.dumps(report, indent=2, sort_keys=True))
+          if not report['matches_historical']:
+              raise SystemExit('Historical output not reproduced; keep release on hold')
+          PY
+      - name: Preserve reports only (no binaries)
+        if: always()
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        with:
+          name: ai-proot-clean-reproduction-${{ matrix.replica }}
+          path: |
+            audit/environment.txt
+            audit/build.log
+            audit/reproduction.json
+          if-no-files-found: warn
