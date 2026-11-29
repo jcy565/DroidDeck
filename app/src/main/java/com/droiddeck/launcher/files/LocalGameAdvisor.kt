@@ -42,16 +42,48 @@ internal object LocalGameAdvisor {
 
     private const val UNREAL = "/Script/Engine.GameUserSettings"
 
+    private val resolutionRequest = Regex("""(?<![0-9])([0-9]+)\s*[x×]\s*([0-9]+)(?![0-9])|(?<![0-9])([0-9]+)\s*p(?![a-z0-9])""", RegexOption.IGNORE_CASE)
+    private val frameRequest = Regex("""(?<![0-9.])([0-9]+(?:\.[0-9]+)?)\s*(?:fps|프레임)(?![a-z0-9])""", RegexOption.IGNORE_CASE)
+    private val standaloneNumber = Regex("""(?<![0-9.])[0-9]+(?:\.[0-9]+)?(?![0-9.])""")
+
     fun optimize(original: String, command: String = ""): GameConfigPreview.Preview {
         val unreal = original.removePrefix("\uFEFF").lineSequence().any { GameConfigPreview.sectionName(it) == UNREAL }
-        if (command.contains("30") || command.contains("배터리")) {
+        val heights = mutableSetOf<Int>()
+        val withoutSizes = resolutionRequest.replace(command) { match ->
+            val (width, height, shortHeight) = match.destructured
+            val requested = if (shortHeight.isNotEmpty()) shortHeight else height
+            require(requested in setOf("720", "900") &&
+                (width.isEmpty() || width == if (requested == "720") "1280" else "1600")) {
+                "지원하는 해상도는 1280x720과 1600x900입니다."
+            }
+            heights.add(requested.toInt())
+            " "
+        }
+        var frameCap = "배터리" in command
+        val remaining = frameRequest.replace(withoutSizes) { match ->
+            require(match.groupValues[1] == "30") { "현재 지원하는 프레임 제한은 30 FPS입니다." }
+            frameCap = true
+            " "
+        }
+        for (number in standaloneNumber.findAll(remaining)) {
+            when (number.value) {
+                "30" -> frameCap = true
+                "720", "900" -> heights.add(number.value.toInt())
+                else -> throw IllegalArgumentException("지원하는 설정값을 한 가지씩 입력하세요.")
+            }
+        }
+        if ("균형" in command && heights.isEmpty()) heights.add(900)
+        require(heights.size <= 1 && !(frameCap && heights.isNotEmpty())) {
+            "비교할 해상도 또는 프레임 제한을 한 가지씩 선택하세요."
+        }
+        if (frameCap) {
             require(unreal) { "이 파일에서 지원하는 프레임 제한 설정을 찾지 못했습니다." }
             val plan = GameConfigPreview.preview(original, UNREAL, mapOf("FrameRateLimit" to "30.000000"))
             val value = plan.changes.singleOrNull()?.before?.toDoubleOrNull() ?: if (plan.changes.isEmpty()) 30.0 else Double.NaN
             require(value == 0.0 || value in 30.0..1000.0) { "현재 프레임 제한을 높이거나 해석할 수 없는 값은 변경하지 않습니다." }
             return plan
         }
-        val height = if ("900" in command || "균형" in command) 900 else 720
+        val height = heights.singleOrNull() ?: 720
         val width = height * 16 / 9
         val plan: GameConfigPreview.Preview
         val w: Int?

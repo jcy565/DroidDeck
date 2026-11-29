@@ -530,6 +530,16 @@ class GamePatchTest {
         assertThrows(IllegalArgumentException::class.java) { LocalGameAdvisor.optimize(ini.replace("=0.0", "=24"), "배터리") }
     }
 
+    @Test fun readsExplicitResolutionAndRejectsConflictingOrUnsupportedRequests() {
+        val source = "[Render]\nResolution=1920x1080"
+        for (command in listOf("해상도 1600×900", "900P로 설정", "900 균형")) {
+            assertEquals("1600x900", LocalGameAdvisor.optimize(source, command).changes.single().after)
+        }
+        for (command in listOf("해상도 1920x900", "해상도 1080p", "해상도 1300", "720p 900p", "900p 30 FPS", "해상도 60프레임")) {
+            assertThrows(IllegalArgumentException::class.java) { LocalGameAdvisor.optimize(source, command) }
+        }
+    }
+
     @Test fun distinguishesAndroidMemoryLimiterFromGeneralLowMemory() {
         val report = LocalGameAdvisor.diagnose("reason OTHER description MemoryLimiter:AnonSwap")
         assertTrue(report.contains("앱 메모리 제한"))
