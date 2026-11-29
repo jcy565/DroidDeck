@@ -456,8 +456,12 @@ fun FileManagerScreen(
 
     fun performRename(file: File, newName: String) {
         if (isOperationActive()) return
+        if (!FileOps.validEntryName(newName)) {
+            Toast.makeText(context, R.string.fm_rename_failed, Toast.LENGTH_SHORT).show()
+            return
+        }
         val target = File(file.parentFile, newName)
-        if (target.exists()) {
+        if (java.nio.file.Files.exists(target.toPath(), java.nio.file.LinkOption.NOFOLLOW_LINKS)) {
             Toast.makeText(context, context.getString(R.string.fm_already_exists, newName), Toast.LENGTH_SHORT).show()
             return
         }
@@ -465,7 +469,7 @@ fun FileManagerScreen(
             val job = coroutineContext[Job]
             isOperationRunning = true
             operationLabel = context.getString(R.string.fm_op_renaming)
-            val ok = withContext(Dispatchers.IO) { file.renameTo(target) }
+            val ok = withContext(Dispatchers.IO) { FileOps.renameEntry(file, newName) }
             isOperationRunning = false
             if (operationJob === job) operationJob = null
             loadDirectory(currentDir, resetScroll = false)
@@ -475,8 +479,12 @@ fun FileManagerScreen(
 
     fun createFolder(parent: File, name: String) {
         if (isOperationActive()) return
+        if (!FileOps.validEntryName(name)) {
+            Toast.makeText(context, R.string.fm_create_folder_failed, Toast.LENGTH_SHORT).show()
+            return
+        }
         val target = File(parent, name)
-        if (target.exists()) {
+        if (java.nio.file.Files.exists(target.toPath(), java.nio.file.LinkOption.NOFOLLOW_LINKS)) {
             Toast.makeText(context, context.getString(R.string.fm_already_exists, name), Toast.LENGTH_SHORT).show()
             return
         }
@@ -484,7 +492,7 @@ fun FileManagerScreen(
             val job = coroutineContext[Job]
             isOperationRunning = true
             operationLabel = context.getString(R.string.fm_op_creating_folder)
-            val ok = withContext(Dispatchers.IO) { target.mkdirs() }
+            val ok = withContext(Dispatchers.IO) { FileOps.createChildDirectory(parent, name) }
             isOperationRunning = false
             if (operationJob === job) operationJob = null
             loadDirectory(currentDir, resetScroll = false)
