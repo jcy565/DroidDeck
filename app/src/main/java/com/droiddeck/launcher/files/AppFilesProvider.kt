@@ -23,6 +23,24 @@ import java.nio.file.Path
 import java.nio.file.SimpleFileVisitor
 import java.nio.file.attribute.BasicFileAttributes
 
+internal object AppDocumentBoundary {
+    fun requireMutable(file: File, rootCanonical: String) {
+        if (file.canonicalPath == rootCanonical) {
+            throw FileNotFoundException("the app folder itself cannot be changed")
+        }
+    }
+
+    fun child(parent: File, name: String): File {
+        if (name.isBlank() || name == "." || name == ".." ||
+            name.contains('/') || name.contains('\\') || name.contains('\u0000')) {
+            throw FileNotFoundException("invalid document name")
+        }
+        return File(parent, name)
+    }
+
+    fun exists(file: File): Boolean = Files.exists(file.toPath(), LinkOption.NOFOLLOW_LINKS)
+}
+
 class AppFilesProvider : DocumentsProvider() {
     private lateinit var base: File
     private lateinit var baseCanonical: String
@@ -70,10 +88,14 @@ class AppFilesProvider : DocumentsProvider() {
 
     override fun createDocument(parentDocumentId: String, mimeType: String, displayName: String): String {
         val parent = fileFor(parentDocumentId)
-        val name = displayName.substringAfterLast('/')
-        var file = File(parent, name)
+        if (!parent.isDirectory) throw FileNotFoundException("parent is not a folder")
+        val name = displayName
+        var file = AppDocumentBoundary.child(parent, name)
         var n = 2
-        while (file.exists()) file = File(parent, "$name (${n++})")
+        while (AppDocumentBoundary.exists(file)) {
+            file = AppDocumentBoundary.child(parent, "$name (${n++})")
+        }
+        if (!inside(file)) throw FileNotFoundException("destination outside app folder")
         val made = try {
             if (mimeType == Document.MIME_TYPE_DIR) file.mkdir() else file.createNewFile()
         } catch (e: IOException) {
@@ -85,7 +107,7 @@ class AppFilesProvider : DocumentsProvider() {
 
     override fun deleteDocument(documentId: String) {
         val file = fileFor(documentId)
-        if (file.canonicalPath == baseCanonical) throw FileNotFoundException("the app folder itself is not deleted")
+        AppDocumentBoundary.requireMutable(file, baseCanonical)
         try {
             deleteTree(file.toPath())
         } catch (e: IOException) {
@@ -116,17 +138,24 @@ class AppFilesProvider : DocumentsProvider() {
 
     override fun renameDocument(documentId: String, displayName: String): String {
         val file = fileFor(documentId)
-        val target = File(file.parentFile, displayName.substringAfterLast('/'))
-        if (target.exists() || !file.renameTo(target)) throw FileNotFoundException("could not rename $documentId")
+        AppDocumentBoundary.requireMutable(file, baseCanonical)
+        val parent = file.parentFile ?: throw FileNotFoundException("missing parent")
+        val target = AppDocumentBoundary.child(parent, displayName)
+        if (!inside(target) || AppDocumentBoundary.exists(target) || !file.renameTo(target)) throw FileNotFoundException("could not rename $documentId")
         return target.absolutePath
     }
 
     override fun moveDocument(sourceDocumentId: String, sourceParentDocumentId: String, targetParentDocumentId: String): String {
         val source = fileFor(sourceDocumentId)
+        AppDocumentBoundary.requireMutable(source, baseCanonical)
+        val sourceParent = fileFor(sourceParentDocumentId)
+        if (source.parentFile?.canonicalFile != sourceParent.canonicalFile) {
+            throw FileNotFoundException("source parent mismatch")
+        }
         val targetParent = fileFor(targetParentDocumentId)
         if (!targetParent.isDirectory) throw FileNotFoundException("$targetParentDocumentId is not a folder")
-        val target = File(targetParent, source.name)
-        if (target.exists() || !source.renameTo(target)) throw FileNotFoundException("could not move $sourceDocumentId")
+        val target = AppDocumentBoundary.child(targetParent, source.name)
+        if (!inside(target) || AppDocumentBoundary.exists(target) || !source.renameTo(target)) throw FileNotFoundException("could not move $sourceDocumentId")
         return target.absolutePath
     }
 
