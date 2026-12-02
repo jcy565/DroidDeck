@@ -1,7 +1,7 @@
 name: AI reviewed Syncthing native candidate audit
 on:
   push:
-    branches: [ai-independent-apk-verification-next]
+    branches: [ai-independent-apk-verification-next, ai-credential-encryption-review-next]
     paths:
       - '.github/workflows/ai-syncthing-native-candidate.yml'
       - 'tools/syncthing/build-reviewed-candidate.sh'
