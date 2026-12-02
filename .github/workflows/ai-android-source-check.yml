@@ -5,6 +5,7 @@ on:
     paths:
       - '.github/workflows/ai-android-source-check.yml'
       - 'app/build.gradle'
+      - 'app/src/main/java/com/droiddeck/launcher/ui/ItchKeyDialog.kt'
       - 'app/src/main/java/com/droiddeck/launcher/stores/StoreAccounts.kt'
       - 'app/src/test/java/com/droiddeck/launcher/stores/StoreAccountsCipherTest.kt'
       - 'settings.gradle'
