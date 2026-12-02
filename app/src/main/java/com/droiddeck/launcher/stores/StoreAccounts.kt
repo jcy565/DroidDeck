@@ -5,6 +5,11 @@ import android.util.Log
 import androidx.annotation.VisibleForTesting
 import org.json.JSONObject
 import java.io.File
+import java.io.RandomAccessFile
+import java.io.FileOutputStream
+import java.nio.file.Files
+import java.nio.file.attribute.PosixFilePermissions
+import java.nio.file.StandardCopyOption
 
 object StoreAccounts {
     private const val TAG = "StoreAccounts"
@@ -76,13 +81,20 @@ object StoreAccounts {
     @Synchronized
     fun clear(context: Context, store: Store) {
         unavailable.remove(store)
-        credentialsFile(context, store).delete()
-        File(credentialsFile(context, store).path + ".tmp").delete()
+        val file = credentialsFile(context, store)
+        withStagingLock(file) {
+            file.delete()
+            Files.deleteIfExists(it.toPath())
+        }
     }
 
+    @Synchronized
     fun encryptAll(context: Context) {
         Store.entries.forEach { store ->
-            File(credentialsFile(context, store).path + ".tmp").delete()
+            val file = credentialsFile(context, store)
+            if (File(file.path + ".tmp").exists()) {
+                withStagingLock(file) { Files.deleteIfExists(it.toPath()) }
+            }
             read(context, store)
         }
     }
@@ -122,11 +134,27 @@ object StoreAccounts {
         return f
     }
 
-    private fun put(f: File, text: String) {
-        val tmp = File(f.path + ".tmp")
-        tmp.writeText(text)
-        tmp.setReadable(false, false); tmp.setReadable(true, true)
-        tmp.setWritable(false, false); tmp.setWritable(true, true)
-        if (!tmp.renameTo(f)) { f.delete(); tmp.renameTo(f) }
+    private fun withStagingLock(file: File, action: (File) -> Unit) {
+        RandomAccessFile(File(file.path + ".lock"), "rw").use { lockFile ->
+            lockFile.channel.lock().use { action(File(file.path + ".tmp")) }
+        }
+    }
+
+    private fun put(f: File, text: String) = withStagingLock(f) { tmp ->
+        val target = f.toPath()
+        val staged = tmp.toPath()
+        Files.deleteIfExists(staged)
+        Files.createFile(staged, PosixFilePermissions.asFileAttribute(
+            PosixFilePermissions.fromString("rw-------")
+        ))
+        try {
+            FileOutputStream(staged.toFile()).use { output ->
+                output.write(text.toByteArray(Charsets.UTF_8))
+                output.fd.sync()
+            }
+            Files.move(staged, target, StandardCopyOption.ATOMIC_MOVE, StandardCopyOption.REPLACE_EXISTING)
+        } finally {
+            Files.deleteIfExists(staged)
+        }
     }
 }

@@ -57,6 +57,29 @@ class StoreAccountsCipherTest {
         assertFalse(File(file(Store.EPIC).path + ".tmp").exists())
     }
 
+    @Test fun replacementFailurePreservesDestinationAndCleansStagedRecord() {
+        val destination = file(Store.EPIC)
+        assertTrue(destination.mkdir())
+        val marker = File(destination, "existing").apply { writeText("keep") }
+        try {
+            org.junit.Assert.assertThrows(java.io.IOException::class.java) {
+                StoreAccounts.write(app, Store.EPIC, creds)
+            }
+            assertEquals("keep", marker.readText())
+            assertFalse(File(destination.path + ".tmp").exists())
+        } finally {
+            destination.deleteRecursively()
+        }
+    }
+
+    @Test fun replacingARecordPublishesTheNewEncryptedContents() {
+        StoreAccounts.write(app, Store.EPIC, creds)
+        val next = JSONObject().put("access_token", "replacement")
+        StoreAccounts.write(app, Store.EPIC, next)
+        assertEquals(next.toString(), StoreAccounts.read(app, Store.EPIC).toString())
+        assertTrue(CredentialCipher.isEnvelope(JSONObject(file(Store.EPIC).readText())))
+    }
+
     @Test fun aPlainFileFromAnEarlierBuildIsSealedAndStaysSignedIn() {
         for (store in Store.entries) file(store).writeText(creds.toString())
         File(file(Store.GOG).path + ".tmp").writeText(creds.toString())
