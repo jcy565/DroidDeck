@@ -5,6 +5,7 @@ import android.util.Log
 import androidx.annotation.VisibleForTesting
 import org.json.JSONObject
 import java.io.File
+import java.io.IOException
 import java.io.RandomAccessFile
 import java.io.FileOutputStream
 import java.nio.file.Files
@@ -40,7 +41,11 @@ object StoreAccounts {
         val json = try { JSONObject(text) } catch (e: Exception) { return unreadable(f, store, e) }
         if (!CredentialCipher.isEnvelope(json)) {
             unavailable.remove(store)
-            seal(f, json)?.let { Log.i(TAG, "stores: credentials encrypted ${store.id}") }
+            try {
+                seal(f, json)?.let { Log.i(TAG, "stores: credentials encrypted ${store.id}") }
+            } catch (e: IOException) {
+                Log.w(TAG, "stores: credential migration deferred for ${store.id} (${e.javaClass.simpleName})")
+            }
             return json
         }
         return try {
@@ -93,7 +98,11 @@ object StoreAccounts {
         Store.entries.forEach { store ->
             val file = credentialsFile(context, store)
             if (File(file.path + ".tmp").exists()) {
-                withStagingLock(file) { Files.deleteIfExists(it.toPath()) }
+                try {
+                    withStagingLock(file) { Files.deleteIfExists(it.toPath()) }
+                } catch (e: IOException) {
+                    Log.w(TAG, "stores: staged credential cleanup deferred for ${store.id} (${e.javaClass.simpleName})")
+                }
             }
             read(context, store)
         }
