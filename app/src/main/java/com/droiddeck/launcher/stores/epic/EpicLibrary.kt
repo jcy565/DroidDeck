@@ -157,7 +157,7 @@ object EpicLibrary {
             val answer = EpicNative.call("library.owned", JSONObject().put("accessToken", token))
                 ?: return SyncResult.Failed(app.getString(R.string.stores_sync_failed))
             if (answer.optBoolean("signIn", false)) return SyncResult.NotLoggedIn
-            if (answer.has("error")) return SyncResult.Failed(answer.optString("error").ifEmpty { app.getString(R.string.stores_sync_failed) })
+            if (answer.has("error")) return SyncResult.Failed(app.getString(R.string.stores_sync_failed))
             val records = answer.optJSONArray("records") ?: JSONArray()
             if (records.length() == 0) {
                 return if (cache.isNotEmpty()) SyncResult.Ok(cache)
@@ -177,7 +177,7 @@ object EpicLibrary {
             prefs.edit().putString(KEY_CACHE, toCacheJson(shown)).putLong(KEY_SYNCED_AT, System.currentTimeMillis()).apply()
             return SyncResult.Ok(shown)
         } catch (e: Exception) {
-            return SyncResult.Failed(e.message ?: context.getString(R.string.stores_sync_failed))
+            return SyncResult.Failed(context.getString(R.string.stores_sync_failed))
         } finally {
             running.set(false)
         }
