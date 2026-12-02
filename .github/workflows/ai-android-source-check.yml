@@ -5,6 +5,8 @@ on:
     paths:
       - '.github/workflows/ai-android-source-check.yml'
       - 'app/build.gradle'
+      - 'settings.gradle'
+      - 'tools/ci/prepare-robolectric.sh'
       - 'app/src/main/java/com/droiddeck/launcher/stores/xbox/XboxCloudActivity.kt'
       - 'app/src/main/res/xml/home_button_service.xml'
       - 'app/src/main/res/values*/strings.xml'
@@ -92,6 +94,10 @@ jobs:
         run: |
           ./gradlew :app:compileReleaseKotlin --console=plain --max-workers=2 \
             -PexperimentalImageOcr=true -PskipRust=true -x :app:buildVkBridgeServer
+      - name: Prepare verified Robolectric test dependencies
+        run: |
+          bash tools/ci/prepare-robolectric.sh
+          echo "DROIDDECK_VERIFIED_ROBOLECTRIC_REPO=true" >> "$GITHUB_ENV"
       - name: Run focused file and audio operation regression tests
         run: |
           ./gradlew :app:testReleaseUnitTest --console=plain --max-workers=2 --stacktrace -Drobolectric.logging.enabled=true \
