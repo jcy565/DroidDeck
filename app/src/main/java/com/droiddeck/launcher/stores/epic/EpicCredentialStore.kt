@@ -98,7 +98,8 @@ object EpicCredentialStore {
             val answer = EpicNative.call("auth.refresh", JSONObject().put("refreshToken", again.refreshToken))
             val result = answer?.let(TokenResult::from)
             if (result == null) {
-                Log.w(TAG, "token refresh failed: ${answer?.optString("error").orEmpty().ifEmpty { "no answer" }}")
+                // Provider error text may contain sensitive authentication details.
+                Log.w(TAG, "token refresh failed")
                 return unexpired(again)
             }
             save(context, result)
