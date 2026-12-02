@@ -210,6 +210,37 @@ class StoreAccountsCipherTest {
         assertEquals(next.toString(), StoreAccounts.read(context, Store.EPIC).toString())
     }
 
+    @Test fun epicFailedRotatedTokenSaveKeepsPreviousRecord() {
+        val context = object : android.content.ContextWrapper(app) {
+            override fun getPackageName(): String = "com.droiddeck.launcher.ai"
+            override fun getApplicationContext(): android.content.Context = this
+        }
+        StoreAccounts.write(context, Store.EPIC, creds)
+        val destination = StoreAccounts.credentialsFile(context, Store.EPIC)
+        val before = destination.readText()
+        StoreAccounts.keys = object : CredentialCipher.KeyProvider {
+            override fun key(): SecretKey = throw java.security.KeyStoreException("synthetic write failure")
+            override fun existing(): SecretKey = key
+        }
+        val rotated = com.droiddeck.launcher.stores.epic.EpicCredentialStore.TokenResult(
+            "synthetic-new-access", "synthetic-new-refresh", null, null, 1_900_000_000_001L)
+        org.junit.Assert.assertThrows(IllegalStateException::class.java) {
+            com.droiddeck.launcher.stores.epic.EpicCredentialStore.save(context, rotated)
+        }
+        assertEquals(before, destination.readText())
+        assertFalse(File(destination.path + ".tmp").exists())
+        StoreAccounts.keys = fake
+        val retained = com.droiddeck.launcher.stores.epic.EpicCredentialStore.load(context)!!
+        assertEquals(creds.getString("access_token"), retained.accessToken)
+        assertEquals(creds.getString("refresh_token"), retained.refreshToken)
+        com.droiddeck.launcher.stores.epic.EpicCredentialStore.save(context, rotated)
+        val updated = com.droiddeck.launcher.stores.epic.EpicCredentialStore.load(context)!!
+        assertEquals("synthetic-new-access", updated.accessToken)
+        assertEquals("synthetic-new-refresh", updated.refreshToken)
+        assertEquals(creds.getString("account_id"), updated.accountId)
+        assertTrue(CredentialCipher.isEnvelope(JSONObject(destination.readText())))
+    }
+
     @Test fun xboxNeverFallsBackToPlaintextWhenKeystoreFails() {
         StoreAccounts.keys = broken
         org.junit.Assert.assertThrows(IllegalStateException::class.java) {
