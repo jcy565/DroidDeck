@@ -44,7 +44,7 @@ internal fun ItchKeyDialog(onDismiss: () -> Unit) {
     val ctx = LocalContext.current
     var key by remember { mutableStateOf(copiedKey(ctx).orEmpty()) }
     var busy by remember { mutableStateOf(false) }
-    var rejected by remember { mutableStateOf(false) }
+    var errorMessage by remember { mutableStateOf<Int?>(null) }
 
     val lifecycle = androidx.compose.ui.platform.LocalLifecycleOwner.current.lifecycle
     DisposableEffect(lifecycle) {
@@ -61,14 +61,19 @@ internal fun ItchKeyDialog(onDismiss: () -> Unit) {
         val raw = key.trim()
         if (raw.isEmpty() || busy) return
         busy = true
-        rejected = false
+        errorMessage = null
         Thread({
             val user = ItchAuth.verify(raw)
             if (user == null) {
-                StoresState.post { busy = false; rejected = true }
+                StoresState.post { busy = false; errorMessage = R.string.stores_itch_key_rejected }
                 return@Thread
             }
-            ItchAuth.save(ctx, raw, user)
+            try {
+                ItchAuth.save(ctx, raw, user)
+            } catch (e: Exception) {
+                StoresState.post { busy = false; errorMessage = R.string.stores_login_error_generic }
+                return@Thread
+            }
             StoresState.post { busy = false; onDismiss() }
             StoresState.refresh(ctx)
             ItchLibrary.sync(ctx, true)
@@ -82,7 +87,7 @@ internal fun ItchKeyDialog(onDismiss: () -> Unit) {
             Column {
                 AdbTextField(
                     value = key,
-                    onValueChange = { key = it; rejected = false },
+                    onValueChange = { key = it; errorMessage = null },
                     label = stringResource(R.string.stores_itch_key),
                     keyboardType = KeyboardType.Ascii,
                     imeAction = ImeAction.Done,
@@ -94,10 +99,10 @@ internal fun ItchKeyDialog(onDismiss: () -> Unit) {
                         ctx.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(ItchApi.KEYS_PAGE)))
                     }, modifier = Modifier.focusGlide(CircleShape)) { Text(stringResource(R.string.stores_itch_get_key)) }
                 }
-                if (rejected) {
+                errorMessage?.let { message ->
                     Spacer(Modifier.height(8.dp))
                     Text(
-                        stringResource(R.string.stores_itch_key_rejected),
+                        stringResource(message),
                         style = MaterialTheme.typography.bodySmall,
                         color = MaterialTheme.colorScheme.error,
                     )
