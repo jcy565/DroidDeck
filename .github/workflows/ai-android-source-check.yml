@@ -10,6 +10,8 @@ on:
       - 'app/src/main/java/com/droiddeck/launcher/stores/StoreLoginActivity.kt'
       - 'app/src/main/java/com/droiddeck/launcher/stores/amazon/AmazonCredentialStore.kt'
       - 'app/src/main/java/com/droiddeck/launcher/stores/epic/EpicCredentialStore.kt'
+      - 'app/src/main/java/com/droiddeck/launcher/stores/amazon/AmazonLibrary.kt'
+      - 'app/src/main/java/com/droiddeck/launcher/stores/epic/EpicLibrary.kt'
       - 'app/src/test/java/com/droiddeck/launcher/stores/StoreAccountsCipherTest.kt'
       - 'settings.gradle'
       - 'tools/ci/prepare-robolectric.sh'
