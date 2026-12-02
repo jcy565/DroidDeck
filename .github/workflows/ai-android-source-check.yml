@@ -1,12 +1,13 @@
 name: Independent AI Android source check
 on:
   push:
-    branches: [ai-independent-apk-verification-next, ai-folder-analysis-budget-next, ai-legacy-log-integrity-next, ai-memory-snapshot-validation-next, ai-security-review-20261202]
+    branches: [ai-independent-apk-verification-next, ai-folder-analysis-budget-next, ai-legacy-log-integrity-next, ai-memory-snapshot-validation-next, ai-security-review-20261202, ai-credential-encryption-review-next]
     paths:
       - '.github/workflows/ai-android-source-check.yml'
       - 'app/build.gradle'
       - 'app/src/main/java/com/droiddeck/launcher/ui/ItchKeyDialog.kt'
       - 'app/src/main/java/com/droiddeck/launcher/stores/StoreAccounts.kt'
+      - 'app/src/main/java/com/droiddeck/launcher/stores/StoreLoginActivity.kt'
       - 'app/src/test/java/com/droiddeck/launcher/stores/StoreAccountsCipherTest.kt'
       - 'settings.gradle'
       - 'tools/ci/prepare-robolectric.sh'
