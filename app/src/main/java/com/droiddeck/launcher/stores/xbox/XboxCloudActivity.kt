@@ -58,21 +58,21 @@ class XboxCloudActivity : ComponentActivity() {
         }
         if (WebViewFeature.isFeatureSupported(WebViewFeature.REQUESTED_WITH_HEADER_ALLOW_LIST))
             WebSettingsCompat.setRequestedWithHeaderOriginAllowList(view.settings, emptySet())
-        Log.i(TAG, "UA ${view.settings.userAgentString}")
+
         CookieManager.getInstance().setAcceptCookie(true)
         CookieManager.getInstance().setAcceptThirdPartyCookies(view, true)
         view.webViewClient = object : WebViewClient() {
             override fun shouldOverrideUrlLoading(view: WebView, request: WebResourceRequest): Boolean =
                 request.url.scheme != "https"
-            override fun onPageFinished(view: WebView, url: String) { Log.i(TAG, "page ${url.substringBefore('?')}") }
+            override fun onPageFinished(view: WebView, url: String) { Log.i(TAG, "page finished") }
         }
         view.webChromeClient = object : WebChromeClient() {
             override fun onConsoleMessage(message: ConsoleMessage): Boolean {
-                Log.d(TAG, "console ${message.messageLevel()}: ${message.message().take(300)}")
+                Log.d(TAG, "console ${message.messageLevel()}")
                 return true
             }
             override fun onPermissionRequest(request: PermissionRequest) {
-                Log.i(TAG, "permission request ${request.resources.joinToString()} denied")
+                Log.i(TAG, "web permission request denied")
                 request.deny()
             }
             override fun onShowCustomView(view: View, callback: CustomViewCallback) {
