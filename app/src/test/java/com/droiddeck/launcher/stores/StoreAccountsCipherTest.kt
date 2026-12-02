@@ -140,18 +140,21 @@ class StoreAccountsCipherTest {
         assertNull(StoreAccounts.read(app, Store.EPIC))
     }
 
-    @Test fun withoutAKeystoreCredentialsStayPlainAndTheNextStartSealsThem() {
+    @Test fun originalPackageKeepsLegacyFallbackAndTheNextStartSealsIt() {
+        val context = object : android.content.ContextWrapper(app) {
+            override fun getPackageName(): String = "com.droiddeck.launcher"
+        }
         StoreAccounts.keys = broken
-        StoreAccounts.write(app, Store.EPIC, creds)
+        StoreAccounts.write(context, Store.EPIC, creds)
         assertEquals(creds.toString(), file(Store.EPIC).readText())
-        assertEquals(creds.toString(), StoreAccounts.read(app, Store.EPIC).toString())
+        assertEquals(creds.toString(), StoreAccounts.read(context, Store.EPIC).toString())
         assertTrue(StoreAccounts.keystoreFailed)
 
         StoreAccounts.keys = fake
         StoreAccounts.keystoreFailed = false
-        StoreAccounts.encryptAll(app)
+        StoreAccounts.encryptAll(context)
         assertTrue(CredentialCipher.isEnvelope(JSONObject(file(Store.EPIC).readText())))
-        assertEquals(creds.toString(), StoreAccounts.read(app, Store.EPIC).toString())
+        assertEquals(creds.toString(), StoreAccounts.read(context, Store.EPIC).toString())
     }
 
     private fun independentContext(): android.content.Context =
