@@ -106,12 +106,15 @@ class AppFilesProvider : DocumentsProvider() {
     }
 
     override fun deleteDocument(documentId: String) {
-        val file = fileFor(documentId)
+        deleteFile(fileFor(documentId))
+    }
+
+    private fun deleteFile(file: File) {
         AppDocumentBoundary.requireMutable(file, baseCanonical)
         try {
             deleteTree(file.toPath())
         } catch (e: IOException) {
-            throw FileNotFoundException("could not delete $documentId: ${e.message}")
+            throw FileNotFoundException("could not delete ${file.path}: ${e.message}")
         }
     }
 
@@ -134,7 +137,18 @@ class AppFilesProvider : DocumentsProvider() {
         })
     }
 
-    override fun removeDocument(documentId: String, parentDocumentId: String) = deleteDocument(documentId)
+    override fun removeDocument(documentId: String, parentDocumentId: String) {
+        deleteFile(childOf(documentId, parentDocumentId))
+    }
+
+    private fun childOf(documentId: String, parentDocumentId: String): File {
+        val file = fileFor(documentId)
+        val parent = fileFor(parentDocumentId)
+        if (file.parentFile?.canonicalFile != parent.canonicalFile) {
+            throw FileNotFoundException("source parent mismatch")
+        }
+        return file
+    }
 
     override fun renameDocument(documentId: String, displayName: String): String {
         val file = fileFor(documentId)
@@ -146,12 +160,8 @@ class AppFilesProvider : DocumentsProvider() {
     }
 
     override fun moveDocument(sourceDocumentId: String, sourceParentDocumentId: String, targetParentDocumentId: String): String {
-        val source = fileFor(sourceDocumentId)
+        val source = childOf(sourceDocumentId, sourceParentDocumentId)
         AppDocumentBoundary.requireMutable(source, baseCanonical)
-        val sourceParent = fileFor(sourceParentDocumentId)
-        if (source.parentFile?.canonicalFile != sourceParent.canonicalFile) {
-            throw FileNotFoundException("source parent mismatch")
-        }
         val targetParent = fileFor(targetParentDocumentId)
         if (!targetParent.isDirectory) throw FileNotFoundException("$targetParentDocumentId is not a folder")
         val target = AppDocumentBoundary.child(targetParent, source.name)
