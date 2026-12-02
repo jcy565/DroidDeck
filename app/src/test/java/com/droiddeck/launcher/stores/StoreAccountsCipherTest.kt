@@ -72,6 +72,24 @@ class StoreAccountsCipherTest {
         }
     }
 
+    @Test fun interruptedLegacyMigrationKeepsTheAccountAndRetries() {
+        val destination = file(Store.GOG)
+        destination.writeText(creds.toString())
+        val staging = File(destination.path + ".tmp")
+        assertTrue(staging.mkdir())
+        val marker = File(staging, "occupied").apply { writeText("keep") }
+        try {
+            StoreAccounts.encryptAll(app)
+            assertEquals(creds.toString(), destination.readText())
+            assertEquals(creds.toString(), StoreAccounts.read(app, Store.GOG).toString())
+            assertTrue(marker.isFile)
+        } finally {
+            staging.deleteRecursively()
+        }
+        StoreAccounts.encryptAll(app)
+        assertTrue(CredentialCipher.isEnvelope(JSONObject(destination.readText())))
+    }
+
     @Test fun replacingARecordPublishesTheNewEncryptedContents() {
         StoreAccounts.write(app, Store.EPIC, creds)
         val next = JSONObject().put("access_token", "replacement")
