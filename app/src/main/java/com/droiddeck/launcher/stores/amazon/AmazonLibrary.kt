@@ -177,14 +177,14 @@ object AmazonLibrary {
             status(R.string.stores_sync_game_list)
             var answer = entitlements(token, account.deviceSerial)
             if (failed(answer)) {
-                StoresState.logLine("amazon: library call failed (${answer?.optString("error").orEmpty().ifEmpty { "no answer" }}); refreshing the session")
+                StoresState.logLine("amazon: library call failed; refreshing the session")
                 AmazonCredentialStore.refreshNow(app, token)?.let { answer = entitlements(it, account.deviceSerial) }
             }
             val result = answer
             when {
                 result != null && result.optBoolean("signIn", false) -> return problem(StoresState.notSignedInLine(store))
                 failed(result) -> {
-                    StoresState.logLine("amazon: library sync failed: ${result?.optString("error").orEmpty().ifEmpty { "no answer" }}")
+                    StoresState.logLine("amazon: library sync failed")
                     return problem(if (cache.isEmpty()) app.getString(R.string.stores_sync_amazon_no_answer) else null)
                 }
             }
@@ -205,7 +205,7 @@ object AmazonLibrary {
             publish(app, games)
             problem(null)
         } catch (e: Exception) {
-            problem(e.message ?: app.getString(R.string.stores_sync_failed))
+            problem(app.getString(R.string.stores_sync_failed))
         } finally {
             running.set(false)
         }
