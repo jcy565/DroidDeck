@@ -241,6 +241,45 @@ class StoreAccountsCipherTest {
         assertTrue(CredentialCipher.isEnvelope(JSONObject(destination.readText())))
     }
 
+    @Test fun amazonFailedSignInSaveKeepsPreviousRecord() {
+        val context = object : android.content.ContextWrapper(app) {
+            override fun getPackageName(): String = "com.droiddeck.launcher.ai"
+            override fun getApplicationContext(): android.content.Context = this
+        }
+        val initial = JSONObject().put("access_token", "synthetic-old-access")
+            .put("refresh_token", "synthetic-old-refresh").put("device_serial", "synthetic-old-device")
+            .put("client_id", "synthetic-old-client").put("expires_at", 1_900_000_000_000L)
+        val replacement = JSONObject().put("access_token", "synthetic-new-access")
+            .put("refresh_token", "synthetic-new-refresh").put("device_serial", "synthetic-new-device")
+            .put("client_id", "synthetic-new-client").put("expires_at", 1_900_000_000_001L)
+        val destination = StoreAccounts.credentialsFile(context, Store.AMAZON)
+        StoreAccounts.keys = broken
+        org.junit.Assert.assertThrows(IllegalStateException::class.java) {
+            com.droiddeck.launcher.stores.amazon.AmazonCredentialStore.saveSignIn(context, initial)
+        }
+        assertFalse(destination.exists())
+        StoreAccounts.keys = fake
+        com.droiddeck.launcher.stores.amazon.AmazonCredentialStore.saveSignIn(context, initial)
+        val before = destination.readText()
+        StoreAccounts.keys = broken
+        org.junit.Assert.assertThrows(IllegalStateException::class.java) {
+            com.droiddeck.launcher.stores.amazon.AmazonCredentialStore.saveSignIn(context, replacement)
+        }
+        assertEquals(before, destination.readText())
+        assertFalse(File(destination.path + ".tmp").exists())
+        StoreAccounts.keys = fake
+        val retained = com.droiddeck.launcher.stores.amazon.AmazonCredentialStore.load(context)!!
+        assertEquals("synthetic-old-access", retained.accessToken)
+        assertEquals("synthetic-old-refresh", retained.refreshToken)
+        com.droiddeck.launcher.stores.amazon.AmazonCredentialStore.saveSignIn(context, replacement)
+        val updated = com.droiddeck.launcher.stores.amazon.AmazonCredentialStore.load(context)!!
+        assertEquals("synthetic-new-access", updated.accessToken)
+        assertEquals("synthetic-new-refresh", updated.refreshToken)
+        assertEquals("synthetic-new-device", updated.deviceSerial)
+        assertEquals("synthetic-new-client", updated.clientId)
+        assertTrue(CredentialCipher.isEnvelope(JSONObject(destination.readText())))
+    }
+
     @Test fun xboxNeverFallsBackToPlaintextWhenKeystoreFails() {
         StoreAccounts.keys = broken
         org.junit.Assert.assertThrows(IllegalStateException::class.java) {
