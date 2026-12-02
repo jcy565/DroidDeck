@@ -3485,7 +3485,7 @@
     <string name="integration_shortcuts_maybe_restricted">Bị làm mờ trong Android? Thông tin ứng dụng → ⋮ → Cho phép chế độ cài đặt bị hạn chế</string>
     <string name="integration_shortcuts_restricted">Bị Android chặn · Thông tin ứng dụng → ⋮ → Cho phép chế độ cài đặt bị hạn chế</string>
     <string name="integration_shortcuts_service">Phím hệ thống DroidDeck</string>
-    <string name="integration_shortcuts_service_description">Giữ Alt+Tab, phím Win và nút Trang chủ trong phiên DroidDeck đang dùng thay vì Android.</string>
+    <string name="integration_shortcuts_service_description">Giữ Alt+Tab, phím Win và nút Trang chủ trong phiên DroidDeck đang dùng thay vì Android. Trên thiết bị hai màn hình được hỗ trợ, DroidDeck đọc tên gói ứng dụng và vị trí cửa sổ để nhường màn hình phụ khi ứng dụng khác đang dùng màn hình đó.</string>
     <string name="integration_brightness_needed">Bật Độ sáng trong Thiết lập → Tích hợp Steam</string>
     <string name="setup_gpu_bridge_off">Cầu Mali: tắt</string>
     <string name="setup_gpu_bridge_on">Cầu Mali: bật</string>

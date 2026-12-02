@@ -3485,7 +3485,7 @@
     <string name="integration_shortcuts_maybe_restricted">Dikelabukan dalam Android? Maklumat apl → ⋮ → Benarkan tetapan terhad</string>
     <string name="integration_shortcuts_restricted">Disekat oleh Android · Maklumat apl → ⋮ → Benarkan tetapan terhad</string>
     <string name="integration_shortcuts_service">Kekunci sistem DroidDeck</string>
-    <string name="integration_shortcuts_service_description">Mengekalkan Alt+Tab, kekunci Win dan butang Utama dalam sesi DroidDeck yang aktif, bukan Android.</string>
+    <string name="integration_shortcuts_service_description">Mengekalkan Alt+Tab, kekunci Win dan butang Utama dalam sesi DroidDeck yang aktif, bukan Android. Pada peranti dwiskrin yang disokong, DroidDeck membaca nama pakej aplikasi dan kedudukan tetingkap supaya skrin kedua kekal tersedia apabila digunakan oleh aplikasi lain.</string>
     <string name="integration_brightness_needed">Hidupkan Kecerahan dalam Persediaan → Integrasi Steam</string>
     <string name="setup_gpu_bridge_off">Jambatan Mali: mati</string>
     <string name="setup_gpu_bridge_on">Jambatan Mali: hidup</string>

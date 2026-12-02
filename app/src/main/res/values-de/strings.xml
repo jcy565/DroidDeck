@@ -3514,7 +3514,7 @@
     <string name="integration_shortcuts_maybe_restricted">In Android ausgegraut? App-Info → ⋮ → Eingeschränkte Einstellungen zulassen</string>
     <string name="integration_shortcuts_restricted">Von Android blockiert · App-Info → ⋮ → Eingeschränkte Einstellungen zulassen</string>
     <string name="integration_shortcuts_service">DroidDeck-Systemtasten</string>
-    <string name="integration_shortcuts_service_description">Hält Alt+Tab, die Win-Taste und die Home-Taste in einer aktiven DroidDeck-Sitzung statt bei Android.</string>
+    <string name="integration_shortcuts_service_description">Hält Alt+Tab, die Win-Taste und die Home-Taste in einer aktiven DroidDeck-Sitzung statt bei Android. Auf unterstützten Geräten mit zwei Displays liest DroidDeck die Paketnamen der Apps und die Fensterpositionen, damit das zweite Display für eine andere App frei bleibt, die es gerade nutzt.</string>
     <string name="integration_brightness_needed">Aktiviere Helligkeit unter Einrichtung → Steam-Integration</string>
     <string name="setup_gpu_bridge_off">Mali-Brücke: aus</string>
     <string name="setup_gpu_bridge_on">Mali-Brücke: an</string>

@@ -3489,7 +3489,7 @@
     <string name="integration_shortcuts_maybe_restricted">在 Android 中显示为灰色？应用信息 → ⋮ → 允许受限设置</string>
     <string name="integration_shortcuts_restricted">已被 Android 阻止 · 应用信息 → ⋮ → 允许受限设置</string>
     <string name="integration_shortcuts_service">DroidDeck 系统按键</string>
-    <string name="integration_shortcuts_service_description">让 Alt+Tab、Win 键和主页键在当前 DroidDeck 会话中生效，而不是交给 Android。</string>
+    <string name="integration_shortcuts_service_description">让 Alt+Tab、Win 键和主页键在当前 DroidDeck 会话中生效，而不是交给 Android。 在受支持的双屏设备上，DroidDeck 会读取应用包名和窗口位置，以便在其他应用使用副屏时让出该屏幕。</string>
     <string name="integration_brightness_needed">请在“配置”→“Steam 集成”中开启亮度</string>
     <string name="setup_bridge_dxvk">DXVK</string>
     <string name="setup_bridge_dxvk_auto">DXVK：自动</string>
