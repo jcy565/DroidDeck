@@ -78,7 +78,8 @@ object AmazonCredentialStore {
         val answer = AmazonNative.call("auth.refresh", JSONObject().put("refreshToken", a.refreshToken))
         val access = answer?.takeIf { !it.has("error") }?.optString(ACCESS_TOKEN, "").orEmpty()
         if (access.isEmpty()) {
-            Log.w(TAG, "token refresh failed: ${answer?.optString("error").orEmpty().ifEmpty { "no answer" }}")
+            // Provider error text may contain sensitive authentication details.
+            Log.w(TAG, "token refresh failed")
             return null
         }
         val expiresAt = answer!!.optLong(EXPIRES_AT, System.currentTimeMillis() + 3_600_000L)
