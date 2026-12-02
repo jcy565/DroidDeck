@@ -42,7 +42,8 @@ object StoreAccounts {
         if (!CredentialCipher.isEnvelope(json)) {
             unavailable.remove(store)
             try {
-                seal(f, json)?.let { Log.i(TAG, "stores: credentials encrypted ${store.id}") }
+                seal(f, json, retry = context.packageName == "com.droiddeck.launcher.ai")
+                    ?.let { Log.i(TAG, "stores: credentials encrypted ${store.id}") }
             } catch (e: IOException) {
                 Log.w(TAG, "stores: credential migration deferred for ${store.id} (${e.javaClass.simpleName})")
             }

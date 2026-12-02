@@ -174,6 +174,22 @@ class StoreAccountsCipherTest {
             override fun getPackageName(): String = "com.droiddeck.launcher.ai"
         }
 
+    @Test fun independentLegacyMigrationRetriesAfterKeystoreRecovery() {
+        val context = independentContext()
+        val destination = StoreAccounts.credentialsFile(context, Store.GOG)
+        destination.writeText(creds.toString())
+        StoreAccounts.keys = broken
+        assertEquals(creds.toString(), StoreAccounts.read(context, Store.GOG).toString())
+        assertEquals(creds.toString(), destination.readText())
+        assertTrue(StoreAccounts.keystoreFailed)
+        StoreAccounts.keys = fake
+        // Do not reset keystoreFailed: a later read in the same process must retry.
+        assertEquals(creds.toString(), StoreAccounts.read(context, Store.GOG).toString())
+        assertTrue(CredentialCipher.isEnvelope(JSONObject(destination.readText())))
+        assertFalse(destination.readText().contains("AT-secret"))
+        assertFalse(File(destination.path + ".tmp").exists())
+    }
+
     @Test fun independentPackageNeverWritesNewPlaintextCredentials() {
         val context = independentContext()
         StoreAccounts.keys = broken
