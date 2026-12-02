@@ -45,10 +45,23 @@ class AppFilesProvider : DocumentsProvider() {
     private lateinit var base: File
     private lateinit var baseCanonical: String
 
+    private lateinit var rootId: String
+
     override fun attachInfo(context: Context, info: ProviderInfo) {
         super.attachInfo(context, info)
-        base = context.dataDir
-        baseCanonical = base.canonicalPath
+        val data = context.dataDir
+        when (context.packageName) {
+            "com.droiddeck.launcher", "com.tencent.ig", "com.antutu.benchmark.full", "com.ludashi.benchmark" -> {
+                base = data
+                baseCanonical = data.canonicalPath
+                rootId = "app"
+            }
+            else -> {
+                base = File(data, "shared-documents")
+                baseCanonical = File(data.canonicalFile, base.name).path
+                rootId = "shared-documents"
+            }
+        }
     }
 
     override fun onCreate() = true
@@ -56,8 +69,12 @@ class AppFilesProvider : DocumentsProvider() {
     override fun queryRoots(projection: Array<String>?): Cursor {
         val ctx = context!!
         val result = MatrixCursor(projection ?: ROOT_COLUMNS)
+        if (rootId != "app") {
+            base.mkdir()
+            if (!Files.isDirectory(base.toPath(), LinkOption.NOFOLLOW_LINKS) || !inside(base)) return result
+        }
         result.newRow().apply {
-            add(Root.COLUMN_ROOT_ID, ROOT_ID)
+            add(Root.COLUMN_ROOT_ID, rootId)
             add(Root.COLUMN_DOCUMENT_ID, base.absolutePath)
             add(Root.COLUMN_TITLE, titleFor(ctx))
             add(Root.COLUMN_SUMMARY, null)
@@ -179,6 +196,7 @@ class AppFilesProvider : DocumentsProvider() {
 
     override fun querySearchDocuments(rootId: String, query: String, projection: Array<String>?): Cursor {
         val result = MatrixCursor(projection ?: DOCUMENT_COLUMNS)
+        if (rootId != this.rootId) return result
         val needle = query.lowercase()
         val pending = ArrayDeque(listOf(base))
         var visited = 0
@@ -235,8 +253,6 @@ class AppFilesProvider : DocumentsProvider() {
     }
 
     companion object {
-        private const val ROOT_ID = "app"
-
         private val ROOT_COLUMNS = arrayOf(
             Root.COLUMN_ROOT_ID, Root.COLUMN_MIME_TYPES, Root.COLUMN_FLAGS, Root.COLUMN_ICON,
             Root.COLUMN_TITLE, Root.COLUMN_SUMMARY, Root.COLUMN_DOCUMENT_ID, Root.COLUMN_AVAILABLE_BYTES,
