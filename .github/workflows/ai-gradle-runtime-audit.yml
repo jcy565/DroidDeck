@@ -1,7 +1,7 @@
 name: AI Gradle runtime audit
 on:
   push:
-    branches: [ai-independent-apk-verification-next]
+    branches: [ai-independent-apk-verification-next, ai-credential-encryption-review-next]
     paths:
       - '.github/workflows/ai-gradle-runtime-audit.yml'
       - 'tools/ci/gradle-runtime-inventory.init.gradle'

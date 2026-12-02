@@ -1,7 +1,7 @@
 name: AI Go module advisory audit
 on:
   push:
-    branches: [ai-independent-apk-verification-next]
+    branches: [ai-independent-apk-verification-next, ai-credential-encryption-review-next]
     paths:
       - '.github/workflows/ai-go-module-audit.yml'
       - 'tools/ci/go_osv_audit.py'
