@@ -5,6 +5,9 @@ on:
     paths:
       - '.github/workflows/ai-android-source-check.yml'
       - 'app/build.gradle'
+      - 'app/src/main/java/com/droiddeck/launcher/stores/xbox/XboxCloudActivity.kt'
+      - 'app/src/main/res/xml/home_button_service.xml'
+      - 'app/src/main/res/values*/strings.xml'
       - 'app/src/main/java/com/droiddeck/launcher/files/AppFilesProvider.kt'
       - 'app/src/test/java/com/droiddeck/launcher/files/AppDocumentBoundaryTest.kt'
       - 'app/src/test/java/com/droiddeck/launcher/files/AppFilesProviderRemovalTest.kt'
