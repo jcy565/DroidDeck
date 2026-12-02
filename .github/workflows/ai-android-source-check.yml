@@ -1,10 +1,13 @@
 name: Independent AI Android source check
 on:
   push:
-    branches: [ai-independent-apk-verification-next, ai-folder-analysis-budget-next, ai-legacy-log-integrity-next, ai-memory-snapshot-validation-next]
+    branches: [ai-independent-apk-verification-next, ai-folder-analysis-budget-next, ai-legacy-log-integrity-next, ai-memory-snapshot-validation-next, ai-security-review-20261202]
     paths:
       - '.github/workflows/ai-android-source-check.yml'
       - 'app/build.gradle'
+      - 'app/src/main/java/com/droiddeck/launcher/files/AppFilesProvider.kt'
+      - 'app/src/test/java/com/droiddeck/launcher/files/AppDocumentBoundaryTest.kt'
+      - 'app/src/test/java/com/droiddeck/launcher/files/AppFilesProviderRemovalTest.kt'
       - 'app/src/main/java/com/droiddeck/launcher/input/SteamTouchBindings.kt'
       - 'app/src/test/java/com/droiddeck/launcher/input/SteamTouchBindingsTest.kt'
       - 'app/src/main/java/com/droiddeck/launcher/compatibility/GameplayBudget.kt'
@@ -92,6 +95,8 @@ jobs:
             -PexperimentalImageOcr=true -PskipRust=true -x :app:buildVkBridgeServer \
             --tests 'com.droiddeck.launcher.files.FileOpsLinksTest' \
             --tests 'com.droiddeck.launcher.files.FileOpsCancellationTest' \
+            --tests 'com.droiddeck.launcher.files.AppDocumentBoundaryTest' \
+            --tests 'com.droiddeck.launcher.files.AppFilesProviderRemovalTest' \
             --tests 'com.droiddeck.launcher.files.FileOpsCopyTest' \
             --tests 'com.droiddeck.launcher.files.GamePatchTest' \
             --tests 'com.droiddeck.launcher.session.LogMigrationTest' \
