@@ -334,16 +334,26 @@ class StoreLoginActivity : ComponentActivity() {
         }
         if (f.readsPage) {
             view.evaluateJavascript("(function(){ try { return document.body.innerText; } catch(e){ return ''; } })()") { json ->
-                Thread({ settle(f.finish(this, view, json ?: "")) }, "store-login").start()
+                finishInBackground { f.finish(this, view, json ?: "") }
             }
-        } else Thread({ settle(f.finish(this, view, url)) }, "store-login").start()
+        } else finishInBackground { f.finish(this, view, url) }
+    }
+
+    private fun finishInBackground(completeLogin: () -> String?) {
+        Thread({
+            val problem = loginCompletionResult(
+                getString(R.string.stores_login_error_generic), completeLogin
+            )
+            settle(problem)
+        }, "store-login").start()
     }
 
     private fun settle(problem: String?) {
         runOnUiThread {
+            if (isFinishing || isDestroyed) return@runOnUiThread
             if (problem == null) { StoresState.refresh(this); finish(); return@runOnUiThread }
             captured.set(false)
-            if (!isFinishing && !isDestroyed) android.widget.Toast.makeText(this, problem, android.widget.Toast.LENGTH_LONG).show()
+            android.widget.Toast.makeText(this, problem, android.widget.Toast.LENGTH_LONG).show()
             reloadLogin()
         }
     }
@@ -371,3 +381,7 @@ class StoreLoginActivity : ComponentActivity() {
         super.onDestroy()
     }
 }
+
+// Login failures may contain credentials in exception details. Show only the localized generic error.
+internal fun loginCompletionResult(failureMessage: String, complete: () -> String?): String? =
+    try { complete() } catch (_: Exception) { failureMessage }
