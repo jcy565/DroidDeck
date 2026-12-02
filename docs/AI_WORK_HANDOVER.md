@@ -1045,3 +1045,7 @@ Source review found that GamePatchStore compared the target bytes before its fin
 ### 2026-12-02 — Security branch checkpoint
 
 Continue from ai-security-review-20261202. Code and CI at 821ac00 passed workflow 46854232850 with 178 focused Android cases verified in downloaded XML. Provider removal now verifies the immediate parent, accessibility descriptions cover the secondary-display watcher in 33 resource sets, and Xbox Cloud explicit diagnostics omit page URLs and console payloads. See docs/AI_SECURITY_REVIEW.md for evidence, permission mappings and the remaining provider-scope and credential-storage decisions. No device validation or replacement APK. Preserve the Samsung acceptance hold. Quota unavailable.
+
+### 2026-12-02 — Independent file picker scope implemented
+
+User approved the dedicated sharing directory. Source 76ccb306 limits independent installations to dataDir/shared-documents in Android DocumentsUI. Files outside that directory must be explicitly copied for sharing. No migration or deletion. Legacy document IDs outside the root are rejected. The original package retains its previous root. Android source CI run 46859664731 passed, with 181 test cases, zero failures, errors or skips in the downloaded and digest-checked XML archive. Covered provider read/write, old IDs, private-file exclusion, search, redirected root, removal and original package compatibility. Device picker interaction and Samsung acceptance are still pending. No APK issued. Quota unavailable.
