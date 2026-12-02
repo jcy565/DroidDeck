@@ -75,12 +75,13 @@ object StoreAccounts {
 
     @Synchronized
     fun write(context: Context, store: Store, json: JSONObject) {
-        unavailable.remove(store)
         val f = credentialsFile(context, store)
-        if (seal(f, json, retry = store == Store.XBOX) == null) {
-            check(store != Store.XBOX) { "Android Keystore is unavailable for Xbox credentials" }
+        val requireEncryption = store == Store.XBOX || context.packageName == "com.droiddeck.launcher.ai"
+        if (seal(f, json, retry = requireEncryption) == null) {
+            check(!requireEncryption) { "Android Keystore is unavailable for credentials" }
             put(f, json.toString())
         }
+        unavailable.remove(store)
     }
 
     @Synchronized
