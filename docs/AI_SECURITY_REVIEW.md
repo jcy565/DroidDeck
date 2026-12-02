@@ -210,3 +210,22 @@ Next gates: complete source-level permission-to-feature mapping and runtime cons
 - Test 9d21373 calls the provider directly with a sibling, an ancestor, and the immediate parent. Wrong-parent cases assert the file contents survive. Source and test were read back. The local Gradle 8.10.2 wrapper could not download its distribution; this test has no runtime result yet.
 - Located BottomScreenWatch in input/BottomScreenGuests.kt. It activates for supported dual-screen models on SDK 33+, uses window bounds, type, layer, IDs and package names to decide whether to yield a secondary built-in display. The root-node read in packageOf extracts the package name. The watcher tracks arrivals in memory and logs changes in occupied display count. The existing service description mentions shortcuts only. Review disclosure across translations and confirm device consent separately.
 - Next verification: run AppFilesProviderRemovalTest on the changed source, then scope which user-managed directories should be exposed. Samsung's installation decision remains unresolved. Quota unavailable.
+
+### 2026-12-02 — Permission entry points and credential storage
+
+Reviewed the security branch source, including the Android manifest and the call sites below. These are source findings. On-device prompt timing and user decisions are still unverified.
+
+| Capability | Source-level behavior |
+| --- | --- |
+| Camera | HandCameraUi requests camera permission on enable or the explicit allow action. HandTracking checks the grant. A separate LumaRgbDiagnostic path checks the camera permission. |
+| Microphone | WowChat requests audio permission on listen. FrontEndActivity can also request it on startup if the saved mic preference is enabled and the one-time prompt flag is clear. SessionPrefs defaults mic to false. SessionService checks both preference and permission. |
+| Location | FrontEndActivity requests WifiDiscovery.permissions for Wi-Fi discovery. Availability checks the saved feature preference, a location grant and the system location setting. |
+| Storage | FileManagerScreen and FrontEndActivity expose all-files settings through AllFilesAccess. FrontEndActivity also requests legacy external write access on startup when missing. |
+| System settings | SteamIntegration.brightnessSettings opens the Android per-app write-settings screen from the brightness integration action. |
+| Accessibility | Source fdddbe6 extends all 33 service descriptions, including Korean, with the supported-device condition, information read and secondary-display purpose. XML parsed in every locale and existing text preserved. |
+
+The provider's historical full-data picker is an intentional feature (docs/progress-log.md). Its root includes store credential records. StoreAccounts.write can fall back to unencrypted JSON for non-Xbox stores when encryption is unavailable. Xbox writes require encryption. Older records may still await migration. No device files or account contents were read. An export-directory-only design would change existing picker behavior and grants; record that compatibility decision before switching roots.
+
+Commit 667f3aa removes page addresses, console content, user-agent strings and resource lists from Xbox Cloud's explicit log calls. It retains WebView version, page completion, console severity, permission denial and the underlying deny action. This finding concerns the app's own log calls only.
+
+Fourteen host tests covering the APK inventory and Go/Gradle advisory tooling passed. They use fixtures. First Android source run 46853091874 compiled production source, then Maven Central rate-limited Robolectric nativeruntime-dist-compat:1.0.18 (HTTP 429 before test execution). Integrated run 46853683480 at a8023a6 includes the resource and WebView changes. Quota unavailable.
