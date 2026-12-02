@@ -38,6 +38,18 @@ class StoreAccountsCipherTest {
         for (store in Store.entries) StoreAccounts.clear(app, store)
     }
 
+    @Test fun loginCompletionFailureUsesOnlyTheSafeMessage() {
+        val result = loginCompletionResult("Try again") {
+            throw IllegalStateException("synthetic-sensitive-detail")
+        }
+        assertEquals("Try again", result)
+    }
+
+    @Test fun loginCompletionPreservesSuccessAndExplicitFailure() {
+        assertNull(loginCompletionResult("Try again") { null })
+        assertEquals("Verification failed", loginCompletionResult("Try again") { "Verification failed" })
+    }
+
     @Test fun envelopeRoundTrips() {
         val envelope = CredentialCipher.seal(creds.toString(), fake)
         assertEquals(1, envelope.getInt("v"))
