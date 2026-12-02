@@ -154,6 +154,47 @@ class StoreAccountsCipherTest {
         assertEquals(creds.toString(), StoreAccounts.read(app, Store.EPIC).toString())
     }
 
+    private fun independentContext(): android.content.Context =
+        object : android.content.ContextWrapper(app) {
+            override fun getPackageName(): String = "com.droiddeck.launcher.ai"
+        }
+
+    @Test fun independentPackageNeverWritesNewPlaintextCredentials() {
+        val context = independentContext()
+        StoreAccounts.keys = broken
+        for (store in Store.entries) {
+            org.junit.Assert.assertThrows(IllegalStateException::class.java) {
+                StoreAccounts.write(context, store, creds)
+            }
+            assertFalse(store.id, StoreAccounts.credentialsFile(context, store).exists())
+        }
+        StoreAccounts.keys = fake
+        for (store in Store.entries) {
+            StoreAccounts.write(context, store, creds)
+            assertTrue(store.id, CredentialCipher.isEnvelope(
+                JSONObject(StoreAccounts.credentialsFile(context, store).readText())))
+            assertEquals(store.id, creds.toString(), StoreAccounts.read(context, store).toString())
+        }
+    }
+
+    @Test fun independentFailedReplacementPreservesExistingEncryptedRecord() {
+        val context = independentContext()
+        StoreAccounts.write(context, Store.EPIC, creds)
+        val destination = StoreAccounts.credentialsFile(context, Store.EPIC)
+        val before = destination.readText()
+        StoreAccounts.keys = broken
+        val next = JSONObject().put("access_token", "replacement")
+        org.junit.Assert.assertThrows(IllegalStateException::class.java) {
+            StoreAccounts.write(context, Store.EPIC, next)
+        }
+        assertEquals(before, destination.readText())
+        assertFalse(File(destination.path + ".tmp").exists())
+        StoreAccounts.keys = fake
+        assertEquals(creds.toString(), StoreAccounts.read(context, Store.EPIC).toString())
+        StoreAccounts.write(context, Store.EPIC, next)
+        assertEquals(next.toString(), StoreAccounts.read(context, Store.EPIC).toString())
+    }
+
     @Test fun xboxNeverFallsBackToPlaintextWhenKeystoreFails() {
         StoreAccounts.keys = broken
         org.junit.Assert.assertThrows(IllegalStateException::class.java) {
