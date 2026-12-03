@@ -39,6 +39,28 @@ class IndependentBuildReadinessTest(unittest.TestCase):
         self.assertRegex(self.gradle, r"experimentalLocalAi = providers\.gradleProperty\('experimentalLocalAi'\)\.getOrElse\('false'\)")
         self.assertIn('applicationId "com.droiddeck.launcher.ai"', self.gradle)
 
+    def test_review_branch_requires_explicit_build_and_holds_installable_artifacts(self):
+        import yaml
+
+        workflow = yaml.safe_load(self.workflow)
+        branch = 'ai-credential-encryption-review-next'
+        triggers = workflow.get('on', workflow.get(True))
+        self.assertIn(branch, triggers['push']['branches'])
+        jobs = workflow['jobs']
+        gate = jobs['source']['if']
+        self.assertIn(branch, json.loads(re.search(r"fromJSON\('([^']+)'\)", gate).group(1)))
+        self.assertIn("contains(github.event.head_commit.message, '[build apk]')", gate)
+        self.assertEqual(jobs['checks']['if'], "${{ !cancelled() && " + gate[4:])
+        steps = jobs['build']['steps']
+        for name in ('droiddeck-apk', 'droiddeck-packs'):
+            matches = [s for s in steps if s.get('with', {}).get('name') == name]
+            self.assertEqual(len(matches), 1)
+            self.assertEqual(matches[0]['if'], f"github.ref_name != '{branch}'")
+        diagnostic = next(s for s in steps if s.get('with', {}).get('name') == 'diagnostic-apk-tests-failed')
+        self.assertIn(f"github.ref_name != '{branch}'", diagnostic['if'])
+        self.assertIn("failure()", diagnostic['if'])
+        self.assertIn("steps.unit-tests.outcome == 'failure'", diagnostic['if'])
+
     def test_official_publish_guards_are_retained(self):
         for job in ("sign", "packs", "announce", "catalog"):
             block = re.search(rf"(?ms)^  {job}:\n(.*?)(?=^  [\w-]+:\n|\Z)", self.workflow)
@@ -51,7 +73,9 @@ class IndependentBuildReadinessTest(unittest.TestCase):
     def test_failed_test_artifact_stays_diagnostic(self):
         step = self.workflow.split("      - name: Retain checked APK for failed test investigation\n", 1)[1].split("\n      #", 1)[0]
         self.assertIn(BRANCH, step)
-        self.assertIn("failure() && steps.unit-tests.outcome == 'failure'", step)
+        self.assertIn("failure()", step)
+        self.assertIn("steps.unit-tests.outcome == 'failure'", step)
+        self.assertIn("github.ref_name != 'ai-credential-encryption-review-next'", step)
         self.assertIn("name: diagnostic-apk-tests-failed", step)
         self.assertIn("Check human authorship", self.workflow)
         self.assertIn("No private key in the tree", self.workflow)
