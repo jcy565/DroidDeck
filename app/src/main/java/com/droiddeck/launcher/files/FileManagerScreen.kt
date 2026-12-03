@@ -135,8 +135,9 @@ fun FileManagerScreen(
 
     val pickPrefs = remember { context.getSharedPreferences("file_manager", android.content.Context.MODE_PRIVATE) }
     val browsePrefs = pickPrefs
+    val primaryDir = remember { StorageRoots.primaryDirectory }
     val rootDir = remember(initialDir) {
-        initialDir?.takeIf { it.isDirectory } ?: File("/storage/emulated/0")
+        initialDir?.takeIf { it.isDirectory } ?: primaryDir
     }
     val launchDir = remember(initialDir, pickMode) {
         initialDir?.takeIf { !pickMode }
@@ -144,9 +145,9 @@ fun FileManagerScreen(
     var currentDir by remember { mutableStateOf(rootDir) }
     val initialRoot = remember(rootDir) {
         val abs = rootDir.absolutePath
-        val internal = "/storage/emulated/0"
+        val internal = primaryDir.absolutePath
         val vol = when {
-            abs == internal || abs.startsWith("$internal/") -> File(internal)
+            abs == internal || abs.startsWith("$internal/") -> primaryDir
             abs.startsWith("/storage/") -> {
                 val name = abs.removePrefix("/storage/").substringBefore('/')
                 if (name.isNotEmpty() && name != "emulated" && name != "self") File("/storage/$name") else rootDir
@@ -1136,20 +1137,20 @@ fun FileManagerScreen(
                 showFavorites = false; openDrive(dir)
             }
         val storageItems = buildList {
-            add(locItem(stringResource(R.string.fm_drive_internal), Icons.Filled.Smartphone, File("/storage/emulated/0")))
-            drives.filter { it.removable }.forEach { d ->
-                add(RailItem(d.label, Icons.Filled.SdStorage, !showFavorites && currentRoot.absolutePath == d.dir.absolutePath) {
+            drives.forEach { d ->
+                val icon = if (d.removable) Icons.Filled.SdStorage else Icons.Filled.Smartphone
+                add(RailItem(d.label, icon, !showFavorites && currentRoot.absolutePath == d.dir.absolutePath) {
                     showFavorites = false; if (d.readable) openDrive(d.dir) else unreadable(d)
                 })
             }
             linuxRoot?.let { add(locItem(stringResource(R.string.fm_drive_linux), Icons.Filled.Terminal, it)) }
         }
         val quickItems = buildList {
-            File("/storage/emulated/0/Download").takeIf { it.isDirectory }?.let { add(locItem(stringResource(R.string.fm_rail_downloads), Icons.Filled.Download, it, stringResource(R.string.fm_rail_downloads_short))) }
+            File(primaryDir, android.os.Environment.DIRECTORY_DOWNLOADS).takeIf { it.isDirectory }?.let { add(locItem(stringResource(R.string.fm_rail_downloads), Icons.Filled.Download, it, stringResource(R.string.fm_rail_downloads_short))) }
             SessionPrefs.romsDir(context).takeIf { it.isNotEmpty() }?.let(::File)?.takeIf { it.isDirectory }
                 ?.let { add(locItem(stringResource(R.string.fm_rail_roms), Icons.Filled.SportsEsports, it)) }
             com.droiddeck.launcher.runtime.LinuxRuntime.logDir(context).takeIf { it.isDirectory }?.let { add(locItem(stringResource(R.string.fm_rail_session_logs), Icons.Filled.Description, it)) }
-            File("/storage/emulated/0/Pictures").takeIf { it.isDirectory }?.let { add(locItem(stringResource(R.string.fm_rail_pictures), Icons.Filled.Image, it)) }
+            File(primaryDir, android.os.Environment.DIRECTORY_PICTURES).takeIf { it.isDirectory }?.let { add(locItem(stringResource(R.string.fm_rail_pictures), Icons.Filled.Image, it)) }
         }
         val favItems = remember(favTick) { FavoritesStore.list(context).map(::File).filter { it.exists() } }
             .map { d -> RailItem(d.name, Icons.Filled.Star, false) { showFavorites = false; openDrive(d) } }

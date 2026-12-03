@@ -1,10 +1,12 @@
 package com.droiddeck.launcher.audio
 
+import android.Manifest
 import org.junit.Assert.*
 import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.junit.rules.TemporaryFolder
+import org.robolectric.Shadows.shadowOf
 import org.robolectric.RuntimeEnvironment
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
@@ -20,6 +22,9 @@ class DirectAudioMicrophoneTest {
     @Test fun toggleOnlyChangesTheSessionCaptureControl() {
         val fifo = File(folder.root, "mic.fifo")
         val relay = DirectAudioRelayComponent(File(folder.root, "relay.sock"), fifo)
+        val context = RuntimeEnvironment.getApplication()
+        shadowOf(context).grantPermissions(Manifest.permission.RECORD_AUDIO)
+        relay.attach(context)
         val changes = mutableListOf<Boolean>()
         relay.onMicEnabled = Consumer { changes.add(it) }
         val control = File(folder.root, "mic-enabled")
@@ -33,6 +38,23 @@ class DirectAudioMicrophoneTest {
         log(relay, "DA-Relay: mic enabled=1")
         assertEquals(listOf(false, true), changes)
         assertFalse(fifo.exists())
+    }
+
+    @Test fun revocationTurnsOffAnEnabledMicrophoneAndAllowsMuting() {
+        val context = RuntimeEnvironment.getApplication()
+        val shadow = shadowOf(context)
+        val relay = DirectAudioRelayComponent(File(folder.root, "relay.sock"), File(folder.root, "mic.fifo"))
+        relay.attach(context)
+        shadow.grantPermissions(Manifest.permission.RECORD_AUDIO)
+        assertTrue(relay.setMicEnabled(true))
+        val control = File(folder.root, "mic-enabled")
+        shadow.denyPermissions(Manifest.permission.RECORD_AUDIO)
+        assertFalse(relay.setMicEnabled(true))
+        assertEquals("0", control.readText())
+        assertTrue(relay.setMicEnabled(false))
+        shadow.grantPermissions(Manifest.permission.RECORD_AUDIO)
+        assertTrue(relay.setMicEnabled(true))
+        assertEquals("1", control.readText())
     }
 
     @Test fun sessionWithoutCaptureCannotEnableIt() {
@@ -54,6 +76,7 @@ class DirectAudioMicrophoneTest {
 
     @Test fun controlWriteFailureStillStartsPlaybackWithCaptureDisabled() {
         val context = RuntimeEnvironment.getApplication()
+        shadowOf(context).grantPermissions(Manifest.permission.RECORD_AUDIO)
         val info = context.applicationInfo
         val previous = info.nativeLibraryDir
         val nativeDir = folder.newFolder("native")

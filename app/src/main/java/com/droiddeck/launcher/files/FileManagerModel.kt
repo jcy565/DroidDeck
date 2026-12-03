@@ -55,7 +55,7 @@ data class FavLocation(
 fun describeLocation(file: File): FavLocation {
     val abs = file.absolutePath
 
-    val internal = "/storage/emulated/0"
+    val internal = StorageRoots.primaryDirectory.absolutePath
     if (abs == internal || abs.startsWith("$internal/")) {
         return FavLocation(FavStorage.INTERNAL, R.string.fm_drive_internal, abs)
     }

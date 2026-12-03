@@ -19,7 +19,8 @@ data class StorageRoot(
 object StorageRoots {
 
     private const val EMULATED_PREFIX = "/storage/emulated"
-    private const val INTERNAL_PATH = "/storage/emulated/0"
+    internal val primaryDirectory: File
+        get() = Environment.getExternalStorageDirectory()
 
     private const val PRIMARY_KEY = "primary"
 
@@ -81,7 +82,7 @@ object StorageRoots {
         volumeOf(PRIMARY_KEY).apply {
             label = context.getString(R.string.fm_drive_internal)
             removable = false
-            candidates += File(INTERNAL_PATH)
+            candidates += primaryDirectory
         }
 
         val appDirs = appSpecificDirs(context)
@@ -102,7 +103,7 @@ object StorageRoots {
 
                 directory?.let { entry.candidates += it }
                 val name = uuid ?: dirName
-                if (name != null) {
+                if (!volume.isPrimary && name != null) {
                     entry.candidates += File("/storage/$name")
                     entry.candidates += File("/mnt/media_rw/$name")
                     if (uuid != null) appDirs.filter { belongsTo(storageManager!!, it, volume) }

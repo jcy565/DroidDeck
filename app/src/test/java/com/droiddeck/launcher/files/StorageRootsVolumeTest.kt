@@ -21,6 +21,14 @@ import java.io.File
 class StorageRootsVolumeTest {
     @get:Rule val temporary = TemporaryFolder()
 
+    @Config(sdk = [29, 30])
+    @Test fun currentUsersPrimaryDirectoryAndChildrenHaveTheInternalDriveLabel() {
+        val primary = Environment.getExternalStorageDirectory()
+        assertEquals(FavStorage.INTERNAL, describeLocation(primary).storage)
+        assertEquals(FavStorage.INTERNAL, describeLocation(File(primary, "Download")).storage)
+        assertTrue(describeLocation(File(primary.path + "-other")).storage != FavStorage.INTERNAL)
+    }
+
     private fun addUsbVolume(): File {
         val mount = temporary.newFolder("usbstick")
         val context = RuntimeEnvironment.getApplication()

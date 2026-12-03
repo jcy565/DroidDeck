@@ -2468,6 +2468,7 @@ class FrontEndActivity : ComponentActivity() {
                     SessionPrefs.setMicEnabled(this, on)
                     mic = on
                     if (on && checkSelfPermission(Manifest.permission.RECORD_AUDIO) != PackageManager.PERMISSION_GRANTED) {
+                        SessionPrefs.setMicAsked(this)
                         requestPermissions(arrayOf(Manifest.permission.RECORD_AUDIO), 2)
                     }
                 },

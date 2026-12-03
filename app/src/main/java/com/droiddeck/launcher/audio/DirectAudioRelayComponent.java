@@ -1,5 +1,7 @@
 package com.droiddeck.launcher.audio;
 
+import android.Manifest;
+import android.content.pm.PackageManager;
 import android.os.Process;
 import android.util.Log;
 
@@ -102,8 +104,11 @@ public class DirectAudioRelayComponent extends SessionPart {
 
     public synchronized boolean setMicEnabled(boolean enabled) {
         if (micControl == null) return false;
+        boolean allowed = enabled && app().checkSelfPermission(Manifest.permission.RECORD_AUDIO)
+                == PackageManager.PERMISSION_GRANTED;
         File next = new File(micControl.getPath() + ".new");
-        return FileUtils.writeString(next, enabled ? "1" : "0") && next.renameTo(micControl);
+        if (!FileUtils.writeString(next, allowed ? "1" : "0") || !next.renameTo(micControl)) return false;
+        return allowed == enabled;
     }
 
     private void trackMic(String line) {

@@ -1198,3 +1198,11 @@ Current app/build.gradle: minSdk 26, targetSdk 28, compileSdk 34; ExpiredTargetS
 ### 2026-12-03 — RGB diagnostic camera permission revocation
 
 The RGB worker now rechecks CAMERA on entry before creating capture artifacts or accessing USB/native capture. It checks again before writing the returned JPEG. A Robolectric regression models revocation between queuing and worker entry and checks terminal status and the absence of a new capture directory. Added the suite and affected paths to the existing source CI. Device permission revocation and hardware capture still need device validation. APK distribution hold remains in effect.
+
+### 2026-12-03 — Session microphone and file manager profile storage
+
+The audio relay rechecks RECORD_AUDIO when enabling capture at startup or through the live session control. A denied enable writes the off value and reports failure. Explicit mute still works after revocation. The setup switch records its permission request to avoid a repeated startup prompt. Added grant/revoke/regrant coverage in DirectAudioMicrophoneTest and included the suite in source CI.
+
+The file manager uses Android's current-user primary directory for its default path, drive labels, Downloads and Pictures shortcuts. The rail now uses the same resolved readable directories and denial handling as the drive selector. Added API 29/30 coverage for primary directory labeling. Existing saved paths are preserved.
+
+Verification: 21 tools/ci tests and 13 focused host tests passed. A temporary JVM harness exercised the real Java relay and control file transitions against a simulated permission grant. Android Gradle/Robolectric execution remains pending because the wrapper distribution is unavailable locally. Test on a secondary Android profile, with denied storage access, and on real audio/camera hardware. No new APK. Changes are local pending authorized remote publication.

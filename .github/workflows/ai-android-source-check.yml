@@ -55,6 +55,8 @@ on:
       - 'app/src/test/java/com/droiddeck/launcher/input/SystemKeyCaptureTest.kt'
       - 'app/src/main/java/com/droiddeck/launcher/input/BottomScreenGuests.kt'
       - 'app/src/test/java/com/droiddeck/launcher/input/BottomScreenGuestsTest.kt'
+      - 'app/src/main/java/com/droiddeck/launcher/audio/DirectAudioRelayComponent.java'
+      - 'app/src/test/java/com/droiddeck/launcher/audio/DirectAudioMicrophoneTest.kt'
       - 'app/src/main/java/com/droiddeck/launcher/audio/BoundedProcessOutput.java'
       - 'app/src/main/java/com/droiddeck/launcher/audio/PulseAudioComponent.java'
       - 'app/src/test/java/com/droiddeck/launcher/audio/BoundedProcessOutputTest.java'
@@ -70,6 +72,7 @@ on:
       - 'app/src/test/java/com/droiddeck/launcher/session/SessionPathsTest.kt'
       - 'app/src/test/java/com/droiddeck/launcher/session/LogMigrationTest.kt'
       - 'app/src/main/java/com/droiddeck/launcher/files/StorageRoots.kt'
+      - 'app/src/main/java/com/droiddeck/launcher/files/FileManagerModel.kt'
       - 'app/src/test/java/com/droiddeck/launcher/files/StorageRoots*Test.kt'
       - 'app/src/main/java/com/droiddeck/launcher/files/FileManagerScreen.kt'
       - 'app/src/test/java/com/droiddeck/launcher/files/FileOps*Test.kt'
@@ -127,6 +130,7 @@ jobs:
             --tests 'com.droiddeck.launcher.session.SessionLogShareTest' \
             --tests 'com.droiddeck.launcher.files.StorageRootsTest' \
             --tests 'com.droiddeck.launcher.files.StorageRootsVolumeTest' \
+            --tests 'com.droiddeck.launcher.audio.DirectAudioMicrophoneTest' \
             --tests 'com.droiddeck.launcher.audio.BoundedProcessOutputTest' \
             --tests 'com.droiddeck.launcher.input.BottomScreenGuestsTest' \
             --tests 'com.droiddeck.launcher.input.SystemKeyCaptureTest' \
