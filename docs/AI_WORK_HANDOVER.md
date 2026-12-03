@@ -1230,3 +1230,7 @@ Run 47096132613 job 144217585901 completed successfully. Inspected actual logs: 
 ### 2026-12-03 — Work source check passed
 
 Source run 47096132580/job 144217468782 completed successfully; logs show BUILD SUCCESSFUL for standard AI/OCR compilation, focused release unit tests (26 named suite filters, including GameFileSyncTest, LumaRgbDiagnosticTest, DirectAudioMicrophoneTest and SteamTouchBindingsTest), and subsequent compilation/inspection. XML artifact 15711594928 metadata: 21179 bytes, SHA256 dec6edd22113210d474f9b49e4a49222043f88c3bf2275e44d9692ab1dd47bab; raw XML not independently parsed in this checkpoint, so no per-case count or assertion of zero skips. Integrated run 47096132613/job 144219096834 is at Build step; other required host/component jobs succeeded. No new build, production changes, owner signing, or installation. Continue final integrated verification and retain release hold. Quota unavailable.
+
+### 2026-12-03 — Work integrated APK assembly passed
+
+Run 47096132613/job 144219096834 step results confirm Build, reviewed Syncthing build/audit and packaged evidence, store-engine library check, CI test-key v1/v2/v3 signing and signature check, APK inventory and pinned official 0.7.1 comparison succeeded. Unit tests still running. Artifacts listed: inventory 15713419598 and Syncthing evidence 15713667337; raw bytes not inspected. No owner signature or installable artifact confirmed, no new build or runtime change. Preserve release hold and inspect aggregate CI result and reports. Quota unavailable.
