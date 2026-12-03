@@ -34,6 +34,7 @@ class SteamTouchIconPicker(
 ) {
     private val main = Handler(Looper.getMainLooper())
     private val loader = Executors.newFixedThreadPool(2)
+    private var previewGeneration = 0
     private var icon = current.icon
     private var foreground = current.foreground.ifEmpty { SteamTouchBindings.DEFAULT_FOREGROUND }
     private var background = current.background.ifEmpty { SteamTouchBindings.DEFAULT_BACKGROUND }
@@ -91,7 +92,11 @@ class SteamTouchIconPicker(
                 onPicked(current.copy(label = SteamTouchBindings.cleanLabel(label.text.toString()), icon = icon,
                     foreground = if (icon.isEmpty()) "" else foreground, background = if (icon.isEmpty()) "" else background))
             },
-        )) { loader.shutdown() }
+        )) { stopLoading() }
+        root.addOnAttachStateChangeListener(object : View.OnAttachStateChangeListener {
+            override fun onViewAttachedToWindow(view: View) = Unit
+            override fun onViewDetachedFromWindow(view: View) = stopLoading()
+        })
     }
 
     private fun paletteRow(name: String, value: () -> String, onPick: (String) -> Unit): View {
@@ -118,15 +123,25 @@ class SteamTouchIconPicker(
         }
     }
 
+    private fun stopLoading() {
+        loader.shutdownNow()
+        main.removeCallbacksAndMessages(null)
+    }
+
     private fun updatePreview(view: ImageView) {
+        val generation = ++previewGeneration
+        if (loader.isShutdown) return
+        val name = icon
+        val fg = foreground
+        val bg = background
         if (icon.isEmpty()) { view.setImageDrawable(null); view.background = null; return }
         loader.execute {
-            val bitmap = SteamTouchBindings.icon(context, appId, icon, 128)?.let { render(it, dp(56)) }
-            main.post { view.setImageBitmap(bitmap) }
+            val bitmap = SteamTouchBindings.icon(context, appId, name, 128)?.let { render(it, dp(56), fg, bg) }
+            main.post { if (!loader.isShutdown && generation == previewGeneration) view.setImageBitmap(bitmap) }
         }
     }
 
-    private fun render(icon: Bitmap, size: Int): Bitmap {
+    private fun render(icon: Bitmap, size: Int, foreground: String, background: String): Bitmap {
         val out = Bitmap.createBitmap(size, size, Bitmap.Config.ARGB_8888)
         val canvas = Canvas(out)
         val paint = Paint(Paint.ANTI_ALIAS_FLAG or Paint.FILTER_BITMAP_FLAG)
@@ -141,12 +156,12 @@ class SteamTouchIconPicker(
         private var refreshQueued = false
 
         private fun load(name: String) {
-            if (!loading.add(name)) return
+            if (loader.isShutdown || !SteamTouchBindings.needsIconLoad(appId, name, 96) || !loading.add(name)) return
             loader.execute {
-                SteamTouchBindings.icon(context, appId, name, 96)
+                val loaded = SteamTouchBindings.icon(context, appId, name, 96)
                 main.post {
                     loading.remove(name)
-                    if (refreshQueued) return@post
+                    if (loader.isShutdown || loaded == null || refreshQueued) return@post
                     refreshQueued = true
                     main.postDelayed({ refreshQueued = false; notifyDataSetChanged() }, 120)
                 }

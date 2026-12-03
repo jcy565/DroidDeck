@@ -262,13 +262,20 @@ object SteamTouchBindings {
         val bitmap = file?.let {
             val bounds = BitmapFactory.Options().apply { inJustDecodeBounds = true }
             BitmapFactory.decodeFile(it.path, bounds)
-            var sample = 1
-            while (bounds.outWidth / (sample * 2) >= size) sample *= 2
+            val sample = iconSampleSize(bounds.outWidth, bounds.outHeight, size) ?: return@let null
             BitmapFactory.decodeFile(it.path, BitmapFactory.Options().apply { inSampleSize = sample })
         }
         if (bitmap == null) missing.remember(key) else cache.put(key, bitmap)
         return bitmap
     }
+
+    internal fun iconSampleSize(width: Int, height: Int, size: Int): Int? {
+        if (width <= 0 || height <= 0 || size <= 0) return null
+        return Integer.highestOneBit((maxOf(width, height) / size).coerceAtLeast(1))
+    }
+
+    internal fun needsIconLoad(appId: Int, name: String, size: Int): Boolean =
+        size > 0 && name.isNotEmpty() && name.length <= 255 && '/' !in name && "$appId/$name/$size" !in missing
 
     fun cachedIcon(appId: Int, name: String, size: Int = 128): Bitmap? =
         if (size <= 0 || !bitmapCache.isInitialized()) null else cache.get("$appId/$name/$size")

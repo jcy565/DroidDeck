@@ -30,6 +30,8 @@ on:
       - 'app/src/test/java/com/droiddeck/launcher/files/AppDocumentBoundaryTest.kt'
       - 'app/src/test/java/com/droiddeck/launcher/files/AppFilesProviderRemovalTest.kt'
       - 'app/src/main/java/com/droiddeck/launcher/input/SteamTouchBindings.kt'
+      - 'app/src/main/java/com/droiddeck/launcher/input/SteamTouchControls.kt'
+      - 'app/src/main/java/com/droiddeck/launcher/input/SteamTouchIconPicker.kt'
       - 'app/src/test/java/com/droiddeck/launcher/input/SteamTouchBindingsTest.kt'
       - 'app/src/main/java/com/droiddeck/launcher/compatibility/GameplayBudget.kt'
       - 'app/src/main/java/com/droiddeck/launcher/compatibility/SmartMemory.kt'

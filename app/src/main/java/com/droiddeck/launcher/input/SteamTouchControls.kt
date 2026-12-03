@@ -418,7 +418,7 @@ class SteamTouchControls(
     private val inkedIcons = android.util.LruCache<String, android.graphics.Bitmap>(48)
 
     private fun inked(name: String, icon: android.graphics.Bitmap): android.graphics.Bitmap {
-        val key = "$name|${icon.width}"
+        val key = "$appId|$name|${icon.width}"
         inkedIcons.get(key)?.let { return it }
         val out = icon.copy(android.graphics.Bitmap.Config.ARGB_8888, true)
         val px = IntArray(out.width * out.height)
@@ -437,7 +437,7 @@ class SteamTouchControls(
     private val tintedIcons = android.util.LruCache<String, android.graphics.Bitmap>(48)
 
     private fun tinted(name: String, icon: android.graphics.Bitmap, foreground: String): android.graphics.Bitmap {
-        val key = "$name|$foreground|${icon.width}"
+        val key = "$appId|$name|$foreground|${icon.width}"
         tintedIcons.get(key)?.let { return it }
         val out = android.graphics.Bitmap.createBitmap(icon.width, icon.height, android.graphics.Bitmap.Config.ARGB_8888)
         SteamTouchIconPicker.drawSteamIcon(Canvas(out), icon, RectF(0f, 0f, icon.width.toFloat(), icon.height.toFloat()),
@@ -448,11 +448,16 @@ class SteamTouchControls(
 
     private fun iconOrLoad(name: String): android.graphics.Bitmap? {
         SteamTouchBindings.cachedIcon(appId, name, ICON_PX)?.let { return it }
-        if (iconsLoading.add(name)) {
-            val app = appId
+        val app = appId
+        if (!SteamTouchBindings.needsIconLoad(app, name, ICON_PX)) return null
+        val key = "$app/$name"
+        if (iconsLoading.add(key)) {
             loader.execute {
-                SteamTouchBindings.icon(context, app, name, ICON_PX)
-                handler.post { iconsLoading.remove(name); invalidate() }
+                val loaded = SteamTouchBindings.icon(context, app, name, ICON_PX)
+                handler.post {
+                    iconsLoading.remove(key)
+                    if (loaded != null && appId == app) invalidate()
+                }
             }
         }
         return null

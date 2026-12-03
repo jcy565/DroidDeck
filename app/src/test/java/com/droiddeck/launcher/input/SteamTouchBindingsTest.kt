@@ -35,6 +35,22 @@ class SteamTouchBindingsTest {
         assertNull(SteamTouchBindings.cachedIcon(1, "icon.png", -1))
     }
 
+    @Test fun samplesBothDimensionsAndRejectsInvalidImageBounds() {
+        assertEquals(32, SteamTouchBindings.iconSampleSize(96, 4096, 96))
+        assertEquals(32, SteamTouchBindings.iconSampleSize(4096, 96, 96))
+        assertEquals(1, SteamTouchBindings.iconSampleSize(23, 13, 96))
+        assertEquals(1 shl 30, SteamTouchBindings.iconSampleSize(Int.MAX_VALUE, 1, 1))
+        assertNull(SteamTouchBindings.iconSampleSize(-1, 99, 96))
+        assertNull(SteamTouchBindings.iconSampleSize(99, 0, 96))
+    }
+
+    @Test fun invalidNamesDoNotQueueBackgroundIconLoads() {
+        assertFalse(SteamTouchBindings.needsIconLoad(1, "", 96))
+        assertFalse(SteamTouchBindings.needsIconLoad(1, "dir/icon.png", 96))
+        assertFalse(SteamTouchBindings.needsIconLoad(1, "a".repeat(256), 96))
+        assertTrue(SteamTouchBindings.needsIconLoad(1, "icon.png", 96))
+    }
+
     private val config = """
 "controller_mappings"
 {
