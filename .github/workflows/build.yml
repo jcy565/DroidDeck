@@ -903,6 +903,7 @@ jobs:
           retention-days: 14
 
       # Review-only branch preserves audit reports, not installable APKs.
+      # Recheck integrated build after CI regression expectations are updated.
       - uses: actions/upload-artifact@v4
         if: github.ref_name != 'ai-credential-encryption-review-next'
         id: apk-upload
