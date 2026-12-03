@@ -29,6 +29,24 @@ class LumaRgbDiagnosticTest {
         }
     }
 
+    @Test fun workerStopsBeforeOpeningCameraWhenPermissionWasRevoked() {
+        val app = context
+        val shadow = org.robolectric.Shadows.shadowOf(app)
+        shadow.grantPermissions(android.Manifest.permission.CAMERA)
+        statusFile.writeText("""{"state":"capturing"}""")
+        shadow.denyPermissions(android.Manifest.permission.CAMERA)
+        val captures = File(app.filesDir, "spatial/rgb-captures")
+        val before = captures.list()?.toSet().orEmpty()
+
+        LumaRgbDiagnostic.perform(app, "usb-camera", "uvc", 640, 480, 30, 5000)
+
+        val result = LumaRgbDiagnostic.status(app)
+        assertEquals("permission_required", result.getString("state"))
+        assertFalse(result.getBoolean("snapshotAcquired"))
+        assertFalse(result.getBoolean("busy"))
+        assertEquals(before, captures.list()?.toSet().orEmpty())
+    }
+
     @Test fun onlyPendingCapturesExpire() {
         statusFile.writeText("""{"state":"completed","path":"saved-capture"}""")
         assertEquals("completed", LumaRgbDiagnostic.status(context).getString("state"))

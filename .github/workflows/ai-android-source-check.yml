@@ -5,6 +5,8 @@ on:
     paths:
       - '.github/workflows/ai-android-source-check.yml'
       - 'app/build.gradle'
+      - 'app/src/main/java/com/droiddeck/launcher/glasses/LumaRgbDiagnostic.kt'
+      - 'app/src/test/java/com/droiddeck/launcher/glasses/LumaRgbDiagnosticTest.kt'
       - 'app/src/main/java/com/droiddeck/launcher/ui/ItchKeyDialog.kt'
       - 'app/src/main/java/com/droiddeck/launcher/stores/StoreAccounts.kt'
       - 'app/src/main/java/com/droiddeck/launcher/stores/StoreLoginActivity.kt'
@@ -116,6 +118,7 @@ jobs:
             --tests 'com.droiddeck.launcher.files.AppFilesProviderRemovalTest' \
             --tests 'com.droiddeck.launcher.stores.StoreAccountsCipherTest' \
             --tests 'com.droiddeck.launcher.files.FileOpsCopyTest' \
+            --tests 'com.droiddeck.launcher.glasses.LumaRgbDiagnosticTest' \
             --tests 'com.droiddeck.launcher.files.GamePatchTest' \
             --tests 'com.droiddeck.launcher.session.LogMigrationTest' \
             --tests 'com.droiddeck.launcher.session.SessionLogDeletionTest' \

@@ -13,6 +13,11 @@ import org.json.JSONObject
 import java.io.File
 
 internal object LumaRgbDiagnostic {
+    private fun cameraAllowed(context: Context) =
+        context.checkSelfPermission(Manifest.permission.CAMERA) == PackageManager.PERMISSION_GRANTED
+
+    private const val cameraPermissionMessage = "Grant Android camera permission to capture the RGB camera"
+
     private fun file(context: Context) = AtomicFile(File(context.filesDir, "spatial/rgb-diagnostic.json"))
     private fun save(context: Context, value: JSONObject) {
         val target = file(context)
@@ -67,8 +72,8 @@ internal object LumaRgbDiagnostic {
         }
         if (!Glasses.state.value.spatialConnected || device == null)
             return state("unavailable", "Connect the Luma Ultra glasses and RGB camera")
-        if (app.checkSelfPermission(Manifest.permission.CAMERA) != PackageManager.PERMISSION_GRANTED)
-            return state("permission_required", "Grant Android camera permission to capture the RGB camera")
+        if (!cameraAllowed(app))
+            return state("permission_required", cameraPermissionMessage)
         if (!usb.hasPermission(device)) {
             val intent = Intent("${app.packageName}.RGB_DIAGNOSTIC_PERMISSION").setPackage(app.packageName)
             val pending = PendingIntent.getBroadcast(app, 3, intent, PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT)
@@ -87,6 +92,11 @@ internal object LumaRgbDiagnostic {
 
     internal fun perform(context: Context, deviceName: String, transport: String, width: Int, height: Int,
                          fps: Int, durationMs: Int) {
+        if (!cameraAllowed(context)) {
+            save(context, JSONObject().put("state", "permission_required").put("snapshotAcquired", false)
+                .put("message", cameraPermissionMessage))
+            return
+        }
         val folder=File(context.filesDir,"spatial/rgb-captures/${System.nanoTime()}").apply { mkdirs() }
         val startedMs=android.os.SystemClock.elapsedRealtime()
         val workerPid=android.os.Process.myPid()
@@ -111,6 +121,7 @@ internal object LumaRgbDiagnostic {
                 }
             } finally { connection.close() }
             check(jpeg != null) { "RGB camera returned no frame ($transport status ${metadata[4]}, callbacks ${metadata[5]})" }
+            check(cameraAllowed(context)) { cameraPermissionMessage }
             File(folder,"rgb.jpg").writeBytes(jpeg)
             val info=JSONObject().put("state","completed").put("path",folder.path)
                 .put("width",metadata[0]).put("height",metadata[1]).put("timestampNs",metadata[2])
