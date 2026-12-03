@@ -142,8 +142,13 @@ object Library {
                     if (appId in NOT_GAMES || out.containsKey(appId)) return@forEach
                     val text = try { manifest.readText() } catch (e: Exception) { if (strictRead) throw e; return@forEach }
                     val name = NAME.find(text)?.groupValues?.get(1)?.trim().orEmpty()
-                    val flags = STATE.find(text)?.groupValues?.get(1)?.toIntOrNull() ?: 0
-                    if (name.isEmpty() || flags and 4 == 0) return@forEach
+                    val flags = STATE.find(text)?.groupValues?.get(1)?.toIntOrNull()
+                    if (strictRead) {
+                        check(flags != null && (flags and 4 == 0 || name.isNotEmpty())) {
+                            context.getString(R.string.game_sync_err_manifests)
+                        }
+                    }
+                    if (flags == null || flags and 4 == 0 || name.isEmpty()) return@forEach
                     val images = SteamCacheImages(File(cache, appId.toString()))
                     val art = images.find(STEAM_CAPSULES)
                     val hero = images.find(STEAM_HEROES)
@@ -164,8 +169,11 @@ object Library {
         if (withShared) {
             val other = if (arch == "x86_64") "arm64" else "x86_64"
             val shared = sharedApps(context, arch) - out.keys
-            if (shared.isNotEmpty()) runCatching { steamGames(context, arch = other, withShared = false) }.getOrDefault(emptyList())
-                .filter { it.appId in shared }.forEach { out[it.appId] = it }
+            if (shared.isNotEmpty()) {
+                val otherGames = if (strictRead) steamGames(context, strictRead = true, arch = other, withShared = false)
+                    else runCatching { steamGames(context, arch = other, withShared = false) }.getOrDefault(emptyList())
+                otherGames.filter { it.appId in shared }.forEach { out[it.appId] = it }
+            }
         }
         return out.values.toList()
     }

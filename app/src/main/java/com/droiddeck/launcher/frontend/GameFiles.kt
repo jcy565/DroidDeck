@@ -5,7 +5,6 @@ import android.content.Intent
 import android.util.AtomicFile
 import com.droiddeck.launcher.R
 import androidx.core.util.readText
-import androidx.core.util.writeBytes
 import androidx.core.util.writeText
 import org.json.JSONObject
 import java.io.File
@@ -26,13 +25,16 @@ object GameFiles {
             "content" -> context.contentResolver.openInputStream(uri)
             "file" -> {
                 if (!uri.authority.isNullOrEmpty() || uri.query != null || uri.fragment != null) return null
-                File(uri.path ?: return null).inputStream()
+                localLaunchStream(File(uri.path ?: return null))
             }
-            null -> File(uri.toString()).takeIf { it.isAbsolute }?.inputStream()
+            null -> localLaunchStream(File(uri.toString()))
             else -> null
         } ?: return null
         stream.use(::read)
     }.getOrNull()
+
+    private fun localLaunchStream(file: File): InputStream? =
+        file.takeIf { it.isAbsolute && it.isFile && it.length() in 1L..MAX_BYTES.toLong() }?.inputStream()
 
     fun read(stream: InputStream): String? {
         val bytes = ByteArray(MAX_BYTES + 1)
@@ -101,7 +103,18 @@ object GameFiles {
         val images = child(context, folder, "images")
         check(images.isDirectory || images.mkdir()) { context.getString(R.string.gfiles_art_unavailable) }
         val target = child(context, images, "$title-icon.${art.extension.lowercase()}")
-        if (!target.exists()) AtomicFile(target).writeBytes(art.readBytes())
+        if (target.exists()) return
+        val image = AtomicFile(target)
+        art.inputStream().use { input ->
+            val output = image.startWrite()
+            try {
+                input.copyTo(output)
+                image.finishWrite(output)
+            } catch (failure: Throwable) {
+                image.failWrite(output)
+                throw failure
+            }
+        }
     }
 
     @Synchronized fun sync(context: Context, folder: File, games: List<Library.SteamGame>) {

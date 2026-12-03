@@ -1,6 +1,7 @@
 package com.droiddeck.launcher.frontend
 
 import com.droiddeck.launcher.runtime.LinuxRuntime
+import com.droiddeck.launcher.session.SessionState
 import com.droiddeck.launcher.session.SessionPrefs
 import org.junit.Assert.*
 import org.junit.Test
@@ -37,7 +38,30 @@ class GameFileSyncTest {
         assertTrue(unavailable.renameTo(steamapps))
         GameFileSync.syncConfigured(context)
         assertTrue(File(folder, "Geometry Wars.steam").exists())
+        for (incomplete in listOf("\"name\" \"Geometry Wars\"", "\"StateFlags\" \"4\"")) {
+            manifest.writeText(incomplete)
+            assertThrows(IllegalStateException::class.java) { GameFileSync.syncConfigured(context) }
+            assertEquals("8400", File(folder, "Geometry Wars.steam").readText())
+        }
         assertTrue(manifest.delete())
+        val missingLibrary = File(context.filesDir, "unmounted-library")
+        val libraries = SessionPrefs.steamLibraries(context)
+        val entry = org.json.JSONObject().put("id", "1").put("path", missingLibrary.path)
+        try {
+            SessionPrefs.setSteamLibraries(context, org.json.JSONArray().put(entry).toString())
+            assertThrows(IllegalStateException::class.java) { GameFileSync.syncConfigured(context) }
+            assertEquals("8400", File(folder, "Geometry Wars.steam").readText())
+        } finally {
+            SessionPrefs.setSteamLibraries(context, libraries)
+        }
+        val wasRunning = SessionState.running
+        try {
+            SessionState.running = true
+            GameFileSync.syncConfigured(context)
+            assertTrue(File(folder, "Geometry Wars.steam").exists())
+        } finally {
+            SessionState.running = wasRunning
+        }
         GameFileSync.syncConfigured(context)
         assertEquals(0, folder.listFiles()!!.count { it.extension == GameFiles.EXTENSION })
         GameFileSync.disable(context)

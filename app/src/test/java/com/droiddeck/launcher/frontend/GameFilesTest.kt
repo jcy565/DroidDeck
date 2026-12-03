@@ -56,6 +56,19 @@ class GameFilesTest {
         assertEquals("8400", GameFiles.readIntent(context, Intent(Intent.ACTION_VIEW, Uri.parse("droiddeck-ai://game/8400"))))
     }
 
+    @Test fun localLaunchFilesRespectTheByteLimitForBothUriForms() {
+        val file = tmp.newFile("launch.steam")
+        val uris = listOf(Uri.fromFile(file), Uri.parse(file.absolutePath))
+        for (uri in uris) {
+            val request = Intent(Intent.ACTION_VIEW, uri)
+            file.writeText("620".padEnd(128))
+            assertEquals("620", GameFiles.readIntent(app, request))
+            file.appendText(" ")
+            assertNull(GameFiles.readIntent(app, request))
+        }
+        assertNull(GameFiles.readIntent(app, Intent(Intent.ACTION_VIEW, Uri.fromFile(tmp.root))))
+    }
+
     @Test fun exportsGameIconBeforeCapsuleAndPreservesCustomArtwork() {
         val folder = tmp.newFolder()
         val art = tmp.newFile("cover.jpg").apply { writeBytes(byteArrayOf(1, 2, 3)) }

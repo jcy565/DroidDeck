@@ -2,6 +2,7 @@ package com.droiddeck.launcher.frontend
 
 import com.droiddeck.launcher.session.SessionPrefs
 import java.io.File
+import org.junit.Assert.assertThrows
 import org.junit.Assert.assertEquals
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -35,6 +36,9 @@ class LibraryArchTest {
         assertEquals("Team Fortress 2", shared.name)
         assertEquals(File(apps, "common/Team Fortress 2"), shared.gameFiles)
         assertEquals(listOf("Team Fortress 2"), Library.steamGames(app, arch = "x86_64").map { it.name })
+        File(apps, "appmanifest_440.acf").writeText("")
+        assertThrows(IllegalStateException::class.java) { Library.steamGames(app, strictRead = true, arch = "arm64") }
+        assertEquals(emptyList<String>(), Library.steamGames(app, arch = "arm64").map { it.name })
     }
 
     @Test fun anAddedGameSteamAlreadyListsFromItsFolderIsShownOnce() {
