@@ -50,7 +50,7 @@ class CiChecksTest(unittest.TestCase):
         build = yaml.safe_load((ROOT / '.github/workflows/build.yml').read_text())['jobs']['build']
         flag = 'ORG_GRADLE_PROJECT_experimentalImageOcr'
         self.assertEqual(build['env'][flag],
-                         "${{ contains(fromJSON('[\"ai-chatgpt-exchange-next\",\"ai-png-compose-integration-next\",\"ai-integrated-ci-diagnostic-next\",\"ai-device-validation-next\",\"ai-independent-apk-verification-next\"]'), github.ref_name) && 'true' || 'false' }}")
+                         "${{ contains(fromJSON('[\"ai-chatgpt-exchange-next\",\"ai-png-compose-integration-next\",\"ai-integrated-ci-diagnostic-next\",\"ai-device-validation-next\",\"ai-independent-apk-verification-next\",\"ai-credential-encryption-review-next\"]'), github.ref_name) && 'true' || 'false' }}")
         steps = {step.get('id'): step for step in build['steps']}
         for name in ('build', 'unit-tests', 'compose-idle-diagnostics'):
             self.assertNotIn(flag, steps[name].get('env', {}))
