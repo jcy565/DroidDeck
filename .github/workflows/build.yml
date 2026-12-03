@@ -3,7 +3,7 @@ run-name: ${{ github.event_name == 'pull_request' && format('building pr {0} on 
 
 on:
   push:
-    branches: [ main, ai-assistant-stable, ai-compatibility-history, ai-recovery-review-next, ai-version-integration-next, ai-chatgpt-exchange-next, ai-png-compose-integration-next, ai-integrated-ci-diagnostic-next, ai-device-validation-next, ai-independent-apk-verification-next ]
+    branches: [ main, ai-assistant-stable, ai-compatibility-history, ai-recovery-review-next, ai-version-integration-next, ai-chatgpt-exchange-next, ai-png-compose-integration-next, ai-integrated-ci-diagnostic-next, ai-device-validation-next, ai-independent-apk-verification-next, ai-credential-encryption-review-next ]
     # The explicit [build apk] marker is evaluated only after this path filter.
     # A documentation-only checkpoint cannot trigger a build; use a non-ignored
     # build request commit or workflow_dispatch for the intended branch.
@@ -41,7 +41,7 @@ concurrency:
 jobs:
   source:
     name: Pin source tree
-    if: ${{ (github.event_name != 'pull_request' || !github.event.pull_request.draft) && (github.event_name != 'push' || !contains(fromJSON('["ai-compatibility-history","ai-recovery-review-next","ai-version-integration-next","ai-chatgpt-exchange-next","ai-png-compose-integration-next","ai-integrated-ci-diagnostic-next","ai-device-validation-next","ai-independent-apk-verification-next"]'), github.ref_name) || contains(github.event.head_commit.message, '[build apk]')) }}
+    if: ${{ (github.event_name != 'pull_request' || !github.event.pull_request.draft) && (github.event_name != 'push' || !contains(fromJSON('["ai-compatibility-history","ai-recovery-review-next","ai-version-integration-next","ai-chatgpt-exchange-next","ai-png-compose-integration-next","ai-integrated-ci-diagnostic-next","ai-device-validation-next","ai-independent-apk-verification-next","ai-credential-encryption-review-next"]'), github.ref_name) || contains(github.event.head_commit.message, '[build apk]')) }}
     runs-on: ubuntu-24.04
     timeout-minutes: 5
     outputs:
@@ -344,7 +344,7 @@ jobs:
     needs: [source, components, xbox, build-runner]
     name: Compile APK and Android tests
     env:
-      ORG_GRADLE_PROJECT_experimentalImageOcr: ${{ contains(fromJSON('["ai-chatgpt-exchange-next","ai-png-compose-integration-next","ai-integrated-ci-diagnostic-next","ai-device-validation-next","ai-independent-apk-verification-next"]'), github.ref_name) && 'true' || 'false' }}
+      ORG_GRADLE_PROJECT_experimentalImageOcr: ${{ contains(fromJSON('["ai-chatgpt-exchange-next","ai-png-compose-integration-next","ai-integrated-ci-diagnostic-next","ai-device-validation-next","ai-independent-apk-verification-next","ai-credential-encryption-review-next"]'), github.ref_name) && 'true' || 'false' }}
     if: ${{ github.event_name != 'pull_request' || !github.event.pull_request.draft }}
     runs-on: ${{ fromJSON(needs.build-runner.outputs.labels) }}
     timeout-minutes: 45
@@ -872,7 +872,7 @@ jobs:
           retention-days: 14
 
       - name: Retain checked APK for failed test investigation
-        if: failure() && steps.unit-tests.outcome == 'failure' && contains(fromJSON('["ai-compatibility-history","ai-recovery-review-next","ai-version-integration-next","ai-chatgpt-exchange-next","ai-png-compose-integration-next","ai-integrated-ci-diagnostic-next","ai-device-validation-next","ai-independent-apk-verification-next"]'), github.ref_name)
+        if: failure() && github.ref_name != 'ai-credential-encryption-review-next' && steps.unit-tests.outcome == 'failure' && contains(fromJSON('["ai-compatibility-history","ai-recovery-review-next","ai-version-integration-next","ai-chatgpt-exchange-next","ai-png-compose-integration-next","ai-integrated-ci-diagnostic-next","ai-device-validation-next","ai-independent-apk-verification-next","ai-credential-encryption-review-next"]'), github.ref_name)
         uses: actions/upload-artifact@v4
         with:
           name: diagnostic-apk-tests-failed
@@ -902,7 +902,9 @@ jobs:
           if-no-files-found: ignore
           retention-days: 14
 
+      # Review-only branch preserves audit reports, not installable APKs.
       - uses: actions/upload-artifact@v4
+        if: github.ref_name != 'ai-credential-encryption-review-next'
         id: apk-upload
         with:
           name: droiddeck-apk
@@ -912,6 +914,7 @@ jobs:
           compression-level: 0
 
       - uses: actions/upload-artifact@v4
+        if: github.ref_name != 'ai-credential-encryption-review-next'
         with:
           name: droiddeck-packs
           path: app/build/packs/*.tar.zst
@@ -1064,7 +1067,7 @@ jobs:
   checks:
     name: Compile and test APK
     needs: [build, python-tests]
-    if: ${{ !cancelled() && (github.event_name != 'pull_request' || !github.event.pull_request.draft) && (github.event_name != 'push' || !contains(fromJSON('["ai-compatibility-history","ai-recovery-review-next","ai-version-integration-next","ai-chatgpt-exchange-next","ai-png-compose-integration-next","ai-integrated-ci-diagnostic-next","ai-device-validation-next","ai-independent-apk-verification-next"]'), github.ref_name) || contains(github.event.head_commit.message, '[build apk]')) }}
+    if: ${{ !cancelled() && (github.event_name != 'pull_request' || !github.event.pull_request.draft) && (github.event_name != 'push' || !contains(fromJSON('["ai-compatibility-history","ai-recovery-review-next","ai-version-integration-next","ai-chatgpt-exchange-next","ai-png-compose-integration-next","ai-integrated-ci-diagnostic-next","ai-device-validation-next","ai-independent-apk-verification-next","ai-credential-encryption-review-next"]'), github.ref_name) || contains(github.event.head_commit.message, '[build apk]')) }}
     runs-on: ubuntu-24.04
     timeout-minutes: 5
     steps:
