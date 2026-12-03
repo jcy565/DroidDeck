@@ -51,7 +51,12 @@ class IndependentBuildReadinessTest(unittest.TestCase):
     def test_failed_test_artifact_stays_diagnostic(self):
         step = self.workflow.split("      - name: Retain checked APK for failed test investigation\n", 1)[1].split("\n      #", 1)[0]
         self.assertIn(BRANCH, step)
-        self.assertIn("failure() && steps.unit-tests.outcome == 'failure'", step)
+        self.assertIn("failure()", step)
+        self.assertIn("steps.unit-tests.outcome == 'failure'", step)
+        self.assertIn("github.ref_name != 'ai-credential-encryption-review-next'", step)
+        for artifact in ('droiddeck-apk', 'droiddeck-packs'):
+            upload = self.workflow.split("name: " + artifact + "\n", 1)[0].rsplit("      - uses: actions/upload-artifact@v4", 1)[1]
+            self.assertIn("if: github.ref_name != 'ai-credential-encryption-review-next'", upload)
         self.assertIn("name: diagnostic-apk-tests-failed", step)
         self.assertIn("Check human authorship", self.workflow)
         self.assertIn("No private key in the tree", self.workflow)
