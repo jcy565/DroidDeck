@@ -1399,3 +1399,8 @@ Actual build 47303640590 at b66331369c07fe1b07e2cbb7a2f35439cd3e7cac completed s
 
 ### 2026-12-04 — User requests immediate APK build
 - Request full existing review-only APK build for 546059a820b9168c2aeb8f04ef79f795dd168ac6, including the default-disabled optional accessibility component. Previous full review run 47303640590 passed 9/9 required jobs and 4385 Android cases, but predates this change. Source check 47309381837 is in progress on the pinned source revision; do not cancel it. No runtime code change in this request commit. Existing workflow excludes APK upload/signing/distribution on this branch; all gates and quarantined hash restrictions remain in place. Owner release signing and device acceptance remain unverified. Quota unavailable.
+
+
+### 2026-12-04 — Latest full APK review completed
+- Run 47309562215 on c4a5b533b8eab70775aa6ba23b61727e6a2aa8da completed success. All nine required jobs passed; four distribution jobs skipped. Android job 144962514162 raw logs confirm BUILD SUCCESSFUL, 4385 observed/passed, clean_observed_reports=true and baseline_not_observed=[]. Source check 47309381837 also completed success. Listed artifacts: unit-test-results 15828659466, apk-inventory 15829730250; bytes not independently downloaded this turn. No installable APK uploaded under existing review-only policy.
+- Default-disabled optional accessibility component now covered by passing regression. Do not repeat full review build without a concrete release-input or source-change reason. Next requires authorized owner release candidate preparation and verification, owner-controlled release signing, and ordinary device acceptance. No private key access, distribution, installation, or relaxation of security holds. Quota unavailable.
