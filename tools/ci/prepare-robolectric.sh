@@ -81,7 +81,16 @@ prepare() (
   verified "$file" "$file.sha512"
 )
 
-for version in 9-robolectric-4913185-2-i7 13-robolectric-9030017-i7 14-robolectric-10818077-i7; do
+versions=(
+  8.0.0_r4-robolectric-r1-i7
+  9-robolectric-4913185-2-i7
+  10-robolectric-5803371-i7
+  11-robolectric-6757853-i7
+  12-robolectric-7732740-i7
+  13-robolectric-9030017-i7
+  14-robolectric-10818077-i7
+)
+for version in "${versions[@]}"; do
   for ext in pom jar; do
     prepare android-all-instrumented "$version" "$ext"
   done

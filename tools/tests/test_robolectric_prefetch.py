@@ -54,7 +54,14 @@ fi
             self.assertEqual(first.returncode, 0, first.stderr)
             requests = log.read_text().splitlines()
             versions = [("android-all-instrumented", version) for version in (
-                "9-robolectric-4913185-2-i7", "13-robolectric-9030017-i7", "14-robolectric-10818077-i7")]
+                "8.0.0_r4-robolectric-r1-i7",
+                "9-robolectric-4913185-2-i7",
+                "10-robolectric-5803371-i7",
+                "11-robolectric-6757853-i7",
+                "12-robolectric-7732740-i7",
+                "13-robolectric-9030017-i7",
+                "14-robolectric-10818077-i7",
+            )]
             versions.append(("nativeruntime-dist-compat", "1.0.18"))
             artifacts = [f"org/robolectric/{name}/{version}/{name}-{version}.{ext}"
                          for name, version in versions for ext in ("pom", "jar")]
