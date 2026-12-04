@@ -402,11 +402,14 @@ else
             exit 1
         fi
     done
-    rustup target add --toolchain stable aarch64-linux-android
+    rust_version=$(cat "${repo_root}/app/src/main/rust/stores/rust-toolchain.version")
+    cargo_ndk_version=$(cat "${repo_root}/app/src/main/rust/stores/cargo-ndk.version")
+    rustup toolchain install "$rust_version" --profile minimal --target aarch64-linux-android
     export CARGO_TARGET_DIR="${CARGO_TARGET_DIR:-${cache_dir}/stores-target}"
-    if ! command -v cargo-ndk >/dev/null 2>&1; then
-        cargo install cargo-ndk --locked
+    if [[ "$(rustup run "$rust_version" cargo ndk --version 2>/dev/null || true)" != "cargo-ndk $cargo_ndk_version" ]]; then
+        rustup run "$rust_version" cargo install cargo-ndk --version "=$cargo_ndk_version" --locked --force
     fi
+    test "$(rustup run "$rust_version" cargo ndk --version)" = "cargo-ndk $cargo_ndk_version"
 fi
 
 cd "${repo_root}"

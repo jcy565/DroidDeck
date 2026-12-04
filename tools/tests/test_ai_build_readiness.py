@@ -39,6 +39,22 @@ class IndependentBuildReadinessTest(unittest.TestCase):
         self.assertRegex(self.gradle, r"experimentalLocalAi = providers\.gradleProperty\('experimentalLocalAi'\)\.getOrElse\('false'\)")
         self.assertIn('applicationId "com.droiddeck.launcher.ai"', self.gradle)
 
+    def test_store_build_uses_reviewed_toolchain(self):
+        crate = ROOT / "app/src/main/rust/stores"
+        self.assertRegex((crate / "rust-toolchain.version").read_text().strip(), r"^\d+\.\d+\.\d+$")
+        self.assertRegex((crate / "cargo-ndk.version").read_text().strip(), r"^\d+\.\d+\.\d+$")
+        self.assertIn("storeRustVersion, 'cargo', 'ndk'", self.gradle)
+        self.assertIn("storeRustVersion, 'rustc'", self.gradle)
+        self.assertIn("storeCargoNdkVersion", self.gradle)
+        self.assertNotIn("'run', 'stable', 'cargo', 'ndk'", self.gradle)
+        self.assertIn("store-toolchain.txt", self.workflow)
+        self.assertIn('rustup run "$(cat rust-toolchain.version)" cargo test --locked', self.workflow)
+        local = (ROOT / "tools/build_local.sh").read_text(encoding="utf-8")
+        for name in ("rust-toolchain.version", "cargo-ndk.version"):
+            self.assertIn(name, local)
+            self.assertIn(name, self.workflow)
+            self.assertIn(name, self.gradle)
+
     def test_official_publish_guards_are_retained(self):
         for job in ("sign", "packs", "announce", "catalog"):
             block = re.search(rf"(?ms)^  {job}:\n(.*?)(?=^  [\w-]+:\n|\Z)", self.workflow)

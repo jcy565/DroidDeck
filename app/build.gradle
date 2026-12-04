@@ -350,6 +350,8 @@ tasks.configureEach { task ->
 
 def rustCrateDir = layout.projectDirectory.dir('src/main/rust/stores')
 def rustJniLibsDir = layout.buildDirectory.dir('rustJniLibs')
+def storeRustVersion = rustCrateDir.file('rust-toolchain.version').asFile.text.trim()
+def storeCargoNdkVersion = rustCrateDir.file('cargo-ndk.version').asFile.text.trim()
 def skipRust = (project.findProperty('skipRust')
     ?: localBuildOptions.getProperty('droiddeck.skipRust', 'false')).toString().toBoolean()
 def buildRustStores = tasks.register('buildRustStores', Exec) {
@@ -358,11 +360,12 @@ def buildRustStores = tasks.register('buildRustStores', Exec) {
     inputs.dir(rustCrateDir.dir('src'))
     inputs.dir(rustCrateDir.dir('vendor'))
     inputs.file(rustCrateDir.file('build.rs'))
-    inputs.files(rustCrateDir.file('Cargo.toml'), rustCrateDir.file('Cargo.lock'))
+    inputs.files(rustCrateDir.file('Cargo.toml'), rustCrateDir.file('Cargo.lock'),
+        rustCrateDir.file('rust-toolchain.version'), rustCrateDir.file('cargo-ndk.version'))
     inputs.property('ndkVersion', android.ndkVersion)
     if (!skipRust) inputs.property('rustToolchain', providers.exec {
         environment 'PATH', "${System.getProperty('user.home')}/.cargo/bin${File.pathSeparator}${System.getenv('PATH')}"
-        commandLine 'rustup', 'run', 'stable', 'rustc', '-Vv'
+        commandLine 'rustup', 'run', storeRustVersion, 'rustc', '-Vv'
     }.standardOutput.asText)
     outputs.dir(rustJniLibsDir)
     workingDir rustCrateDir
@@ -371,9 +374,19 @@ def buildRustStores = tasks.register('buildRustStores', Exec) {
     environment 'ANDROID_NDK_HOME', android.ndkDirectory.absolutePath
     environment 'CARGO_TERM_COLOR', 'never'
     if (!skipRust) environment 'RUSTC', providers.exec {
-        commandLine 'rustup', 'which', '--toolchain', 'stable', 'rustc'
+        commandLine 'rustup', 'which', '--toolchain', storeRustVersion, 'rustc'
     }.standardOutput.asText.get().trim()
-    commandLine 'rustup', 'run', 'stable', 'cargo', 'ndk', '--target', 'arm64-v8a', '--platform', '26',
+    if (!skipRust) inputs.property('cargoNdkTool', providers.exec {
+        environment 'PATH', "${cargoBin}${File.pathSeparator}${System.getenv('PATH')}"
+        commandLine 'rustup', 'run', storeRustVersion, 'cargo', 'ndk', '--version'
+    }.standardOutput.asText.map { output ->
+        def actual = output.trim()
+        if (actual != "cargo-ndk ${storeCargoNdkVersion}") {
+            throw new GradleException("Expected cargo-ndk ${storeCargoNdkVersion}; got ${actual}")
+        }
+        actual
+    })
+    commandLine 'rustup', 'run', storeRustVersion, 'cargo', 'ndk', '--target', 'arm64-v8a', '--platform', '26',
         '--output-dir', rustJniLibsDir.get().asFile.absolutePath,
         'build', '--release', '--locked'
 }
