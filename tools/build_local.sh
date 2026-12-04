@@ -504,24 +504,13 @@ grep -qi 'CN=Android, OU=Android, O=Android' <<<"${signature_output}" || {
     exit 1
 }
 
-signing_env=${DROIDDECK_SIGNING_ENV:-}
-if [[ -z "${signing_env}" ]]; then
-    for candidate in "${repo_root}/.signing.env" \
-            "$(dirname "$(git -C "${repo_root}" rev-parse --path-format=absolute --git-common-dir 2>/dev/null || echo .)")/.signing.env"; do
-        [[ -f "${candidate}" ]] && { signing_env=${candidate}; break; }
-    done
+# The independent AI fork must never load the upstream signing environment.
+# This output is a development input, not an approved release or install candidate.
+if [[ -n "${DROIDDECK_SIGNING_ENV:-}" ]]; then
+    echo "Independent AI builds do not use DROIDDECK_SIGNING_ENV or the upstream release key." >&2
+    exit 1
 fi
-if [[ -n "${signing_env}" ]]; then
-    echo "Signing with DroidDeck's key (${signing_env})"
-    (
-        set -a
-        cd "$(dirname "${signing_env}")"
-        . "${signing_env}"
-        set +a
-        BUILD_TOOLS="${build_tools}" "${repo_root}/tools/release/sign-apk.sh" "${apk}" standard "${apk}.release"
-    )
-    mv "${apk}.release" "${apk}"
-fi
+printf '%s\n' 'Development APK only: independent owner signing and approval are separate steps.'
 
 printf 'APK: %s\n' "${apk}"
 printf 'SHA-256: '
