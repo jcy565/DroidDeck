@@ -1357,3 +1357,7 @@ Added those four exact versions to the existing SHA512-verified prefetch and exp
 ### 2026-12-04 — Integrate verified audio staging and request full Android regression
 
 GitHub staging HEAD 80756b82fd58bf76df5f8c1ef505614067bf8a1e is seven commits ahead of review parent ad0bdef and zero behind. Build AAudio sink module run 47299439385 completed successfully and uploaded audio-sink-modules 15824096277. Integrate this tree into ai-credential-encryption-review-next and request the existing test-only full gate. Check all four previously missing Robolectric runtime downloads and compare final XML to the 4383-case baseline. Physical installation and owner signing remain pending. Quota unavailable.
+
+### 2026-12-04 — Support LOW_MEMORY rows emitted by DeviceReport
+
+Full workflow 47299886202 is validating integration b18fdc1. Kept it on that revision. On staging, recognize timestamped DeviceReport process/LOW_MEMORY/status rows alongside the existing session exit format. Report one finding for repeated records and keep exit time correlation guidance. Added focused cases for the actual row format, an unrelated description, a warning suffix and duplicate records. Enabled existing read-only game-file JVM regression on this staging branch. Validate before integration. No device result or signing change. Quota unavailable.

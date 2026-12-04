@@ -571,6 +571,18 @@ class GamePatchTest {
         assertTrue(combined.contains("메모리 부족 종료 기록"))
     }
 
+    @Test fun readsDeviceReportExitReasonFromItsOwnColumn() {
+        val prefix = "2026-12-04 17:19:08     com.droiddeck.launcher.ai:game  "
+        val row = prefix + "LOW_MEMORY  status=0"
+        val result = LocalGameAdvisor.diagnose("Recent process exits\n$row\nreason LOW_MEMORY")
+        assertEquals(1, result.lines().count { "메모리 부족 종료 기록" in it })
+        assertTrue(LocalGameAdvisor.diagnose(row).contains("메모리 부족 종료 기록"))
+        for (unrelated in listOf(prefix + "OTHER  status=0  previous LOW_MEMORY  status=0",
+                "reason LOW_MEMORY_WARNING", "LOW_MEMORY threshold")) {
+            assertFalse(LocalGameAdvisor.diagnose(unrelated).contains("메모리 부족 종료 기록"))
+        }
+    }
+
     @Test fun distinguishesAudioFailuresWithoutInferringMemoryFailure() {
         val report = LocalGameAdvisor.diagnose("AAUDIO_ERROR_DISCONNECTED\nAUDIOFOCUS_REQUEST_FAILED\nthe AAudio fallback failed too")
         assertTrue(report.contains("오디오 연결이 끊겼다는"))

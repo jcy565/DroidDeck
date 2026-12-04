@@ -1,7 +1,7 @@
 name: AI game file tests
 on:
   push:
-    branches: [ai-advisor-request-validation-next, ai-independent-apk-verification-next, ai-image-cancellation-staging-next, ai-image-encoding-staging-next, ai-glossary-staging-next, ai-performance-staging-next]
+    branches: [ai-store-toolchain-evidence-next, ai-advisor-request-validation-next, ai-independent-apk-verification-next, ai-image-cancellation-staging-next, ai-image-encoding-staging-next, ai-glossary-staging-next, ai-performance-staging-next]
     paths:
       - '.github/workflows/ai-game-file-tests.yml'
       - 'app/src/main/java/com/droiddeck/launcher/files/GameConfigPreview.kt'
