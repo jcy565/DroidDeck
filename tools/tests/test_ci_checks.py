@@ -71,13 +71,40 @@ class CiChecksTest(unittest.TestCase):
                       guard['run'])
         self.assertIn('python-tests', jobs['checks']['needs'])
 
-    def test_independent_jobs_wait_only_for_the_pinned_source(self):
+    def test_independent_prerequisites_and_owner_input_wait_for_required_checks(self):
         jobs = yaml.safe_load((ROOT / '.github/workflows/build.yml').read_text())['jobs']
-        for name in ('xbox', 'python-tests', 'components-runner'):
+        for name in ('xbox', 'python-tests', 'store-tests', 'components-runner'):
             self.assertEqual(jobs[name]['needs'], 'source')
         self.assertEqual(set(jobs['components']['needs']), {'source', 'components-runner'})
         self.assertEqual(jobs['build-runner']['needs'], ['components'])
-        self.assertEqual(set(jobs['build']['needs']), {'source', 'components', 'xbox', 'build-runner'})
+        # On this fork the build also prepares an explicitly requested unsigned owner
+        # input. Do not allow it to start before required host regressions complete.
+        self.assertEqual(set(jobs['build']['needs']),
+                         {'source', 'components', 'xbox', 'build-runner', 'python-tests', 'store-tests'})
+        self.assertEqual(jobs['store-tests']['continue-on-error'],
+                         "${{ github.ref_name != 'ai-credential-encryption-review-next' }}")
+        self.assertNotIn('always()', jobs['build']['if'])
+        steps = jobs['build']['steps']
+        prepare = next(s for s in steps if s.get('name') == 'Prepare non-installable owner signing input')
+        upload = next(s for s in steps if s.get('name') == 'Retain non-installable owner signing input')
+        unit = next(s for s in steps if s.get('id') == 'unit-tests')
+        summary = next(s for s in steps if s.get('id') == 'android-test-summary')
+        self.assertLess(steps.index(unit), steps.index(summary))
+        self.assertLess(steps.index(summary), steps.index(prepare))
+        self.assertLess(steps.index(prepare), steps.index(upload))
+        for step in (prepare, upload):
+            self.assertIn("github.ref_name == 'ai-credential-encryption-review-next'", step['if'])
+            self.assertIn('[owner signing input]', step['if'])
+            self.assertNotIn('always()', step['if'])
+            self.assertNotIn('continue-on-error', step)
+        self.assertIn('.clean_observed_reports', prepare['run'])
+        self.assertIn('.counts.failed == 0', prepare['run'])
+        self.assertIn('.counts.error == 0', prepare['run'])
+        self.assertIn('.counts.skipped == 0', prepare['run'])
+        self.assertIn('apksigner" verify', prepare['run'])
+        self.assertEqual(upload['with']['name'], 'owner-signing-input-unsigned')
+        ordinary = next(s for s in steps if s.get('id') == 'apk-upload')
+        self.assertEqual(ordinary['if'], "github.ref_name != 'ai-credential-encryption-review-next'")
 
     def test_dependency_update_errors_block_installation(self):
         with tempfile.TemporaryDirectory() as directory:
