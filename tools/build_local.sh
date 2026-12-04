@@ -319,12 +319,27 @@ done < <(grep -v '^#' "${repo_root}/tools/pipewire/packages.txt")
 
 pa_source=${DROIDDECK_PA13_SOURCE_DIR:-"${staging_dir}/pulseaudio-13.0"}
 if [[ -z "${DROIDDECK_PA13_SOURCE_DIR:-}" ]]; then
-    pa_tarball="${cache_dir}/pulseaudio-13.0.tar.gz"
-    if [[ ! -s "${pa_tarball}" ]] || ! tar -tzf "${pa_tarball}" >/dev/null 2>&1; then
-        curl -fsSL --retry 5 --retry-all-errors --connect-timeout 20 -o "${pa_tarball}.part" \
-            https://github.com/pulseaudio/pulseaudio/archive/refs/tags/v13.0.tar.gz
-        mv "${pa_tarball}.part" "${pa_tarball}"
+    pa_pin=$(python3 - "${repo_root}/tools/components/recipes.json" <<'PYTHON'
+import json
+import sys
+
+with open(sys.argv[1]) as registry:
+    source = json.load(registry)["pulseaudio-source"]["source"]
+print(source["sha256"], source["url"])
+PYTHON
+    )
+    read -r pa_sha pa_url <<< "${pa_pin}"
+    pa_tarball="${cache_dir}/${pa_sha}-pulseaudio-13.0.tar.gz"
+    if [[ ! -f "${pa_tarball}" ]]; then
+        downloaded=$(mktemp "${cache_dir}/pulseaudio.XXXXXXXX")
+        if ! curl -fsSL --retry 5 --retry-all-errors --connect-timeout 20 -o "${downloaded}" "${pa_url}" ||
+            ! printf '%s  %s\n' "${pa_sha}" "${downloaded}" | shasum -a 256 -c -; then
+            rm -f "${downloaded}"
+            exit 1
+        fi
+        mv "${downloaded}" "${pa_tarball}"
     fi
+    printf '%s  %s\n' "${pa_sha}" "${pa_tarball}" | shasum -a 256 -c -
     mkdir -p "${pa_source}"
     tar -xzf "${pa_tarball}" -C "${pa_source}" --strip-components=1
 fi
@@ -387,7 +402,7 @@ install -m755 "${sink_output}/module-aaudio-sink.so" \
     "${bundle_dir}/modules/arm64/module-aaudio-sink.so"
 install -m755 "${sink_output}/module-directaudio-native-sink.so" \
     "${bundle_dir}/modules/arm64/module-directaudio-native-sink.so"
-tar -cf - -C "${bundle_dir}" . | zstd -19 -T0 -c > "${staging_dir}/pulseaudio.tzst"
+python3 "${repo_root}/tools/aaudio-sink/pack.py" "${bundle_dir}" | zstd -19 -T1 -c > "${staging_dir}/pulseaudio.tzst"
 mkdir -p "${repo_root}/app/build/prepared-assets"
 mv "${staging_dir}/pulseaudio.tzst" "${repo_root}/app/build/prepared-assets/pulseaudio.tzst"
 

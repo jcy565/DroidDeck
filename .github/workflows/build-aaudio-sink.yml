@@ -15,9 +15,7 @@ jobs:
       - uses: actions/checkout@v4
       - name: PulseAudio 13.0 source
         run: |
-          set -euo pipefail
-          curl -fsSL -o pa.tar.gz https://github.com/pulseaudio/pulseaudio/archive/refs/tags/v13.0.tar.gz
-          mkdir -p pa13 && tar -xzf pa.tar.gz -C pa13 --strip-components=1
+          python3 tools/components/prepare.py pulseaudio-source
       - name: Build
         run: |
           set -euo pipefail
