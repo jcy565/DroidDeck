@@ -65,7 +65,9 @@ fi
             result = run()
             self.assertEqual(result.returncode, 0, result.stderr)
             repo = root / 'home/.m2/repository/org/robolectric'
-            self.assertEqual(len(list(repo.rglob('*.sha512'))), 8)
+            payloads = set(repo.rglob('*.pom')) | set(repo.rglob('*.jar'))
+            self.assertEqual({path.with_name(path.name + '.sha512') for path in payloads},
+                             set(repo.rglob('*.sha512')))
             for ext in ('pom', 'jar'):
                 f = repo / 'nativeruntime-dist-compat/1.0.18' / f'nativeruntime-dist-compat-1.0.18.{ext}'
                 self.assertEqual(hashlib.sha512(f.read_bytes()).hexdigest(),

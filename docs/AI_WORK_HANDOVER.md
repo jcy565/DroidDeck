@@ -1361,3 +1361,7 @@ GitHub staging HEAD 80756b82fd58bf76df5f8c1ef505614067bf8a1e is seven commits ah
 ### 2026-12-04 — Support LOW_MEMORY rows emitted by DeviceReport
 
 Full workflow 47299886202 is validating integration b18fdc1. Kept it on that revision. On staging, recognize timestamped DeviceReport process/LOW_MEMORY/status rows alongside the existing session exit format. Report one finding for repeated records and keep exit time correlation guidance. Added focused cases for the actual row format, an unrelated description, a warning suffix and duplicate records. Enabled existing read-only game-file JVM regression on this staging branch. Validate before integration. No device result or signing change. Quota unavailable.
+
+### 2026-12-04 — Advisor JVM evidence and Robolectric fixture repair
+
+Staging 8cbea36 passed game-file run 47300166875, job 144929426776, with 147 JVM tests. In integration run 47299886202 the Python job 144928643067 failed one stale assertion: the second prefetch fixture still expected eight checksum files after four SDKs were added (16 actual). Changed that assertion to compare every POM/JAR to its exact checksum sidecar; the companion fixture continues to verify the explicit coordinates and request order. Both fixtures passed locally including offline reuse, mirror checksum validation and cache repair. The Android build is independent of this Python job; review its actual result before starting another full gate. No owner signing or device installation.
