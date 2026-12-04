@@ -5,6 +5,7 @@ on:
     paths:
       - '.github/workflows/ai-android-source-check.yml'
       - 'tools/ci/gradle-rate-limit-retry.sh'
+      - 'tools/ci/test_gradle_rate_limit_retry.py'
       - 'app/build.gradle'
       - 'app/src/main/java/com/droiddeck/launcher/runtime/DeviceControlsComponent.kt'
       - 'app/src/test/java/com/droiddeck/launcher/runtime/DeviceControlsComponentTest.kt'
@@ -103,6 +104,8 @@ jobs:
       - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
         with:
           persist-credentials: false
+      - name: Test bounded dependency rate-limit retry
+        run: python3 -m unittest discover -s tools/ci -p test_gradle_rate_limit_retry.py -v
       - name: Test read-only packaging evidence with fixtures
         run: python3 -m unittest discover -s tools/ci -p test_syncthing_packaging_evidence.py -v
       - name: Restore reviewed pack inputs for Gradle configuration
