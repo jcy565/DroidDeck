@@ -34,6 +34,11 @@ internal object GamePatchStore {
         return file
     }
 
+    fun isDeviceReportName(file: File): Boolean = file.name.equals("device.txt", ignoreCase = true)
+
+    fun readDiagnosticFile(file: File): ByteArray =
+        if (isDeviceReportName(file)) readTarget(file) else readLog(file)
+
     fun readLog(file: File): ByteArray {
         require(file.extension.equals("log", true) && Files.isRegularFile(file.toPath(), NOFOLLOW_LINKS))
         return read(file)

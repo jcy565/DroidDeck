@@ -38,6 +38,7 @@ internal fun GamePatchDialog(file: File, onDismiss: () -> Unit) {
     val root = file.parentFile!!
     val config = file.extension.lowercase() in setOf("ini", "cfg")
     val log = file.extension.equals("log", true)
+    val localLogAnalysis = log || GamePatchStore.isDeviceReportName(file)
     val translationTable = file.extension.lowercase() in setOf("tsv", "csv", "json")
     var section by remember(file) { mutableStateOf("") }
     var key by remember(file) { mutableStateOf("") }
@@ -486,18 +487,18 @@ internal fun GamePatchDialog(file: File, onDismiss: () -> Unit) {
                     message = "변경 전후 값을 확인하세요."
                 } }) { Text("설정 미리보기") }
             }
-            if (config || log) {
+            if (config || localLogAnalysis) {
                 OutlinedTextField(command, { command = it; preview = null }, enabled = !busy, singleLine = true,
-                    label = { Text(if (log) "예: 검은 화면 원인 분석" else "예: 720p, 900p 균형, 배터리 30 FPS") })
+                    label = { Text(if (localLogAnalysis) "예: 검은 화면 원인 분석" else "예: 720p, 900p 균형, 배터리 30 FPS") })
                 TextButton(enabled = !busy, onClick = { runAction {
                     preview = null
                     val input = command.trim()
-                    if (log && (input.isEmpty() || listOf("분석", "오류", "검은", "원인").any { it in input })) {
+                    if (localLogAnalysis && (input.isEmpty() || listOf("분석", "오류", "검은", "원인").any { it in input })) {
                         message = withContext(Dispatchers.IO) {
                             if (!GameplayBudget.allowsOptionalAnalysis(context)) {
                                 "게임 실행 중이거나 메모리 상태가 충분하지 않아 로그 분석을 보류합니다. 세션 종료 후 다시 시도하세요."
                             } else {
-                                val bytes = GamePatchStore.readLog(file)
+                                val bytes = GamePatchStore.readDiagnosticFile(file)
                                 if (!GameplayBudget.allowsOptionalAnalysis(context)) {
                                     "실행 상태 또는 메모리 상태가 변경되어 분석을 보류합니다."
                                 } else LocalGameAdvisor.diagnose(LocalGameAdvisor.decode(bytes))
@@ -514,7 +515,7 @@ internal fun GamePatchDialog(file: File, onDismiss: () -> Unit) {
                         }
                         message = "설정 한 그룹의 비교 계획입니다. 적용 후 같은 장면에서 측정하세요."
                     } else message = "이 파일에서 지원하는 명령 예시를 확인하세요."
-                } }) { Text(if (log) "로그 분석" else "최적화 계획") }
+                } }) { Text(if (localLogAnalysis) "로그 분석" else "최적화 계획") }
             }
             if (config) {
                 Text("간단한 설정형 모드: 모드: Speed=1.5 (실제 존재하는 키만 지원)")
