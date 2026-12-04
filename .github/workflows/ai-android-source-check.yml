@@ -4,6 +4,7 @@ on:
     branches: [ai-independent-apk-verification-next, ai-folder-analysis-budget-next, ai-legacy-log-integrity-next, ai-memory-snapshot-validation-next, ai-security-review-20261202, ai-credential-encryption-review-next]
     paths:
       - '.github/workflows/ai-android-source-check.yml'
+      - 'tools/ci/gradle-rate-limit-retry.sh'
       - 'app/build.gradle'
       - 'app/src/main/java/com/droiddeck/launcher/runtime/DeviceControlsComponent.kt'
       - 'app/src/test/java/com/droiddeck/launcher/runtime/DeviceControlsComponentTest.kt'
@@ -115,7 +116,7 @@ jobs:
           unzip -q "$RUNNER_TEMP/packs.zip" -d app/build/packs
       - name: Compile standard AI screens and OCR integration
         run: |
-          ./gradlew :app:compileReleaseKotlin --console=plain --max-workers=2 \
+          bash tools/ci/gradle-rate-limit-retry.sh ./gradlew :app:compileReleaseKotlin --console=plain --max-workers=2 \
             -PexperimentalImageOcr=true -PskipRust=true -x :app:buildVkBridgeServer
       - name: Prepare verified Robolectric test dependencies
         run: |
