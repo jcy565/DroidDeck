@@ -1,6 +1,11 @@
 #!/usr/bin/env bash
 set -euo pipefail
 
+if [[ -n "${DROIDDECK_SIGNING_ENV:-}" ]]; then
+    echo "Independent AI builds do not use DROIDDECK_SIGNING_ENV or the upstream release key." >&2
+    exit 1
+fi
+
 repo_root=$(CDPATH= cd -- "$(dirname -- "${BASH_SOURCE[0]}")/.." && pwd)
 if tree_status=$(git -C "${repo_root}" status --porcelain 2>/dev/null); then
     if [[ -n "${tree_status}" ]]; then
@@ -506,10 +511,6 @@ grep -qi 'CN=Android, OU=Android, O=Android' <<<"${signature_output}" || {
 
 # The independent AI fork must never load the upstream signing environment.
 # This output is a development input, not an approved release or install candidate.
-if [[ -n "${DROIDDECK_SIGNING_ENV:-}" ]]; then
-    echo "Independent AI builds do not use DROIDDECK_SIGNING_ENV or the upstream release key." >&2
-    exit 1
-fi
 printf '%s\n' 'Development APK only: independent owner signing and approval are separate steps.'
 
 printf 'APK: %s\n' "${apk}"
