@@ -340,7 +340,7 @@ jobs:
       RUNNER_STATUS_TOKEN: ${{ secrets.RUNNER_STATUS_TOKEN }}
 
   build:
-    needs: [source, components, xbox, build-runner]
+    needs: [source, components, xbox, build-runner, python-tests, store-tests]
     name: Compile APK and Android tests
     env:
       ORG_GRADLE_PROJECT_experimentalImageOcr: ${{ contains(fromJSON('["ai-chatgpt-exchange-next","ai-png-compose-integration-next","ai-integrated-ci-diagnostic-next","ai-device-validation-next","ai-independent-apk-verification-next","ai-credential-encryption-review-next"]'), github.ref_name) && 'true' || 'false' }}
@@ -917,6 +917,51 @@ jobs:
           if-no-files-found: ignore
           retention-days: 14
 
+      # Explicitly requested owner input is unsigned and non-installable.
+      # Do not export the test-key APK or publish a release from this branch.
+      - name: Prepare non-installable owner signing input
+        if: github.ref_name == 'ai-credential-encryption-review-next' && github.event_name == 'push' && contains(github.event.head_commit.message, '[owner signing input]')
+        run: |
+          set -euo pipefail
+          jq -e '.gradle_outcome == "success" and .clean_observed_reports and (.baseline_not_observed | length == 0) and (.baseline_skipped_or_ambiguous | length == 0) and .counts.failed == 0 and .counts.error == 0 and .counts.skipped == 0' app/build/android-test-summary.json
+          python3 tools/ci/test_prepare_owner_signing_input.py
+          sha256sum -c app/build/apk-inventory/apk-sha256.txt
+          test "$(cat app/build/apk-inventory/source-commit.txt)" = "$GITHUB_SHA"
+          apk=app/build/outputs/apk/release/app-release.apk
+          reviewed_sha=$(sha256sum "$apk" | cut -d' ' -f1)
+          tools=$(find "$ANDROID_HOME/build-tools" -name apksigner | sort -V | tail -1 | xargs dirname)
+          output=app/build/owner-signing-input
+          mkdir "$output"
+          python3 tools/ci/prepare_owner_signing_input.py "$apk" "$RUNNER_TEMP/owner-unaligned.apk" "$reviewed_sha"
+          "$tools/zipalign" -p -f 4 "$RUNNER_TEMP/owner-unaligned.apk" "$output/DroidDeck-AI-unsigned.apk"
+          "$tools/zipalign" -c -p 4 "$output/DroidDeck-AI-unsigned.apk"
+          "$tools/aapt" dump permissions "$output/DroidDeck-AI-unsigned.apk" > "$output/permissions.txt"
+          cmp "$output/permissions.txt" app/build/apk-inventory/app-release.apk.permissions.txt
+          if "$tools/apksigner" verify "$output/DroidDeck-AI-unsigned.apk"; then
+            echo "::error::Owner input must not be installable or signed"
+            exit 1
+          fi
+          PYTHONPATH=tools/ci python3 - "$apk" "$output/DroidDeck-AI-unsigned.apk" <<'PY'
+          import sys
+          from prepare_owner_signing_input import payload, inventory
+          if payload(sys.argv[1]) != inventory(sys.argv[2]):
+              raise SystemExit("Aligned unsigned payload differs from tested APK")
+          PY
+          cp app/build/apk-inventory/source-commit.txt "$output/"
+          printf '%s\n' "$reviewed_sha" > "$output/reviewed-signed-sha256.txt"
+          (cd "$output"; sha256sum DroidDeck-AI-unsigned.apk > SHA256SUMS)
+          printf '%s\n' 'Unsigned signing input only. Not approved for installation or distribution.' > "$output/STATUS.txt"
+
+      - name: Retain non-installable owner signing input
+        if: github.ref_name == 'ai-credential-encryption-review-next' && github.event_name == 'push' && contains(github.event.head_commit.message, '[owner signing input]')
+        uses: actions/upload-artifact@v4
+        with:
+          name: owner-signing-input-unsigned
+          path: app/build/owner-signing-input/
+          if-no-files-found: error
+          retention-days: 7
+          compression-level: 0
+
       # Review-only branch preserves audit reports, not installable APKs.
       # Recheck integrated build after CI regression expectations are updated.
       - uses: actions/upload-artifact@v4
@@ -957,7 +1002,7 @@ jobs:
     if: ${{ github.event_name != 'pull_request' || !github.event.pull_request.draft }}
     runs-on: ubuntu-24.04
     timeout-minutes: 15
-    continue-on-error: true
+    continue-on-error: ${{ github.ref_name != 'ai-credential-encryption-review-next' }}
     permissions:
       contents: read
       actions: read
