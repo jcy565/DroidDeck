@@ -29,7 +29,7 @@ class SteamIntegrationShortcutsTest {
         Settings.Secure.putString(context.contentResolver, Settings.Secure.ENABLED_ACCESSIBILITY_SERVICES, value)
 
     @Test fun theShortcutsServiceIsHiddenUntilChosen() {
-        assertTrue(listed())
+        assertFalse(listed())
         assertFalse(SteamIntegration.shortcutsChosen(context))
         SteamIntegration.syncShortcutsListing(context)
         assertFalse(listed())
@@ -68,6 +68,7 @@ class SteamIntegrationShortcutsTest {
         val replaced = Intent(Intent.ACTION_MY_PACKAGE_REPLACED).setPackage(context.packageName)
         assertTrue(context.packageManager.queryBroadcastReceivers(replaced, 0)
             .any { it.activityInfo.name == ShortcutsListingReceiver::class.java.name })
+        SteamIntegration.setShortcutsListed(context, true)
         assertTrue(listed())
         ShortcutsListingReceiver().onReceive(context, replaced)
         assertFalse(listed())
@@ -81,12 +82,14 @@ class SteamIntegrationShortcutsTest {
     }
 
     @Test fun otherBroadcastsChangeNothing() {
+        SteamIntegration.setShortcutsListed(context, true)
         ShortcutsListingReceiver().onReceive(context, Intent(Intent.ACTION_BOOT_COMPLETED))
         assertTrue(listed())
     }
 
     @Test fun turningTheServiceOffInSettingsHidesItAtOnce() {
         choose(service.flattenToString())
+        SteamIntegration.syncShortcutsListing(context)
         val running = org.robolectric.Robolectric.buildService(HomeButtonService::class.java).create().get()
         running.onUnbind(null)
         assertTrue(listed())
