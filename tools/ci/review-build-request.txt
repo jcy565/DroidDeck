@@ -1,0 +1,4 @@
+Request: full review-only APK build
+Source: 546059a820b9168c2aeb8f04ef79f795dd168ac6
+Date: 2026-12-04
+No change to release gates or distribution settings.
