@@ -19,6 +19,7 @@ import com.droiddeck.launcher.core.SessionPart
 import com.droiddeck.launcher.R
 import java.io.File
 import java.nio.file.Files
+import java.nio.file.LinkOption
 import java.nio.file.StandardCopyOption
 import org.json.JSONObject
 import kotlin.math.roundToInt
@@ -121,8 +122,7 @@ class DeviceControlsComponent(context: Context, root: File, private val activity
             val claimed = File(directory, "$name.processing")
             try {
                 Files.move(file.toPath(), claimed.toPath(), StandardCopyOption.REPLACE_EXISTING, StandardCopyOption.ATOMIC_MOVE)
-                if (claimed.length() > 64) continue
-                val text = claimed.readText().trim()
+                val text = readRequest(claimed) ?: continue
                 when (name) {
                     "brightness.request" -> text.toFloatOrNull()?.takeIf { it.isFinite() && it in 0f..1f }?.let(::brightness)
                     "volume.request" -> text.toIntOrNull()?.let {
@@ -140,6 +140,24 @@ class DeviceControlsComponent(context: Context, root: File, private val activity
                 publish(force = true)
                 claimed.delete()
             }
+        }
+    }
+
+    private fun readRequest(file: File): String? {
+        val path = file.toPath()
+        if (!Files.isRegularFile(path, LinkOption.NOFOLLOW_LINKS)) return null
+        // Check the actual bytes read, not a size snapshot taken before opening.
+        val buffer = ByteArray(MAX_REQUEST_BYTES + 1)
+        Files.newInputStream(path, LinkOption.NOFOLLOW_LINKS).use { input ->
+            var count = 0
+            while (count < buffer.size) {
+                val read = input.read(buffer, count, buffer.size - count)
+                if (read < 0) break
+                if (read == 0) return null
+                count += read
+            }
+            if (count > MAX_REQUEST_BYTES) return null
+            return String(buffer, 0, count, Charsets.UTF_8).trim()
         }
     }
 
@@ -188,6 +206,7 @@ class DeviceControlsComponent(context: Context, root: File, private val activity
     }
 
     companion object {
+        private const val MAX_REQUEST_BYTES = 64
         private const val TAG = "DeviceControls"
         private const val VOLUME_CHANGED_ACTION = "android.media.VOLUME_CHANGED_ACTION"
         private const val STREAM_MUTE_CHANGED_ACTION = "android.media.STREAM_MUTE_CHANGED_ACTION"

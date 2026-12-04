@@ -7,6 +7,7 @@ import android.media.AudioManager
 import android.os.Looper
 import android.provider.Settings
 import java.io.File
+import java.nio.file.Files
 import java.time.Duration
 import org.json.JSONObject
 import org.junit.After
@@ -161,6 +162,24 @@ class DeviceControlsComponentTest {
         shadowOf(Looper.getMainLooper()).idleFor(Duration.ofSeconds(5))
         request("brightness", "0.8")
         assertNull(shadowOf(context).nextStartedActivity)
+    }
+
+    @Test fun symbolicLinkRequestDoesNotApplyOrModifyItsTarget() {
+        val target = File(tmp.newFolder(), "target").apply { writeText("0.75") }
+        Files.createSymbolicLink(File(directory, "brightness.request").toPath(), target.toPath())
+        tick()
+        assertEquals(128, Settings.System.getInt(context.contentResolver, Settings.System.SCREEN_BRIGHTNESS))
+        assertEquals("0.75", target.readText())
+        assertFalse(File(directory, "brightness.request.processing").exists())
+        request("brightness", "0.25")
+        assertEquals(65, Settings.System.getInt(context.contentResolver, Settings.System.SCREEN_BRIGHTNESS))
+    }
+
+    @Test fun actualRequestByteLimitRejectsOneExtraByte() {
+        request("brightness", "0.75" + " ".repeat(61))
+        assertEquals(128, Settings.System.getInt(context.contentResolver, Settings.System.SCREEN_BRIGHTNESS))
+        request("brightness", "0.75" + " ".repeat(60))
+        assertEquals(192, Settings.System.getInt(context.contentResolver, Settings.System.SCREEN_BRIGHTNESS))
     }
 
     @Test fun oversizedRequestsAreDiscardedAndDoNotBlockLaterCommands() {
