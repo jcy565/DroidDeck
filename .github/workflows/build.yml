@@ -209,12 +209,12 @@ jobs:
             !app/src/main/assets/linuxfs/x86_64/libwebkitinput.so
           key: runtime-v9-${{ steps.plan.outputs.runtime }}
 
-      - name: Cache PulseAudio 13.0 source
+      - name: Cache PulseAudio 13.0 source archive
         id: pa-src
         uses: actions/cache@v4
         with:
-          path: pa13
-          key: pulseaudio-src-${{ steps.plan.outputs.pulseaudio-source }}
+          path: pa-source-cache/pa.tar.gz
+          key: pulseaudio-archive-v1-${{ steps.plan.outputs.pulseaudio-source }}
       - name: Cache proot
         id: proot
         uses: actions/cache@v4
@@ -271,8 +271,7 @@ jobs:
       - name: Bundle the droiddeck-esync packs
         run: python3 tools/components/prepare.py esync
 
-      - name: Fetch PulseAudio 13.0 source
-        if: steps.pa-src.outputs.cache-hit != 'true'
+      - name: Verify and extract pinned PulseAudio 13.0 source
         run: python3 tools/components/prepare.py pulseaudio-source
 
       - name: Fetch DirectAudio (tools/directaudio/release.env)
