@@ -5,6 +5,8 @@ on:
     paths:
       - '.github/workflows/ai-android-source-check.yml'
       - 'app/build.gradle'
+      - 'app/src/main/java/com/droiddeck/launcher/runtime/DeviceControlsComponent.kt'
+      - 'app/src/test/java/com/droiddeck/launcher/runtime/DeviceControlsComponentTest.kt'
       - 'app/src/main/java/com/droiddeck/launcher/frontend/Library.kt'
       - 'app/src/main/java/com/droiddeck/launcher/frontend/GameFileSync.kt'
       - 'app/src/main/java/com/droiddeck/launcher/frontend/GameFiles.kt'
@@ -123,6 +125,7 @@ jobs:
         run: |
           ./gradlew :app:testReleaseUnitTest --console=plain --max-workers=2 --stacktrace -Drobolectric.logging.enabled=true \
             -PexperimentalImageOcr=true -PskipRust=true -x :app:buildVkBridgeServer \
+            --tests 'com.droiddeck.launcher.runtime.DeviceControlsComponentTest' \
             --tests 'com.droiddeck.launcher.frontend.GameFileSyncTest' \
             --tests 'com.droiddeck.launcher.frontend.LibraryArchTest' \
             --tests 'com.droiddeck.launcher.frontend.GameFilesTest' \

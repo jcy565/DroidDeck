@@ -88,6 +88,22 @@ class DeviceControlsComponentTest {
         assertEquals(192, Settings.System.getInt(context.contentResolver, Settings.System.SCREEN_BRIGHTNESS))
     }
 
+    @Test fun brightnessPermissionRevocationDoesNotReplayDeniedRequestAfterRegrant() {
+        request("brightness", "0.5")
+        val allowedLevel = Settings.System.getInt(context.contentResolver, Settings.System.SCREEN_BRIGHTNESS)
+        assertEquals(128, allowedLevel)
+        WriteSettingsShadow.writable = false
+        request("brightness", "0.9")
+        assertEquals(allowedLevel, Settings.System.getInt(context.contentResolver, Settings.System.SCREEN_BRIGHTNESS))
+        assertFalse(JSONObject(File(directory, "state.json").readText()).getBoolean("brightnessWritable"))
+        WriteSettingsShadow.writable = true
+        tick()
+        assertEquals(allowedLevel, Settings.System.getInt(context.contentResolver, Settings.System.SCREEN_BRIGHTNESS))
+        assertTrue(JSONObject(File(directory, "state.json").readText()).getBoolean("brightnessWritable"))
+        request("brightness", "0.25")
+        assertEquals(65, Settings.System.getInt(context.contentResolver, Settings.System.SCREEN_BRIGHTNESS))
+    }
+
     @Test fun brightnessIsBoundedAndExternalChangesAreReadBack() {
         for (invalid in listOf("NaN", "Infinity", "-0.1", "1.1")) request("brightness", invalid)
         assertEquals(128, Settings.System.getInt(context.contentResolver, Settings.System.SCREEN_BRIGHTNESS))
