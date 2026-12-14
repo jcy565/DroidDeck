@@ -1,6 +1,7 @@
 #include <jni.h>
 #include <llama.h>
 #include <algorithm>
+#include <chrono>
 #include <memory>
 #include <mutex>
 #include <stdexcept>
@@ -23,6 +24,8 @@ std::string read_bytes(JNIEnv* env, jbyteArray bytes) {
 std::string infer(const std::string& path, const std::string& prompt) {
     std::lock_guard<std::mutex> lock(inference_mutex);
     std::call_once(backend_once, [] { llama_backend_init(); });
+    using Clock = std::chrono::steady_clock;
+    auto deadline = Clock::now() + std::chrono::seconds(120);
     auto mp = llama_model_default_params();
     mp.n_gpu_layers = 0;
     std::unique_ptr<llama_model, decltype(&llama_model_free)> model(
@@ -46,6 +49,9 @@ std::string infer(const std::string& path, const std::string& prompt) {
     std::unique_ptr<llama_context, decltype(&llama_free)> ctx(
         llama_init_from_model(model.get(), cp), llama_free);
     if (!ctx) throw std::runtime_error("Cannot initialize inference context");
+    llama_set_abort_callback(ctx.get(), [](void* data) -> bool {
+        return Clock::now() >= *static_cast<Clock::time_point*>(data);
+    }, &deadline);
     std::unique_ptr<llama_sampler, decltype(&llama_sampler_free)> sampler(
         llama_sampler_chain_init(llama_sampler_chain_default_params()), llama_sampler_free);
     if (!sampler) throw std::runtime_error("Cannot initialize sampler");
@@ -59,6 +65,7 @@ std::string infer(const std::string& path, const std::string& prompt) {
 
     std::string result;
     for (int i = 0; i < max_output; ++i) {
+        if (Clock::now() >= deadline) throw std::runtime_error("Offline inference timed out");
         llama_token token = llama_sampler_sample(sampler.get(), ctx.get(), -1);
         if (llama_vocab_is_eog(vocab, token)) break;
         char small[256];
@@ -74,6 +81,7 @@ std::string infer(const std::string& path, const std::string& prompt) {
         if (llama_decode(ctx.get(), llama_batch_get_one(&token, 1)) != 0)
             throw std::runtime_error("Generation failed");
     }
+    if (Clock::now() >= deadline) throw std::runtime_error("Offline inference timed out");
     return result;
 }
 }
