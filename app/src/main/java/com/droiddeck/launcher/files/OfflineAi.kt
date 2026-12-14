@@ -1,6 +1,8 @@
 package com.droiddeck.launcher.files
 
 import android.content.Context
+import android.app.ActivityManager
+import com.droiddeck.launcher.session.SessionState
 import java.io.File
 import java.security.MessageDigest
 
@@ -33,6 +35,7 @@ internal object OfflineAi {
             }
             check(target.delete()) { "손상된 AI 모델을 제거할 수 없습니다." }
         }
+        check(dir.usableSpace >= 512L * 1024 * 1024) { "내장 AI 모델 저장 공간이 부족합니다." }
         val part = File.createTempFile("model-", ".part", dir)
         try {
             val digest = MessageDigest.getInstance("SHA-256")
@@ -76,6 +79,11 @@ internal object OfflineAi {
     @Synchronized
     fun analyze(context: Context, question: String, excerpt: String, translation: Boolean = false): String {
         require(question.isNotBlank())
+        val manager = context.getSystemService(Context.ACTIVITY_SERVICE) as ActivityManager
+        val memory = ActivityManager.MemoryInfo().also { manager.getMemoryInfo(it) }
+        check(!SessionState.running && !memory.lowMemory && memory.availMem >= 1024L * 1024 * 1024) {
+            "게임 실행 중이거나 여유 메모리가 부족하여 내장 AI를 시작하지 않았습니다."
+        }
         check(available(context)) { "이 APK에는 내장 AI 모델이 없습니다." }
         try {
             System.loadLibrary("droiddeck_offline_ai")
