@@ -17,6 +17,7 @@ internal fun GameAiPanel(title: String, root: File, sessionRunning: Boolean) {
     var local by remember { mutableStateOf<String?>(null) }
     var cloud by remember { mutableStateOf<String?>(null) }
     var studio by remember { mutableStateOf<String?>(null) }
+    var modStudio by remember { mutableStateOf<String?>(null) }
     LaunchedEffect(root, scan) {
         if (scan == 0) return@LaunchedEffect
         report = null
@@ -29,6 +30,7 @@ internal fun GameAiPanel(title: String, root: File, sessionRunning: Boolean) {
     Column {
         Text(title, style = MaterialTheme.typography.titleMedium)
         Text(if (sessionRunning) "DroidDeck 게임 세션 실행 중" else "DroidDeck 게임 세션 중지됨")
+        AiModelPanel(sessionRunning)
         val data = report
         if (data == null && message.isEmpty() && scan != 0) {
             Text("설정과 로그를 찾는 중…")
@@ -47,6 +49,7 @@ internal fun GameAiPanel(title: String, root: File, sessionRunning: Boolean) {
                             Text(if (path.endsWith(".log", true)) "오류 진단" else "최적화 · 변경 복원")
                         }
                         TextButton(onClick = { cloud = path }) { Text("AI에 질문하기") }
+                        if (ModStudio.supports(path)) TextButton(enabled = !sessionRunning, onClick = { modStudio = path }) { Text("AI 모드 제작") }
                     }
                 }
             }
@@ -56,4 +59,5 @@ internal fun GameAiPanel(title: String, root: File, sessionRunning: Boolean) {
     local?.let { GamePatchDialog(root, it) { local = null } }
     cloud?.let { AiFileAdvisorDialog(File(root, it), root) { cloud = null } }
     studio?.let { KoreanPatchDialog(root, it) { studio = null } }
+    modStudio?.let { ModStudioDialog(root, it) { modStudio = null } }
 }
