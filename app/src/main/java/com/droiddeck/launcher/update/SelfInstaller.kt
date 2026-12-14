@@ -27,6 +27,13 @@ object SelfInstaller {
         Intent(Settings.ACTION_MANAGE_UNKNOWN_APP_SOURCES, Uri.parse("package:${context.packageName}"))
 
     fun download(context: Context, apk: AppUpdates.Apk, progress: (Int) -> Unit): File {
+        if (!AppUpdates.validAsset(apk.name, apk.url) ||
+            !AppUpdates.validSigner(BuildConfig.RELEASE_SIGNER, listOf(apk.signerSha256)) ||
+            apk.packageName != context.packageName || apk.size <= 0 ||
+            !Regex("^[0-9a-fA-F]{64}$").matches(apk.sha256) ||
+            apk.versionCode < BuildConfig.VERSION_CODE) {
+            throw IOException(context.getString(R.string.selfinst_metadata_signer))
+        }
         val dir = File(context.cacheDir, "updates")
         dir.listFiles()?.forEach { if (it.name != apk.name) FileUtils.delete(it) }
         dir.mkdirs()
@@ -77,7 +84,7 @@ object SelfInstaller {
 
         val digests = archiveSignerDigests(info)
         if (digests.isEmpty()) throw IOException(context.getString(R.string.selfinst_no_signing))
-        if (digests.none { it.equals(BuildConfig.RELEASE_SIGNER, ignoreCase = true) }) {
+        if (!AppUpdates.validSigner(BuildConfig.RELEASE_SIGNER, digests)) {
             throw IOException(context.getString(R.string.selfinst_wrong_signer))
         }
     }
