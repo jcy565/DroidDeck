@@ -493,6 +493,7 @@ class SessionService : Service() {
                 SessionState.steamClientArch = null
                 SessionState.gameZoom = 1.0f
                 SessionState.running = true
+                com.droiddeck.launcher.files.OfflineAi.cancelForGame()
                 // where the generation is taken: an older generation's startup thread can no longer clear a newer session's record
                 com.droiddeck.launcher.gpu.VkBridgeComponent.newSession()
                 ++sessionGen
@@ -522,6 +523,11 @@ class SessionService : Service() {
         }
         acquireLocks()
         Thread({
+            if (!com.droiddeck.launcher.files.OfflineAi.awaitIdle(15_000)) {
+                failSession(gen, "AI_BUSY", "Local AI is still releasing memory. Try launching again.", -1)
+                stopSession(-1, gen)
+                return@Thread
+            }
             OrphanReaper.reap("session starting")
             ProtonExtras.awaitReplacement(120_000)
             runSession(gen, launchSteamUrl, frontendSteamGame)
