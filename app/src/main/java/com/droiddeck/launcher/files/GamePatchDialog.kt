@@ -19,7 +19,7 @@ import kotlinx.coroutines.withContext
 import java.io.File
 
 @Composable
-internal fun GamePatchDialog(root: File, relative: String, onDismiss: () -> Unit) {
+internal fun GamePatchDialog(root: File, relative: String, initialCommand: String = "", onDismiss: () -> Unit) {
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
     val backups = File(context.filesDir, "game-patch-backups")
@@ -29,7 +29,7 @@ internal fun GamePatchDialog(root: File, relative: String, onDismiss: () -> Unit
     var section by remember(file) { mutableStateOf("") }
     var key by remember(file) { mutableStateOf("") }
     var value by remember(file) { mutableStateOf("") }
-    var command by remember(file) { mutableStateOf("") }
+    var command by remember(file, initialCommand) { mutableStateOf(initialCommand) }
     var preview by remember(file) { mutableStateOf<GameConfigPreview.Preview?>(null) }
     var message by remember(file) { mutableStateOf("") }
     var busy by remember(file) { mutableStateOf(false) }
