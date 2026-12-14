@@ -1,0 +1,101 @@
+package com.droiddeck.launcher.files
+
+import android.content.Context
+import java.io.File
+import java.io.FileOutputStream
+import java.net.HttpURLConnection
+import java.net.URL
+import java.security.MessageDigest
+import com.droiddeck.launcher.session.SessionState
+
+/** Optional, pinned model downloaded only by explicit user action. No prompts are transmitted. */
+internal object HighQualityAiModel {
+    const val NAME = "Qwen3.5 4B Q4_K_M"
+    const val SIZE = 3032091584L
+    const val SHA = "217002fa8008ef4fc6d548353a3aebef055a96e6ff8e0e2c0953ef8254a89c14"
+    private const val URL_STRING = "https://huggingface.co/ggml-org/Qwen3.5-4B-GGUF/resolve/8d43d974efc48399cb58957ad49c8b26bf5a109c/Qwen3.5-4B-Q4_K_M.gguf"
+    private fun directory(context: Context) = File(context.noBackupFilesDir, "offline-ai")
+    private fun target(context: Context) = File(directory(context), "$SHA.gguf")
+    @Volatile private var verified = false
+
+    fun installed(context: Context): Boolean = target(context).let { it.isFile && it.length() == SIZE }
+    private fun hex(digest: ByteArray) = digest.joinToString("") { "%02x".format(it.toInt() and 255) }
+
+    @Synchronized
+    fun verifiedFile(context: Context): File? {
+        val file = target(context)
+        if (!installed(context)) return null
+        if (!verified) {
+            val md = MessageDigest.getInstance("SHA-256")
+            file.inputStream().buffered().use { input ->
+                val buf = ByteArray(1024 * 1024)
+                while (true) {
+                    check(!SessionState.running) { "게임 실행으로 AI 모델 확인이 중단되었습니다." }
+                    val n = input.read(buf)
+                    if (n < 0) break
+                    md.update(buf, 0, n)
+                }
+            }
+            check(hex(md.digest()) == SHA) { "고성능 AI 모델 무결성 확인 실패" }
+            verified = true
+        }
+        return file
+    }
+
+    @Synchronized
+    fun download(context: Context, progress: (Int) -> Unit = {}) {
+        if (verifiedFile(context) != null) return
+        val dir = directory(context)
+        check(dir.isDirectory || dir.mkdirs())
+        check(dir.usableSpace >= SIZE + 128L * 1024 * 1024) { "약 3.2GB의 저장 공간이 필요합니다." }
+        check(!SessionState.running)
+        val part = File.createTempFile("qwen4b-", ".part", dir)
+        try {
+            var url = URL(URL_STRING)
+            var connection: HttpURLConnection? = null
+            try {
+                for (i in 0..5) {
+                    check(url.protocol == "https" && url.userInfo == null)
+                    val c = url.openConnection() as HttpURLConnection
+                    connection = c
+                    c.instanceFollowRedirects = false
+                    c.connectTimeout = 15000
+                    c.readTimeout = 30000
+                    val status = c.responseCode
+                    if (status in listOf(301, 302, 303, 307, 308)) {
+                        url = URL(url, requireNotNull(c.getHeaderField("Location")))
+                        c.disconnect()
+                        connection = null
+                        continue
+                    }
+                    check(status == 200) { "모델 다운로드 HTTP $status" }
+                    val md = MessageDigest.getInstance("SHA-256")
+                    var count = 0L
+                    c.inputStream.buffered().use { input ->
+                        FileOutputStream(part).use { output ->
+                            val buf = ByteArray(1024 * 1024)
+                            var last = -1
+                            while (true) {
+                                check(!SessionState.running && !Thread.currentThread().isInterrupted) { "게임 실행 또는 취소로 다운로드 중단" }
+                                val n = input.read(buf)
+                                if (n < 0) break
+                                count += n
+                                check(count <= SIZE)
+                                md.update(buf, 0, n)
+                                output.write(buf, 0, n)
+                                val pct = (count * 100 / SIZE).toInt()
+                                if (pct != last) { progress(pct); last = pct }
+                            }
+                            output.fd.sync()
+                        }
+                    }
+                    check(count == SIZE && hex(md.digest()) == SHA) { "모델 크기 또는 SHA-256 불일치" }
+                    check(part.renameTo(target(context))) { "모델 저장 실패" }
+                    verified = true
+                    return
+                }
+                error("모델 다운로드 리디렉션 제한 초과")
+            } finally { connection?.disconnect() }
+        } finally { part.delete() }
+    }
+}
