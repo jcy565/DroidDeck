@@ -6,6 +6,7 @@ on:
 permissions:
   contents: write
   pull-requests: write
+  actions: write
 concurrency:
   group: ai-upstream-watch
   cancel-in-progress: false
@@ -45,9 +46,19 @@ jobs:
           if ! git ls-remote --exit-code --heads origin "refs/heads/$candidate" >/dev/null; then
             git push origin "HEAD:refs/heads/$candidate"
           fi
+          # Pushes and PRs created with GITHUB_TOKEN do not trigger ordinary CI.
+          # Explicitly dispatch both workflows on the pinned candidate branch.
+          candidate_sha="$(git ls-remote origin "refs/heads/$candidate" | cut -f1)"
+          [[ "$candidate_sha" =~ ^[0-9a-f]{40}$ ]]
+          for workflow in build.yml unit-tests.yml; do
+            count="$(gh api "repos/$GITHUB_REPOSITORY/actions/workflows/$workflow/runs?head_sha=$candidate_sha&per_page=1" --jq '.total_count')"
+            if [[ "$count" == 0 ]]; then
+              gh workflow run "$workflow" --ref "$candidate"
+            fi
+          done
           existing="$(gh pr list --state all --base ai-simple-rebuild --head "$candidate" --json number --jq '.[0].number // empty')"
           if [[ -z "$existing" ]]; then
-            gh pr create --base ai-simple-rebuild --head "$candidate" --title "AI: upstream $upstream" --body "Automated merge candidate. Source merge only; APK build, signing, and device compatibility must be verified before acceptance."
+            gh pr create --base ai-simple-rebuild --head "$candidate" --title "AI: upstream $upstream" --body "Automated merge candidate. Candidate APK and unit checks are dispatched explicitly. Review conflicts, results and device compatibility before merging. No automatic signing."
           else
             echo "Existing PR #$existing" >> "$GITHUB_STEP_SUMMARY"
           fi
