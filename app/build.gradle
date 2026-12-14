@@ -216,6 +216,7 @@ android {
     if (velaNpuDir && qairtJniLibs) sourceSets.main.jniLibs.srcDir(rootProject.file(qairtJniLibs))
 
     androidResources {
+        noCompress += ['gguf']
         ignoreAssetsPattern '!.svn:!.git:!.ds_store:!*.scc:.*:<dir>_*:!CVS:!thumbs.db:!picasa.ini:!*~:<dir>droiddeck-xbox:<dir>droiddeck-comet:<dir>droiddeck-ubisoft:<dir>droiddeck-rockstar:<dir>droiddeck-dirt:<dir>droiddeck-epic:<dir>droiddeck-upscale:<dir>directaudio:<dir>hybris'
     }
 
@@ -444,4 +445,17 @@ dependencies {
     testImplementation 'org.robolectric:robolectric:4.16.1'
     testImplementation 'androidx.compose.ui:ui-test-junit4'
     testRuntimeOnly 'com.github.luben:zstd-jni:1.5.7-4@jar'
+}
+
+// The normal APK includes the pinned model; JVM-only test jobs do not fetch weights.
+if (!unitTestsOnly) {
+    def offlineAiAssets = layout.buildDirectory.dir('offlineAiAssets')
+    def stageOfflineAi = tasks.register('stageOfflineAi', Exec) {
+        workingDir rootProject.projectDir
+        inputs.files(rootProject.file('tools/offline-ai/stage-model.sh'), rootProject.file('tools/packs/fetch-verified.sh'))
+        outputs.dir(offlineAiAssets)
+        commandLine 'bash', rootProject.file('tools/offline-ai/stage-model.sh').absolutePath, offlineAiAssets.get().asFile.absolutePath
+    }
+    android.sourceSets.main.assets.srcDir(offlineAiAssets)
+    tasks.named('preBuild').configure { dependsOn(stageOfflineAi) }
 }
