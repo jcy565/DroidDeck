@@ -717,6 +717,7 @@ jobs:
         id: build
         env:
           DROIDDECK_BUILD_LABEL: ${{ steps.build-label.outputs.label }}
+          DROIDDECK_AI_SIGNER_SHA256: ${{ vars.AI_SIGNER_SHA256 }}
           SGDB_API_KEY: ${{ secrets.SGDB_API_KEY }}
         run: |
           set -o pipefail
