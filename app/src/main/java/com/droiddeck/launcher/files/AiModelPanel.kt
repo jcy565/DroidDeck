@@ -15,7 +15,7 @@ internal fun AiModelPanel(sessionRunning: Boolean) {
     val prefs = remember { ctx.getSharedPreferences("ai_model_ui", Context.MODE_PRIVATE) }
     val scope = rememberCoroutineScope()
     var selected by remember { mutableStateOf(AiModelCatalog.selected(ctx)) }
-    var installed by remember { mutableStateOf(HighQualityAiModel.installed(ctx, selected)) }
+    var installed by remember { mutableStateOf(HighQualityAiModel.tested(ctx, selected)) }
     var automatic by remember { mutableStateOf(prefs.getBoolean("automatic", false)) }
     var busy by remember { mutableStateOf(false) }
     var message by remember { mutableStateOf("") }
@@ -38,10 +38,14 @@ internal fun AiModelPanel(sessionRunning: Boolean) {
             withContext(Dispatchers.IO) {
                 HighQualityAiModel.download(ctx, candidate)
                 OfflineAi.testCandidate(ctx, candidate)
-                if (envelope != null) AiModelCatalog.activate(ctx, envelope, candidate)
+                synchronized(SessionState.startLock) {
+                    check(!SessionState.running)
+                    HighQualityAiModel.markTested(ctx, candidate)
+                    if (envelope != null) AiModelCatalog.activate(ctx, envelope, candidate)
+                }
             }
             selected = AiModelCatalog.selected(ctx)
-            installed = HighQualityAiModel.installed(ctx, selected)
+            installed = HighQualityAiModel.tested(ctx, selected)
             message = "모델 검증 완료. 게임 실행 시 추론은 중지됩니다."
         } catch (e: CancellationException) { throw e }
         catch (_: Exception) { message = "모델 설치 또는 시험 실패. 기존 모델을 유지합니다." }
