@@ -62,7 +62,7 @@ internal fun ModStudioDialog(root: File, path: String, close: () -> Unit) {
     OutlinedAlertDialog(onDismissRequest = { if (!busy) close() }, title = { Text("AI 모드 제작") }, text = {
         Column(Modifier.verticalScroll(rememberScrollState())) {
             Text(path)
-            Text("초기 지원: 싱글플레이 게임 INI/CFG의 기존 숫자·참/거짓 값 변경. 실행 코드나 게임 바이너리는 변경하지 않습니다.")
+            Text("초기 지원: 싱글플레이 게임 INI/CFG/JSON의 기존 숫자·참/거짓 값 변경. 실행 코드나 게임 바이너리는 변경하지 않습니다.")
             OutlinedTextField(request, { request = it.take(1000); draft = null; consent = false }, enabled = !busy,
                 label = { Text("만들고 싶은 모드") })
             Text("내장 AI 우선 · 유효한 초안을 만들지 못하면 허용된 외부 AI로 전환")
