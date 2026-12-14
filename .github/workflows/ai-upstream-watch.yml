@@ -1,0 +1,54 @@
+name: AI upstream update candidates
+on:
+  schedule:
+    - cron: '20 18 * * *'
+  workflow_dispatch:
+permissions:
+  contents: write
+  pull-requests: write
+concurrency:
+  group: ai-upstream-watch
+  cancel-in-progress: false
+jobs:
+  candidate:
+    if: github.repository == 'jcy565/DroidDeck'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ai-simple-rebuild
+          fetch-depth: 0
+      - name: Merge official upstream into a candidate, never the stable branch
+        env:
+          GH_TOKEN: ${{ github.token }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          base="$(git rev-parse HEAD)"
+          git fetch --no-tags https://github.com/Droid-Deck/DroidDeck.git refs/heads/main
+          upstream="$(git rev-parse FETCH_HEAD)"
+          echo "AI base: $base; upstream: $upstream" >> "$GITHUB_STEP_SUMMARY"
+          if git merge-base --is-ancestor "$upstream" "$base"; then
+            echo "Already includes upstream." >> "$GITHUB_STEP_SUMMARY"
+            exit 0
+          fi
+          candidate="ai-upstream-${upstream:0:12}-${base:0:12}"
+          git config user.name 'github-actions[bot]'
+          git config user.email '41898282+github-actions[bot]@users.noreply.github.com'
+          if ! git merge --no-ff --no-edit "$upstream"; then
+            echo '### Merge conflict: AI branch unchanged' >> "$GITHUB_STEP_SUMMARY"
+            git diff --name-only --diff-filter=U >> "$GITHUB_STEP_SUMMARY"
+            git merge --abort
+            exit 1
+          fi
+          if ! git ls-remote --exit-code --heads origin "refs/heads/$candidate" >/dev/null; then
+            git push origin "HEAD:refs/heads/$candidate"
+          fi
+          existing="$(gh pr list --state all --base ai-simple-rebuild --head "$candidate" --json number --jq '.[0].number // empty')"
+          if [[ -z "$existing" ]]; then
+            gh pr create --base ai-simple-rebuild --head "$candidate" --title "AI: upstream $upstream" --body "Automated merge candidate. Source merge only; APK build, signing, and device compatibility must be verified before acceptance."
+          else
+            echo "Existing PR #$existing" >> "$GITHUB_STEP_SUMMARY"
+          fi
+          echo "Candidate: $candidate. No APK published." >> "$GITHUB_STEP_SUMMARY"
