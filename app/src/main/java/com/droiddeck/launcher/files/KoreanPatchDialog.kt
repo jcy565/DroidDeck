@@ -20,6 +20,10 @@ internal fun KoreanPatchDialog(root: File, path: String, close: () -> Unit) {
     val ctx = LocalContext.current
     val scope = rememberCoroutineScope()
     val store = remember { AiCredentials(ctx.applicationContext) }
+    val plan = remember { ChatGptPlanAi(ctx.applicationContext) }
+    var account by remember { mutableStateOf(ChatGptPlanAi.Account("", false, false)) }
+    var usePlan by remember { mutableStateOf(false) }
+    var useFree by remember { mutableStateOf(false) }
     val projectFile = remember(root, path) { File(ctx.filesDir, "ko-" + KoreanProperties.digest(root.absolutePath + "/" + path)) }
     val backups = File(ctx.filesDir, "game-patch-backups")
     var project by remember { mutableStateOf(KoreanProperties.Project(path, emptyMap())) }
@@ -62,7 +66,7 @@ internal fun KoreanPatchDialog(root: File, path: String, close: () -> Unit) {
         source = text
         entries = KoreanProperties.parse(text)
         backup = withContext(Dispatchers.IO) { GamePatchStore.findMatchingBackup(root, path, backups) }
-        edit(0)
+        if (entries.isNotEmpty()) edit(0)
     }
     LaunchedEffect(root, path) {
         try {
@@ -70,11 +74,23 @@ internal fun KoreanPatchDialog(root: File, path: String, close: () -> Unit) {
                 if (projectFile.exists()) projectFile.inputStream().use { KoreanProperties.decode(it, path) } else project
             }
             key = withContext(Dispatchers.IO) { runCatching { store.load() }.getOrDefault("") }
+            account = withContext(Dispatchers.IO) { runCatching { plan.account() }.getOrDefault(ChatGptPlanAi.Account("", false, false)) }
             refresh()
         } catch (e: CancellationException) { throw e }
         catch (e: Exception) { message = e.localizedMessage ?: "프로젝트를 열 수 없습니다." }
         finally { busy = false }
     }
+    suspend fun translate(e: KoreanProperties.Entry, approvedPlan: Boolean, approvedFree: Boolean, freeKey: String): KoreanAiTranslator.Draft =
+        withContext(Dispatchers.IO) {
+            KoreanAiTranslator.translate(e.source,
+                local = { OfflineAi.analyze(ctx.applicationContext, KoreanAiTranslator.QUESTION, e.source, translation = true) },
+                plan = if (approvedPlan && runCatching { plan.account().let { it.connected && !it.paused } }.getOrDefault(false)) ({
+                    plan.analyze(KoreanAiTranslator.QUESTION, e.source, translation = true)
+                }) else null,
+                free = if (approvedFree && freeKey.isNotBlank()) ({
+                    requestAi(freeKey, HybridAi.FREE_MODEL, KoreanAiTranslator.QUESTION, e.source, translation = true)
+                }) else null)
+        }
     val export = rememberLauncherForActivityResult(ActivityResultContracts.CreateDocument("application/octet-stream")) { uri ->
         if (uri != null) act {
             withContext(Dispatchers.IO) {
@@ -103,7 +119,7 @@ internal fun KoreanPatchDialog(root: File, path: String, close: () -> Unit) {
             message = "현재 원문과 일치하는 번역 ${changed}개를 가져왔습니다."
         }
     }
-    OutlinedAlertDialog(onDismissRequest = close, title = { Text("한글 패치 제작") }, text = {
+    OutlinedAlertDialog(onDismissRequest = { if (!busy) close() }, title = { Text("한글 패치 제작") }, text = {
         Column(Modifier.verticalScroll(rememberScrollState())) {
             Text(path)
             if (busy) LinearProgressIndicator()
@@ -123,18 +139,48 @@ internal fun KoreanPatchDialog(root: File, path: String, close: () -> Unit) {
                 if (dirty) TextButton(enabled = !busy, onClick = { edit(index) }) { Text("편집 취소") }
                 TextButton(enabled = !busy && !dirty && index > 0, onClick = { edit(index - 1) }) { Text("이전 항목") }
                 TextButton(enabled = !busy && !dirty && index < entries.lastIndex, onClick = { edit(index + 1) }) { Text("다음 항목") }
-                Text("OpenAI · gpt-4o-mini · 현재 원문 한 항목 ${entry.source.length}자 전송 · API 별도 과금, 예상 금액 미확인")
-                OutlinedTextField(key, { key = it.take(512); consent = false }, enabled = !busy, singleLine = true, visualTransformation = PasswordVisualTransformation(), label = { Text("OpenAI API 키") })
-                Text("표시된 원문 한 항목 전송에 동의")
-                Checkbox(consent, { consent = it }, enabled = !busy && key.isNotBlank())
-                TextButton(enabled = !busy && consent && !dirty, onClick = { act {
+                Text("내장 AI로 먼저 번역 · 필요시 ChatGPT 구독 또는 무료 모델 이용")
+                Text(if (account.connected && !account.paused) "ChatGPT 구독 연결됨" else "ChatGPT 구독 미연결 또는 사용 중지")
+                if (!account.connected) TextButton(enabled = !busy, onClick = { act {
+                    account = plan.signIn()
+                    message = if (account.connected) "구독 연결 성공. 추가 크레딧 사용은 ChatGPT 설정에서 제한하세요." else "구독 사용 권한이 없습니다."
+                } }) { Text("Continue with ChatGPT") }
+                Text("ChatGPT 도움 허용 (추가 크레딧 사용은 계정에서 제한)")
+                Switch(usePlan, { usePlan = it; consent = false }, enabled = !busy && account.connected && !account.paused)
+                Text("무료 OpenRouter 도움 허용")
+                Switch(useFree, { useFree = it; consent = false }, enabled = !busy)
+                if (useFree) OutlinedTextField(key, { key = it.take(512); consent = false }, enabled = !busy, singleLine = true, visualTransformation = PasswordVisualTransformation(), label = { Text("무료 OpenRouter API 키") })
+                if (usePlan || useFree) {
+                    Text("현재 표시된 원문 한 항목을 허용한 외부 AI로 전송하는 데 동의")
+                    Checkbox(consent, { consent = it }, enabled = !busy)
+                }
+                TextButton(enabled = !busy && !dirty, onClick = { act {
+                    val approvedPlan = usePlan && consent
+                    val approvedFree = useFree && consent
                     consent = false
-                    val translation = withContext(Dispatchers.IO) { requestAi(key.trim(), "gpt-4o-mini", "다음 게임 문구를 한국어로 번역하세요. 태그와 변수를 그대로 유지하고 번역문 한 줄만 출력하세요.", entry.source) }.trim()
-                    KoreanProperties.validate(entry.source, translation)
-                    draft = translation
+                    val translation = translate(entry, approvedPlan, approvedFree, key.trim())
+                    draft = translation.text
                     preview = null
-                    message = "번역문을 확인한 뒤 저장하세요."
+                    account = withContext(Dispatchers.IO) { runCatching { plan.account() }.getOrDefault(account) }
+                    message = translation.provider + " 초안 · 번역문을 확인한 뒤 저장하세요."
                 } }) { Text("이 항목 AI 번역") }
+                TextButton(enabled = !busy && !dirty && completed < entries.size, onClick = { act {
+                    // Batch processing is strictly offline. External transfer requires per-item approval.
+                    val pending = entries.filter { project.rows[it.key]?.fingerprint != KoreanProperties.digest(it.source) }.take(10)
+                    var success = 0
+                    var failed = 0
+                    for ((i, item) in pending.withIndex()) {
+                        currentCoroutineContext().ensureActive()
+                        message = "내장 AI 번역 ${i + 1} / ${pending.size}"
+                        val translated = try { translate(item, false, false, "") }
+                        catch (e: CancellationException) { throw e }
+                        catch (_: Exception) { failed++; continue }
+                        persist(project.copy(rows = project.rows + (item.key to KoreanProperties.Translation(KoreanProperties.digest(item.source), translated.text))))
+                        success++
+                    }
+                    edit(index)
+                    message = "오프라인 초안 ${success}개 저장 · 실패 ${failed}개. 설치 전에 번역 품질을 확인하세요."
+                } }) { Text("미번역 항목 최대 10개 오프라인 초안 제작") }
                 TextButton(enabled = !busy && !dirty, onClick = { import.launch(arrayOf("*/*")) }) { Text("패치 가져오기") }
                 TextButton(enabled = !busy && !dirty && completed > 0, onClick = { export.launch("translation.ddko") }) { Text("패치 내보내기") }
                 TextButton(enabled = !busy && !dirty && completed > 0, onClick = { act {
