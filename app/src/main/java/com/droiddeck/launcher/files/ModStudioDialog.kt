@@ -16,6 +16,8 @@ import java.io.File
 internal fun ModStudioDialog(root: File, path: String, close: () -> Unit) {
     val ctx = LocalContext.current
     val scope = rememberCoroutineScope()
+    val projects = remember { File(ctx.filesDir, "ai-mod-projects") }
+    var hasSaved by remember(root, path) { mutableStateOf(ModProjectStore.exists(projects, root, path)) }
     val plan = remember { ChatGptPlanAi(ctx.applicationContext) }
     val store = remember { AiCredentials(ctx.applicationContext) }
     var account by remember { mutableStateOf(ChatGptPlanAi.Account("", false, false)) }
@@ -105,15 +107,45 @@ internal fun ModStudioDialog(root: File, path: String, close: () -> Unit) {
                     require(it.length <= 24000)
                 }
             } }) { Text("원본 다시 불러오기") }
+            TextButton(enabled = !busy && hasSaved, onClick = { act {
+                val saved = withContext(Dispatchers.IO) { ModProjectStore.load(projects, root, path) }
+                request = saved.request; draft = saved.draft; consent = false
+                original = saved.draft.preview.original
+                message = "저장된 모드 초안을 불러왔습니다. 변경 사항을 확인하세요."
+            } }) { Text("저장한 모드 불러오기") }
             draft?.let { d ->
                 d.preview.changes.forEach { Text(it.key + ": " + it.before + " → " + it.after) }
+                TextButton(enabled = !busy, onClick = { act {
+                    val command = request
+                    withContext(Dispatchers.IO) { ModProjectStore.save(projects, root, command, d) }
+                    hasSaved = true
+                    message = "모드 초안을 저장했습니다. 원본 파일은 변경되지 않았습니다."
+                } }) { Text("모드 초안 저장") }
                 TextButton(enabled = !busy, onClick = { export.launch("droiddeck-mod.zip") }) { Text("모드 ZIP 내보내기") }
                 TextButton(enabled = !busy, onClick = { act {
-                    withContext(Dispatchers.IO) { ModStudio.install(ctx.applicationContext, root, d) }
+                    val command = request
+                    withContext(Dispatchers.IO) {
+                        ModProjectStore.save(projects, root, command, d)
+                        ModStudio.install(ctx.applicationContext, root, d)
+                    }
+                    hasSaved = true
                     draft = null
                     message = "백업 후 적용했습니다. 기존 설정 변경·복원 메뉴에서 원본을 복원할 수 있습니다."
                 } }) { Text("확인 · 백업 후 적용") }
             }
+            TextButton(enabled = !busy, onClick = { act {
+                val restored = withContext(Dispatchers.IO) {
+                    synchronized(com.droiddeck.launcher.session.SessionState.startLock) {
+                        check(!com.droiddeck.launcher.session.SessionState.running && com.droiddeck.launcher.session.SessionState.phase in setOf(com.droiddeck.launcher.session.SessionPhase.IDLE, com.droiddeck.launcher.session.SessionPhase.FAILED)) { "게임을 먼저 종료하세요." }
+                        val dir = File(ctx.filesDir, "game-patch-backups")
+                        val backup = GamePatchStore.findMatchingBackup(root, path, dir) ?: error("현재 파일과 일치하는 백업이 없습니다.")
+                        GamePatchStore.restore(root, backup, path)
+                        ModStudio.readSource(root, path)
+                    }
+                }
+                original = restored; draft = null; consent = false
+                message = "최근 변경을 원본으로 복원했습니다."
+            } }) { Text("최근 변경 복원") }
             if (busy) LinearProgressIndicator()
             Text(message)
         }
