@@ -390,7 +390,7 @@ object AppUpdates {
         val apk = o.optJSONObject("apks")?.optJSONObject(packageName)?.let {
             readPublishedApk(it, packageName)
         }
-        if (apk != null && apk.versionCode != versionCode) {
+        if (apk != null && (apk.versionCode != versionCode || apk.name != "DroidDeck-AI-$commit.apk")) {
             throw IOException("The update catalog disagrees about the APK versionCode")
         }
         return Release(
@@ -419,7 +419,7 @@ object AppUpdates {
         val sha = o.getString("sha256").lowercase()
         val url = o.getString("url")
         if (actualPackage != packageName) throw IOException("The update catalog names the wrong Android package")
-        if (versionCode <= 0) throw IOException("The update catalog has an invalid APK versionCode")
+        if (versionCode <= 0 || o.optLong("size") <= 0) throw IOException("The update catalog has an invalid APK versionCode or size")
         if (!Regex("^[0-9a-f]{64}$").matches(sha)) {
             throw IOException("The update catalog has an invalid checksum")
         }
