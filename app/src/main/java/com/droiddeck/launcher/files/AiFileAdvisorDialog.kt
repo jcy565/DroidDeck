@@ -47,7 +47,7 @@ private fun excerptOf(file: File): String {
     }
 }
 
-private class AiCredentials(context: Context) {
+internal class AiCredentials(context: Context) {
     private val prefs = context.getSharedPreferences("droiddeck_ai_v1", Context.MODE_PRIVATE)
     private fun key(create: Boolean): SecretKey? {
         val store = KeyStore.getInstance("AndroidKeyStore").apply { load(null) }
@@ -75,7 +75,7 @@ private class AiCredentials(context: Context) {
     fun forget() { check(prefs.edit().remove("key").commit()) }
 }
 
-private fun requestAi(key: String, model: String, question: String, excerpt: String): String {
+internal fun requestAi(key: String, model: String, question: String, excerpt: String): String {
     require(key.isNotBlank() && key.length <= 512 && !key.any { it.isWhitespace() })
     require(model.isNotBlank() && model.length <= 128)
     require(question.isNotBlank() && question.length <= 2000 && excerpt.length <= MAX_BYTES)
@@ -110,7 +110,7 @@ private fun requestAi(key: String, model: String, question: String, excerpt: Str
 }
 
 @Composable
-internal fun AiFileAdvisorDialog(file: File, onDismiss: () -> Unit) {
+internal fun AiFileAdvisorDialog(file: File, root: File? = null, onDismiss: () -> Unit) {
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
     val store = remember { AiCredentials(context.applicationContext) }
@@ -125,7 +125,7 @@ internal fun AiFileAdvisorDialog(file: File, onDismiss: () -> Unit) {
     var result by remember { mutableStateOf("") }
     LaunchedEffect(file.absolutePath) {
         try {
-            excerpt = withContext(Dispatchers.IO) { excerptOf(file) }
+            excerpt = withContext(Dispatchers.IO) { excerptOf(if (root == null) file else GamePatchStore.source(root, file.relativeTo(root).path)) }
             key = withContext(Dispatchers.IO) { store.load() }
             saveKey = key.isNotBlank()
             ready = true
@@ -141,7 +141,7 @@ internal fun AiFileAdvisorDialog(file: File, onDismiss: () -> Unit) {
         text = {
             Column(Modifier.verticalScroll(rememberScrollState())) {
                 Text(file.name)
-                Text("읽기 전용 · OpenAI API로 전송 · 별도 API 요금 발생 가능")
+                Text("읽기 전용 · OpenAI API로 전송 · ChatGPT 구독과 별도 API 요금")
                 OutlinedTextField(value = key, onValueChange = { key = it.take(512) }, label = { Text("API 키") },
                     visualTransformation = PasswordVisualTransformation(), singleLine = true, enabled = !busy, modifier = Modifier.fillMaxWidth())
                 TextButton(onClick = {

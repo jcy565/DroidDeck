@@ -1,0 +1,59 @@
+package com.droiddeck.launcher.files
+
+import org.junit.Assert.*
+import org.junit.Rule
+import org.junit.Test
+import org.junit.rules.TemporaryFolder
+import java.nio.file.Files
+
+class KoreanPropertiesTest {
+    @get:Rule val temp = TemporaryFolder()
+    private val path = "en/strings.properties"
+    private val source = "# game\r\nhello=Hello {name}!\r\nexit=Exit\r\n"
+    private val project = KoreanProperties.Project(path, mapOf(
+        "hello" to KoreanProperties.Translation(KoreanProperties.digest("Hello {name}!"), "안녕 {name}!"),
+        "exit" to KoreanProperties.Translation(KoreanProperties.digest("Exit"), "종료")
+    ))
+
+    @Test fun roundTripUpdateInstallRestore() {
+        val root = temp.newFolder()
+        val game = root.resolve(path)
+        game.parentFile.mkdirs()
+        val updated = source.replace("Exit", "Go back") + "enter=Enter\r\n"
+        game.writeText(updated)
+        val artifact = temp.newFile()
+        KoreanProperties.save(artifact, project)
+        val loaded = artifact.inputStream().use { KoreanProperties.decode(it, path) }
+        val result = KoreanProperties.render(updated, loaded)
+        assertEquals(updated.replace("Hello", "안녕"), result)
+        val backup = GamePatchStore.apply(root, path, updated.toByteArray(), result.toByteArray(), temp.newFolder())
+        assertEquals(result, game.readText())
+        GamePatchStore.restore(root, backup, path)
+        assertEquals(updated, game.readText())
+    }
+
+    @Test fun rejectsAmbiguousFilesAndDamagedTokens() {
+        for (input in listOf("a=a\na=b", "a=x\\ny", "a:hello", "a= x")) {
+            assertThrows(RuntimeException::class.java) { KoreanProperties.parse(input) }
+        }
+        for (translation in listOf("안녕", "안녕 {other}", "안녕 {name}\n!", "안녕 {name}%")) {
+            assertThrows(IllegalArgumentException::class.java) { KoreanProperties.validate("Hi {name}", translation) }
+        }
+    }
+
+    @Test fun rejectsWrongTargetAndTrailingData() {
+        val bytes = KoreanProperties.encode(project)
+        assertThrows(IllegalArgumentException::class.java) { KoreanProperties.decode(bytes.inputStream(), "other") }
+        assertThrows(IllegalArgumentException::class.java) { KoreanProperties.decode((bytes + 1.toByte()).inputStream(), path) }
+    }
+
+    @Test fun discoverySkipsSavesAndSymlinks() {
+        val root = temp.newFolder()
+        root.resolve("savegames").mkdir()
+        root.resolve("savegames/GameUserSettings.ini").writeText("x=1")
+        root.resolve("latest.log").writeText("log")
+        Files.createSymbolicLink(root.resolve("external").toPath(), temp.newFolder().toPath())
+        assertEquals(listOf("latest.log"), FolderUsage.inspect(root).inputs)
+        assertThrows(IllegalArgumentException::class.java) { GamePatchStore.source(root, "external/test.ini") }
+    }
+}
