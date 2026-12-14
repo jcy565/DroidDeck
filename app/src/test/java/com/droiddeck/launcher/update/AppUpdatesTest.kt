@@ -24,7 +24,7 @@ import java.io.IOException
 class AppUpdatesTest {
     private fun apk(versionCode: Int = 9) = AppUpdates.Apk(
         "DroidDeck.apk",
-        "https://github.com/Droid-Deck/DroidDeck-CI/releases/download/t/DroidDeck.apk",
+        "https://github.com/jcy565/DroidDeck/releases/download/t/DroidDeck.apk",
         10,
         "a".repeat(64),
         "com.droiddeck.launcher",
@@ -242,23 +242,23 @@ class AppUpdatesTest {
         val raw = """
             {
               "schema": 1,
-              "sourceRepo": "Droid-Deck/DroidDeck",
-              "ciRepo": "Droid-Deck/DroidDeck-CI",
+              "sourceRepo": "jcy565/DroidDeck",
+              "ciRepo": "jcy565/DroidDeck",
               "stable": null,
               "preview": {
                 "tag": "main-deadbee",
                 "title": "Preview",
                 "summary": "",
-                "commit": "deadbee1234567890",
+                "commit": "deadbee111111111111111111111111111111111",
                 "pr": 0,
                 "version": null,
                 "versionCode": 9,
                 "publishedAt": 1,
-                "url": "https://github.com/Droid-Deck/DroidDeck-CI/releases/tag/main-deadbee",
+                "url": "https://github.com/jcy565/DroidDeck/releases/tag/main-deadbee",
                 "apks": {
                   "com.droiddeck.launcher": {
-                    "name": "DroidDeck-main-deadbee.apk",
-                    "url": "https://github.com/Droid-Deck/DroidDeck-CI/releases/download/main-deadbee/DroidDeck-main-deadbee.apk",
+                    "name": "DroidDeck-AI-deadbee111111111111111111111111111111111.apk",
+                    "url": "https://github.com/jcy565/DroidDeck/releases/download/ai-deadbee111111111111111111111111111111111/DroidDeck-AI-deadbee111111111111111111111111111111111.apk",
                     "size": 10,
                     "sha256": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
                     "packageName": "com.droiddeck.launcher",
@@ -334,7 +334,7 @@ class AppUpdatesTest {
 
     @Test fun anOlderCataloguedBuildDoesNotPersistAGuessAndExplicitChoicesStillWin() {
         val context = org.robolectric.RuntimeEnvironment.getApplication()
-        val preferences = context.getSharedPreferences("app_updates", android.content.Context.MODE_PRIVATE)
+        val preferences = context.getSharedPreferences("ai_app_updates_v1", android.content.Context.MODE_PRIVATE)
         preferences.edit().clear().commit()
         try {
             val installed = me("2".repeat(40), version = "0.1.0")
@@ -458,5 +458,28 @@ class AppUpdatesTest {
     fun aCatalogWithoutTheFullListStillOffersItsNewestPreview() {
         val parsed = AppUpdates.readPublishedCatalog(publishedCatalog(), "com.droiddeck.launcher", 1L)
         assertEquals(listOf("main-deadbee"), parsed.previewBuilds.map { it.tag })
+    }
+
+    @Test fun unconfiguredOrMultipleSignersAreRejected() {
+        val pin = "a".repeat(64)
+        assertFalse(AppUpdates.validSigner("", listOf("")))
+        assertFalse(AppUpdates.validSigner(pin, listOf(pin, "b".repeat(64))))
+        assertTrue(AppUpdates.validSigner(pin, listOf(pin.uppercase())))
+    }
+
+    @Test fun officialAndTraversalAssetUrlsAreRejected() {
+        val sha = "a".repeat(40)
+        val name = "DroidDeck-AI-$sha.apk"
+        val url = "https://github.com/jcy565/DroidDeck/releases/download/ai-$sha/$name"
+        assertTrue(AppUpdates.validAsset(name, url))
+        assertFalse(AppUpdates.validAsset(name, url.replace("jcy565", "Droid-Deck")))
+        assertFalse(AppUpdates.validAsset("../$name", url))
+        assertFalse(AppUpdates.validAsset(name, "$url?redirect=evil"))
+    }
+
+    @Test fun sameUpstreamVersionCanReceiveNewerAiBuild() {
+        val newer = AppUpdates.Release("t", "AI", "", "f".repeat(40), 0, "0.2.0", 9, 200L, "", apk(), committedAt = 200L)
+        val installed = Installed("e".repeat(40), 0, "0.2.0", 9, true, committedAt = 100L)
+        assertEquals(Offer.UPDATE, AppUpdates.offer(AppUpdates.Catalog(newer, null, emptyList(), 0L), Follow(Channel.STABLE), installed))
     }
 }
