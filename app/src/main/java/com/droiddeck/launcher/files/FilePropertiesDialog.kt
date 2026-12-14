@@ -53,6 +53,11 @@ internal fun FilePropertiesDialog(
     val dateFormat = remember { SimpleDateFormat("yyyy-MM-dd HH:mm", Locale.getDefault()) }
     var attrs by remember(file.absolutePath) { mutableStateOf<FileAttrState?>(null) }
     var busy by remember(file.absolutePath) { mutableStateOf(false) }
+    var showAi by remember(file.absolutePath) { mutableStateOf(false) }
+    if (showAi) {
+        AiFileAdvisorDialog(file, onDismiss = { showAi = false })
+        return
+    }
     LaunchedEffect(file.absolutePath) {
         attrs = withContext(Dispatchers.IO) { readFileAttrs(file) }
     }
@@ -84,6 +89,10 @@ internal fun FilePropertiesDialog(
                 HorizontalDivider(color = MaterialTheme.colorScheme.outline)
                 Spacer(Modifier.height(6.dp))
 
+                if (canAnalyzeWithAi(file)) {
+                    TextButton(onClick = { showAi = true }) { Text("DroidDeck AI · 파일 분석") }
+                    HorizontalDivider(color = MaterialTheme.colorScheme.outline)
+                }
                 val state = attrs
                 AttributeToggleRow(
                     label = stringResource(R.string.fm_read_only),
