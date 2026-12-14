@@ -28,4 +28,18 @@ class GameCommandRouterTest {
     @Test fun unknownCommandUsesReadOnlyAnalysis() {
         assertEquals(GameCommandRouter.Task.ANALYZE, GameCommandRouter.route("이 파일 설명해줘", files).task)
     }
+
+    @Test fun namedIncompatibleFileDoesNotSelectUnrelatedFile() {
+        assertTrue(GameCommandRouter.route("items.json 한글 패치", files).candidates.isEmpty())
+    }
+
+    @Test fun crashTakesPriorityOverModOrTranslationKeywords() {
+        assertEquals(GameCommandRouter.Task.DIAGNOSE, GameCommandRouter.route("한글 패치 모드 오류 해결", files).task)
+    }
+
+    @Test fun manualTaskChoiceOverridesHeuristic() {
+        val route = GameCommandRouter.route("밸런스 모드", files, GameCommandRouter.Task.ANALYZE)
+        assertEquals(GameCommandRouter.Task.ANALYZE, route.task)
+        assertTrue(route.candidates.contains("logs/session.log"))
+    }
 }
