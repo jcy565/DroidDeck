@@ -107,7 +107,7 @@ internal object OfflineAi {
         }
         try {
             val profile = (testModel?.let { listOf(it) } ?: listOf(AiModelCatalog.selected(context), AiModelCatalog.previous(context))).distinctBy { it.sha }
-                .firstOrNull { memory.availMem >= it.minRam && HighQualityAiModel.installed(context, it) }
+                .firstOrNull { memory.availMem >= it.minRam && (if (testModel != null) HighQualityAiModel.installed(context, it) else HighQualityAiModel.tested(context, it)) }
             val high = profile?.let { HighQualityAiModel.verifiedFile(context, it) }
             if (testModel != null) check(high != null) { "새 모델을 시험할 여유 메모리가 부족합니다." }
             val selected = high ?: model(context)
