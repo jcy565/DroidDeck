@@ -16,6 +16,13 @@ internal object HighQualityAiModel {
 
     fun installed(context: Context, model: AiModelCatalog.Model = AiModelCatalog.selected(context)): Boolean =
         target(context, model).let { it.isFile && it.length() == model.size }
+    fun tested(context: Context, model: AiModelCatalog.Model): Boolean =
+        installed(context, model) && context.getSharedPreferences("ai_model_tests", Context.MODE_PRIVATE)
+            .getBoolean(model.sha, false)
+    fun markTested(context: Context, model: AiModelCatalog.Model) {
+        check(installed(context, model))
+        check(context.getSharedPreferences("ai_model_tests", Context.MODE_PRIVATE).edit().putBoolean(model.sha, true).commit())
+    }
     private fun hex(digest: ByteArray) = digest.joinToString("") { "%02x".format(it.toInt() and 255) }
 
     @Synchronized
