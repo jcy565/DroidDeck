@@ -22,6 +22,8 @@ internal fun GameAiPanel(title: String, root: File, sessionRunning: Boolean) {
     var routed by remember(root) { mutableStateOf<GameCommandRouter.Route?>(null) }
     var prefill by remember(root) { mutableStateOf("") }
     var showAdvanced by remember(root) { mutableStateOf(false) }
+    var selectedTask by remember(root) { mutableStateOf<GameCommandRouter.Task?>(null) }
+    var chooseTask by remember(root) { mutableStateOf(false) }
     fun openTask(task: GameCommandRouter.Task, path: String) {
         prefill = command.trim()
         routed = null
@@ -35,6 +37,7 @@ internal fun GameAiPanel(title: String, root: File, sessionRunning: Boolean) {
     LaunchedEffect(root, scan) {
         if (scan == 0) return@LaunchedEffect
         report = null
+        routed = null
         message = ""
         try {
             report = withContext(Dispatchers.IO) { FolderUsage.inspect(root) { ensureActive() } }
@@ -47,8 +50,19 @@ internal fun GameAiPanel(title: String, root: File, sessionRunning: Boolean) {
         OutlinedTextField(command, { command = it.take(1000); routed = null },
             label = { Text("AI에게 원하는 작업을 말하세요") },
             placeholder = { Text("예: 30 FPS 최적화, 한글 패치 만들기") }, enabled = !sessionRunning)
+        TextButton(enabled = !sessionRunning, onClick = { chooseTask = true }) {
+            Text(selectedTask?.let { GameCommandRouter.label(it) } ?: "작업 자동 선택")
+        }
+        if (chooseTask) AlertDialog(onDismissRequest = { chooseTask = false }, title = { Text("작업 선택") }, text = {
+            Column {
+                TextButton(onClick = { selectedTask = null; routed = null; chooseTask = false }) { Text("자동 선택") }
+                GameCommandRouter.Task.values().forEach { task ->
+                    TextButton(onClick = { selectedTask = task; routed = null; chooseTask = false }) { Text(GameCommandRouter.label(task)) }
+                }
+            }
+        }, confirmButton = { TextButton(onClick = { chooseTask = false }) { Text("닫기") } })
         TextButton(enabled = !sessionRunning && report != null && command.isNotBlank(), onClick = {
-            val plan = GameCommandRouter.route(command, report?.inputs.orEmpty())
+            val plan = GameCommandRouter.route(command, report?.inputs.orEmpty(), selectedTask)
             if (plan.candidates.size == 1) openTask(plan.task, plan.candidates.single()) else routed = plan
         }) { Text("작업 시작") }
         routed?.let { plan ->
