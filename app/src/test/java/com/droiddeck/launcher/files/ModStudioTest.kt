@@ -41,4 +41,39 @@ class ModStudioTest {
         try { AiModelCatalog.parse(json, 22); fail("accepted untrusted model host") }
         catch (_: IllegalArgumentException) { }
     }
+
+    @Test fun localValidDraftNeverCallsExternalAi() {
+        val draft = ModStudio.route("game.ini", source,
+            local = { """{"section":"Game","updates":{"Health":"200"}}""" },
+            plan = { throw AssertionError("unexpected remote request") },
+            free = { throw AssertionError("unexpected free request") })
+        assertEquals("내장 AI", draft.provider)
+    }
+    @Test fun invalidLocalDraftEscalatesToApprovedPlan() {
+        val draft = ModStudio.route("game.ini", source,
+            local = { """{"section":"Game","updates":{"Health":"true"}}""" },
+            plan = { """{"section":"Game","updates":{"Health":"200"}}""" })
+        assertEquals("ChatGPT 구독", draft.provider)
+        assertEquals("200", draft.preview.changes.single().after)
+    }
+    @Test fun freeRouteOnlyUsedAfterInvalidPlan() {
+        val draft = ModStudio.route("game.ini", source, local = null,
+            plan = { """{"section":"Game","updates":{"Health":"abc"}}""" },
+            free = { """{"section":"Game","updates":{"Health":"150"}}""" })
+        assertEquals("외부 무료 AI", draft.provider)
+    }
+    @Test fun cancelledLocalInferenceNeverEscalates() {
+        try {
+            ModStudio.route("game.ini", source,
+                local = { throw kotlinx.coroutines.CancellationException() },
+                plan = { throw AssertionError("unexpected remote request") })
+            fail("cancellation swallowed")
+        } catch (_: kotlinx.coroutines.CancellationException) { }
+    }
+    @Test fun noAuthorizedFallbackRejectsBadOutput() {
+        try {
+            ModStudio.route("game.ini", source, local = { "NEED_EXTERNAL_AI" })
+            fail("expected failure")
+        } catch (_: IllegalStateException) { }
+    }
 }
