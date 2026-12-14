@@ -1,0 +1,52 @@
+name: AI native engine check
+on:
+  workflow_dispatch:
+  push:
+    branches: [ai-simple-rebuild]
+    paths:
+      - 'app/src/main/cpp/offline-ai/**'
+      - 'tools/offline-ai/**'
+      - '.github/workflows/ai-native-check.yml'
+permissions:
+  contents: read
+concurrency:
+  group: ai-native-check
+  cancel-in-progress: true
+jobs:
+  native:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 35
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+          sparse-checkout: |
+            app/src/main/cpp/offline-ai
+            tools/ci
+            tools/offline-ai
+            tools/packs/fetch-verified.sh
+          sparse-checkout-cone-mode: false
+      - name: Prepare pinned Android toolchain
+        run: |
+          set -euo pipefail
+          source tools/ci/toolchains.env
+          sdkmanager --install "ndk;$CI_ANDROID_NDK_VERSION" "cmake;3.22.1"
+          echo "AI_NDK=$ANDROID_HOME/ndk/$CI_ANDROID_NDK_VERSION" >> "$GITHUB_ENV"
+      - name: Verify pinned model asset
+        run: bash tools/offline-ai/stage-model.sh "$RUNNER_TEMP/assets"
+      - name: Compile isolated ARM64 inference library
+        run: |
+          set -euo pipefail
+          mkdir -p "$RUNNER_TEMP/ai-native"
+          printf '%s\n' 'cmake_minimum_required(VERSION 3.22.1)' 'project(ai_check C CXX)' > "$RUNNER_TEMP/ai-native/CMakeLists.txt"
+          printf 'add_subdirectory("%s/app/src/main/cpp/offline-ai" offline-ai)\n' "$GITHUB_WORKSPACE" >> "$RUNNER_TEMP/ai-native/CMakeLists.txt"
+          cmake="$ANDROID_HOME/cmake/3.22.1/bin/cmake"
+          "$cmake" -S "$RUNNER_TEMP/ai-native" -B "$RUNNER_TEMP/ai-build" -G Ninja \
+            -DCMAKE_MAKE_PROGRAM="$ANDROID_HOME/cmake/3.22.1/bin/ninja" \
+            -DCMAKE_TOOLCHAIN_FILE="$AI_NDK/build/cmake/android.toolchain.cmake" \
+            -DANDROID_ABI=arm64-v8a -DANDROID_PLATFORM=android-26 \
+            -DANDROID_STL=c++_shared -DCMAKE_BUILD_TYPE=Release
+          "$cmake" --build "$RUNNER_TEMP/ai-build" --target droiddeck_offline_ai --parallel 2
+          lib="$(find "$RUNNER_TEMP/ai-build" -name libdroiddeck_offline_ai.so -print -quit)"
+          test -n "$lib"
+          "$AI_NDK/toolchains/llvm/prebuilt/linux-x86_64/bin/llvm-nm" -D --defined-only "$lib" | grep 'Java_com_droiddeck_launcher_files_OfflineAi_generate'
