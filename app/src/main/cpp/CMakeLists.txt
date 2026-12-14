@@ -86,3 +86,8 @@ if(DROIDDECK_UVC_DIR)
     target_link_libraries(droiddeck_uvc PRIVATE rgb_uvc rgb_usb log)
     target_link_options(droiddeck_uvc PRIVATE -Wl,-z,max-page-size=16384)
 endif()
+
+# Local inference is built in-process, with no server or network dependency.
+if(ANDROID_ABI STREQUAL "arm64-v8a")
+    add_subdirectory(offline-ai)
+endif()
