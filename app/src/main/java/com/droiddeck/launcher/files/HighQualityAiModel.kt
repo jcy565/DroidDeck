@@ -86,7 +86,7 @@ internal object HighQualityAiModel {
                             output.fd.sync()
                         }
                     }
-                    check(count == model.size && hex(md.digest()) == SHA) { "모델 크기 또는 SHA-256 불일치" }
+                    check(count == model.size && hex(md.digest()) == model.sha) { "모델 크기 또는 SHA-256 불일치" }
                     check(part.renameTo(target(context, model))) { "모델 저장 실패" }
                     verified.add(model.sha)
                     return
