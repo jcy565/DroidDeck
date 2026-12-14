@@ -727,6 +727,18 @@ jobs:
           python3 tools/release/check_session_assets.py app/build/outputs/apk/release/app-release.apk
           python3 tools/release/runtime_inputs.py apk app/build/outputs/apk/release/app-release.apk
 
+      - name: Record public AI certificate pin used by this build
+        env:
+          AI_SIGNER: ${{ vars.AI_SIGNER_SHA256 }}
+        run: printf '%s\n' "$AI_SIGNER" > ai-build-signer.txt
+      - uses: actions/upload-artifact@v4
+        with:
+          name: ai-build-signer
+          path: ai-build-signer.txt
+          if-no-files-found: error
+          retention-days: 30
+          overwrite: true
+
       - name: Check the store engines' library
         run: |
           set -euo pipefail
