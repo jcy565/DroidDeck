@@ -13,7 +13,7 @@ import kotlinx.coroutines.*
 import java.io.File
 
 @Composable
-internal fun ModStudioDialog(root: File, path: String, close: () -> Unit) {
+internal fun ModStudioDialog(root: File, path: String, initialRequest: String = "", close: () -> Unit) {
     val ctx = LocalContext.current
     val scope = rememberCoroutineScope()
     val projects = remember { File(ctx.filesDir, "ai-mod-projects") }
@@ -26,7 +26,7 @@ internal fun ModStudioDialog(root: File, path: String, close: () -> Unit) {
     var useFree by remember { mutableStateOf(false) }
     var consent by remember { mutableStateOf(false) }
     var key by remember { mutableStateOf("") }
-    var request by remember { mutableStateOf("") }
+    var request by remember(root, path, initialRequest) { mutableStateOf(initialRequest) }
     var draft by remember { mutableStateOf<ModStudio.Draft?>(null) }
     var message by remember { mutableStateOf("") }
     var busy by remember { mutableStateOf(false) }
