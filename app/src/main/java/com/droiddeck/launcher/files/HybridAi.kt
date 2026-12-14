@@ -20,7 +20,9 @@ internal object HybridAi {
         excerpt: String,
         externalAllowed: Boolean,
         local: () -> String,
-        external: () -> String
+        external: () -> String,
+        chatGpt: (() -> String)? = null,
+        freeAllowed: Boolean = externalAllowed
     ): Answer {
         val difficult = needsExternal(question, excerpt)
         var localAnswer: String? = null
@@ -35,11 +37,20 @@ internal object HybridAi {
             localAnswer ?: "내장 AI가 충분한 답변을 생성하지 못했습니다.",
             "내장 AI", needsHelp = true
         )
-        try {
-            val answer = external().trim()
-            if (answer.isNotBlank()) return Answer(answer, "외부 무료 AI")
-        } catch (e: CancellationException) { throw e }
-        catch (_: Exception) { /* No paid fallback and no retry loop. */ }
+        if (chatGpt != null) {
+            try {
+                val answer = chatGpt().trim()
+                if (answer.isNotBlank()) return Answer(answer, "ChatGPT 구독")
+            } catch (e: CancellationException) { throw e }
+            catch (_: Exception) { /* The plan route never switches to a paid API. */ }
+        }
+        if (freeAllowed) {
+            try {
+                val answer = external().trim()
+                if (answer.isNotBlank()) return Answer(answer, "외부 무료 AI")
+            } catch (e: CancellationException) { throw e }
+            catch (_: Exception) { /* No paid fallback and no retry loop. */ }
+        }
         if (localAnswer == null && difficult) {
             try {
                 localAnswer = local().trim().takeIf { it.isNotBlank() && !it.contains(ESCALATE, ignoreCase = true) }
