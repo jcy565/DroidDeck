@@ -55,9 +55,9 @@ internal object AiModelCatalog {
         return parse(JSONObject(String(payload, Charsets.UTF_8)), BuildConfig.VERSION_CODE)
     }
 
-    fun selected(c: Context): Model = runCatching {
-        verify(prefs(c).getString("active", null) ?: return initial)
-    }.getOrDefault(initial)
+    fun selected(c: Context): Model = prefs(c).getString("active", null)?.let { raw ->
+        runCatching { verify(raw) }.getOrDefault(initial)
+    } ?: initial
 
     fun candidate(c: Context): Pair<Model, String?> {
         val current = selected(c)
@@ -86,7 +86,7 @@ internal object AiModelCatalog {
             .putString("active", raw).commit())
     }
 
-    fun previous(c: Context): Model = runCatching {
-        verify(prefs(c).getString("previous", null) ?: return initial)
-    }.getOrDefault(initial)
+    fun previous(c: Context): Model = prefs(c).getString("previous", null)?.let { raw ->
+        runCatching { verify(raw) }.getOrDefault(initial)
+    } ?: initial
 }
