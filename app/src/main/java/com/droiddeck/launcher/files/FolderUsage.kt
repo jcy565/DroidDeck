@@ -34,9 +34,12 @@ internal object FolderUsage {
                 if (step == FileVisitResult.TERMINATE || !attrs.isRegularFile) return step
                 val relative = start.relativize(path)
                 val name = path.fileName.toString()
-                val protected = relative.any { it.toString().lowercase() in setOf("save", "saves", "savegames", "userdata") }
+                val protected = relative.any { it.toString().lowercase() in setOf("save", "saves", "savegames", "userdata", "credentials", "accounts", "auth", "tokens", "profiles") }
+                val dataCandidate = attrs.size() in 1L..96000L && relative.any { it.toString().lowercase() in setOf("data", "gamedata", "config", "configs", "balance", "items", "mods") } &&
+                    name.substringAfterLast('.').lowercase() in setOf("ini", "cfg", "json") &&
+                    listOf("token", "secret", "password", "account", "credential", "auth", "license", "save").none { it in name.lowercase() }
                 if (!protected && (name.endsWith(".log", true) || name.equals("GameUserSettings.ini", true) ||
-                        name.equals("re7_config.ini", true) || name.equals("strings.properties", true))) {
+                        name.equals("re7_config.ini", true) || name.equals("strings.properties", true) || dataCandidate)) {
                     if (inputs.size < 64) inputs.add(relative.toString()) else partial = true
                 }
                 files++
