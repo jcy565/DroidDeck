@@ -5,14 +5,14 @@ internal object GameCommandRouter {
     enum class Task { TRANSLATE, MOD, OPTIMIZE, DIAGNOSE, ANALYZE }
     data class Route(val task: Task, val candidates: List<String>)
 
-    fun route(command: String, files: List<String>): Route {
+    fun route(command: String, files: List<String>, overrideTask: Task? = null): Route {
         val q = command.trim().lowercase()
         require(q.isNotBlank() && q.length <= 1000)
         fun has(vararg words: String) = words.any { it in q }
-        val task = when {
+        val task = overrideTask ?: when {
+            has("오류", "크래시", "튕", "검은 화면", "실행 안", "crash", "error") -> Task.DIAGNOSE
             has("한글", "한국어", "번역", "translation", "localization") -> Task.TRANSLATE
             has("모드", "밸런스", "능력치", "아이템 가격", "mod ") -> Task.MOD
-            has("오류", "크래시", "튕", "검은 화면", "실행 안", "crash", "error") -> Task.DIAGNOSE
             has("최적화", "프레임", "fps", "해상도", "렉", "배터리", "720p", "900p") -> Task.OPTIMIZE
             else -> Task.ANALYZE
         }
@@ -26,8 +26,10 @@ internal object GameCommandRouter {
                 Task.ANALYZE -> ext in setOf("log", "ini", "cfg", "json", "txt", "toml", "conf")
             }
         }
-        val exact = compatible.filter { it.lowercase() in q || it.substringAfterLast('/').lowercase() in q }
-        return Route(task, exact.ifEmpty { compatible }.sorted())
+        val mentioned = files.filter { it.lowercase() in q || it.substringAfterLast('/').lowercase() in q }
+        // Do not silently select an unrelated file if the user named a specific incompatible file.
+        val exact = compatible.filter { it in mentioned }
+        return Route(task, (if (mentioned.isEmpty()) compatible else exact).sorted())
     }
 
     fun label(task: Task) = when (task) {
