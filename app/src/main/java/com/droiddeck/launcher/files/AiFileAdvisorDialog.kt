@@ -114,6 +114,7 @@ internal fun AiFileAdvisorDialog(file: File, root: File? = null, onDismiss: () -
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
     val store = remember { AiCredentials(context.applicationContext) }
+    var localMode by remember { mutableStateOf(true) }
     var key by remember { mutableStateOf("") }
     var model by remember { mutableStateOf("gpt-4o-mini") }
     var question by remember { mutableStateOf("오류 원인을 분석하고 안전한 해결 방법을 알려줘.") }
@@ -141,7 +142,13 @@ internal fun AiFileAdvisorDialog(file: File, root: File? = null, onDismiss: () -
         text = {
             Column(Modifier.verticalScroll(rememberScrollState())) {
                 Text(file.name)
-                Text("읽기 전용 · OpenAI API로 전송 · ChatGPT 구독과 별도 API 요금")
+                Text("읽기 전용 · 분석만 수행")
+                RowForAiMode(localMode, !busy) { localMode = it; consent = false; result = "" }
+                if (localMode) {
+                    Text("내장 AI · 인터넷 및 API 키 불필요 · Qwen2.5 0.5B")
+                    Text("긴 로그는 앞 2,200자만 분석합니다. 답변의 정확도는 제한적입니다.")
+                } else {
+                Text("OpenAI API로 전송 · ChatGPT 구독과 별도 API 요금")
                 OutlinedTextField(value = key, onValueChange = { key = it.take(512) }, label = { Text("API 키") },
                     visualTransformation = PasswordVisualTransformation(), singleLine = true, enabled = !busy, modifier = Modifier.fillMaxWidth())
                 TextButton(onClick = {
@@ -156,13 +163,16 @@ internal fun AiFileAdvisorDialog(file: File, root: File? = null, onDismiss: () -
                 Text("키 암호화 저장")
                 Switch(checked = saveKey, onCheckedChange = { saveKey = it }, enabled = !busy)
                 OutlinedTextField(value = model, onValueChange = { model = it.take(128) }, label = { Text("모델") }, enabled = !busy, singleLine = true, modifier = Modifier.fillMaxWidth())
+                }
                 OutlinedTextField(value = question, onValueChange = { question = it.take(2000); consent = false }, label = { Text("원하는 작업") }, enabled = !busy, modifier = Modifier.fillMaxWidth())
                 TextButton(onClick = { question = "30 FPS를 목표로 현재 설정을 분석하고 변경 후보와 검증 방법을 제안해줘."; consent = false }, enabled = !busy) { Text("30 FPS 최적화") }
                 TextButton(onClick = { question = "로그에서 실제 오류와 가능한 원인을 구분하고 해결 순서를 알려줘."; consent = false }, enabled = !busy) { Text("오류 해결") }
-                Text("전송할 파일 앞부분 (최대 24KB). 개인정보나 토큰을 직접 삭제하세요.")
-                OutlinedTextField(value = excerpt, onValueChange = { excerpt = it.take(MAX_BYTES); consent = false }, label = { Text("전송 내용 미리보기") }, minLines = 3, maxLines = 6, enabled = !busy, modifier = Modifier.fillMaxWidth())
-                Text("위 요청 및 편집된 내용의 외부 전송에 동의")
-                Checkbox(checked = consent, onCheckedChange = { consent = it }, enabled = !busy && ready)
+                Text(if (localMode) "분석할 파일 내용 (내부 처리)" else "전송할 파일 앞부분 (최대 24KB). 개인정보나 토큰을 직접 삭제하세요.")
+                OutlinedTextField(value = excerpt, onValueChange = { excerpt = it.take(MAX_BYTES); consent = false }, label = { Text(if (localMode) "분석 내용 미리보기" else "전송 내용 미리보기") }, minLines = 3, maxLines = 6, enabled = !busy, modifier = Modifier.fillMaxWidth())
+                if (!localMode) {
+                    Text("위 요청 및 편집된 내용의 외부 전송에 동의")
+                    Checkbox(checked = consent, onCheckedChange = { consent = it }, enabled = !busy && ready)
+                }
                 if (busy) LinearProgressIndicator(Modifier.fillMaxWidth())
                 if (result.isNotBlank()) {
                     Text("분석 결과", style = MaterialTheme.typography.titleMedium)
@@ -171,7 +181,7 @@ internal fun AiFileAdvisorDialog(file: File, root: File? = null, onDismiss: () -
             }
         },
         confirmButton = {
-            TextButton(enabled = ready && consent && !busy && key.isNotBlank() && model.isNotBlank() && question.isNotBlank(), onClick = {
+            TextButton(enabled = ready && !busy && question.isNotBlank() && (localMode || (consent && key.isNotBlank() && model.isNotBlank())), onClick = {
                 busy = true
                 consent = false
                 result = ""
@@ -180,20 +190,34 @@ internal fun AiFileAdvisorDialog(file: File, root: File? = null, onDismiss: () -
                 val q = question
                 val data = excerpt
                 val remember = saveKey
+                val useLocal = localMode
                 scope.launch {
                     try {
                         result = withContext(Dispatchers.IO) {
-                            if (remember) store.save(k) else store.forget()
-                            requestAi(k, m, q, data)
+                            if (useLocal) OfflineAi.analyze(context.applicationContext, q, data)
+                            else {
+                                if (remember) store.save(k) else store.forget()
+                                requestAi(k, m, q, data)
+                            }
                         }
                     } catch (e: CancellationException) { throw e }
                     catch (e: IllegalStateException) {
-                        result = if (e.message?.matches(Regex("API HTTP [0-9]{3}")) == true) e.message.orEmpty() else "요청 실패. 연결과 API 키를 확인하세요."
-                    } catch (_: Exception) { result = "요청 실패. 연결과 API 키를 확인하세요." }
+                        result = if (useLocal) "내장 AI 실행 실패: " + (e.message ?: "추론 엔진 오류") else if (e.message?.matches(Regex("API HTTP [0-9]{3}")) == true) e.message.orEmpty() else "요청 실패. 연결과 API 키를 확인하세요."
+                    } catch (_: Exception) { result = if (useLocal) "내장 AI 실행 실패. 저장 공간과 모델 상태를 확인하세요." else "요청 실패. 연결과 API 키를 확인하세요." }
                     finally { busy = false }
                 }
             }) { Text("분석 시작") }
         },
         dismissButton = { TextButton(onClick = onDismiss, enabled = !busy) { Text("닫기") } }
     )
+}
+
+@Composable
+private fun RowForAiMode(localMode: Boolean, enabled: Boolean, onChange: (Boolean) -> Unit) {
+    androidx.compose.foundation.layout.Row {
+        if (localMode) Button(onClick = { onChange(true) }, enabled = enabled) { Text("내장 AI") }
+        else OutlinedButton(onClick = { onChange(true) }, enabled = enabled) { Text("내장 AI") }
+        if (!localMode) Button(onClick = { onChange(false) }, enabled = enabled) { Text("외부 AI") }
+        else OutlinedButton(onClick = { onChange(false) }, enabled = enabled) { Text("외부 AI") }
+    }
 }
