@@ -93,9 +93,9 @@ internal fun GamePatchDialog(root: File, relative: String, initialCommand: Strin
                     val input = command.trim()
                     if (log && (input.isEmpty() || listOf("분석", "오류", "검은", "원인").any { it in input })) {
                         message = withContext(Dispatchers.IO) { LocalGameAdvisor.diagnose(LocalGameAdvisor.decode(GamePatchStore.readLog(GamePatchStore.source(root, relative)))) }
-                    } else if (config && (input.isEmpty() || listOf("720", "900", "균형", "30", "배터리", "최적화", "해상도").any { it in input })) {
+                    } else if (config && (input.isEmpty() || listOf("720", "900", "1080", "균형", "30", "배터리", "최적화", "해상도", "fps", "프레임").any { it in input.lowercase() })) {
                         preview = LocalGameAdvisor.optimize(original(), input)
-                        message = "설정 한 그룹의 비교 계획입니다. 적용 후 같은 장면에서 측정하세요."
+                        message = "요청한 설정의 변경 계획입니다. 적용 후 같은 장면에서 FPS와 화질을 비교하세요."
                     } else message = "이 파일에서 지원하는 명령 예시를 확인하세요."
                 } }) { Text(if (log) "로그 분석" else "최적화 계획") }
             }
@@ -116,8 +116,10 @@ internal fun GamePatchDialog(root: File, relative: String, initialCommand: Strin
             backup?.let { saved ->
                 TextButton(enabled = !busy, onClick = { runAction {
                     withContext(Dispatchers.IO) {
-                        check(!SessionState.running && SessionState.phase in setOf(com.droiddeck.launcher.session.SessionPhase.IDLE, com.droiddeck.launcher.session.SessionPhase.FAILED)) { "게임 세션을 종료하세요." }
-                        GamePatchStore.restore(root, saved, relative)
+                        synchronized(SessionState.startLock) {
+                            check(!SessionState.running && SessionState.phase in setOf(com.droiddeck.launcher.session.SessionPhase.IDLE, com.droiddeck.launcher.session.SessionPhase.FAILED)) { "게임 세션을 종료하세요." }
+                            GamePatchStore.restore(root, saved, relative)
+                        }
                     }
                     backup = withContext(Dispatchers.IO) { GamePatchStore.findMatchingBackup(root, relative, backups) }
                     preview = null
@@ -130,8 +132,10 @@ internal fun GamePatchDialog(root: File, relative: String, initialCommand: Strin
         TextButton(enabled = !busy && plan != null && plan.original != plan.proposed, onClick = {
             if (plan != null) runAction {
                 backup = withContext(Dispatchers.IO) {
-                    check(!SessionState.running && SessionState.phase in setOf(com.droiddeck.launcher.session.SessionPhase.IDLE, com.droiddeck.launcher.session.SessionPhase.FAILED)) { "게임 세션을 종료하세요." }
-                    GamePatchStore.apply(root, relative, plan.original.toByteArray(), plan.proposed.toByteArray(), backups)
+                    synchronized(SessionState.startLock) {
+                        check(!SessionState.running && SessionState.phase in setOf(com.droiddeck.launcher.session.SessionPhase.IDLE, com.droiddeck.launcher.session.SessionPhase.FAILED)) { "게임 세션을 종료하세요." }
+                        GamePatchStore.apply(root, relative, plan.original.toByteArray(), plan.proposed.toByteArray(), backups)
+                    }
                 }
                 preview = null
                 message = "백업 후 적용했습니다."
