@@ -1,6 +1,7 @@
 #include <jni.h>
 #include <llama.h>
 #include <algorithm>
+#include <atomic>
 #include <chrono>
 #include <memory>
 #include <mutex>
@@ -11,6 +12,7 @@
 namespace {
 std::mutex inference_mutex;
 std::once_flag backend_once;
+std::atomic<bool> cancelled{false};
 
 std::string read_bytes(JNIEnv* env, jbyteArray bytes) {
     if (!bytes) throw std::runtime_error("Missing input");
@@ -25,12 +27,15 @@ std::string infer(const std::string& path, const std::string& prompt) {
     std::lock_guard<std::mutex> lock(inference_mutex);
     std::call_once(backend_once, [] { llama_backend_init(); });
     using Clock = std::chrono::steady_clock;
-    auto deadline = Clock::now() + std::chrono::seconds(120);
+    auto deadline = Clock::now() + std::chrono::seconds(180);
+    if (cancelled.load()) throw std::runtime_error("Inference cancelled");
     auto mp = llama_model_default_params();
     mp.n_gpu_layers = 0;
+    mp.progress_callback = [](float, void*) -> bool { return !cancelled.load(); };
+    mp.progress_callback_user_data = nullptr;
     std::unique_ptr<llama_model, decltype(&llama_model_free)> model(
         llama_model_load_from_file(path.c_str(), mp), llama_model_free);
-    if (!model) throw std::runtime_error("Cannot load bundled model");
+    if (!model || cancelled.load()) throw std::runtime_error("Model load failed or cancelled");
     const auto* vocab = llama_model_get_vocab(model.get());
 
     constexpr int max_prompt = 3072;
@@ -50,7 +55,7 @@ std::string infer(const std::string& path, const std::string& prompt) {
         llama_init_from_model(model.get(), cp), llama_free);
     if (!ctx) throw std::runtime_error("Cannot initialize inference context");
     llama_set_abort_callback(ctx.get(), [](void* data) -> bool {
-        return Clock::now() >= *static_cast<Clock::time_point*>(data);
+        return cancelled.load() || Clock::now() >= *static_cast<Clock::time_point*>(data);
     }, &deadline);
     std::unique_ptr<llama_sampler, decltype(&llama_sampler_free)> sampler(
         llama_sampler_chain_init(llama_sampler_chain_default_params()), llama_sampler_free);
@@ -58,6 +63,7 @@ std::string infer(const std::string& path, const std::string& prompt) {
     llama_sampler_chain_add(sampler.get(), llama_sampler_init_greedy());
 
     for (int offset = 0; offset < n; offset += batch_size) {
+        if (cancelled.load()) throw std::runtime_error("Inference cancelled");
         const int count = std::min(batch_size, n - offset);
         if (llama_decode(ctx.get(), llama_batch_get_one(tokens.data() + offset, count)) != 0)
             throw std::runtime_error("Prompt evaluation failed");
@@ -65,7 +71,7 @@ std::string infer(const std::string& path, const std::string& prompt) {
 
     std::string result;
     for (int i = 0; i < max_output; ++i) {
-        if (Clock::now() >= deadline) throw std::runtime_error("Offline inference timed out");
+        if (cancelled.load() || Clock::now() >= deadline) throw std::runtime_error("Offline inference cancelled or timed out");
         llama_token token = llama_sampler_sample(sampler.get(), ctx.get(), -1);
         if (llama_vocab_is_eog(vocab, token)) break;
         char small[256];
@@ -81,7 +87,7 @@ std::string infer(const std::string& path, const std::string& prompt) {
         if (llama_decode(ctx.get(), llama_batch_get_one(&token, 1)) != 0)
             throw std::runtime_error("Generation failed");
     }
-    if (Clock::now() >= deadline) throw std::runtime_error("Offline inference timed out");
+    if (cancelled.load() || Clock::now() >= deadline) throw std::runtime_error("Offline inference cancelled or timed out");
     return result;
 }
 }
@@ -102,4 +108,9 @@ Java_com_droiddeck_launcher_files_OfflineAi_generate(JNIEnv* env, jobject,
         }
         return nullptr;
     }
+}
+
+extern "C" JNIEXPORT void JNICALL
+Java_com_droiddeck_launcher_files_OfflineAi_setNativeCancelled(JNIEnv*, jobject, jboolean value) {
+    cancelled.store(value == JNI_TRUE);
 }
