@@ -48,6 +48,90 @@ jobs:
           [[ ${#apks[@]} == 1 && -f "${apks[0]}" ]]
           mkdir validated
           cp -- "${apks[0]}" validated/input.apk
+          gh run download "$RUN" --repo "$GITHUB_REPOSITORY" --name ai-build-signer --dir validated
+          grep -Eq '^[0-9a-fA-F]{64}
+      - uses: actions/upload-artifact@v4
+        with:
+          name: verified-ai-input
+          path: validated/*
+          if-no-files-found: error
+          retention-days: 1
+  sign:
+    needs: verify
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    environment: signing-ai
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          name: verified-ai-input
+          path: input
+      - name: Sign with the persistent AI key and verify its certificate
+        env:
+          AI_KEYSTORE_B64: ${{ secrets.AI_KEYSTORE_B64 }}
+          AI_STORE_PASSWORD: ${{ secrets.AI_STORE_PASSWORD }}
+          AI_SIGNER_SHA256: ${{ vars.AI_SIGNER_SHA256 }}
+          SOURCE_SHA: ${{ needs.verify.outputs.sha }}
+        run: |
+          set -euo pipefail
+          [[ "$AI_SIGNER_SHA256" =~ ^[0-9a-fA-F]{64}$ ]] || { echo "::error::Configure the AI signer certificate fingerprint in signing-ai"; exit 1; }
+          [[ -n "$AI_KEYSTORE_B64" && -n "$AI_STORE_PASSWORD" ]]
+          embedded="$(tr -d '\r\n' < input/ai-build-signer.txt)"
+          [[ "${embedded,,}" == "${AI_SIGNER_SHA256,,}" ]] || { echo "::error::Build certificate pin differs from signing environment"; exit 1; }
+          umask 077
+          key="$RUNNER_TEMP/droiddeck-ai-release.p12"
+          trap 'rm -f -- "$key"' EXIT
+          printf '%s' "$AI_KEYSTORE_B64" | base64 -d > "$key"
+          unset AI_KEYSTORE_B64
+          tools="$(find "$ANDROID_HOME/build-tools" -mindepth 1 -maxdepth 1 -type d | sort -V | tail -1)"
+          package="$("$tools/aapt" dump badging input/input.apk | sed -n "s/^package: name='\([^']*\)'.*/\1/p" | head -1)"
+          [[ "$package" == "com.droiddeck.launcher" ]] || { echo "::error::Unexpected APK package"; exit 1; }
+          mkdir out
+          apk="out/DroidDeck-AI-$SOURCE_SHA.apk"
+          "$tools/apksigner" sign --ks "$key" --ks-type PKCS12 --ks-key-alias droiddeck-ai \
+            --ks-pass env:AI_STORE_PASSWORD --key-pass env:AI_STORE_PASSWORD \
+            --v1-signing-enabled true --v2-signing-enabled true --v3-signing-enabled true --v4-signing-enabled false \
+            --out "$apk" input/input.apk
+          "$tools/apksigner" verify --verbose --print-certs "$apk" > "$RUNNER_TEMP/ai-signature.txt"
+          actual="$(sed -n 's/^Signer #1 certificate SHA-256 digest: //p' "$RUNNER_TEMP/ai-signature.txt")"
+          [[ "${actual,,}" == "${AI_SIGNER_SHA256,,}" ]] || { rm -f "$apk"; echo "::error::AI signer does not match the pinned certificate"; exit 1; }
+          (cd out && sha256sum -- *.apk > SHA256SUMS.txt)
+          printf 'Verified source: %s\nCertificate SHA-256: %s\n' "$SOURCE_SHA" "$actual" >> "$GITHUB_STEP_SUMMARY"
+      - name: Generate AI update catalog from the signed APK
+        env:
+          GH_TOKEN: ${{ github.token }}
+          SOURCE_SHA: ${{ needs.verify.outputs.sha }}
+          AI_SIGNER_SHA256: ${{ vars.AI_SIGNER_SHA256 }}
+        run: |
+          set -euo pipefail
+          tools="$(find "$ANDROID_HOME/build-tools" -mindepth 1 -maxdepth 1 -type d | sort -V | tail -1)"
+          apk="out/DroidDeck-AI-$SOURCE_SHA.apk"
+          "$tools/aapt" dump badging "$apk" | head -n 1 > "$RUNNER_TEMP/ai-badging.txt" || test -s "$RUNNER_TEMP/ai-badging.txt"
+          gh api "repos/$GITHUB_REPOSITORY/commits/$SOURCE_SHA" --jq .commit.committer.date > "$RUNNER_TEMP/ai-commit-date.txt"
+          python3 - <<'PY'
+          import datetime, hashlib, json, os, pathlib, re, time
+          sha = os.environ["SOURCE_SHA"]
+          repo = os.environ["GITHUB_REPOSITORY"]
+          tmp = pathlib.Path(os.environ["RUNNER_TEMP"])
+          apk = pathlib.Path("out") / f"DroidDeck-AI-{sha}.apk"
+          m = re.search(r"name='([^']+)' versionCode='([0-9]+)' versionName='([^']+)'", (tmp / "ai-badging.txt").read_text())
+          assert m and m[1] == "com.droiddeck.launcher"
+          commit_date = datetime.datetime.fromisoformat((tmp / "ai-commit-date.txt").read_text().strip().replace("Z", "+00:00"))
+          now = int(time.time() * 1000)
+          tag = f"ai-{sha}"
+          base = f"https://github.com/{repo}/releases"
+          with apk.open("rb") as f:
+              digest = hashlib.file_digest(f, "sha256").hexdigest()
+          release = dict(tag=tag, title=f"DroidDeck AI {m[3]}", summary="Verified AI build", commit=sha, pr=0, version=m[3], versionCode=int(m[2]), publishedAt=now, committedAt=int(commit_date.timestamp()*1000), builtAt=now, url=f"{base}/tag/{tag}", apks={m[1]:dict(name=apk.name, url=f"{base}/download/{tag}/{apk.name}", size=apk.stat().st_size, sha256=digest, packageName=m[1], versionCode=int(m[2]), signerSha256=os.environ["AI_SIGNER_SHA256"].lower())})
+          pathlib.Path("out/catalog.json").write_text(json.dumps(dict(schema=1, sourceRepo=repo, ciRepo=repo, stable=release, preview=release, tests=[], previews=[release]), indent=2)+"\n")
+          PY
+      - uses: actions/upload-artifact@v4
+        with:
+          name: droiddeck-ai-signed
+          path: out/*
+          if-no-files-found: error
+          retention-days: 30
+ validated/ai-build-signer.txt
       - uses: actions/upload-artifact@v4
         with:
           name: verified-ai-input
