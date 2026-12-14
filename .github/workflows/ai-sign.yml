@@ -1,0 +1,101 @@
+name: Sign verified DroidDeck AI APK
+on:
+  workflow_dispatch:
+    inputs:
+      build_run_id:
+        description: Successful Build APK run on ai-simple-rebuild
+        required: true
+        type: string
+permissions:
+  actions: read
+  contents: read
+concurrency:
+  group: droiddeck-ai-release-signing
+  cancel-in-progress: false
+jobs:
+  verify:
+    if: github.repository == 'jcy565/DroidDeck' && github.ref == 'refs/heads/main'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    outputs:
+      sha: ${{ steps.verify.outputs.sha }}
+    steps:
+      - id: verify
+        name: Require successful build and unit tests for the exact AI source
+        env:
+          GH_TOKEN: ${{ github.token }}
+          RUN: ${{ inputs.build_run_id }}
+        run: |
+          set -euo pipefail
+          [[ "$RUN" =~ ^[0-9]+$ ]]
+          workflow="$(gh api "repos/$GITHUB_REPOSITORY/actions/workflows/build.yml" --jq .id)"
+          sha="$(gh api "repos/$GITHUB_REPOSITORY/actions/runs/$RUN" | jq -er --argjson workflow "$workflow" 'select(.workflow_id == $workflow and .head_branch == "ai-simple-rebuild" and .conclusion == "success" and (.event == "push" or .event == "workflow_dispatch")) | .head_sha')"
+          [[ "$sha" =~ ^[0-9a-f]{40}$ ]]
+          current="$(gh api "repos/$GITHUB_REPOSITORY/git/ref/heads/ai-simple-rebuild" --jq .object.sha)"
+          [[ "$sha" == "$current" ]] || { echo "::error::Build is not the current AI branch head"; exit 1; }
+          gh api "repos/$GITHUB_REPOSITORY/actions/workflows/unit-tests.yml/runs?head_sha=$sha&branch=ai-simple-rebuild&status=success" |
+            jq -e --arg sha "$sha" 'any(.workflow_runs[]; .head_sha == $sha and .conclusion == "success" and (.event == "push" or .event == "workflow_dispatch"))' >/dev/null
+          echo "sha=$sha" >> "$GITHUB_OUTPUT"
+      - name: Download the verified run's APK
+        env:
+          GH_TOKEN: ${{ github.token }}
+          RUN: ${{ inputs.build_run_id }}
+        run: |
+          set -euo pipefail
+          gh run download "$RUN" --repo "$GITHUB_REPOSITORY" --name droiddeck-apk --dir input
+          shopt -s nullglob
+          apks=(input/*.apk)
+          [[ ${#apks[@]} == 1 && -f "${apks[0]}" ]]
+          mkdir validated
+          cp -- "${apks[0]}" validated/input.apk
+      - uses: actions/upload-artifact@v4
+        with:
+          name: verified-ai-input
+          path: validated/input.apk
+          if-no-files-found: error
+          retention-days: 1
+  sign:
+    needs: verify
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    environment: signing-ai
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          name: verified-ai-input
+          path: input
+      - name: Sign with the persistent AI key and verify its certificate
+        env:
+          AI_KEYSTORE_B64: ${{ secrets.AI_KEYSTORE_B64 }}
+          AI_STORE_PASSWORD: ${{ secrets.AI_STORE_PASSWORD }}
+          AI_SIGNER_SHA256: ${{ vars.AI_SIGNER_SHA256 }}
+          SOURCE_SHA: ${{ needs.verify.outputs.sha }}
+        run: |
+          set -euo pipefail
+          [[ "$AI_SIGNER_SHA256" =~ ^[0-9a-fA-F]{64}$ ]] || { echo "::error::Configure the AI signer certificate fingerprint in signing-ai"; exit 1; }
+          [[ -n "$AI_KEYSTORE_B64" && -n "$AI_STORE_PASSWORD" ]]
+          umask 077
+          key="$RUNNER_TEMP/droiddeck-ai-release.p12"
+          trap 'rm -f -- "$key"' EXIT
+          printf '%s' "$AI_KEYSTORE_B64" | base64 -d > "$key"
+          unset AI_KEYSTORE_B64
+          tools="$(find "$ANDROID_HOME/build-tools" -mindepth 1 -maxdepth 1 -type d | sort -V | tail -1)"
+          package="$("$tools/aapt" dump badging input/input.apk | sed -n "s/^package: name='\([^']*\)'.*/\1/p" | head -1)"
+          [[ "$package" == "com.droiddeck.launcher" ]] || { echo "::error::Unexpected APK package"; exit 1; }
+          mkdir out
+          apk="out/DroidDeck-AI-$SOURCE_SHA.apk"
+          "$tools/apksigner" sign --ks "$key" --ks-type PKCS12 --ks-key-alias droiddeck-ai \
+            --ks-pass env:AI_STORE_PASSWORD --key-pass env:AI_STORE_PASSWORD \
+            --v1-signing-enabled true --v2-signing-enabled true --v3-signing-enabled true --v4-signing-enabled false \
+            --out "$apk" input/input.apk
+          "$tools/apksigner" verify --verbose --print-certs "$apk" > "$RUNNER_TEMP/ai-signature.txt"
+          actual="$(sed -n 's/^Signer #1 certificate SHA-256 digest: //p' "$RUNNER_TEMP/ai-signature.txt")"
+          [[ "${actual,,}" == "${AI_SIGNER_SHA256,,}" ]] || { rm -f "$apk"; echo "::error::AI signer does not match the pinned certificate"; exit 1; }
+          (cd out && sha256sum -- *.apk > SHA256SUMS.txt)
+          printf 'Verified source: %s\nCertificate SHA-256: %s\n' "$SOURCE_SHA" "$actual" >> "$GITHUB_STEP_SUMMARY"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: droiddeck-ai-signed
+          path: out/*
+          if-no-files-found: error
+          retention-days: 30
