@@ -38,35 +38,57 @@ internal object LocalGameAdvisor {
 
     private const val UNREAL = "/Script/Engine.GameUserSettings"
 
+    /** Combine explicitly requested resolution and frame limit in one reviewed plan.
+     * Unknown configurations are rejected instead of inventing settings.
+     */
     fun optimize(original: String, command: String = ""): GameConfigPreview.Preview {
         val unreal = original.lineSequence().any { it.trim() == "[$UNREAL]" }
-        if (command.contains("30") || command.contains("배터리")) {
+        val q = command.lowercase()
+        val fpsMatch = Regex("(?<![0-9])([0-9]{1,3})\\s*(?:fps|프레임)").find(q)
+        val fps = fpsMatch?.groupValues?.get(1)?.toInt()
+            ?: if ("30" in q || "배터리" in q) 30 else null
+        require(fps == null || fps in 15..120) { "지원 프레임 제한은 15~120 FPS입니다." }
+        val resolution = Regex("(?<![0-9])(720|900|1080)\\s*p").find(q)?.groupValues?.get(1)?.toInt()
+            ?: if ("900" in q || "균형" in q) 900 else if ("720" in q) 720 else null
+        val height = resolution ?: if (fps == null) 720 else null
+        val updates = linkedMapOf<String, String>()
+        if (fps != null) {
             require(unreal) { "이 파일에서 지원하는 프레임 제한 설정을 찾지 못했습니다." }
-            val plan = GameConfigPreview.preview(original, UNREAL, mapOf("FrameRateLimit" to "30.000000"))
-            val value = plan.changes.singleOrNull()?.before?.toDoubleOrNull() ?: if (plan.changes.isEmpty()) 30.0 else Double.NaN
-            require(value == 0.0 || value in 30.0..1000.0) { "현재 프레임 제한을 높이거나 해석할 수 없는 값은 변경하지 않습니다." }
-            return plan
+            updates["FrameRateLimit"] = "$fps.000000"
         }
-        val height = if ("900" in command || "균형" in command) 900 else 720
-        val width = height * 16 / 9
-        val plan: GameConfigPreview.Preview
-        val w: Int?
-        val h: Int?
-        if (unreal) {
-            plan = GameConfigPreview.preview(original, UNREAL, mapOf("ResolutionSizeX" to width.toString(), "ResolutionSizeY" to height.toString()))
-            fun previous(key: String, same: Int) =
-                plan.changes.firstOrNull { it.key == key }?.let { it.before.toIntOrNull() ?: -1 } ?: same
-            w = previous("ResolutionSizeX", width)
-            h = previous("ResolutionSizeY", height)
-        } else {
-            plan = GameConfigPreview.preview(original, "Render", mapOf("Resolution" to "${width}x$height"))
-            val previous = plan.changes.singleOrNull()?.before ?: return plan
-            val size = Regex("([0-9]{2,5})x([0-9]{2,5})").matchEntire(previous)
-            w = size?.groupValues?.get(1)?.toInt()
-            h = size?.groupValues?.get(2)?.toInt()
+        if (height != null) {
+            val width = height * 16 / 9
+            if (unreal) {
+                updates["ResolutionSizeX"] = width.toString()
+                updates["ResolutionSizeY"] = height.toString()
+            } else updates["Resolution"] = "${width}x$height"
         }
-        require(w != null && h != null && w >= width && h >= height && w.toLong() * 9 == h.toLong() * 16) {
-            "현재 해상도와 화면비에는 이 제안을 적용할 수 없습니다."
+        val plan = GameConfigPreview.preview(original, if (unreal) UNREAL else "Render", updates)
+        if (fps != null) {
+            val previous = plan.changes.firstOrNull { it.key == "FrameRateLimit" }?.before
+            val value = if (previous == null) fps.toDouble() else previous.toDoubleOrNull()
+            require(value != null && (value == 0.0 || value in fps.toDouble()..1000.0)) {
+                "현재 프레임 제한을 높이거나 해석할 수 없는 값은 변경하지 않습니다."
+            }
+        }
+        if (height != null) {
+            val width = height * 16 / 9
+            val w: Int?
+            val h: Int?
+            if (unreal) {
+                fun previous(key: String, same: Int) =
+                    plan.changes.firstOrNull { it.key == key }?.let { it.before.toIntOrNull() ?: -1 } ?: same
+                w = previous("ResolutionSizeX", width)
+                h = previous("ResolutionSizeY", height)
+            } else {
+                val previous = plan.changes.firstOrNull { it.key == "Resolution" }?.before ?: return plan
+                val size = Regex("([0-9]{2,5})x([0-9]{2,5})").matchEntire(previous)
+                w = size?.groupValues?.get(1)?.toInt()
+                h = size?.groupValues?.get(2)?.toInt()
+            }
+            require(w != null && h != null && w >= width && h >= height && w.toLong() * 9 == h.toLong() * 16) {
+                "현재 해상도와 화면비에는 이 제안을 적용할 수 없습니다."
+            }
         }
         return plan
     }
