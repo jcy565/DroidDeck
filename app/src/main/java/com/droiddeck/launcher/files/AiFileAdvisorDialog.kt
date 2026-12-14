@@ -117,7 +117,10 @@ internal fun AiFileAdvisorDialog(file: File, root: File? = null, onDismiss: () -
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
     val store = remember { AiCredentials(context.applicationContext) }
+    val chatGpt = remember { ChatGptPlanAi(context.applicationContext) }
+    var account by remember { mutableStateOf(ChatGptPlanAi.Account("", false, false)) }
     var allowHelp by remember { mutableStateOf(false) }
+    var allowFree by remember { mutableStateOf(false) }
     var key by remember { mutableStateOf("") }
     var question by remember { mutableStateOf("오류 원인을 분석하고 안전한 해결 방법을 알려줘.") }
     var excerpt by remember(file.absolutePath) { mutableStateOf("") }
@@ -133,6 +136,7 @@ internal fun AiFileAdvisorDialog(file: File, root: File? = null, onDismiss: () -
             ready = true
             key = withContext(Dispatchers.IO) { store.load() }
             saveKey = key.isNotBlank()
+            account = withContext(Dispatchers.IO) { chatGpt.account() }
         } catch (e: CancellationException) { throw e }
         catch (_: Exception) {
             result = "파일 또는 저장된 키를 읽지 못했습니다."
@@ -146,11 +150,61 @@ internal fun AiFileAdvisorDialog(file: File, root: File? = null, onDismiss: () -
             Column(Modifier.verticalScroll(rememberScrollState())) {
                 Text(file.name)
                 Text("읽기 전용 · 분석만 수행")
-                Text("내장 AI가 기본으로 분석합니다. 어려운 작업은 허용된 경우에만 무료 외부 AI에 요청합니다.")
+                Text("내장 AI → ChatGPT 구독 → 선택적 무료 AI 순서로 자동 처리합니다.")
                 Text("내장 AI: 최대 2,200자 · 인터넷 및 API 키 불필요")
-                Text("어려운 작업에 무료 외부 AI 사용")
+                Text("어려운 작업에 외부 AI 도움 허용")
                 Switch(checked = allowHelp, onCheckedChange = { allowHelp = it; consent = false }, enabled = !busy)
                 if (allowHelp) {
+                Text("ChatGPT 구독 연결 (별도 API 결제 없음)")
+                if (account.connected) {
+                    Text("연결된 계정: " + account.email)
+                    if (account.paused) Text("구독 사용 한도에 도달했습니다. ChatGPT 설정에서 한도를 확인하세요.")
+                    if (account.paused) TextButton(enabled = !busy, onClick = {
+                        busy = true
+                        scope.launch {
+                            try {
+                                account = withContext(Dispatchers.IO) { chatGpt.resumePlan(); chatGpt.account() }
+                                result = "구독 요청을 다시 활성화했습니다."
+                            } catch (e: CancellationException) { throw e }
+                            catch (_: Exception) { result = "재활성화 실패" }
+                            finally { busy = false }
+                        }
+                    }) { Text("한도 확인 후 다시 활성화") }
+                    TextButton(enabled = !busy, onClick = {
+                        busy = true
+                        consent = false
+                        scope.launch {
+                            try {
+                                val revoked = withContext(Dispatchers.IO) { chatGpt.signOut() }
+                                account = withContext(Dispatchers.IO) { chatGpt.account() }
+                                result = if (revoked) "ChatGPT 연결 해제" else "기기에서 로그아웃했습니다. ChatGPT 설정에서 원격 연결 해제도 확인하세요."
+                            } catch (e: CancellationException) { throw e }
+                            catch (_: Exception) { result = "로그아웃 실패" }
+                            finally { busy = false }
+                        }
+                    }) { Text("ChatGPT 로그아웃") }
+                } else {
+                    Button(enabled = !busy, onClick = {
+                        busy = true
+                        consent = false
+                        scope.launch {
+                            try {
+                                account = chatGpt.signIn()
+                                result = if (account.connected) "ChatGPT 구독 연결 성공" else "로그인했으나 구독 사용 권한이 없습니다."
+                            } catch (e: CancellationException) { throw e }
+                            catch (_: Exception) { result = "ChatGPT 로그인 실패 또는 취소. 권한 및 브라우저를 확인하세요." }
+                            finally { busy = false }
+                        }
+                    }) { Text("Continue with ChatGPT") }
+                }
+                Text("추가 결제를 원하지 않으면 ChatGPT 사용량 설정에서 이 앱의 크레딧 사용을 허용하지 마세요.")
+                TextButton(onClick = {
+                    context.startActivity(android.content.Intent(android.content.Intent.ACTION_VIEW,
+                        android.net.Uri.parse("https://chatgpt.com/#settings/Usage")).addFlags(android.content.Intent.FLAG_ACTIVITY_NEW_TASK))
+                }, enabled = !busy) { Text("ChatGPT 사용량 설정 열기") }
+                Text("ChatGPT 사용 불가 시 OpenRouter 무료 AI로 전환")
+                Switch(checked = allowFree, onCheckedChange = { allowFree = it; consent = false }, enabled = !busy)
+                if (allowFree) {
                 Text("OpenRouter 무료 모델 전용 · 무료 한도 초과 시 유료 전환 없음")
                 Text("OpenRouter에서 무료 API 키를 발급받아 입력하세요.")
                 OutlinedTextField(value = key, onValueChange = { key = it.take(512) }, label = { Text("OpenRouter 무료 API 키") },
@@ -167,13 +221,14 @@ internal fun AiFileAdvisorDialog(file: File, root: File? = null, onDismiss: () -
                 Text("키 암호화 저장")
                 Switch(checked = saveKey, onCheckedChange = { saveKey = it }, enabled = !busy)
                 }
+                }
                 OutlinedTextField(value = question, onValueChange = { question = it.take(2000); consent = false }, label = { Text("원하는 작업") }, enabled = !busy, modifier = Modifier.fillMaxWidth())
                 TextButton(onClick = { question = "30 FPS를 목표로 현재 설정을 분석하고 변경 후보와 검증 방법을 제안해줘."; consent = false }, enabled = !busy) { Text("30 FPS 최적화") }
                 TextButton(onClick = { question = "로그에서 실제 오류와 가능한 원인을 구분하고 해결 순서를 알려줘."; consent = false }, enabled = !busy) { Text("오류 해결") }
                 Text(if (!allowHelp) "분석할 파일 내용 (내부 처리)" else "외부 도움 요청 시 전송할 내용 (최대 24KB). 개인정보나 토큰을 직접 삭제하세요.")
                 OutlinedTextField(value = excerpt, onValueChange = { excerpt = it.take(MAX_BYTES); consent = false }, label = { Text("분석 내용 미리보기") }, minLines = 3, maxLines = 6, enabled = !busy, modifier = Modifier.fillMaxWidth())
                 if (allowHelp) {
-                    Text("필요한 경우 위 요청 및 편집된 내용의 외부 전송에 동의")
+                    Text(if (allowFree) "필요시 ChatGPT 및 OpenRouter에 위 요청과 편집된 파일 내용을 전송하는 데 동의" else "필요시 ChatGPT에 위 요청과 편집된 파일 내용을 전송하는 데 동의")
                     Checkbox(checked = consent, onCheckedChange = { consent = it }, enabled = !busy && ready)
                 }
                 if (busy) LinearProgressIndicator(Modifier.fillMaxWidth())
@@ -186,7 +241,9 @@ internal fun AiFileAdvisorDialog(file: File, root: File? = null, onDismiss: () -
         confirmButton = {
             TextButton(enabled = ready && !busy && question.isNotBlank(), onClick = {
                 busy = true
-                val externalAllowed = allowHelp && consent && key.isNotBlank()
+                val chatAllowed = allowHelp && consent && account.connected && !account.paused
+                val freeAllowed = allowHelp && consent && allowFree && key.isNotBlank()
+                val externalAllowed = chatAllowed || freeAllowed
                 consent = false
                 result = ""
                 source = ""
@@ -202,10 +259,12 @@ internal fun AiFileAdvisorDialog(file: File, root: File? = null, onDismiss: () -
                                 external = {
                                     if (remember) store.save(k) else store.forget()
                                     requestAi(k, HybridAi.FREE_MODEL, q, data)
-                                })
+                                }, chatGpt = if (chatAllowed) ({ chatGpt.analyze(q, data) }) else null,
+                                freeAllowed = freeAllowed)
                         }
+                        account = withContext(Dispatchers.IO) { chatGpt.account() }
                         source = answer.source
-                        result = answer.text + if (answer.needsHelp) "\n\n추가 분석이 필요합니다. 무료 외부 AI 연결, 전송 동의 또는 무료 한도를 확인하세요." else ""
+                        result = answer.text + if (answer.needsHelp) "\n\n추가 분석이 필요합니다. ChatGPT 구독 연결, 무료 외부 AI 설정, 전송 동의 또는 사용 한도를 확인하세요." else ""
                     } catch (e: CancellationException) { throw e }
                     catch (_: Exception) { result = "분석 실패. 내장 모델 상태 또는 무료 외부 AI 연결을 확인하세요." }
                     finally { busy = false }
