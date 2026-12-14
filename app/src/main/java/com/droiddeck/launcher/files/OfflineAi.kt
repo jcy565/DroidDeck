@@ -5,12 +5,19 @@ import android.app.ActivityManager
 import com.droiddeck.launcher.session.SessionState
 import java.io.File
 import java.security.MessageDigest
+import java.util.concurrent.CountDownLatch
+import java.util.concurrent.TimeUnit
+import kotlinx.coroutines.CancellationException
 
 /** The bundled model is private to the app. No network or external API is used here. */
 internal object OfflineAi {
     private const val ASSET = "offline-ai/qwen2.5-0.5b-instruct-q4_k_m.gguf"
     private const val SHA = "74a4da8c9fdbcd15bd1f6d01d621410d31c6fc00986f5eb687824e7b93d7a9db"
     private var verifiedPath: String? = null
+    @Volatile private var active: CountDownLatch? = null
+    // Called while holding SessionState.startLock.
+    fun cancelForGame() { if (active != null) setNativeCancelled(true) }
+    fun awaitIdle(timeoutMs: Long): Boolean = active?.await(timeoutMs, TimeUnit.MILLISECONDS) ?: true
 
     private fun hex(digest: ByteArray): String = digest.joinToString("") { "%02x".format(it.toInt() and 255) }
 
@@ -26,6 +33,7 @@ internal object OfflineAi {
                 while (true) {
                     val count = input.read(buffer)
                     if (count < 0) break
+                    check(!SessionState.running) { "게임 실행으로 모델 확인 중단" }
                     digest.update(buffer, 0, count)
                 }
             }
@@ -45,6 +53,7 @@ internal object OfflineAi {
                     while (true) {
                         val count = input.read(buffer)
                         if (count < 0) break
+                        check(!SessionState.running) { "게임 실행으로 모델 복사 중단" }
                         digest.update(buffer, 0, count)
                         output.write(buffer, 0, count)
                     }
@@ -81,22 +90,37 @@ internal object OfflineAi {
         require(question.isNotBlank())
         val manager = context.getSystemService(Context.ACTIVITY_SERVICE) as ActivityManager
         val memory = ActivityManager.MemoryInfo().also { manager.getMemoryInfo(it) }
-        check(!SessionState.running && !memory.lowMemory && memory.availMem >= 1024L * 1024 * 1024) {
-            "게임 실행 중이거나 여유 메모리가 부족하여 내장 AI를 시작하지 않았습니다."
+        if (SessionState.running) throw CancellationException("게임 실행 중 AI 중지")
+        check(!memory.lowMemory && memory.availMem >= 1024L * 1024 * 1024) { "여유 메모리가 부족합니다." }
+        try { System.loadLibrary("droiddeck_offline_ai") }
+        catch (e: LinkageError) { throw IllegalStateException("내장 AI 엔진을 불러올 수 없습니다.", e) }
+        val done = CountDownLatch(1)
+        synchronized(SessionState.startLock) {
+            if (SessionState.running) throw CancellationException("게임 실행 중 AI 중지")
+            setNativeCancelled(false)
+            active = done
         }
-        check(available(context)) { "이 APK에는 내장 AI 모델이 없습니다." }
         try {
-            System.loadLibrary("droiddeck_offline_ai")
-        } catch (e: LinkageError) {
-            throw IllegalStateException("내장 AI 추론 엔진을 불러올 수 없습니다.", e)
+            val high = if (memory.availMem >= 4608L * 1024 * 1024) HighQualityAiModel.verifiedFile(context) else null
+            val selected = high ?: model(context)
+            if (SessionState.running) throw CancellationException("게임 실행 중 AI 중지")
+            val input = prompt(question, excerpt, translation).let {
+                // Qwen3.5 uses the ChatML non-thinking assistant prefix.
+                if (high != null) it + "<think>\n\n</think>\n\n" else it
+            }
+            val result = generate(selected.absolutePath.toByteArray(Charsets.UTF_8), input.toByteArray(Charsets.UTF_8))
+                .toString(Charsets.UTF_8).trim()
+            if (SessionState.running) throw CancellationException("게임 실행으로 AI 중지")
+            check(result.isNotBlank()) { "내장 AI가 응답을 생성하지 못했습니다." }
+            return result
+        } catch (e: Exception) {
+            if (SessionState.running) throw CancellationException("게임 실행으로 AI 중지")
+            throw e
+        } finally {
+            done.countDown()
+            active = null
         }
-        val result = generate(
-            model(context).absolutePath.toByteArray(Charsets.UTF_8),
-            prompt(question, excerpt, translation).toByteArray(Charsets.UTF_8)
-        ).toString(Charsets.UTF_8).trim()
-        check(result.isNotBlank()) { "내장 AI가 응답을 생성하지 못했습니다." }
-        return result
     }
-
     private external fun generate(modelPath: ByteArray, prompt: ByteArray): ByteArray
+    private external fun setNativeCancelled(value: Boolean)
 }
