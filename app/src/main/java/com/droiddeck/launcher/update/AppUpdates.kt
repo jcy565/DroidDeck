@@ -16,10 +16,10 @@ import java.security.MessageDigest
 
 object AppUpdates {
     private const val TAG = "AppUpdates"
-    private const val REPO = "Droid-Deck/DroidDeck"
-    private const val CI_REPO = "Droid-Deck/DroidDeck-CI"
-    private val CATALOG_URL = "https://raw.githubusercontent.com/$CI_REPO/${BuildConfig.UPDATE_CATALOG_BRANCH}/catalog.json"
-    private const val PREFS = "app_updates"
+    private const val REPO = "jcy565/DroidDeck"
+    private const val CI_REPO = "jcy565/DroidDeck"
+    private const val CATALOG_URL = "https://github.com/$CI_REPO/releases/download/ai-update-catalog/catalog.json"
+    private const val PREFS = "ai_app_updates_v1"
     private const val KEY_CATALOG = "catalog"
     private const val KEY_CHANNEL = "channel"
     private const val CATALOG_SCHEMA = 1
@@ -118,13 +118,16 @@ object AppUpdates {
         GONE,
     }
 
-    @Volatile private var releaseSigned = BuildConfig.CI_BUILD
+    @Volatile private var releaseSigned = false
 
     fun init(context: Context) {
         releaseSigned = runCatching {
-            signers(context).any { it.equals(BuildConfig.RELEASE_SIGNER, ignoreCase = true) }
-        }.getOrDefault(BuildConfig.CI_BUILD)
+            validSigner(BuildConfig.RELEASE_SIGNER, signers(context))
+        }.getOrDefault(false)
     }
+
+    internal fun validSigner(expected: String, actual: List<String>): Boolean =
+        Regex("^[0-9a-fA-F]{64}$").matches(expected) && actual.size == 1 && actual.single().equals(expected, ignoreCase = true)
 
     private fun signers(context: Context): List<String> {
         val pm = context.packageManager
@@ -134,7 +137,7 @@ object AppUpdates {
                 context.packageName,
                 PackageManager.GET_SIGNING_CERTIFICATES,
             ).signingInfo ?: return emptyList()
-            if (info.hasMultipleSigners()) info.apkContentsSigners else info.signingCertificateHistory
+            info.apkContentsSigners
         } else {
             pm.getPackageInfo(context.packageName, PackageManager.GET_SIGNATURES).signatures
         } ?: return emptyList()
@@ -167,6 +170,8 @@ object AppUpdates {
             Channel.STABLE -> when {
                 me.pr != 0 -> Offer.SWITCH
                 compareVersions(r.version ?: "", me.version) > 0 -> Offer.UPDATE
+                r.versionCode > me.versionCode -> Offer.UPDATE
+                r.versionCode == me.versionCode && r.committedAt > me.committedAt && me.committedAt > 0 -> Offer.UPDATE
                 else -> Offer.AHEAD
             }
             Channel.NIGHTLY -> when {
@@ -418,14 +423,11 @@ object AppUpdates {
         if (!Regex("^[0-9a-f]{64}$").matches(sha)) {
             throw IOException("The update catalog has an invalid checksum")
         }
-        if (!signer.equals(BuildConfig.RELEASE_SIGNER, ignoreCase = true)) {
+        if (!validSigner(BuildConfig.RELEASE_SIGNER, listOf(signer))) {
             throw IOException("The update catalog is not signed for DroidDeck's release key")
         }
-        val allowed = listOf(
-            "https://github.com/$REPO/releases/download/",
-            "https://github.com/$CI_REPO/releases/download/",
-        )
-        if (allowed.none { url.startsWith(it) }) {
+        val name = o.getString("name")
+        if (!validAsset(name, url)) {
             throw IOException("The update catalog has an unexpected download URL")
         }
         return Apk(
@@ -439,6 +441,12 @@ object AppUpdates {
         )
     }
 
+    internal fun validAsset(name: String, url: String): Boolean {
+        if (!Regex("^DroidDeck-AI-[0-9a-f]{40}\\.apk$").matches(name)) return false
+        val sha = name.removePrefix("DroidDeck-AI-").removeSuffix(".apk")
+        return url == "https://github.com/$REPO/releases/download/ai-$sha/$name"
+    }
+
     fun compareVersions(a: String, b: String): Int {
         val x = a.removePrefix("v").split('.', '-').map { it.toIntOrNull() ?: 0 }
         val y = b.removePrefix("v").split('.', '-').map { it.toIntOrNull() ?: 0 }
@@ -450,7 +458,7 @@ object AppUpdates {
     }
 
     private fun get(context: Context, url: String): String {
-        val sources = DownloadSource.candidates(url)
+        val sources = listOf(url) // AI catalog: no third-party mirrors
         var last: IOException? = null
         for ((index, source) in sources.withIndex()) {
             try {
@@ -476,7 +484,17 @@ object AppUpdates {
         try {
             val code = c.responseCode
             if (code != 200) throw IOException(context.getString(R.string.appupd_http, code))
-            return c.inputStream.bufferedReader().use { it.readText() }
+            return c.inputStream.bufferedReader().use { reader ->
+                val result = StringBuilder()
+                val chunk = CharArray(4096)
+                while (true) {
+                    val n = reader.read(chunk)
+                    if (n < 0) break
+                    if (result.length + n > 524288) throw IOException("Update catalog too large")
+                    result.append(chunk, 0, n)
+                }
+                result.toString()
+            }
         } finally {
             c.disconnect()
         }
