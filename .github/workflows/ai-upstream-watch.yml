@@ -4,6 +4,7 @@ on:
     - cron: '20 18 * * *'
   workflow_dispatch:
 permissions:
+  actions: write
   contents: write
   pull-requests: write
 concurrency:
@@ -13,7 +14,7 @@ jobs:
   candidate:
     if: github.repository == 'jcy565/DroidDeck'
     runs-on: ubuntu-24.04
-    timeout-minutes: 15
+    timeout-minutes: 20
     steps:
       - uses: actions/checkout@v4
         with:
@@ -42,13 +43,32 @@ jobs:
             git merge --abort
             exit 1
           fi
-          if ! git ls-remote --exit-code --heads origin "refs/heads/$candidate" >/dev/null; then
-            git push origin "HEAD:refs/heads/$candidate"
+          ref="refs/heads/$candidate"
+          if git ls-remote --exit-code --heads origin "$ref" >/dev/null; then
+            git fetch --no-tags origin "$ref"
+            sha=$(git rev-parse FETCH_HEAD)
+            test "$(git rev-parse "$sha^1")" = "$base"
+            test "$(git rev-parse "$sha^2")" = "$upstream"
+            test "$(git rev-parse "$sha^{tree}")" = "$(git rev-parse 'HEAD^{tree}')"
+          else
+            git push origin "HEAD:$ref"
+            sha=$(git rev-parse HEAD)
           fi
-          existing="$(gh pr list --state all --base ai-simple-rebuild --head "$candidate" --json number --jq '.[0].number // empty')"
+          for workflow in unit-tests.yml build.yml; do
+            runs=$(gh api --method GET "repos/$GITHUB_REPOSITORY/actions/workflows/$workflow/runs" \
+              -f branch="$candidate" -f head_sha="$sha" -f event=workflow_dispatch \
+              --jq '.workflow_runs[0].html_url // empty')
+            if [[ -z "$runs" ]]; then
+              gh workflow run "$workflow" --ref "$candidate"
+              echo "Requested $workflow for $sha" >> "$GITHUB_STEP_SUMMARY"
+            else
+              echo "$workflow: $runs" >> "$GITHUB_STEP_SUMMARY"
+            fi
+          done
+          existing=$(gh pr list --state all --base ai-simple-rebuild --head "$candidate" --json number --jq '.[0].number // empty')
           if [[ -z "$existing" ]]; then
-            gh pr create --base ai-simple-rebuild --head "$candidate" --title "AI: upstream $upstream" --body "Automated merge candidate. Source merge only; APK build, signing, and device compatibility must be verified before acceptance."
+            gh pr create --base ai-simple-rebuild --head "$candidate" --title "AI: upstream $upstream" \
+              --body "Candidate $sha. Inspect the Unit tests and Build APK workflow runs for this commit. Device, game, and production signature validation remain manual. No automatic merge or release."
           else
             echo "Existing PR #$existing" >> "$GITHUB_STEP_SUMMARY"
           fi
-          echo "Candidate: $candidate. No APK published." >> "$GITHUB_STEP_SUMMARY"
