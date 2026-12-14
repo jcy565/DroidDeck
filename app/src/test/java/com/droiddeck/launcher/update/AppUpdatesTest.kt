@@ -442,7 +442,12 @@ class AppUpdatesTest {
     fun publishedCatalogReadsEveryPreviewWithItsAuthorAndKeepsThemInTheCache() {
         val entry = JSONObject(publishedCatalog().getJSONObject("preview").toString())
             .put("author", "maxjivi05").put("committedAt", 5L).put("mergedPr", 2602)
-        val bad = JSONObject(entry.toString()).put("commit", "feedbee1234567").put("author", "not a login")
+        val commit = "feedbee" + "2".repeat(33)
+        val bad = JSONObject(entry.toString()).put("commit", commit).put("author", "not a login")
+        val name = "DroidDeck-AI-$commit.apk"
+        bad.getJSONObject("apks").getJSONObject("com.droiddeck.launcher")
+            .put("name", name)
+            .put("url", "https://github.com/jcy565/DroidDeck/releases/download/ai-$commit/$name")
         val raw = publishedCatalog().put("previews", JSONArray().put(entry).put(bad))
         val parsed = AppUpdates.readPublishedCatalog(raw, "com.droiddeck.launcher", 1L)
         assertEquals(2, parsed.previews.size)
@@ -452,6 +457,17 @@ class AppUpdatesTest {
         val cached = AppUpdates.readCachedCatalog(AppUpdates.writeCatalog(parsed))
         assertEquals(2, cached.previews.size)
         assertEquals(5L, cached.previews[0].committedAt)
+    }
+
+    @Test
+    fun publishedCatalogRejectsApkForDifferentCommit() {
+        val raw = publishedCatalog()
+        raw.getJSONObject("preview").put("commit", "f".repeat(40))
+        try {
+            AppUpdates.readPublishedCatalog(raw, "com.droiddeck.launcher", 1L)
+            fail("APK for a different commit should be rejected")
+        } catch (_: IOException) {
+        }
     }
 
     @Test
