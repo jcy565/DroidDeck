@@ -1,0 +1,40 @@
+package com.droiddeck.launcher.files
+
+/** Deterministic routing to existing reviewed tools; no model output can invent a file path. */
+internal object GameCommandRouter {
+    enum class Task { TRANSLATE, MOD, OPTIMIZE, DIAGNOSE, ANALYZE }
+    data class Route(val task: Task, val candidates: List<String>)
+
+    fun route(command: String, files: List<String>): Route {
+        val q = command.trim().lowercase()
+        require(q.isNotBlank() && q.length <= 1000)
+        fun has(vararg words: String) = words.any { it in q }
+        val task = when {
+            has("한글", "한국어", "번역", "translation", "localization") -> Task.TRANSLATE
+            has("모드", "밸런스", "능력치", "아이템 가격", "mod ") -> Task.MOD
+            has("오류", "크래시", "튕", "검은 화면", "실행 안", "crash", "error") -> Task.DIAGNOSE
+            has("최적화", "프레임", "fps", "해상도", "렉", "배터리", "720p", "900p") -> Task.OPTIMIZE
+            else -> Task.ANALYZE
+        }
+        val compatible = files.distinct().filter { path ->
+            val ext = path.substringAfterLast('.').lowercase()
+            when (task) {
+                Task.TRANSLATE -> ext == "properties"
+                Task.MOD -> ext in setOf("ini", "cfg", "json")
+                Task.OPTIMIZE -> ext in setOf("ini", "cfg")
+                Task.DIAGNOSE -> ext == "log"
+                Task.ANALYZE -> ext in setOf("log", "ini", "cfg", "json", "txt", "toml", "conf")
+            }
+        }
+        val exact = compatible.filter { it.lowercase() in q || it.substringAfterLast('/').lowercase() in q }
+        return Route(task, exact.ifEmpty { compatible }.sorted())
+    }
+
+    fun label(task: Task) = when (task) {
+        Task.TRANSLATE -> "한글 패치 제작"
+        Task.MOD -> "모드 제작"
+        Task.OPTIMIZE -> "게임 최적화"
+        Task.DIAGNOSE -> "오류 분석"
+        Task.ANALYZE -> "AI 파일 분석"
+    }
+}
