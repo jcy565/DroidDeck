@@ -26,11 +26,16 @@ jobs:
             tools/offline-ai
             tools/packs/fetch-verified.sh
           sparse-checkout-cone-mode: false
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+      - uses: android-actions/setup-android@v3
       - name: Prepare pinned Android toolchain
         run: |
           set -euo pipefail
           source tools/ci/toolchains.env
-          sdkmanager --install "ndk;$CI_ANDROID_NDK_VERSION" "cmake;3.22.1"
+          "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" --install "ndk;$CI_ANDROID_NDK_VERSION" "cmake;3.22.1"
           echo "AI_NDK=$ANDROID_HOME/ndk/$CI_ANDROID_NDK_VERSION" >> "$GITHUB_ENV"
       - name: Verify pinned model asset
         run: bash tools/offline-ai/stage-model.sh "$RUNNER_TEMP/assets"
