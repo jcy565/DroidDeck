@@ -16,6 +16,14 @@ import java.io.File
 internal fun ModStudioDialog(root: File, path: String, close: () -> Unit) {
     val ctx = LocalContext.current
     val scope = rememberCoroutineScope()
+    val plan = remember { ChatGptPlanAi(ctx.applicationContext) }
+    val store = remember { AiCredentials(ctx.applicationContext) }
+    var account by remember { mutableStateOf(ChatGptPlanAi.Account("", false, false)) }
+    var original by remember(root, path) { mutableStateOf<String?>(null) }
+    var usePlan by remember { mutableStateOf(false) }
+    var useFree by remember { mutableStateOf(false) }
+    var consent by remember { mutableStateOf(false) }
+    var key by remember { mutableStateOf("") }
     var request by remember { mutableStateOf("") }
     var draft by remember { mutableStateOf<ModStudio.Draft?>(null) }
     var message by remember { mutableStateOf("") }
@@ -30,6 +38,18 @@ internal fun ModStudioDialog(root: File, path: String, close: () -> Unit) {
             finally { busy = false }
         }
     }
+    LaunchedEffect(root, path) {
+        busy = true
+        try {
+            original = withContext(Dispatchers.IO) { ModStudio.readSource(root, path) }.also {
+                require(it.length <= 24000) { "초기 모드 제작은 24,000자 이하 파일만 지원합니다." }
+            }
+            key = withContext(Dispatchers.IO) { runCatching { store.load() }.getOrDefault("") }
+            account = withContext(Dispatchers.IO) { runCatching { plan.account() }.getOrDefault(account) }
+        } catch (e: CancellationException) { throw e }
+        catch (e: Exception) { message = e.localizedMessage ?: "파일 불러오기 실패" }
+        finally { busy = false }
+    }
     val export = rememberLauncherForActivityResult(ActivityResultContracts.CreateDocument("application/zip")) { uri ->
         val snapshot = draft
         if (uri != null && snapshot != null) act {
@@ -43,14 +63,48 @@ internal fun ModStudioDialog(root: File, path: String, close: () -> Unit) {
         Column(Modifier.verticalScroll(rememberScrollState())) {
             Text(path)
             Text("초기 지원: 싱글플레이 게임 INI/CFG의 기존 숫자·참/거짓 값 변경. 실행 코드나 게임 바이너리는 변경하지 않습니다.")
-            OutlinedTextField(request, { request = it.take(1000); draft = null }, enabled = !busy,
+            OutlinedTextField(request, { request = it.take(1000); draft = null; consent = false }, enabled = !busy,
                 label = { Text("만들고 싶은 모드") })
-            TextButton(enabled = !busy && request.isNotBlank(), onClick = { act {
+            Text("내장 AI 우선 · 유효한 초안을 만들지 못하면 허용된 외부 AI로 전환")
+            if (!account.connected) TextButton(enabled = !busy, onClick = { act {
+                account = plan.signIn()
+                message = "추가 크레딧 사용은 ChatGPT 계정 설정에서 제한하세요."
+            } }) { Text("Continue with ChatGPT") }
+            Text("ChatGPT 구독 사용 허용")
+            Switch(usePlan, { usePlan = it; consent = false }, enabled = !busy && account.connected && !account.paused)
+            Text("무료 OpenRouter 사용 허용")
+            Switch(useFree, { useFree = it; consent = false }, enabled = !busy)
+            if (useFree) OutlinedTextField(key, { key = it.take(512); consent = false }, enabled = !busy,
+                singleLine = true, visualTransformation = androidx.compose.ui.text.input.PasswordVisualTransformation(),
+                label = { Text("무료 OpenRouter 키") })
+            if (usePlan || useFree) {
+                Text("아래 설정 파일 전체와 위 요청을 선택한 외부 AI에 전송할 수 있습니다. 민감한 값이 포함되면 동의하지 마세요.")
+                OutlinedTextField(original.orEmpty(), {}, readOnly = true, minLines = 3, maxLines = 6,
+                    label = { Text("전송 내용 미리보기") })
+                Checkbox(consent, { consent = it }, enabled = !busy && original != null)
+            }
+            TextButton(enabled = !busy && request.isNotBlank() && original != null, onClick = { act {
                 draft = null
                 val command = request
-                draft = withContext(Dispatchers.IO) { ModStudio.generate(ctx.applicationContext, root, path, command) }
-                message = "제안만 생성했습니다. 값의 실제 효과와 게임 호환성은 직접 확인하세요."
+                val data = requireNotNull(original)
+                val approvedPlan = consent && usePlan && account.connected && !account.paused
+                val approvedFree = consent && useFree && key.isNotBlank()
+                val freeKey = key.trim()
+                consent = false
+                draft = withContext(Dispatchers.IO) {
+                    ModStudio.generate(ctx.applicationContext, root, path, command, data,
+                        plan = if (approvedPlan) ({ plan.analyze(command, data, mod = true) }) else null,
+                        free = if (approvedFree) ({ requestAi(freeKey, HybridAi.FREE_MODEL, command, data, mod = true) }) else null)
+                }
+                account = withContext(Dispatchers.IO) { runCatching { plan.account() }.getOrDefault(account) }
+                message = draft?.provider.orEmpty() + " 초안. 값의 실제 효과와 게임 호환성은 직접 확인하세요."
             } }) { Text("AI 모드 초안 제작") }
+            TextButton(enabled = !busy, onClick = { act {
+                draft = null; consent = false
+                original = withContext(Dispatchers.IO) { ModStudio.readSource(root, path) }.also {
+                    require(it.length <= 24000)
+                }
+            } }) { Text("원본 다시 불러오기") }
             draft?.let { d ->
                 d.preview.changes.forEach { Text(it.key + ": " + it.before + " → " + it.after) }
                 TextButton(enabled = !busy, onClick = { export.launch("droiddeck-mod.zip") }) { Text("모드 ZIP 내보내기") }
