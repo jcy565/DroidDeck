@@ -91,7 +91,7 @@ internal object OfflineAi {
     }
 
     @Synchronized
-    fun analyze(context: Context, question: String, excerpt: String, translation: Boolean = false, mod: Boolean = false): String {
+    fun analyze(context: Context, question: String, excerpt: String, translation: Boolean = false, mod: Boolean = false, testModel: AiModelCatalog.Model? = null): String {
         require(question.isNotBlank())
         val manager = context.getSystemService(Context.ACTIVITY_SERVICE) as ActivityManager
         val memory = ActivityManager.MemoryInfo().also { manager.getMemoryInfo(it) }
@@ -106,9 +106,10 @@ internal object OfflineAi {
             active = done
         }
         try {
-            val profile = listOf(AiModelCatalog.selected(context), AiModelCatalog.previous(context)).distinctBy { it.sha }
+            val profile = (testModel?.let { listOf(it) } ?: listOf(AiModelCatalog.selected(context), AiModelCatalog.previous(context))).distinctBy { it.sha }
                 .firstOrNull { memory.availMem >= it.minRam && HighQualityAiModel.installed(context, it) }
             val high = profile?.let { HighQualityAiModel.verifiedFile(context, it) }
+            if (testModel != null) check(high != null) { "새 모델을 시험할 여유 메모리가 부족합니다." }
             val selected = high ?: model(context)
             if (SessionState.running) throw CancellationException("게임 실행 중 AI 중지")
             val input = prompt(question, excerpt, translation, mod).let {
@@ -127,6 +128,11 @@ internal object OfflineAi {
             done.countDown()
             active = null
         }
+    }
+    fun testCandidate(context: Context, model: AiModelCatalog.Model) {
+        val draft = analyze(context, "Translate to Korean", "Start game {name}", translation = true, testModel = model)
+        KoreanProperties.validate("Start game {name}", draft)
+        check(draft.any { it in '가'..'힣' }) { "새 모델의 한국어 동작 확인 실패" }
     }
     private external fun generate(modelPath: ByteArray, prompt: ByteArray): ByteArray
     private external fun setNativeCancelled(value: Boolean)
