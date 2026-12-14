@@ -18,6 +18,20 @@ internal fun GameAiPanel(title: String, root: File, sessionRunning: Boolean) {
     var cloud by remember { mutableStateOf<String?>(null) }
     var studio by remember { mutableStateOf<String?>(null) }
     var modStudio by remember { mutableStateOf<String?>(null) }
+    var command by remember(root) { mutableStateOf("") }
+    var routed by remember(root) { mutableStateOf<GameCommandRouter.Route?>(null) }
+    var prefill by remember(root) { mutableStateOf("") }
+    var showAdvanced by remember(root) { mutableStateOf(false) }
+    fun openTask(task: GameCommandRouter.Task, path: String) {
+        prefill = command.trim()
+        routed = null
+        when (task) {
+            GameCommandRouter.Task.TRANSLATE -> studio = path
+            GameCommandRouter.Task.MOD -> modStudio = path
+            GameCommandRouter.Task.OPTIMIZE -> local = path
+            GameCommandRouter.Task.DIAGNOSE, GameCommandRouter.Task.ANALYZE -> cloud = path
+        }
+    }
     LaunchedEffect(root, scan) {
         if (scan == 0) return@LaunchedEffect
         report = null
@@ -30,7 +44,23 @@ internal fun GameAiPanel(title: String, root: File, sessionRunning: Boolean) {
     Column {
         Text(title, style = MaterialTheme.typography.titleMedium)
         Text(if (sessionRunning) "DroidDeck 게임 세션 실행 중" else "DroidDeck 게임 세션 중지됨")
-        AiModelPanel(sessionRunning)
+        OutlinedTextField(command, { command = it.take(1000); routed = null },
+            label = { Text("AI에게 원하는 작업을 말하세요") },
+            placeholder = { Text("예: 30 FPS 최적화, 한글 패치 만들기") }, enabled = !sessionRunning)
+        TextButton(enabled = !sessionRunning && report != null && command.isNotBlank(), onClick = {
+            val plan = GameCommandRouter.route(command, report?.inputs.orEmpty())
+            if (plan.candidates.size == 1) openTask(plan.task, plan.candidates.single()) else routed = plan
+        }) { Text("작업 시작") }
+        routed?.let { plan ->
+            Text(GameCommandRouter.label(plan.task))
+            if (plan.candidates.isEmpty()) Text("지원되는 대상 파일을 찾지 못했습니다. 자동으로 파일을 생성하거나 수정하지 않습니다.")
+            else {
+                Text("대상 파일을 선택하세요.")
+                plan.candidates.forEach { path -> TextButton(enabled = !sessionRunning, onClick = { openTask(plan.task, path) }) { Text(path) } }
+            }
+        }
+        TextButton(onClick = { showAdvanced = !showAdvanced }) { Text(if (showAdvanced) "상세 도구 접기" else "AI 모델 · 상세 도구") }
+        if (showAdvanced) AiModelPanel(sessionRunning)
         val data = report
         if (data == null && message.isEmpty() && scan != 0) {
             Text("설정과 로그를 찾는 중…")
@@ -40,24 +70,24 @@ internal fun GameAiPanel(title: String, root: File, sessionRunning: Boolean) {
             data?.let {
                 Text("확인한 파일 ${it.files}개 · ${it.bytes / 1048576} MiB" + if (it.partial) " · 일부만 확인" else "")
                 if (it.inputs.isEmpty()) Text("지원하는 로그, 설정 또는 strings.properties 언어 파일을 찾지 못했습니다.")
-                it.inputs.forEach { path ->
+                if (showAdvanced) it.inputs.forEach { path ->
                     Text(path)
                     if (path.endsWith(".properties", true)) {
-                        TextButton(onClick = { studio = path }) { Text("한글 패치 제작") }
+                        TextButton(onClick = { prefill = ""; studio = path }) { Text("한글 패치 제작") }
                     } else {
-                        TextButton(onClick = { local = path }) {
+                        TextButton(onClick = { prefill = ""; local = path }) {
                             Text(if (path.endsWith(".log", true)) "오류 진단" else "최적화 · 변경 복원")
                         }
-                        TextButton(onClick = { cloud = path }) { Text("AI에 질문하기") }
-                        if (ModStudio.supports(path)) TextButton(enabled = !sessionRunning, onClick = { modStudio = path }) { Text("AI 모드 제작") }
+                        TextButton(onClick = { prefill = ""; cloud = path }) { Text("AI에 질문하기") }
+                        if (ModStudio.supports(path)) TextButton(enabled = !sessionRunning, onClick = { prefill = ""; modStudio = path }) { Text("AI 모드 제작") }
                     }
                 }
             }
             TextButton(onClick = { scan++ }) { Text("다시 검색") }
         }
     }
-    local?.let { GamePatchDialog(root, it) { local = null } }
-    cloud?.let { AiFileAdvisorDialog(File(root, it), root) { cloud = null } }
+    local?.let { GamePatchDialog(root, it, initialCommand = prefill) { local = null } }
+    cloud?.let { AiFileAdvisorDialog(File(root, it), root, initialQuestion = prefill.ifBlank { "오류 원인을 분석하고 안전한 해결 방법을 알려줘." }) { cloud = null } }
     studio?.let { KoreanPatchDialog(root, it) { studio = null } }
-    modStudio?.let { ModStudioDialog(root, it) { modStudio = null } }
+    modStudio?.let { ModStudioDialog(root, it, initialRequest = prefill) { modStudio = null } }
 }
