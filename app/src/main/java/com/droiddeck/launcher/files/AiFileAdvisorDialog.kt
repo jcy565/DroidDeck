@@ -47,14 +47,14 @@ private fun excerptOf(file: File): String {
     }
 }
 
-internal class AiCredentials(context: Context) {
-    private val prefs = context.getSharedPreferences("droiddeck_free_ai_v2", Context.MODE_PRIVATE)
+internal class AiCredentials(context: Context, private val alias: String = ALIAS, namespace: String = "droiddeck_free_ai_v2") {
+    private val prefs = context.getSharedPreferences(namespace, Context.MODE_PRIVATE)
     private fun key(create: Boolean): SecretKey? {
         val store = KeyStore.getInstance("AndroidKeyStore").apply { load(null) }
-        (store.getKey(ALIAS, null) as? SecretKey)?.let { return it }
+        (store.getKey(alias, null) as? SecretKey)?.let { return it }
         if (!create) return null
         return KeyGenerator.getInstance(KeyProperties.KEY_ALGORITHM_AES, "AndroidKeyStore").apply {
-            init(KeyGenParameterSpec.Builder(ALIAS, KeyProperties.PURPOSE_ENCRYPT or KeyProperties.PURPOSE_DECRYPT)
+            init(KeyGenParameterSpec.Builder(alias, KeyProperties.PURPOSE_ENCRYPT or KeyProperties.PURPOSE_DECRYPT)
                 .setBlockModes(KeyProperties.BLOCK_MODE_GCM)
                 .setEncryptionPaddings(KeyProperties.ENCRYPTION_PADDING_NONE).build())
         }.generateKey()
