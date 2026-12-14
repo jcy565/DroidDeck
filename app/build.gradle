@@ -89,7 +89,9 @@ def escapeJava = { String value -> value.replace('\\', '\\\\').replace('"', '\\"
 def ciBuild = providers.environmentVariable('GITHUB_ACTIONS').getOrNull() == 'true'
 // The Unit tests workflow compiles no APK, so it has no add-on packs to pin.
 def unitTestsOnly = project.findProperty('unitTestsOnly')?.toString()?.toBoolean() ?: false
-def releaseSigner = rootProject.file('keystore/release-signer.sha256').text.trim()
+// AI releases never trust the official project's signing key.
+def releaseSigner = (providers.environmentVariable('DROIDDECK_AI_SIGNER_SHA256').getOrNull() ?: '').trim().toLowerCase(java.util.Locale.ROOT)
+if (releaseSigner && !(releaseSigner ==~ /[0-9a-f]{64}/)) throw new GradleException('Invalid AI signing certificate fingerprint')
 def commitTime = (gitValue(['show', '-s', '--format=%ct', '--end-of-options', sourceCommit]) ?: '0').with { it.isLong() ? it : '0' }
 def desktopKde = rootProject.file('tools/desktop-kde/release.env').readLines()
     .findAll { it.contains('=') && !it.startsWith('#') }
