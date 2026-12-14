@@ -113,7 +113,7 @@ internal fun requestAi(key: String, model: String, question: String, excerpt: St
 }
 
 @Composable
-internal fun AiFileAdvisorDialog(file: File, root: File? = null, onDismiss: () -> Unit) {
+internal fun AiFileAdvisorDialog(file: File, root: File? = null, initialQuestion: String = "오류 원인을 분석하고 안전한 해결 방법을 알려줘.", onDismiss: () -> Unit) {
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
     val store = remember { AiCredentials(context.applicationContext) }
@@ -122,7 +122,7 @@ internal fun AiFileAdvisorDialog(file: File, root: File? = null, onDismiss: () -
     var allowHelp by remember { mutableStateOf(false) }
     var allowFree by remember { mutableStateOf(false) }
     var key by remember { mutableStateOf("") }
-    var question by remember { mutableStateOf("오류 원인을 분석하고 안전한 해결 방법을 알려줘.") }
+    var question by remember(file, initialQuestion) { mutableStateOf(initialQuestion) }
     var excerpt by remember(file.absolutePath) { mutableStateOf("") }
     var ready by remember(file.absolutePath) { mutableStateOf(false) }
     var saveKey by remember { mutableStateOf(false) }
