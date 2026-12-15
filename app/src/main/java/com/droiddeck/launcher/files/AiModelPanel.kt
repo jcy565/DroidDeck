@@ -16,7 +16,8 @@ internal fun AiModelPanel(sessionRunning: Boolean) {
     val scope = rememberCoroutineScope()
     var selected by remember { mutableStateOf(AiModelCatalog.selected(ctx)) }
     var installed by remember { mutableStateOf(HighQualityAiModel.tested(ctx, selected)) }
-    var automatic by remember { mutableStateOf(prefs.getBoolean("automatic", false)) }
+    var balancedInstalled by remember { mutableStateOf(HighQualityAiModel.tested(ctx, AiModelCatalog.balanced)) }
+    var automatic by remember { mutableStateOf(prefs.getBoolean("automatic", true)) }
     var busy by remember { mutableStateOf(false) }
     var message by remember { mutableStateOf("") }
     suspend fun update(checkOnly: Boolean) {
@@ -24,11 +25,17 @@ internal fun AiModelPanel(sessionRunning: Boolean) {
         busy = true
         try {
             message = "모델 목록 확인 중"
-            val (candidate, envelope) = withContext(Dispatchers.IO) {
+            val (offered, offeredEnvelope) = withContext(Dispatchers.IO) {
                 runCatching { AiModelCatalog.candidate(ctx) }.getOrElse { AiModelCatalog.selected(ctx) to null }
             }
-            if (checkOnly && envelope == null && installed) {
-                message = "현재 승인된 모델 사용 중"; return
+            val ram = OfflineAi.availableRam(ctx)
+            val candidate = if (ram >= offered.minRam) offered else AiModelCatalog.balanced
+            val envelope = offeredEnvelope.takeIf { candidate == offered }
+            if (ram < candidate.minRam) {
+                message = "고성능 AI 설치 시험에 필요한 메모리가 부족합니다. 다른 앱을 닫은 뒤 다시 시도하세요."; return
+            }
+            if (checkOnly && envelope == null && HighQualityAiModel.tested(ctx, candidate)) {
+                message = "${candidate.name} 사용 가능"; return
             }
             val cm = ctx.getSystemService(Context.CONNECTIVITY_SERVICE) as ConnectivityManager
             if (checkOnly && (cm.activeNetwork == null || cm.isActiveNetworkMetered)) {
@@ -46,6 +53,7 @@ internal fun AiModelPanel(sessionRunning: Boolean) {
             }
             selected = AiModelCatalog.selected(ctx)
             installed = HighQualityAiModel.tested(ctx, selected)
+            balancedInstalled = HighQualityAiModel.tested(ctx, AiModelCatalog.balanced)
             message = "모델 검증 완료. 게임 실행 시 추론은 중지됩니다."
         } catch (e: CancellationException) { throw e }
         catch (_: Exception) { message = "모델 설치 또는 시험 실패. 기존 모델을 유지합니다." }
@@ -56,9 +64,11 @@ internal fun AiModelPanel(sessionRunning: Boolean) {
     }
     Column {
         Text("AI 모델 관리", style = MaterialTheme.typography.titleMedium)
-        Text(selected.name + if (installed) " · 다운로드됨" else " · 미설치 (경량 모델 대체)")
-        Text("모델 용량 약 " + (selected.size / 100_000_000 / 10.0) + " GB · 별도 이용료 없음")
-        Text("승인된 모델 자동 업데이트 (비종량제 인터넷에서 AI 화면을 열 때)")
+        Text(selected.name + if (installed) " · 검증 완료" else " · 설치 필요")
+        Text(AiModelCatalog.balanced.name + if (balancedInstalled) " · 검증 완료" else " · 메모리 부족 시 설치")
+        Text("한글 패치와 모드 제작은 검증된 고성능 모델만 사용합니다.")
+        Text("4B 약 3 GB / 2B 약 1.27 GB · 별도 이용료 없음")
+        Text("고성능 모델 자동 설치 및 업데이트 (비종량제 인터넷에서 AI 화면을 열 때)")
         Switch(automatic, { automatic = it; prefs.edit().putBoolean("automatic", it).apply() }, enabled = !busy && !sessionRunning)
         TextButton(enabled = !busy && !sessionRunning, onClick = { scope.launch { update(false) } }) {
             Text("고성능 모델 설치 / 업데이트 확인")
