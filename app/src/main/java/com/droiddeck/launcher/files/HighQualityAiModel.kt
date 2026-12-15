@@ -12,8 +12,9 @@ import com.droiddeck.launcher.session.SessionState
 internal object HighQualityAiModel {
     private fun directory(context: Context) = File(context.noBackupFilesDir, "offline-ai")
     private fun target(context: Context, model: AiModelCatalog.Model) = File(directory(context), "${model.sha}.gguf")
-    private val verified = mutableSetOf<String>()
-    private const val TEST_PREFS = "ai_model_tests_quality_rss_v3"
+    private const val TEST_PREFS = "ai_model_tests_worker_rss_v4"
+    private val modelName = Regex("[0-9a-f]{64}\\.gguf")
+    private val verified = mutableMapOf<String, Pair<Long, Long>>()
 
     fun installed(context: Context, model: AiModelCatalog.Model = AiModelCatalog.selected(context)): Boolean =
         target(context, model).let { it.isFile && it.length() == model.size }
@@ -27,13 +28,34 @@ internal object HighQualityAiModel {
     }
     fun measuredPeak(context: Context, model: AiModelCatalog.Model): Long =
         context.getSharedPreferences(TEST_PREFS, Context.MODE_PRIVATE).getLong(model.sha, 0L)
+    // Only app-managed content-addressed GGUF files are eligible for removal.
+    // Caller must serialize this with inference and model activation.
+    @Synchronized
+    fun pruneInactive(context: Context, keep: AiModelCatalog.Model): Boolean {
+        check(AiModelCatalog.selected(context) == keep && tested(context, keep))
+        val dir = directory(context).canonicalFile
+        var success = true
+        for (file in dir.listFiles().orEmpty()) {
+            AiGameGate.check()
+            if (file.name == "${keep.sha}.gguf" || !modelName.matches(file.name) ||
+                !file.isFile || file.canonicalFile.parentFile != dir) continue
+            if (file.delete()) {
+                val sha = file.name.removeSuffix(".gguf")
+                verified.remove(sha)
+                context.getSharedPreferences(TEST_PREFS, Context.MODE_PRIVATE).edit().remove(sha).apply()
+            } else success = false
+        }
+        return success
+    }
+
     private fun hex(digest: ByteArray) = digest.joinToString("") { "%02x".format(it.toInt() and 255) }
 
     @Synchronized
     fun verifiedFile(context: Context, model: AiModelCatalog.Model = AiModelCatalog.selected(context)): File? {
         val file = target(context, model)
         if (!installed(context, model)) return null
-        if (model.sha !in verified) {
+        val stamp = file.length() to file.lastModified()
+        if (verified[model.sha] != stamp) {
             val md = MessageDigest.getInstance("SHA-256")
             file.inputStream().buffered().use { input ->
                 val buf = ByteArray(1024 * 1024)
@@ -44,8 +66,12 @@ internal object HighQualityAiModel {
                     md.update(buf, 0, n)
                 }
             }
-            check(hex(md.digest()) == model.sha) { "고성능 AI 모델 무결성 확인 실패" }
-            verified.add(model.sha)
+            if (hex(md.digest()) != model.sha) {
+                verified.remove(model.sha)
+                context.getSharedPreferences(TEST_PREFS, Context.MODE_PRIVATE).edit().remove(model.sha).commit()
+                return null
+            }
+            verified[model.sha] = stamp
         }
         return file
     }
@@ -55,9 +81,16 @@ internal object HighQualityAiModel {
         if (verifiedFile(context, model) != null) return@work
         val dir = directory(context)
         check(dir.isDirectory || dir.mkdirs())
+        val damaged = target(context, model)
+        if (damaged.exists()) {
+            AiGameGate.check()
+            check(damaged.isFile && damaged.delete()) { "손상된 모델 파일을 제거할 수 없습니다." }
+            verified.remove(model.sha)
+            context.getSharedPreferences(TEST_PREFS, Context.MODE_PRIVATE).edit().remove(model.sha).commit()
+        }
         check(dir.usableSpace - 128L * 1024 * 1024 >= model.size) { "모델을 저장할 여유 공간이 부족합니다." }
         check(!SessionState.running)
-        val part = File.createTempFile("qwen4b-", ".part", dir)
+        val part = File.createTempFile("ai-model-", ".part", dir)
         try {
             var url = URL(model.url)
             var connection: HttpURLConnection? = null
@@ -101,7 +134,8 @@ internal object HighQualityAiModel {
                     check(count == model.size && hex(md.digest()) == model.sha) { "모델 크기 또는 SHA-256 불일치" }
                     AiGameGate.check()
                     check(part.renameTo(target(context, model))) { "모델 저장 실패" }
-                    verified.add(model.sha)
+                    val installed = target(context, model)
+                    verified[model.sha] = installed.length() to installed.lastModified()
                     return@work
                 }
                 error("모델 다운로드 리디렉션 제한 초과")
