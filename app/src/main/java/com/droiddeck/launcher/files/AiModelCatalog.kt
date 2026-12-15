@@ -15,7 +15,11 @@ import java.util.Base64
 internal object AiModelCatalog {
     data class Model(val revision: Long, val name: String, val url: String, val sha: String,
                      val size: Long, val minRam: Long, val template: String)
-    val initial = Model(1, "Qwen3.5 4B Q4_K_M",
+    val initial = Model(1, "Qwen3.5 9B Q3_K_M",
+        "https://huggingface.co/unsloth/Qwen3.5-9B-GGUF/resolve/12882f50993b7c39f492f9749ea30bd37d7d959b/Qwen3.5-9B-Q3_K_M.gguf",
+        "186f5a8ea7a113615b9f7c2cffbe229239ee499caa3f28f2e874ab46cfd33c29",
+        4673643680L, 6000000000L, "qwen35")
+    val standard = Model(1, "Qwen3.5 4B Q4_K_M",
         "https://huggingface.co/ggml-org/Qwen3.5-4B-GGUF/resolve/8d43d974efc48399cb58957ad49c8b26bf5a109c/Qwen3.5-4B-Q4_K_M.gguf",
         "217002fa8008ef4fc6d548353a3aebef055a96e6ff8e0e2c0953ef8254a89c14",
         3032091584L, 4608L * 1024 * 1024, "qwen35")
@@ -24,7 +28,7 @@ internal object AiModelCatalog {
         "0bfe35afc9f05b7fac3fa04925e051ac7939a42a8a17ea11afc99701bea826cc",
         1270808032L, 3072L * 1024 * 1024, "qwen35")
 
-    fun preferred(c: Context): List<Model> = listOf(selected(c), previous(c), balanced).distinctBy { it.sha }
+    fun preferred(c: Context): List<Model> = listOf(selected(c), initial, previous(c), standard, balanced).distinctBy { it.sha }
 
     private const val ENDPOINT = "https://raw.githubusercontent.com/jcy565/DroidDeck/ai-model-catalog/catalog.json"
     private fun prefs(c: Context) = c.getSharedPreferences("ai_model_catalog_v1", Context.MODE_PRIVATE)
@@ -34,7 +38,7 @@ internal object AiModelCatalog {
         val m = Model(payload.getLong("revision"), payload.getString("name"), payload.getString("url"),
             payload.getString("sha256"), payload.getLong("size"), payload.getLong("minRam"), payload.getString("template"))
         require(m.revision > 0 && m.name.length in 1..100 && m.name.none { it.isISOControl() })
-        require(m.sha.matches(Regex("[0-9a-f]{64}")) && m.size in 100_000_000L..4_000_000_000L)
+        require(m.sha.matches(Regex("[0-9a-f]{64}")) && m.size in 100_000_000L..6_000_000_000L)
         require(m.minRam in 1024L*1024*1024..7L*1024*1024*1024 && m.minRam >= m.size)
         require(m.template in setOf("qwen35", "chatml"))
         require(m.url.matches(Regex("https://huggingface\\.co/[A-Za-z0-9_-]+/[A-Za-z0-9_.-]+/resolve/[0-9a-f]{40}/[A-Za-z0-9_.-]+\\.gguf")))
