@@ -75,7 +75,7 @@ std::string read_bytes(JNIEnv* env, jbyteArray bytes) {
     return result;
 }
 
-std::string infer(const std::string& path, const std::string& prompt, int context_size) {
+std::string infer(const std::string& path, const std::string& prompt, int context_size, bool nanbeige_cache) {
     std::lock_guard<std::mutex> lock(inference_mutex);
     std::call_once(backend_once, [] { llama_backend_init(); });
     using Clock = std::chrono::steady_clock;
@@ -84,7 +84,7 @@ std::string infer(const std::string& path, const std::string& prompt, int contex
     MemoryGuard memory;
     memory.check();
     auto mp = llama_model_default_params();
-    mp.use_mmap = true;
+    mp.load_mode = LLAMA_LOAD_MODE_MMAP;
     mp.n_gpu_layers = 0;
     mp.progress_callback = [](float, void* data) -> bool {
         return !cancelled.load() && !static_cast<MemoryGuard*>(data)->failed();
@@ -111,6 +111,11 @@ std::string infer(const std::string& path, const std::string& prompt, int contex
     cp.n_ubatch = batch_size;
     cp.n_threads = 4;
     cp.n_threads_batch = 4;
+    if (nanbeige_cache) {
+        cp.flash_attn_type = LLAMA_FLASH_ATTN_TYPE_ENABLED;
+        cp.type_k = GGML_TYPE_Q8_0;
+        cp.type_v = GGML_TYPE_Q5_1;
+    }
     struct AbortState { Clock::time_point deadline; MemoryGuard* memory; };
     AbortState abort_state{deadline, &memory};
     std::unique_ptr<llama_context, decltype(&llama_free)> ctx(
@@ -161,9 +166,9 @@ std::string infer(const std::string& path, const std::string& prompt, int contex
 
 extern "C" JNIEXPORT jbyteArray JNICALL
 Java_com_droiddeck_launcher_files_OfflineAi_generate(JNIEnv* env, jobject,
-                                                     jbyteArray path, jbyteArray prompt, jint context_size) {
+                                                     jbyteArray path, jbyteArray prompt, jint context_size, jboolean nanbeige_cache) {
     try {
-        const auto result = infer(read_bytes(env, path), read_bytes(env, prompt), context_size);
+        const auto result = infer(read_bytes(env, path), read_bytes(env, prompt), context_size, nanbeige_cache == JNI_TRUE);
         auto bytes = env->NewByteArray(static_cast<jsize>(result.size()));
         if (bytes) env->SetByteArrayRegion(bytes, 0, static_cast<jsize>(result.size()),
                                            reinterpret_cast<const jbyte*>(result.data()));
