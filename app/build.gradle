@@ -211,6 +211,8 @@ android {
             }
         }
         release {
+            // Keep the AI fork out of the official install and private data directory.
+            applicationIdSuffix ".ai"
             minifyEnabled false
             signingConfig signingConfigs.testkey
         }

@@ -792,6 +792,10 @@ jobs:
           set -euo pipefail
           APK=$(find app/build/outputs/apk -name '*.apk' | head -1)
           python3 tools/offline-ai/check_apk.py "$APK"
+          AAPT=$(find "$ANDROID_HOME/build-tools" -name aapt | sort -V | tail -1)
+          bash tools/offline-ai/sign-termux.sh --check "$APK" "$AAPT"
+          (cd "$(dirname "$APK")" && sha256sum "$(basename "$APK")" > apk.sha256)
+          cp tools/offline-ai/sign-termux.sh "$(dirname "$APK")/"
           APKSIGNER=$(find "$ANDROID_HOME/build-tools" -name apksigner | sort -V | tail -1)
           "$APKSIGNER" verify --min-sdk-version 21 --verbose --print-certs "$APK" | tee /tmp/sig.txt
           unzip -l "$APK" | grep -qE 'META-INF/.*\.(SF|RSA|DSA)$' \
@@ -807,7 +811,10 @@ jobs:
         id: apk-upload
         with:
           name: droiddeck-apk
-          path: app/build/outputs/apk/release/*.apk
+          path: |
+            app/build/outputs/apk/release/*.apk
+            app/build/outputs/apk/release/apk.sha256
+            app/build/outputs/apk/release/sign-termux.sh
           if-no-files-found: error
           retention-days: 30
           compression-level: 0
