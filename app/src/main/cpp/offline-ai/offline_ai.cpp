@@ -31,7 +31,7 @@ int64_t current_rss() {
     return kb < 0 ? -1 : kb * 1024;
 }
 
-// RSS includes the launcher as well as the model. Polling is a guard, not an OS hard limit.
+// RSS measures the isolated AI worker process. Polling is a guard, not an OS hard limit.
 class MemoryGuard {
     std::atomic<bool> stop{false};
     std::atomic<bool> exceeded{false};
@@ -165,7 +165,7 @@ std::string infer(const std::string& path, const std::string& prompt, int contex
 }
 
 extern "C" JNIEXPORT jbyteArray JNICALL
-Java_com_droiddeck_launcher_files_OfflineAi_generate(JNIEnv* env, jobject,
+Java_com_droiddeck_launcher_files_AiNative_generate(JNIEnv* env, jobject,
                                                      jbyteArray path, jbyteArray prompt, jint context_size, jboolean nanbeige_cache) {
     try {
         const auto result = infer(read_bytes(env, path), read_bytes(env, prompt), context_size, nanbeige_cache == JNI_TRUE);
@@ -183,11 +183,11 @@ Java_com_droiddeck_launcher_files_OfflineAi_generate(JNIEnv* env, jobject,
 }
 
 extern "C" JNIEXPORT void JNICALL
-Java_com_droiddeck_launcher_files_OfflineAi_setNativeCancelled(JNIEnv*, jobject, jboolean value) {
+Java_com_droiddeck_launcher_files_AiNative_setNativeCancelled(JNIEnv*, jobject, jboolean value) {
     cancelled.store(value == JNI_TRUE);
 }
 
 extern "C" JNIEXPORT jlong JNICALL
-Java_com_droiddeck_launcher_files_OfflineAi_lastPeakRss(JNIEnv*, jobject) {
+Java_com_droiddeck_launcher_files_AiNative_lastPeakRss(JNIEnv*, jobject) {
     return static_cast<jlong>(last_peak_rss.load());
 }
