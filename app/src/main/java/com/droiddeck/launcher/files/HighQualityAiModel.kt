@@ -13,19 +13,20 @@ internal object HighQualityAiModel {
     private fun directory(context: Context) = File(context.noBackupFilesDir, "offline-ai")
     private fun target(context: Context, model: AiModelCatalog.Model) = File(directory(context), "${model.sha}.gguf")
     private val verified = mutableSetOf<String>()
+    private const val TEST_PREFS = "ai_model_tests_quality_rss_v3"
 
     fun installed(context: Context, model: AiModelCatalog.Model = AiModelCatalog.selected(context)): Boolean =
         target(context, model).let { it.isFile && it.length() == model.size }
     fun tested(context: Context, model: AiModelCatalog.Model): Boolean =
-        installed(context, model) && context.getSharedPreferences("ai_model_tests_rss_v2", Context.MODE_PRIVATE)
+        installed(context, model) && context.getSharedPreferences(TEST_PREFS, Context.MODE_PRIVATE)
             .getLong(model.sha, 0L) in 1 until OfflineAi.RAM_BUDGET_BYTES
     fun markTested(context: Context, model: AiModelCatalog.Model, peakRss: Long) {
         check(installed(context, model))
         require(peakRss in 1 until OfflineAi.RAM_BUDGET_BYTES)
-        check(context.getSharedPreferences("ai_model_tests", Context.MODE_PRIVATE).edit().putLong(model.sha, peakRss).commit())
+        check(context.getSharedPreferences(TEST_PREFS, Context.MODE_PRIVATE).edit().putLong(model.sha, peakRss).commit())
     }
     fun measuredPeak(context: Context, model: AiModelCatalog.Model): Long =
-        context.getSharedPreferences("ai_model_tests_rss_v2", Context.MODE_PRIVATE).getLong(model.sha, 0L)
+        context.getSharedPreferences(TEST_PREFS, Context.MODE_PRIVATE).getLong(model.sha, 0L)
     private fun hex(digest: ByteArray) = digest.joinToString("") { "%02x".format(it.toInt() and 255) }
 
     @Synchronized
