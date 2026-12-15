@@ -36,7 +36,14 @@ internal fun GameAiPanel(title: String, root: File, sessionRunning: Boolean) {
             GameCommandRouter.Task.DIAGNOSE, GameCommandRouter.Task.ANALYZE -> cloud = path
         }
     }
-    LaunchedEffect(root, scan) {
+    LaunchedEffect(sessionRunning) {
+        if (sessionRunning) {
+            local = null; cloud = null; studio = null; modStudio = null; recovery = null
+            routed = null; chooseTask = false; scan = 0
+        }
+    }
+    LaunchedEffect(root, scan, sessionRunning) {
+        if (sessionRunning) return@LaunchedEffect
         if (scan == 0) return@LaunchedEffect
         report = null
         routed = null
@@ -97,17 +104,17 @@ internal fun GameAiPanel(title: String, root: File, sessionRunning: Boolean) {
                 if (showAdvanced) it.inputs.forEach { path ->
                     Text(path)
                     if (path.endsWith(".properties", true)) {
-                        TextButton(onClick = { prefill = ""; studio = path }) { Text("한글 패치 제작") }
+                        TextButton(enabled = !sessionRunning, onClick = { prefill = ""; studio = path }) { Text("한글 패치 제작") }
                     } else {
-                        TextButton(onClick = { prefill = ""; local = path }) {
+                        TextButton(enabled = !sessionRunning, onClick = { prefill = ""; local = path }) {
                             Text(if (path.endsWith(".log", true)) "오류 진단" else "최적화 · 변경 복원")
                         }
-                        TextButton(onClick = { prefill = ""; cloud = path }) { Text("AI에 질문하기") }
+                        TextButton(enabled = !sessionRunning, onClick = { prefill = ""; cloud = path }) { Text("AI에 질문하기") }
                         if (ModStudio.supports(path)) TextButton(enabled = !sessionRunning, onClick = { prefill = ""; modStudio = path }) { Text("AI 모드 제작") }
                     }
                 }
             }
-            TextButton(onClick = { scan++ }) { Text("다시 검색") }
+            TextButton(enabled = !sessionRunning, onClick = { scan++ }) { Text("다시 검색") }
         }
     }
     recovery?.let { paths -> GameRecoveryDialog(root, paths, sessionRunning) { recovery = null } }
