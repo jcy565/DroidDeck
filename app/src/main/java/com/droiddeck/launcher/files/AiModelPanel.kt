@@ -39,14 +39,18 @@ internal fun AiModelPanel(sessionRunning: Boolean) {
                 message = "고성능 AI 설치 시험에 필요한 메모리가 부족합니다. 다른 앱을 닫은 뒤 다시 시도하세요."; return
             }
             if (envelope == null && HighQualityAiModel.tested(ctx, candidate)) {
-                message = "${candidate.name} 사용 가능"; return
+                val cleaned = withContext(Dispatchers.IO) {
+                    AiGameGate.check(epoch)
+                    OfflineAi.pruneInactiveModels(ctx)
+                }
+                message = if (cleaned) "${candidate.name} 사용 가능" else "이전 모델 파일 정리 실패"; return
             }
             val cm = ctx.getSystemService(Context.CONNECTIVITY_SERVICE) as ConnectivityManager
             if (checkOnly && (cm.activeNetwork == null || cm.isActiveNetworkMetered)) {
                 message = "자동 다운로드는 비종량제 연결에서만 진행합니다."; return
             }
             message = "${candidate.name} 다운로드 및 검증 중"
-            withContext(Dispatchers.IO) {
+            val cleaned = withContext(Dispatchers.IO) {
                 AiGameGate.check(epoch)
                 HighQualityAiModel.download(ctx, candidate)
                 AiGameGate.check(epoch)
@@ -57,11 +61,13 @@ internal fun AiModelPanel(sessionRunning: Boolean) {
                     HighQualityAiModel.markTested(ctx, candidate, peakRss)
                     if (envelope != null) AiModelCatalog.activate(ctx, envelope, candidate)
                 }
+                AiGameGate.check(epoch)
+                OfflineAi.pruneInactiveModels(ctx)
             }
             selected = AiModelCatalog.selected(ctx)
             installed = HighQualityAiModel.tested(ctx, selected)
             val peak = HighQualityAiModel.measuredPeak(ctx, candidate)
-            message = "모델 시험 완료 · 최대 관측 RSS %.2f GB · 게임 실행 시 추론 중지".format(peak / 1_000_000_000.0)
+            message = "모델 시험 완료 · 최대 관측 RSS %.2f GB · 게임 실행 시 추론 중지".format(peak / 1_000_000_000.0) + if (cleaned) "" else " · 이전 모델 정리 실패"
         } catch (e: CancellationException) { message = "AI 모델 작업이 중단되었습니다."; throw e }
         catch (_: Exception) { message = "모델 설치 또는 시험 실패. 메모리와 연결 상태를 확인하세요." }
         finally { busy = false }
