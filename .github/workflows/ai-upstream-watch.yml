@@ -50,6 +50,10 @@ jobs:
           # Explicitly dispatch both workflows on the pinned candidate branch.
           candidate_sha="$(git ls-remote origin "refs/heads/$candidate" | cut -f1)"
           [[ "$candidate_sha" =~ ^[0-9a-f]{40}$ ]]
+          git fetch --no-tags origin "refs/heads/$candidate"
+          test "$(git rev-parse FETCH_HEAD)" = "$candidate_sha"
+          test "$(git show -s --format=%P FETCH_HEAD)" = "$base $upstream"
+          test "$(git rev-parse 'FETCH_HEAD^{tree}')" = "$(git rev-parse 'HEAD^{tree}')"
           for workflow in build.yml unit-tests.yml; do
             count="$(gh api "repos/$GITHUB_REPOSITORY/actions/workflows/$workflow/runs?head_sha=$candidate_sha&per_page=1" --jq '.total_count')"
             if [[ "$count" == 0 ]]; then
@@ -58,7 +62,12 @@ jobs:
           done
           existing="$(gh pr list --state all --base ai-simple-rebuild --head "$candidate" --json number --jq '.[0].number // empty')"
           if [[ -z "$existing" ]]; then
-            gh pr create --base ai-simple-rebuild --head "$candidate" --title "AI: upstream $upstream" --body "Automated merge candidate. Candidate APK and unit checks are dispatched explicitly. Review conflicts, results and device compatibility before merging. No automatic signing."
+            if ! gh pr create --base ai-simple-rebuild --head "$candidate" --title "AI: upstream $upstream" --body "Automated merge candidate. Candidate APK and unit checks are dispatched explicitly. Review conflicts, results and device compatibility before merging. No automatic signing." 2>"$RUNNER_TEMP/pr-error"; then
+              cat "$RUNNER_TEMP/pr-error" >&2
+              grep -Fq 'GitHub Actions is not permitted to create or approve pull requests' "$RUNNER_TEMP/pr-error" || exit 1
+              echo "::warning::Repository settings require manual PR creation. Candidate checks were dispatched."
+              echo "[Open candidate comparison](https://github.com/$GITHUB_REPOSITORY/compare/ai-simple-rebuild...$candidate?expand=1)" >> "$GITHUB_STEP_SUMMARY"
+            fi
           else
             echo "Existing PR #$existing" >> "$GITHUB_STEP_SUMMARY"
           fi
