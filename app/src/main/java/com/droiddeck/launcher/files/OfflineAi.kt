@@ -11,6 +11,7 @@ import kotlinx.coroutines.CancellationException
 
 /** The bundled model is private to the app. No network or external API is used here. */
 internal object OfflineAi {
+    const val RAM_BUDGET_BYTES = 6_000_000_000L
     private const val ASSET = "offline-ai/qwen2.5-0.5b-instruct-q4_k_m.gguf"
     private const val SHA = "74a4da8c9fdbcd15bd1f6d01d621410d31c6fc00986f5eb687824e7b93d7a9db"
     private var verifiedPath: String? = null
@@ -121,6 +122,7 @@ internal object OfflineAi {
             }
             val result = generate(selected.absolutePath.toByteArray(Charsets.UTF_8), input.toByteArray(Charsets.UTF_8))
                 .toString(Charsets.UTF_8).trim()
+            check(lastPeakRss() in 1 until RAM_BUDGET_BYTES) { "추론 메모리 사용량이 허용 범위를 초과했습니다." }
             if (SessionState.running) throw CancellationException("게임 실행으로 AI 중지")
             check(result.isNotBlank()) { "내장 AI가 응답을 생성하지 못했습니다." }
             return result
@@ -138,11 +140,14 @@ internal object OfflineAi {
             .let { if (it.lowMemory) 0L else it.availMem }
     }
 
-    fun testCandidate(context: Context, model: AiModelCatalog.Model) {
+    @Synchronized
+    fun testCandidate(context: Context, model: AiModelCatalog.Model): Long {
         val draft = analyze(context, "Translate to Korean", "Start game {name}", translation = true, testModel = model)
         KoreanProperties.validate("Start game {name}", draft)
         check(draft.any { it in '가'..'힣' }) { "새 모델의 한국어 동작 확인 실패" }
+        return lastPeakRss().also { check(it in 1 until RAM_BUDGET_BYTES) }
     }
     private external fun generate(modelPath: ByteArray, prompt: ByteArray): ByteArray
+    private external fun lastPeakRss(): Long
     private external fun setNativeCancelled(value: Boolean)
 }
