@@ -454,13 +454,5 @@ dependencies {
 
 // The normal APK includes the pinned model; JVM-only test jobs do not fetch weights.
 if (!unitTestsOnly) {
-    def offlineAiAssets = layout.buildDirectory.dir('offlineAiAssets')
-    def stageOfflineAi = tasks.register('stageOfflineAi', Exec) {
-        workingDir rootProject.projectDir
-        inputs.files(rootProject.file('tools/offline-ai/stage-model.sh'), rootProject.file('tools/packs/fetch-verified.sh'))
-        outputs.dir(offlineAiAssets)
-        commandLine 'bash', rootProject.file('tools/offline-ai/stage-model.sh').absolutePath, offlineAiAssets.get().asFile.absolutePath
-    }
-    android.sourceSets.main.assets.srcDir(offlineAiAssets)
-    tasks.named('preBuild').configure { dependsOn(stageOfflineAi) }
+
 }
