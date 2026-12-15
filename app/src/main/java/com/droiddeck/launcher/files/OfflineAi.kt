@@ -110,7 +110,9 @@ internal object OfflineAi {
                 .firstOrNull { memory.availMem >= it.minRam && (if (testModel != null) HighQualityAiModel.installed(context, it) else HighQualityAiModel.tested(context, it)) }
             val high = profile?.let { HighQualityAiModel.verifiedFile(context, it) }
             if (testModel != null) check(high != null) { "새 모델을 시험할 여유 메모리가 부족합니다." }
-            check(high != null || (!translation && !mod)) { "한글 패치와 모드 제작에는 Qwen3.5 고성능 모델을 설치해야 합니다." }
+            check(high != null || (!translation && !mod && !HybridAi.needsExternal(question, excerpt))) {
+                "이 작업에는 검증된 Qwen3.5 고성능 모델 또는 승인된 외부 AI가 필요합니다."
+            }
             val selected = high ?: model(context)
             if (SessionState.running) throw CancellationException("게임 실행 중 AI 중지")
             val input = prompt(question, excerpt, translation, mod).let {
