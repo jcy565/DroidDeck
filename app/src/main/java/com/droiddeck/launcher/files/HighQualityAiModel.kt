@@ -18,11 +18,14 @@ internal object HighQualityAiModel {
         target(context, model).let { it.isFile && it.length() == model.size }
     fun tested(context: Context, model: AiModelCatalog.Model): Boolean =
         installed(context, model) && context.getSharedPreferences("ai_model_tests_rss_v2", Context.MODE_PRIVATE)
-            .getBoolean(model.sha, false)
-    fun markTested(context: Context, model: AiModelCatalog.Model) {
+            .getLong(model.sha, 0L) in 1 until OfflineAi.RAM_BUDGET_BYTES
+    fun markTested(context: Context, model: AiModelCatalog.Model, peakRss: Long) {
         check(installed(context, model))
-        check(context.getSharedPreferences("ai_model_tests", Context.MODE_PRIVATE).edit().putBoolean(model.sha, true).commit())
+        require(peakRss in 1 until OfflineAi.RAM_BUDGET_BYTES)
+        check(context.getSharedPreferences("ai_model_tests", Context.MODE_PRIVATE).edit().putLong(model.sha, peakRss).commit())
     }
+    fun measuredPeak(context: Context, model: AiModelCatalog.Model): Long =
+        context.getSharedPreferences("ai_model_tests_rss_v2", Context.MODE_PRIVATE).getLong(model.sha, 0L)
     private fun hex(digest: ByteArray) = digest.joinToString("") { "%02x".format(it.toInt() and 255) }
 
     @Synchronized
