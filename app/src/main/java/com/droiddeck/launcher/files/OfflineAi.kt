@@ -12,8 +12,13 @@ import kotlinx.coroutines.CancellationException
 internal object OfflineAi {
     const val RAM_BUDGET_BYTES = 6_000_000_000L
     @Volatile private var active: CountDownLatch? = null
-    fun cancelForGame() { if (active != null) setNativeCancelled(true) }
-    fun awaitIdle(timeoutMs: Long): Boolean = active?.await(timeoutMs, TimeUnit.MILLISECONDS) ?: true
+    private var measuredPeak = 0L
+    fun cancelForGame() { AiWorkerClient.cancel() }
+    fun awaitIdle(timeoutMs: Long): Boolean {
+        val deadline = System.nanoTime() + TimeUnit.MILLISECONDS.toNanos(timeoutMs)
+        if (active?.await(timeoutMs, TimeUnit.MILLISECONDS) == false) return false
+        return AiWorkerClient.awaitStopped(TimeUnit.NANOSECONDS.toMillis((deadline - System.nanoTime()).coerceAtLeast(0)))
+    }
     fun available(context: Context): Boolean =
         HighQualityAiModel.tested(context, AiModelCatalog.selected(context))
 
@@ -35,20 +40,23 @@ internal object OfflineAi {
             clean(excerpt.take(2200)) + "<|im_end|>\n<|im_start|>assistant\n"
     }
 
-    private fun generateWithinBudget(path: File, input: String, allowReducedContext: Boolean, nanbeigeCache: Boolean): String {
-        val pathBytes = path.absolutePath.toByteArray(Charsets.UTF_8)
+    private fun generateWithinBudget(context: Context, path: File, input: String, allowReducedContext: Boolean, nanbeigeCache: Boolean): String {
         val promptBytes = input.toByteArray(Charsets.UTF_8)
         val contexts = if (allowReducedContext) listOf(4096, 2048, 1024) else listOf(4096)
         var failure: IllegalStateException? = null
         for (size in contexts) {
             if (SessionState.running) throw CancellationException("게임 실행 중 AI 중지")
             try {
-                val result = generate(pathBytes, promptBytes, size, nanbeigeCache).toString(Charsets.UTF_8).trim()
-                check(lastPeakRss() in 1 until RAM_BUDGET_BYTES) { "추론 메모리 사용량이 허용 범위를 초과했습니다." }
+                measuredPeak = 0L
+                val reply = AiWorkerClient.generate(context, path, promptBytes, size, nanbeigeCache)
+                measuredPeak = reply.peakRss
+                check(reply.error == null) { reply.error.orEmpty() }
+                val result = requireNotNull(reply.output).toString(Charsets.UTF_8).trim()
+                check(measuredPeak in 1 until RAM_BUDGET_BYTES) { "추론 메모리 사용량이 허용 범위를 초과했습니다." }
                 return result
             } catch (e: IllegalStateException) {
                 if (SessionState.running) throw CancellationException("게임 실행 중 AI 중지")
-                if (lastPeakRss() < RAM_BUDGET_BYTES) throw e
+                if (measuredPeak < RAM_BUDGET_BYTES) throw e
                 failure = e
             }
         }
@@ -62,12 +70,9 @@ internal object OfflineAi {
         val memory = ActivityManager.MemoryInfo().also { manager.getMemoryInfo(it) }
         if (SessionState.running) throw CancellationException("게임 실행 중 AI 중지")
         check(!memory.lowMemory && memory.availMem >= 1024L * 1024 * 1024) { "여유 메모리가 부족합니다." }
-        try { System.loadLibrary("droiddeck_offline_ai") }
-        catch (e: LinkageError) { throw IllegalStateException("내장 AI 엔진을 불러올 수 없습니다.", e) }
         val done = CountDownLatch(1)
         synchronized(SessionState.startLock) {
             if (SessionState.running) throw CancellationException("게임 실행 중 AI 중지")
-            setNativeCancelled(false)
             active = done
         }
         try {
@@ -78,7 +83,7 @@ internal object OfflineAi {
             val input = prompt(question, excerpt, translation, mod).let {
                 if (profile.template in setOf("qwen35", "nanbeige43")) it + "<think>\n\n</think>\n\n" else it
             }
-            val result = generateWithinBudget(high, input, allowReducedContext = testModel == null,
+            val result = generateWithinBudget(context, high, input, allowReducedContext = testModel == null,
                 nanbeigeCache = profile.template == "nanbeige43")
             if (SessionState.running) throw CancellationException("게임 실행으로 AI 중지")
             check(result.isNotBlank() && !result.contains(HybridAi.ESCALATE, ignoreCase = true)) {
@@ -89,8 +94,8 @@ internal object OfflineAi {
             if (SessionState.running) throw CancellationException("게임 실행으로 AI 중지")
             throw e
         } finally {
-            done.countDown()
             active = null
+            done.countDown()
         }
     }
     fun availableRam(context: Context): Long {
@@ -102,7 +107,7 @@ internal object OfflineAi {
     @Synchronized
     fun testCandidate(context: Context, model: AiModelCatalog.Model): Long {
         var peak = 0L
-        fun record() { peak = maxOf(peak, lastPeakRss()) }
+        fun record() { peak = maxOf(peak, measuredPeak) }
         for (source in listOf("Start game {name}", "Save failed. Try again in %d seconds.")) {
             val draft = analyze(context, "Translate to Korean", source, translation = true, testModel = model)
             KoreanProperties.validate(source, draft)
@@ -118,7 +123,4 @@ internal object OfflineAi {
         record()
         return peak.also { check(it in 1 until RAM_BUDGET_BYTES) }
     }
-    private external fun generate(modelPath: ByteArray, prompt: ByteArray, contextSize: Int, nanbeigeCache: Boolean): ByteArray
-    private external fun lastPeakRss(): Long
-    private external fun setNativeCancelled(value: Boolean)
 }
