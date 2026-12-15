@@ -75,7 +75,7 @@ std::string read_bytes(JNIEnv* env, jbyteArray bytes) {
     return result;
 }
 
-std::string infer(const std::string& path, const std::string& prompt) {
+std::string infer(const std::string& path, const std::string& prompt, int context_size) {
     std::lock_guard<std::mutex> lock(inference_mutex);
     std::call_once(backend_once, [] { llama_backend_init(); });
     using Clock = std::chrono::steady_clock;
@@ -96,25 +96,27 @@ std::string infer(const std::string& path, const std::string& prompt) {
     if (!model || cancelled.load()) throw std::runtime_error("Model load failed or cancelled");
     const auto* vocab = llama_model_get_vocab(model.get());
 
-    constexpr int max_prompt = 3072;
+    if (context_size != 4096 && context_size != 2048 && context_size != 1024)
+        throw std::runtime_error("Invalid context size");
     constexpr int max_output = 384;
-    constexpr int batch_size = 256;
+    const int max_prompt = context_size - max_output - 32;
+    const int batch_size = context_size >= 4096 ? 128 : 64;
     std::vector<llama_token> tokens(max_prompt);
     const int n = llama_tokenize(vocab, prompt.data(), static_cast<int32_t>(prompt.size()),
                                  tokens.data(), max_prompt, false, true);
     if (n <= 0 || n > max_prompt) throw std::runtime_error("Input too long; shorten the excerpt");
     auto cp = llama_context_default_params();
-    cp.n_ctx = 4096;
+    cp.n_ctx = context_size;
     cp.n_batch = batch_size;
     cp.n_ubatch = batch_size;
     cp.n_threads = 4;
     cp.n_threads_batch = 4;
+    struct AbortState { Clock::time_point deadline; MemoryGuard* memory; };
+    AbortState abort_state{deadline, &memory};
     std::unique_ptr<llama_context, decltype(&llama_free)> ctx(
         llama_init_from_model(model.get(), cp), llama_free);
     memory.check();
     if (!ctx) throw std::runtime_error("Cannot initialize inference context");
-    struct AbortState { Clock::time_point deadline; MemoryGuard* memory; };
-    AbortState abort_state{deadline, &memory};
     llama_set_abort_callback(ctx.get(), [](void* data) -> bool {
         const auto& state = *static_cast<AbortState*>(data);
         return cancelled.load() || state.memory->failed() || Clock::now() >= state.deadline;
@@ -159,9 +161,9 @@ std::string infer(const std::string& path, const std::string& prompt) {
 
 extern "C" JNIEXPORT jbyteArray JNICALL
 Java_com_droiddeck_launcher_files_OfflineAi_generate(JNIEnv* env, jobject,
-                                                     jbyteArray path, jbyteArray prompt) {
+                                                     jbyteArray path, jbyteArray prompt, jint context_size) {
     try {
-        const auto result = infer(read_bytes(env, path), read_bytes(env, prompt));
+        const auto result = infer(read_bytes(env, path), read_bytes(env, prompt), context_size);
         auto bytes = env->NewByteArray(static_cast<jsize>(result.size()));
         if (bytes) env->SetByteArrayRegion(bytes, 0, static_cast<jsize>(result.size()),
                                            reinterpret_cast<const jbyte*>(result.data()));
