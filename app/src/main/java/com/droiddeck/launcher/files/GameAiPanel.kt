@@ -18,6 +18,7 @@ internal fun GameAiPanel(title: String, root: File, sessionRunning: Boolean) {
     var cloud by remember { mutableStateOf<String?>(null) }
     var studio by remember { mutableStateOf<String?>(null) }
     var modStudio by remember { mutableStateOf<String?>(null) }
+    var recovery by remember(root) { mutableStateOf<List<String>?>(null) }
     var command by remember(root) { mutableStateOf("") }
     var routed by remember(root) { mutableStateOf<GameCommandRouter.Route?>(null) }
     var prefill by remember(root) { mutableStateOf("") }
@@ -28,6 +29,7 @@ internal fun GameAiPanel(title: String, root: File, sessionRunning: Boolean) {
         prefill = command.trim()
         routed = null
         when (task) {
+            GameCommandRouter.Task.RESTORE -> recovery = listOf(path)
             GameCommandRouter.Task.TRANSLATE -> studio = path
             GameCommandRouter.Task.MOD -> modStudio = path
             GameCommandRouter.Task.OPTIMIZE -> local = path
@@ -63,7 +65,10 @@ internal fun GameAiPanel(title: String, root: File, sessionRunning: Boolean) {
         }, confirmButton = { TextButton(onClick = { chooseTask = false }) { Text("닫기") } })
         TextButton(enabled = !sessionRunning && report != null && command.isNotBlank(), onClick = {
             val plan = GameCommandRouter.route(command, report?.inputs.orEmpty(), selectedTask)
-            if (plan.candidates.size == 1) openTask(plan.task, plan.candidates.single()) else routed = plan
+            if (plan.task == GameCommandRouter.Task.RESTORE && plan.candidates.isNotEmpty()) {
+                routed = null
+                recovery = plan.candidates
+            } else if (plan.candidates.size == 1) openTask(plan.task, plan.candidates.single()) else routed = plan
         }) { Text("작업 시작") }
         routed?.let { plan ->
             Text(GameCommandRouter.label(plan.task))
@@ -72,6 +77,11 @@ internal fun GameAiPanel(title: String, root: File, sessionRunning: Boolean) {
                 Text("대상 파일을 선택하세요.")
                 plan.candidates.forEach { path -> TextButton(enabled = !sessionRunning, onClick = { openTask(plan.task, path) }) { Text(path) } }
             }
+        }
+        report?.let { data ->
+            TextButton(enabled = !sessionRunning, onClick = {
+                recovery = GameCommandRouter.route("복원", data.inputs).candidates
+            }) { Text("변경 기록 · 복원") }
         }
         TextButton(onClick = { showAdvanced = !showAdvanced }) { Text(if (showAdvanced) "상세 도구 접기" else "AI 모델 · 상세 도구") }
         if (showAdvanced) AiModelPanel(sessionRunning)
@@ -100,6 +110,7 @@ internal fun GameAiPanel(title: String, root: File, sessionRunning: Boolean) {
             TextButton(onClick = { scan++ }) { Text("다시 검색") }
         }
     }
+    recovery?.let { paths -> GameRecoveryDialog(root, paths, sessionRunning) { recovery = null } }
     local?.let { GamePatchDialog(root, it, initialCommand = prefill) { local = null } }
     cloud?.let { AiFileAdvisorDialog(File(root, it), root, initialQuestion = prefill.ifBlank { "오류 원인을 분석하고 안전한 해결 방법을 알려줘." }) { cloud = null } }
     studio?.let { KoreanPatchDialog(root, it) { studio = null } }

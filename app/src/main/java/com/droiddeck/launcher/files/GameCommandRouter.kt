@@ -2,7 +2,7 @@ package com.droiddeck.launcher.files
 
 /** Deterministic routing to existing reviewed tools; no model output can invent a file path. */
 internal object GameCommandRouter {
-    enum class Task { TRANSLATE, MOD, OPTIMIZE, DIAGNOSE, ANALYZE }
+    enum class Task { TRANSLATE, MOD, OPTIMIZE, DIAGNOSE, RESTORE, ANALYZE }
     data class Route(val task: Task, val candidates: List<String>)
 
     fun route(command: String, files: List<String>, overrideTask: Task? = null): Route {
@@ -11,6 +11,7 @@ internal object GameCommandRouter {
         fun has(vararg words: String) = words.any { it in q }
         val task = overrideTask ?: when {
             has("오류", "크래시", "튕", "검은 화면", "실행 안", "crash", "error") -> Task.DIAGNOSE
+            has("복원", "되돌", "원상복구", "롤백", "패치 제거", "restore", "rollback") -> Task.RESTORE
             has("한글", "한국어", "번역", "translation", "localization") -> Task.TRANSLATE
             has("모드", "밸런스", "능력치", "아이템 가격", "mod ") -> Task.MOD
             has("최적화", "프레임", "fps", "해상도", "렉", "배터리", "720p", "900p") -> Task.OPTIMIZE
@@ -19,6 +20,7 @@ internal object GameCommandRouter {
         val compatible = files.distinct().filter { path ->
             val ext = path.substringAfterLast('.').lowercase()
             when (task) {
+                Task.RESTORE -> ext in setOf("properties", "ini", "cfg", "json")
                 Task.TRANSLATE -> ext == "properties"
                 Task.MOD -> ext in setOf("ini", "cfg", "json")
                 Task.OPTIMIZE -> ext in setOf("ini", "cfg")
@@ -26,13 +28,15 @@ internal object GameCommandRouter {
                 Task.ANALYZE -> ext in setOf("log", "ini", "cfg", "json", "txt", "toml", "conf")
             }
         }
-        val mentioned = files.filter { it.lowercase() in q || it.substringAfterLast('/').lowercase() in q }
+        val paths = files.filter { '/' in it && it.lowercase() in q }
+        val mentioned = paths.ifEmpty { files.filter { it.substringAfterLast('/').lowercase() in q } }
         // Do not silently select an unrelated file if the user named a specific incompatible file.
         val exact = compatible.filter { it in mentioned }
         return Route(task, (if (mentioned.isEmpty()) compatible else exact).sorted())
     }
 
     fun label(task: Task) = when (task) {
+        Task.RESTORE -> "변경 기록 · 복원"
         Task.TRANSLATE -> "한글 패치 제작"
         Task.MOD -> "모드 제작"
         Task.OPTIMIZE -> "게임 최적화"

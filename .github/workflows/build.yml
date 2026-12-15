@@ -407,7 +407,19 @@ jobs:
           BEFORE: ${{ github.event.before }}
         run: |
           set -euo pipefail
-          if [ "$EVENT_NAME" = pull_request ]; then
+          if [[ "$EVENT_NAME" == workflow_dispatch && "$GITHUB_REF_NAME" == ai-upstream-* ]]; then
+            base=$(git rev-parse HEAD^1)
+            upstream=$(git rev-parse HEAD^2)
+            test "$GITHUB_REF_NAME" = "ai-upstream-${upstream:0:12}-${base:0:12}"
+            test "$(git show -s --format=%P HEAD)" = "$base $upstream"
+            git fetch --no-tags origin ai-simple-rebuild
+            git merge-base --is-ancestor "$base" FETCH_HEAD
+            git fetch --no-tags https://github.com/Droid-Deck/DroidDeck.git refs/heads/main
+            git merge-base --is-ancestor "$upstream" FETCH_HEAD
+            test "$(git merge-tree --write-tree "$base" "$upstream")" = "$(git rev-parse HEAD^{tree})"
+            # Verify the source commits. The generated merge must match Git's clean merge byte-for-byte.
+            python3 tools/release/check_authorship.py "$base...$upstream"
+          elif [ "$EVENT_NAME" = pull_request ]; then
             git fetch --no-tags origin main
             base=$(git merge-base origin/main HEAD)
             checker="$RUNNER_TEMP/droiddeck-check-authorship.py"

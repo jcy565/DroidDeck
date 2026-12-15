@@ -5,6 +5,7 @@ import os
 from pathlib import Path
 import shutil
 import socket
+import ssl
 import subprocess
 import tempfile
 import threading
@@ -111,11 +112,21 @@ class PackDownloadsTest(unittest.TestCase):
                 pass
 
         server = http.server.ThreadingHTTPServer(('127.0.0.1', 0), Handler)
+        self.addCleanup(server.server_close)
+        cert = self.root / 'server.pem'
+        key = self.root / 'server.key'
+        subprocess.run(['openssl', 'req', '-x509', '-newkey', 'rsa:2048', '-nodes', '-days', '1',
+                        '-subj', '/CN=127.0.0.1', '-addext', 'subjectAltName=IP:127.0.0.1',
+                        '-keyout', str(key), '-out', str(cert)], check=True, capture_output=True)
+        tls = ssl.SSLContext(ssl.PROTOCOL_TLS_SERVER)
+        tls.load_cert_chain(cert, key)
+        server.socket = tls.wrap_socket(server.socket, server_side=True)
         thread = threading.Thread(target=server.serve_forever, daemon=True)
         thread.start()
         try:
-            env = dict(self.env, PATH=os.environ['PATH'])
-            result = self.fetch(url=f'http://127.0.0.1:{server.server_port}/input', env=env)
+            env = dict(self.env, PATH=os.environ['PATH'], CURL_CA_BUNDLE=str(cert),
+                       NO_PROXY='127.0.0.1', no_proxy='127.0.0.1')
+            result = self.fetch(url=f'https://127.0.0.1:{server.server_port}/input', env=env)
             self.assertEqual(result.returncode, 0, result.stderr)
             self.assertGreaterEqual(len(attempts), 2)
             self.assertEqual(self.destination.read_bytes(), content)

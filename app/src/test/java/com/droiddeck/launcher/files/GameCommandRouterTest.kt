@@ -42,4 +42,14 @@ class GameCommandRouterTest {
         assertEquals(GameCommandRouter.Task.ANALYZE, route.task)
         assertTrue(route.candidates.contains("logs/session.log"))
     }
+
+    @Test fun restoreChoosesOnlyTheNamedProject() {
+        val targets = files + "alternate/items.json"
+        val plan = GameCommandRouter.route("data/items.json 모드 되돌려줘", targets)
+        assertEquals(GameCommandRouter.Task.RESTORE, plan.task)
+        assertEquals(listOf("data/items.json"), plan.candidates)
+        assertEquals(2, GameCommandRouter.route("items.json 복원", targets).candidates.size)
+        assertTrue(GameCommandRouter.route("session.log 복원", targets).candidates.isEmpty())
+        assertEquals(GameCommandRouter.Task.RESTORE, GameCommandRouter.route("한글 패치 제거", files).task)
+    }
 }

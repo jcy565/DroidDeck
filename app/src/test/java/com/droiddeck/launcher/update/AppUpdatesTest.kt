@@ -442,7 +442,12 @@ class AppUpdatesTest {
     fun publishedCatalogReadsEveryPreviewWithItsAuthorAndKeepsThemInTheCache() {
         val entry = JSONObject(publishedCatalog().getJSONObject("preview").toString())
             .put("author", "maxjivi05").put("committedAt", 5L).put("mergedPr", 2602)
-        val bad = JSONObject(entry.toString()).put("commit", "feedbee1234567").put("author", "not a login")
+        val otherCommit = "feedbee" + "2".repeat(33)
+        val otherName = "DroidDeck-AI-$otherCommit.apk"
+        val bad = JSONObject(entry.toString()).put("commit", otherCommit).put("author", "not a login")
+        bad.getJSONObject("apks").getJSONObject("com.droiddeck.launcher")
+            .put("name", otherName)
+            .put("url", "https://github.com/jcy565/DroidDeck/releases/download/ai-$otherCommit/$otherName")
         val raw = publishedCatalog().put("previews", JSONArray().put(entry).put(bad))
         val parsed = AppUpdates.readPublishedCatalog(raw, "com.droiddeck.launcher", 1L)
         assertEquals(2, parsed.previews.size)
@@ -458,6 +463,20 @@ class AppUpdatesTest {
     fun aCatalogWithoutTheFullListStillOffersItsNewestPreview() {
         val parsed = AppUpdates.readPublishedCatalog(publishedCatalog(), "com.droiddeck.launcher", 1L)
         assertEquals(listOf("main-deadbee"), parsed.previewBuilds.map { it.tag })
+    }
+
+    @Test fun publishedCatalogRejectsMismatchedCommitAndVersionCode() {
+        val wrongCommit = publishedCatalog()
+        wrongCommit.getJSONObject("preview").put("commit", "f".repeat(40))
+        val wrongVersion = publishedCatalog()
+        wrongVersion.getJSONObject("preview").put("versionCode", 10)
+        for (raw in listOf(wrongCommit, wrongVersion)) {
+            try {
+                AppUpdates.readPublishedCatalog(raw, "com.droiddeck.launcher", 1L)
+                fail("catalog must reject inconsistent APK identity")
+            } catch (_: IOException) {
+            }
+        }
     }
 
     @Test fun unconfiguredOrMultipleSignersAreRejected() {
