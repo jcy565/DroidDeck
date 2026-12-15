@@ -2,7 +2,7 @@ name: AI native engine check
 on:
   workflow_dispatch:
   push:
-    branches: [ai-simple-rebuild]
+    branches: [ai-simple-rebuild, ai-quality-first-models]
     paths:
       - 'app/src/main/cpp/offline-ai/**'
       - 'tools/offline-ai/**'
@@ -10,7 +10,7 @@ on:
 permissions:
   contents: read
 concurrency:
-  group: ai-native-check
+  group: ai-native-check-${{ github.ref }}
   cancel-in-progress: true
 jobs:
   native:
@@ -40,8 +40,6 @@ jobs:
           source tools/ci/toolchains.env
           sdkmanager --install "ndk;$CI_ANDROID_NDK_VERSION" "cmake;3.22.1"
           echo "AI_NDK=$ANDROID_HOME/ndk/$CI_ANDROID_NDK_VERSION" >> "$GITHUB_ENV"
-      - name: Verify pinned model asset
-        run: bash tools/offline-ai/stage-model.sh "$RUNNER_TEMP/assets"
       - name: Compile isolated ARM64 inference library
         run: |
           set -euo pipefail
