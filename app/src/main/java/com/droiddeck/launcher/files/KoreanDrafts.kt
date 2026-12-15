@@ -21,6 +21,14 @@ internal object KoreanDrafts {
             "inventory" to "인벤토리", "map" to "지도", "journal" to "일지", "help" to "도움말"
     )
 
+    fun pending(entries: List<KoreanProperties.Entry>, project: KoreanProperties.Project, start: Int): List<Int> {
+        if (entries.isEmpty()) return emptyList()
+        return entries.indices.asSequence().map { (it + start) % entries.size }.filter { index ->
+            val item = entries[index]
+            project.rows[item.key]?.fingerprint != KoreanProperties.digest(item.source)
+        }.take(10).toList()
+    }
+
     fun suggest(source: String, project: KoreanProperties.Project): String? {
         val hash = KoreanProperties.digest(source)
         val saved = project.rows.values.asSequence().filter { it.fingerprint == hash }

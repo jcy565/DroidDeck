@@ -36,6 +36,9 @@ internal fun KoreanPatchDialog(root: File, path: String, close: () -> Unit) {
     var message by remember { mutableStateOf("") }
     var preview by remember { mutableStateOf<String?>(null) }
     var backup by remember { mutableStateOf<File?>(null) }
+    var batching by remember { mutableStateOf(false) }
+    var stopBatch by remember { mutableStateOf(false) }
+    var nextBatch by remember { mutableIntStateOf(0) }
     var busy by remember { mutableStateOf(true) }
     val entry = entries.getOrNull(index)
     fun edit(i: Int) {
@@ -52,7 +55,7 @@ internal fun KoreanPatchDialog(root: File, path: String, close: () -> Unit) {
             try { block() }
             catch (e: CancellationException) { throw e }
             catch (e: Exception) { message = e.localizedMessage ?: "작업에 실패했습니다." }
-            finally { busy = false }
+            finally { busy = false; batching = false }
         }
     }
     suspend fun persist(next: KoreanProperties.Project) {
@@ -123,6 +126,12 @@ internal fun KoreanPatchDialog(root: File, path: String, close: () -> Unit) {
         Column(Modifier.verticalScroll(rememberScrollState())) {
             Text(path)
             if (busy) LinearProgressIndicator()
+            if (batching) {
+                Text(message)
+                TextButton(enabled = !stopBatch, onClick = { stopBatch = true }) {
+                    Text(if (stopBatch) "중단 요청됨" else "현재 항목 저장 후 중단")
+                }
+            }
             if (entry != null && backup == null) {
                 val completed = remember(project, entries) { entries.count { project.rows[it.key]?.fingerprint == KoreanProperties.digest(it.source) } }
                 Text("번역 완료 $completed / ${entries.size} · 현재 ${index + 1}번째")
@@ -175,12 +184,18 @@ internal fun KoreanPatchDialog(root: File, path: String, close: () -> Unit) {
                 } }) { Text("이 항목 AI 번역") }
                 TextButton(enabled = !busy && !dirty && completed < entries.size, onClick = { act {
                     // Batch processing is strictly offline. External transfer requires per-item approval.
-                    val pending = entries.filter { project.rows[it.key]?.fingerprint != KoreanProperties.digest(it.source) }.take(10)
+                    val pending = KoreanDrafts.pending(entries, project, nextBatch)
+                    batching = true
+                    stopBatch = false
+                    preview = null
                     var success = 0
                     var failed = 0
-                    for ((i, item) in pending.withIndex()) {
+                    for ((i, position) in pending.withIndex()) {
+                        if (stopBatch) break
+                        val item = entries[position]
+                        nextBatch = (position + 1) % entries.size
                         currentCoroutineContext().ensureActive()
-                        message = "내장 AI 번역 ${i + 1} / ${pending.size}"
+                        message = "오프라인 번역 ${i + 1} / ${pending.size}"
                         val translated = try {
                             KoreanDrafts.suggest(item.source, project)?.let { KoreanAiTranslator.Draft(it, "번역 메모리 · 용어집") }
                                 ?: translate(item, false, false, "")
@@ -216,7 +231,7 @@ internal fun KoreanPatchDialog(root: File, path: String, close: () -> Unit) {
                     message = "원본으로 복원했습니다."
                 } }) { Text("패치 제거 · 원본 복원") }
             }
-            Text(message)
+            if (!batching) Text(message)
         }
     }, confirmButton = { TextButton(onClick = close, enabled = !busy) { Text("닫기") } })
 }

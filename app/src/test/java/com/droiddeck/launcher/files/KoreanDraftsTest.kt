@@ -27,4 +27,12 @@ class KoreanDraftsTest {
         val row = KoreanProperties.Translation(KoreanProperties.digest("HP {hp}"), "체력")
         assertNull(KoreanDrafts.suggest("HP {hp}", empty.copy(rows = mapOf("status" to row))))
     }
+
+    @Test fun failedRowsCannotBlockLaterBatches() {
+        val entries = KoreanProperties.parse((0..12).joinToString("\n") { "item$it=Name $it" })
+        assertEquals((0..9).toList(), KoreanDrafts.pending(entries, empty, 0))
+        val saved = KoreanProperties.Translation(KoreanProperties.digest("Name 11"), "이름")
+        val next = KoreanDrafts.pending(entries, empty.copy(rows = mapOf("item11" to saved)), 10)
+        assertEquals(listOf(10, 12, 0, 1, 2, 3, 4, 5, 6, 7), next)
+    }
 }
