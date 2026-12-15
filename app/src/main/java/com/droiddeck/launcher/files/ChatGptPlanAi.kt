@@ -70,7 +70,7 @@ internal class ChatGptPlanAi(private val context: Context) {
 
     private fun connect(url: String, token: String? = null): HttpURLConnection {
         require(url.startsWith("$ISSUER/") || url.startsWith("$RESOURCE/"))
-        return (URL(url).openConnection() as HttpURLConnection).apply {
+        return AiGameGate.track(URL(url).openConnection() as HttpURLConnection).apply {
             instanceFollowRedirects = false
             connectTimeout = 15000
             readTimeout = 90000
@@ -107,7 +107,7 @@ internal class ChatGptPlanAi(private val context: Context) {
         try {
             checkStatus(c)
             return c.inputStream.use { json(bounded(it, 1024 * 1024)) }
-        } finally { c.disconnect() }
+        } finally { try { c.disconnect() } finally { AiGameGate.release(c) } }
     }
 
     private fun postForm(url: String, values: Map<String, String>, expectJson: Boolean = true): JSONObject {
@@ -119,7 +119,7 @@ internal class ChatGptPlanAi(private val context: Context) {
             c.outputStream.use { it.write(form(values).toByteArray(Charsets.UTF_8)) }
             checkStatus(c)
             return if (expectJson) c.inputStream.use { json(bounded(it, 262144)) } else JSONObject()
-        } finally { c.disconnect() }
+        } finally { try { c.disconnect() } finally { AiGameGate.release(c) } }
     }
 
     private fun validateIdentity(idToken: String, client: String, nonce: String): JSONObject {
@@ -308,7 +308,8 @@ internal class ChatGptPlanAi(private val context: Context) {
             ?: error("No compatible ChatGPT model")
     }
 
-    fun analyze(question: String, excerpt: String, translation: Boolean = false, mod: Boolean = false): String = synchronized(lock) {
+    fun analyze(question: String, excerpt: String, translation: Boolean = false, mod: Boolean = false): String = AiGameGate.work { synchronized(lock) {
+        AiGameGate.check()
         require(question.isNotBlank() && question.length <= 2000 && excerpt.length <= 24000)
         try {
             val token = access()
@@ -331,6 +332,7 @@ internal class ChatGptPlanAi(private val context: Context) {
                     val eventData = StringBuilder()
                     val deadline = android.os.SystemClock.elapsedRealtime() + 180000
                     while (!complete && android.os.SystemClock.elapsedRealtime() < deadline) {
+                        AiGameGate.check()
                         val next = line(input, 262144) ?: break
                         if (next.startsWith("data:")) {
                             if (eventData.isNotEmpty()) eventData.append('\n')
@@ -357,10 +359,10 @@ internal class ChatGptPlanAi(private val context: Context) {
                 }
                 check(complete && output.isNotBlank()) { "Incomplete ChatGPT response" }
                 output.toString()
-            } finally { c.disconnect() }
+            } finally { try { c.disconnect() } finally { AiGameGate.release(c) } }
         } catch (e: HttpFailure) {
             if (e.status == 429) save(load().put("paused", true))
             throw e
         }
-    }
+    } }
 }
