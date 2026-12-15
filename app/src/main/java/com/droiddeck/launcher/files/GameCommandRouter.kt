@@ -28,11 +28,18 @@ internal object GameCommandRouter {
                 Task.ANALYZE -> ext in setOf("log", "ini", "cfg", "json", "txt", "toml", "conf")
             }
         }
-        val paths = files.filter { '/' in it && it.lowercase() in q }
-        val mentioned = paths.ifEmpty { files.filter { it.substringAfterLast('/').lowercase() in q } }
-        // Do not silently select an unrelated file if the user named a specific incompatible file.
+        val normalized = q.replace('\\', '/')
+        fun mentions(name: String): Boolean {
+            val escaped = Regex.escape(name.lowercase())
+            return Regex("(?<![a-z0-9_./-])$escaped(?![a-z0-9_./-])").containsMatchIn(normalized)
+        }
+        val paths = files.filter { '/' in it && mentions(it) }
+        val mentioned = paths.ifEmpty { files.filter { mentions(it.substringAfterLast('/')) } }
+        val explicitFile = Regex("[a-z0-9_-]+(?:\\.[a-z0-9_-]+)*\\.(?:properties|ini|cfg|json|log|txt|toml|conf|bak|exe|dll|zip)(?![a-z0-9_./-])")
+            .containsMatchIn(normalized)
+        // A missing explicit target must not fall back to another compatible file.
         val exact = compatible.filter { it in mentioned }
-        return Route(task, (if (mentioned.isEmpty()) compatible else exact).sorted())
+        return Route(task, (if (mentioned.isEmpty() && !explicitFile) compatible else exact).sorted())
     }
 
     fun label(task: Task) = when (task) {
