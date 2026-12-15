@@ -30,8 +30,8 @@ internal object AiWorkerClient {
             if (cancelled) stopAsync()
         }
 
-        override fun onServiceDisconnected(name: ComponentName) { dead.countDown(); ready.countDown() }
-        override fun onBindingDied(name: ComponentName) { dead.countDown(); ready.countDown() }
+        override fun onServiceDisconnected(name: ComponentName) { ready.countDown() }
+        override fun onBindingDied(name: ComponentName) { ready.countDown() }
         override fun onNullBinding(name: ComponentName) { ready.countDown() }
 
         fun stopAsync() {
@@ -50,7 +50,8 @@ internal object AiWorkerClient {
 
         fun stopped(timeoutMs: Long): Boolean {
             val binder = endpoint ?: return true
-            return !binder.isBinderAlive || dead.await(timeoutMs.coerceAtLeast(0), TimeUnit.MILLISECONDS)
+            if (!binder.isBinderAlive) return true
+            return dead.await(timeoutMs.coerceAtLeast(0), TimeUnit.MILLISECONDS) && !binder.isBinderAlive
         }
     }
 
@@ -96,9 +97,11 @@ internal object AiWorkerClient {
             throw e
         } finally {
             worker.stopAsync()
-            if (bound) app.unbindService(worker)
-            if (worker.stopped(5_000)) active = null
-            else throw IllegalStateException("AI process termination not confirmed")
+            try { if (bound) app.unbindService(worker) }
+            finally {
+                if (worker.stopped(5_000)) active = null
+                else throw IllegalStateException("AI process termination not confirmed")
+            }
         }
     }
 }
