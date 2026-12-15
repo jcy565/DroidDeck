@@ -139,6 +139,15 @@ internal fun KoreanPatchDialog(root: File, path: String, close: () -> Unit) {
                 if (dirty) TextButton(enabled = !busy, onClick = { edit(index) }) { Text("편집 취소") }
                 TextButton(enabled = !busy && !dirty && index > 0, onClick = { edit(index - 1) }) { Text("이전 항목") }
                 TextButton(enabled = !busy && !dirty && index < entries.lastIndex, onClick = { edit(index + 1) }) { Text("다음 항목") }
+                val suggestion = remember(entry, project) { KoreanDrafts.suggest(entry.source, project) }
+                if (suggestion != null && !dirty && suggestion != saved) {
+                    TextButton(enabled = !busy, onClick = {
+                        draft = suggestion
+                        preview = null
+                        consent = false
+                        message = "기존 번역 또는 용어집에서 찾은 초안입니다. 확인 후 저장하세요."
+                    }) { Text("오프라인 추천 · $suggestion") }
+                }
                 Text("내장 AI로 먼저 번역 · 필요시 ChatGPT 구독 또는 무료 모델 이용")
                 Text(if (account.connected && !account.paused) "ChatGPT 구독 연결됨" else "ChatGPT 구독 미연결 또는 사용 중지")
                 if (!account.connected) TextButton(enabled = !busy, onClick = { act {
@@ -172,7 +181,10 @@ internal fun KoreanPatchDialog(root: File, path: String, close: () -> Unit) {
                     for ((i, item) in pending.withIndex()) {
                         currentCoroutineContext().ensureActive()
                         message = "내장 AI 번역 ${i + 1} / ${pending.size}"
-                        val translated = try { translate(item, false, false, "") }
+                        val translated = try {
+                            KoreanDrafts.suggest(item.source, project)?.let { KoreanAiTranslator.Draft(it, "번역 메모리 · 용어집") }
+                                ?: translate(item, false, false, "")
+                        }
                         catch (e: CancellationException) { throw e }
                         catch (_: Exception) { failed++; continue }
                         persist(project.copy(rows = project.rows + (item.key to KoreanProperties.Translation(KoreanProperties.digest(item.source), translated.text))))
@@ -180,7 +192,7 @@ internal fun KoreanPatchDialog(root: File, path: String, close: () -> Unit) {
                     }
                     edit(index)
                     message = "오프라인 초안 ${success}개 저장 · 실패 ${failed}개. 설치 전에 번역 품질을 확인하세요."
-                } }) { Text("미번역 항목 최대 10개 오프라인 초안 제작") }
+                } }) { Text("용어집과 내장 AI로 미번역 항목 최대 10개 초안 제작") }
                 TextButton(enabled = !busy && !dirty, onClick = { import.launch(arrayOf("*/*")) }) { Text("패치 가져오기") }
                 TextButton(enabled = !busy && !dirty && completed > 0, onClick = { export.launch("translation.ddko") }) { Text("패치 내보내기") }
                 TextButton(enabled = !busy && !dirty && completed > 0, onClick = { act {
