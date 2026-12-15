@@ -91,7 +91,7 @@ internal object OfflineAi {
             clean(excerpt.take(2200)) + "<|im_end|>\n<|im_start|>assistant\n"
     }
 
-    private fun generateWithinBudget(path: File, input: String, allowReducedContext: Boolean): String {
+    private fun generateWithinBudget(path: File, input: String, allowReducedContext: Boolean, nanbeigeCache: Boolean): String {
         val pathBytes = path.absolutePath.toByteArray(Charsets.UTF_8)
         val promptBytes = input.toByteArray(Charsets.UTF_8)
         val contexts = if (allowReducedContext) listOf(4096, 2048, 1024) else listOf(4096)
@@ -99,7 +99,7 @@ internal object OfflineAi {
         for (size in contexts) {
             if (SessionState.running) throw CancellationException("게임 실행 중 AI 중지")
             try {
-                val result = generate(pathBytes, promptBytes, size).toString(Charsets.UTF_8).trim()
+                val result = generate(pathBytes, promptBytes, size, nanbeigeCache).toString(Charsets.UTF_8).trim()
                 check(lastPeakRss() in 1 until RAM_BUDGET_BYTES) { "추론 메모리 사용량이 허용 범위를 초과했습니다." }
                 return result
             } catch (e: IllegalStateException) {
@@ -145,9 +145,9 @@ internal object OfflineAi {
             if (SessionState.running) throw CancellationException("게임 실행 중 AI 중지")
             val input = prompt(question, excerpt, translation, mod).let {
                 // Qwen3.5 uses the ChatML non-thinking assistant prefix.
-                if (high != null && profile?.template == "qwen35") it + "<think>\n\n</think>\n\n" else it
+                if (high != null && profile?.template in setOf("qwen35", "nanbeige43")) it + "<think>\n\n</think>\n\n" else it
             }
-            val result = generateWithinBudget(selected, input, allowReducedContext = testModel == null)
+            val result = generateWithinBudget(selected, input, allowReducedContext = testModel == null, nanbeigeCache = profile?.template == "nanbeige43")
             if (SessionState.running) throw CancellationException("게임 실행으로 AI 중지")
             check(result.isNotBlank()) { "내장 AI가 응답을 생성하지 못했습니다." }
             return result
@@ -184,7 +184,7 @@ internal object OfflineAi {
         record()
         return peak.also { check(it in 1 until RAM_BUDGET_BYTES) }
     }
-    private external fun generate(modelPath: ByteArray, prompt: ByteArray, contextSize: Int): ByteArray
+    private external fun generate(modelPath: ByteArray, prompt: ByteArray, contextSize: Int, nanbeigeCache: Boolean): ByteArray
     private external fun lastPeakRss(): Long
     private external fun setNativeCancelled(value: Boolean)
 }
