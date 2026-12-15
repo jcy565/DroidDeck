@@ -19,6 +19,11 @@ internal object OfflineAi {
         if (active?.await(timeoutMs, TimeUnit.MILLISECONDS) == false) return false
         return AiWorkerClient.awaitStopped(TimeUnit.NANOSECONDS.toMillis((deadline - System.nanoTime()).coerceAtLeast(0)))
     }
+    @Synchronized
+    fun pruneInactiveModels(context: Context): Boolean = AiGameGate.work {
+        HighQualityAiModel.pruneInactive(context, AiModelCatalog.selected(context))
+    }
+
     fun available(context: Context): Boolean =
         HighQualityAiModel.tested(context, AiModelCatalog.selected(context))
 
