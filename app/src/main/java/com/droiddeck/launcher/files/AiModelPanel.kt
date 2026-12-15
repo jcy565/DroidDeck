@@ -15,6 +15,7 @@ internal fun AiModelPanel(sessionRunning: Boolean) {
     val prefs = remember { ctx.getSharedPreferences("ai_model_ui", Context.MODE_PRIVATE) }
     val scope = rememberCoroutineScope()
     var selected by remember { mutableStateOf(AiModelCatalog.selected(ctx)) }
+    var nanbeigeInstalled by remember { mutableStateOf(HighQualityAiModel.tested(ctx, AiModelCatalog.nanbeige)) }
     var installed by remember { mutableStateOf(HighQualityAiModel.tested(ctx, selected)) }
     var standardInstalled by remember { mutableStateOf(HighQualityAiModel.tested(ctx, AiModelCatalog.standard)) }
     var balancedInstalled by remember { mutableStateOf(HighQualityAiModel.tested(ctx, AiModelCatalog.balanced)) }
@@ -30,7 +31,7 @@ internal fun AiModelPanel(sessionRunning: Boolean) {
                 runCatching { AiModelCatalog.candidate(ctx) }.getOrElse { AiModelCatalog.selected(ctx) to null }
             }
             val ram = OfflineAi.availableRam(ctx)
-            val candidate = (listOf(offered) + AiModelCatalog.preferred(ctx)).distinctBy { it.sha }
+            val candidate = (listOf(offered).filter { offeredEnvelope != null } + AiModelCatalog.preferred(ctx)).distinctBy { it.sha }
                 .firstOrNull {
                     val required = if (HighQualityAiModel.tested(ctx, it))
                         HighQualityAiModel.measuredPeak(ctx, it) else it.minRam
@@ -61,6 +62,7 @@ internal fun AiModelPanel(sessionRunning: Boolean) {
             }
             selected = AiModelCatalog.selected(ctx)
             installed = HighQualityAiModel.tested(ctx, selected)
+            nanbeigeInstalled = HighQualityAiModel.tested(ctx, AiModelCatalog.nanbeige)
             standardInstalled = HighQualityAiModel.tested(ctx, AiModelCatalog.standard)
             balancedInstalled = HighQualityAiModel.tested(ctx, AiModelCatalog.balanced)
             val peak = HighQualityAiModel.measuredPeak(ctx, candidate)
@@ -74,6 +76,7 @@ internal fun AiModelPanel(sessionRunning: Boolean) {
     }
     Column {
         Text("AI 모델 관리", style = MaterialTheme.typography.titleMedium)
+        Text(AiModelCatalog.nanbeige.name + if (nanbeigeInstalled) " · 검증 완료" else " · 우선 시험 모델")
         Text(selected.name + if (installed) " · 검증 완료" else " · 설치 필요")
         Text(AiModelCatalog.standard.name + if (standardInstalled) " · 검증 완료" else " · 메모리 부족 시 설치")
         Text(AiModelCatalog.balanced.name + if (balancedInstalled) " · 검증 완료" else " · 메모리 부족 시 설치")
