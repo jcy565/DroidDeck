@@ -55,4 +55,4 @@ jobs:
           "$cmake" --build "$RUNNER_TEMP/ai-build" --target droiddeck_offline_ai --parallel 2
           lib="$(find "$RUNNER_TEMP/ai-build" -name libdroiddeck_offline_ai.so -print -quit)"
           test -n "$lib"
-          "$AI_NDK/toolchains/llvm/prebuilt/linux-x86_64/bin/llvm-nm" -D --defined-only "$lib" | grep 'Java_com_droiddeck_launcher_files_OfflineAi_generate'
+          "$AI_NDK/toolchains/llvm/prebuilt/linux-x86_64/bin/llvm-nm" -D --defined-only "$lib" | grep 'Java_com_droiddeck_launcher_files_AiNative_generate'
