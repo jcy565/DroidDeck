@@ -35,6 +35,7 @@ internal fun canAnalyzeWithAi(file: File): Boolean =
 
 private fun excerptOf(file: File): String {
     require(canAnalyzeWithAi(file))
+    if (file.extension.equals("log", true)) return RecentGameLog.read(file)
     return file.inputStream().use { input ->
         val bytes = ByteArray(MAX_BYTES)
         var count = 0
@@ -150,6 +151,10 @@ internal fun AiFileAdvisorDialog(file: File, root: File? = null, initialQuestion
             Column(Modifier.verticalScroll(rememberScrollState())) {
                 Text(file.name)
                 Text("읽기 전용 · 분석만 수행")
+                if (file.extension.equals("log", true) && excerpt.isNotBlank()) {
+                    Text("로그 마지막 24KB 이내 · 내장 AI는 마지막 2,200자를 분석합니다.")
+                    Text(remember(excerpt) { LocalGameAdvisor.diagnose(excerpt) })
+                }
                 Text("내장 AI → ChatGPT 구독 → 선택적 무료 AI 순서로 자동 처리합니다.")
                 Text("내장 AI: 최대 2,200자 · 인터넷 및 API 키 불필요")
                 Text("어려운 작업에 외부 AI 도움 허용")
@@ -255,7 +260,10 @@ internal fun AiFileAdvisorDialog(file: File, root: File? = null, initialQuestion
                     try {
                         val answer = withContext(Dispatchers.IO) {
                             HybridAi.analyze(q, data, externalAllowed,
-                                local = { OfflineAi.analyze(context.applicationContext, q, data) },
+                                local = {
+                                    val input = if (file.extension.equals("log", true)) RecentGameLog.localExcerpt(data) else data
+                                    OfflineAi.analyze(context.applicationContext, q, input)
+                                },
                                 external = {
                                     if (remember) store.save(k) else store.forget()
                                     requestAi(k, HybridAi.FREE_MODEL, q, data)

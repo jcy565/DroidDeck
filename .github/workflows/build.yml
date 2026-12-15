@@ -405,6 +405,7 @@ jobs:
         env:
           EVENT_NAME: ${{ github.event_name }}
           BEFORE: ${{ github.event.before }}
+          PR_BASE_SHA: ${{ github.event.pull_request.base.sha }}
         run: |
           set -euo pipefail
           if [[ "$EVENT_NAME" == workflow_dispatch && "$GITHUB_REF_NAME" == ai-upstream-* ]]; then
@@ -421,7 +422,8 @@ jobs:
             python3 tools/release/check_authorship.py "$base...$upstream"
           elif [ "$EVENT_NAME" = pull_request ]; then
             git fetch --no-tags origin main
-            base=$(git merge-base origin/main HEAD)
+            git fetch --no-tags origin "$PR_BASE_SHA"
+            base=$(git merge-base "$PR_BASE_SHA" HEAD)
             checker="$RUNNER_TEMP/droiddeck-check-authorship.py"
             git show origin/main:tools/release/check_authorship.py > "$checker"
             python3 "$checker" "$base..HEAD" --event "$GITHUB_EVENT_PATH"
@@ -446,10 +448,12 @@ jobs:
 
       - name: Version bumps are isolated
         if: github.event_name == 'pull_request'
+        env:
+          PR_BASE_SHA: ${{ github.event.pull_request.base.sha }}
         run: |
           set -euo pipefail
-          git fetch --no-tags origin main
-          base=$(git merge-base origin/main HEAD)
+          git fetch --no-tags origin "$PR_BASE_SHA"
+          base=$(git merge-base "$PR_BASE_SHA" HEAD)
           diff=$(git diff -U0 "$base..HEAD" -- app/build.gradle)
           grep -Eq '^[+-][[:space:]]*version(Code|Name)[[:space:]]' <<<"$diff" || exit 0
           other_files=$(git diff --name-only "$base..HEAD" | grep -v '^app/build.gradle$' || true)
@@ -787,6 +791,7 @@ jobs:
         run: |
           set -euo pipefail
           APK=$(find app/build/outputs/apk -name '*.apk' | head -1)
+          python3 tools/offline-ai/check_apk.py "$APK"
           APKSIGNER=$(find "$ANDROID_HOME/build-tools" -name apksigner | sort -V | tail -1)
           "$APKSIGNER" verify --min-sdk-version 21 --verbose --print-certs "$APK" | tee /tmp/sig.txt
           unzip -l "$APK" | grep -qE 'META-INF/.*\.(SF|RSA|DSA)$' \

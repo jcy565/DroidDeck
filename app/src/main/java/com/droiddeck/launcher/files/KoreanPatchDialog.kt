@@ -36,6 +36,9 @@ internal fun KoreanPatchDialog(root: File, path: String, close: () -> Unit) {
     var message by remember { mutableStateOf("") }
     var preview by remember { mutableStateOf<String?>(null) }
     var backup by remember { mutableStateOf<File?>(null) }
+    var batching by remember { mutableStateOf(false) }
+    var stopBatch by remember { mutableStateOf(false) }
+    var nextBatch by remember { mutableIntStateOf(0) }
     var busy by remember { mutableStateOf(true) }
     val entry = entries.getOrNull(index)
     fun edit(i: Int) {
@@ -52,7 +55,7 @@ internal fun KoreanPatchDialog(root: File, path: String, close: () -> Unit) {
             try { block() }
             catch (e: CancellationException) { throw e }
             catch (e: Exception) { message = e.localizedMessage ?: "작업에 실패했습니다." }
-            finally { busy = false }
+            finally { busy = false; batching = false }
         }
     }
     suspend fun persist(next: KoreanProperties.Project) {
@@ -94,7 +97,9 @@ internal fun KoreanPatchDialog(root: File, path: String, close: () -> Unit) {
     val export = rememberLauncherForActivityResult(ActivityResultContracts.CreateDocument("application/octet-stream")) { uri ->
         if (uri != null) act {
             withContext(Dispatchers.IO) {
-                val bytes = KoreanProperties.encode(project)
+                val review = KoreanDrafts.review(entries, project)
+                require(review.ready.isNotEmpty()) { "현재 버전에 맞는 번역이 없습니다." }
+                val bytes = KoreanProperties.encode(project.copy(rows = review.ready))
                 requireNotNull(ctx.contentResolver.openOutputStream(uri, "wt")).use { it.write(bytes) }
             }
             message = "패치를 내보냈습니다."
@@ -123,14 +128,35 @@ internal fun KoreanPatchDialog(root: File, path: String, close: () -> Unit) {
         Column(Modifier.verticalScroll(rememberScrollState())) {
             Text(path)
             if (busy) LinearProgressIndicator()
+            if (batching) {
+                Text(message)
+                TextButton(enabled = !stopBatch, onClick = { stopBatch = true }) {
+                    Text(if (stopBatch) "중단 요청됨" else "현재 항목 저장 후 중단")
+                }
+            }
             if (entry != null && backup == null) {
-                val completed = remember(project, entries) { entries.count { project.rows[it.key]?.fingerprint == KoreanProperties.digest(it.source) } }
-                Text("번역 완료 $completed / ${entries.size} · 현재 ${index + 1}번째")
+                val review = remember(project, entries) { KoreanDrafts.review(entries, project) }
+                val completed = review.ready.size
+                Text("현재 버전에 맞는 번역 $completed / ${entries.size} · 현재 ${index + 1}번째")
+                Text("원문 변경 ${review.changed.size}개 · 신규 또는 미번역 ${review.untranslated.size}개 · 남은 분량 ${review.characters}자")
+                if (review.removed.isNotEmpty()) {
+                    Text("현재 파일에서 사라진 항목 ${review.removed.size}개는 프로젝트에 보관하고 패치에서 제외합니다.")
+                }
                 Text(entry.key)
                 Text(entry.source)
                 OutlinedTextField(draft, { draft = it.take(4096); preview = null }, enabled = !busy, label = { Text("한국어 번역") })
                 val saved = project.rows[entry.key]?.takeIf { it.fingerprint == KoreanProperties.digest(entry.source) }?.value.orEmpty()
                 val dirty = draft != saved
+                if (index in review.changed) {
+                    Text("이전 버전 번역 · " + project.rows.getValue(entry.key).value)
+                }
+                val pendingRows = review.changed + review.untranslated
+                if (pendingRows.isNotEmpty()) {
+                    TextButton(enabled = !busy && !dirty, onClick = {
+                        val position = pendingRows.indexOf(index)
+                        edit(pendingRows[(position + 1) % pendingRows.size])
+                    }) { Text("다음 번역 대상") }
+                }
                 TextButton(enabled = !busy && dirty, onClick = { act {
                     KoreanProperties.validate(entry.source, draft)
                     persist(project.copy(rows = project.rows + (entry.key to KoreanProperties.Translation(KoreanProperties.digest(entry.source), draft))))
@@ -139,6 +165,15 @@ internal fun KoreanPatchDialog(root: File, path: String, close: () -> Unit) {
                 if (dirty) TextButton(enabled = !busy, onClick = { edit(index) }) { Text("편집 취소") }
                 TextButton(enabled = !busy && !dirty && index > 0, onClick = { edit(index - 1) }) { Text("이전 항목") }
                 TextButton(enabled = !busy && !dirty && index < entries.lastIndex, onClick = { edit(index + 1) }) { Text("다음 항목") }
+                val suggestion = remember(entry, project) { KoreanDrafts.suggest(entry.source, project) }
+                if (suggestion != null && !dirty && suggestion != saved) {
+                    TextButton(enabled = !busy, onClick = {
+                        draft = suggestion
+                        preview = null
+                        consent = false
+                        message = "기존 번역 또는 용어집에서 찾은 초안입니다. 확인 후 저장하세요."
+                    }) { Text("오프라인 추천 · $suggestion") }
+                }
                 Text("내장 AI로 먼저 번역 · 필요시 ChatGPT 구독 또는 무료 모델 이용")
                 Text(if (account.connected && !account.paused) "ChatGPT 구독 연결됨" else "ChatGPT 구독 미연결 또는 사용 중지")
                 if (!account.connected) TextButton(enabled = !busy, onClick = { act {
@@ -166,13 +201,22 @@ internal fun KoreanPatchDialog(root: File, path: String, close: () -> Unit) {
                 } }) { Text("이 항목 AI 번역") }
                 TextButton(enabled = !busy && !dirty && completed < entries.size, onClick = { act {
                     // Batch processing is strictly offline. External transfer requires per-item approval.
-                    val pending = entries.filter { project.rows[it.key]?.fingerprint != KoreanProperties.digest(it.source) }.take(10)
+                    val pending = KoreanDrafts.pending(entries, project, nextBatch)
+                    batching = true
+                    stopBatch = false
+                    preview = null
                     var success = 0
                     var failed = 0
-                    for ((i, item) in pending.withIndex()) {
+                    for ((i, position) in pending.withIndex()) {
+                        if (stopBatch) break
+                        val item = entries[position]
+                        nextBatch = (position + 1) % entries.size
                         currentCoroutineContext().ensureActive()
-                        message = "내장 AI 번역 ${i + 1} / ${pending.size}"
-                        val translated = try { translate(item, false, false, "") }
+                        message = "오프라인 번역 ${i + 1} / ${pending.size}"
+                        val translated = try {
+                            KoreanDrafts.suggest(item.source, project)?.let { KoreanAiTranslator.Draft(it, "번역 메모리 · 용어집") }
+                                ?: translate(item, false, false, "")
+                        }
                         catch (e: CancellationException) { throw e }
                         catch (_: Exception) { failed++; continue }
                         persist(project.copy(rows = project.rows + (item.key to KoreanProperties.Translation(KoreanProperties.digest(item.source), translated.text))))
@@ -180,7 +224,7 @@ internal fun KoreanPatchDialog(root: File, path: String, close: () -> Unit) {
                     }
                     edit(index)
                     message = "오프라인 초안 ${success}개 저장 · 실패 ${failed}개. 설치 전에 번역 품질을 확인하세요."
-                } }) { Text("미번역 항목 최대 10개 오프라인 초안 제작") }
+                } }) { Text("용어집과 내장 AI로 미번역 항목 최대 10개 초안 제작") }
                 TextButton(enabled = !busy && !dirty, onClick = { import.launch(arrayOf("*/*")) }) { Text("패치 가져오기") }
                 TextButton(enabled = !busy && !dirty && completed > 0, onClick = { export.launch("translation.ddko") }) { Text("패치 내보내기") }
                 TextButton(enabled = !busy && !dirty && completed > 0, onClick = { act {
@@ -204,7 +248,7 @@ internal fun KoreanPatchDialog(root: File, path: String, close: () -> Unit) {
                     message = "원본으로 복원했습니다."
                 } }) { Text("패치 제거 · 원본 복원") }
             }
-            Text(message)
+            if (!batching) Text(message)
         }
     }, confirmButton = { TextButton(onClick = close, enabled = !busy) { Text("닫기") } })
 }

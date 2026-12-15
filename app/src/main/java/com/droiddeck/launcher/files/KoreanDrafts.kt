@@ -1,0 +1,80 @@
+package com.droiddeck.launcher.files
+
+internal object KoreanDrafts {
+    private val glossary = mapOf(
+            "start game" to "게임 시작", "new game" to "새 게임", "continue" to "계속하기",
+            "load game" to "게임 불러오기", "save game" to "게임 저장", "quick save" to "빠른 저장",
+            "main menu" to "메인 메뉴", "settings" to "설정", "options" to "옵션",
+            "exit game" to "게임 종료", "quit game" to "게임 종료", "resume game" to "게임 재개",
+            "pause" to "일시 정지", "back" to "뒤로", "cancel" to "취소", "confirm" to "확인",
+            "apply" to "적용", "reset" to "초기화", "restore defaults" to "기본값 복원",
+            "yes" to "예", "no" to "아니요", "on" to "켜기", "off" to "끄기",
+            "language" to "언어", "subtitles" to "자막", "audio" to "오디오",
+            "master volume" to "전체 음량", "music volume" to "음악 음량", "sound effects" to "효과음",
+            "graphics" to "그래픽", "display" to "화면", "resolution" to "해상도",
+            "fullscreen" to "전체 화면", "windowed" to "창 모드", "brightness" to "밝기",
+            "texture quality" to "텍스처 품질", "shadow quality" to "그림자 품질",
+            "low" to "낮음", "medium" to "보통", "high" to "높음", "ultra" to "최고",
+            "controls" to "조작", "keyboard" to "키보드", "controller" to "컨트롤러",
+            "mouse sensitivity" to "마우스 감도", "loading..." to "불러오는 중...",
+            "saving..." to "저장 중...", "try again" to "다시 시도", "connection failed" to "연결 실패",
+            "inventory" to "인벤토리", "map" to "지도", "journal" to "일지", "help" to "도움말"
+    )
+
+    data class Review(
+        val ready: Map<String, KoreanProperties.Translation>,
+        val changed: List<Int>,
+        val untranslated: List<Int>,
+        val removed: Set<String>,
+        val characters: Int,
+    )
+
+    fun review(entries: List<KoreanProperties.Entry>, project: KoreanProperties.Project): Review {
+        val ready = linkedMapOf<String, KoreanProperties.Translation>()
+        val changed = mutableListOf<Int>()
+        val untranslated = mutableListOf<Int>()
+        val removed = project.rows.keys.toMutableSet()
+        var characters = 0
+        entries.forEachIndexed { index, entry ->
+            removed.remove(entry.key)
+            val row = project.rows[entry.key]
+            when {
+                row == null -> untranslated += index
+                row.fingerprint != KoreanProperties.digest(entry.source) -> changed += index
+                else -> {
+                    ready[entry.key] = row
+                    return@forEachIndexed
+                }
+            }
+            characters += entry.source.length
+        }
+        return Review(ready, changed, untranslated, removed, characters)
+    }
+
+    fun pending(entries: List<KoreanProperties.Entry>, project: KoreanProperties.Project, start: Int): List<Int> {
+        if (entries.isEmpty()) return emptyList()
+        return entries.indices.asSequence().map { (it + start) % entries.size }.filter { index ->
+            val item = entries[index]
+            project.rows[item.key]?.fingerprint != KoreanProperties.digest(item.source)
+        }.take(10).toList()
+    }
+
+    fun suggest(source: String, project: KoreanProperties.Project): String? {
+        val hash = KoreanProperties.digest(source)
+        val saved = project.rows.values.asSequence().filter { it.fingerprint == hash }
+            .map { it.value }.distinct().take(2).toList()
+        if (saved.size > 1) return null
+        val candidate = saved.singleOrNull() ?: glossary[source.lowercase()] ?: when {
+            source.matches(Regex("""Hello, \{[a-zA-Z0-9_.]+\}!""")) ->
+                "안녕하세요, " + source.substringAfter(", ")
+            source.matches(Regex("""Press (%s|\{[a-zA-Z0-9_.]+\}) to continue\.""")) ->
+                "계속하려면 " + source.split(' ')[1] + " 키를 누르세요."
+            else -> return null
+        }
+        if (candidate.none { it in '가'..'힣' }) return null
+        return try {
+            KoreanProperties.validate(source, candidate)
+            candidate
+        } catch (_: IllegalArgumentException) { null }
+    }
+}

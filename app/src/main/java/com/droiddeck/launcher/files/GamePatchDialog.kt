@@ -92,7 +92,7 @@ internal fun GamePatchDialog(root: File, relative: String, initialCommand: Strin
                     preview = null
                     val input = command.trim()
                     if (log && (input.isEmpty() || listOf("분석", "오류", "검은", "원인").any { it in input })) {
-                        message = withContext(Dispatchers.IO) { LocalGameAdvisor.diagnose(LocalGameAdvisor.decode(GamePatchStore.readLog(GamePatchStore.source(root, relative)))) }
+                        message = withContext(Dispatchers.IO) { "최근 24KB 이내 진단 결과\n" + LocalGameAdvisor.diagnose(RecentGameLog.read(GamePatchStore.source(root, relative))) }
                     } else if (config && (input.isEmpty() || listOf("720", "900", "균형", "30", "배터리", "최적화", "해상도").any { it in input })) {
                         preview = LocalGameAdvisor.optimize(original(), input)
                         message = "설정 한 그룹의 비교 계획입니다. 적용 후 같은 장면에서 측정하세요."
