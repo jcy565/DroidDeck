@@ -5,7 +5,7 @@ run-name: ${{ github.event_name == 'pull_request' && format('unit tests for pr {
 # Build validation folds this workflow's result into the "Build APK" commit status, and Release APKs requires it.
 on:
   push:
-    branches: [ main, ai-simple-rebuild ]
+    branches: [ main, ai-simple-rebuild, ai-quality-first-models ]
     paths-ignore:
       - '**/*.md'
       - 'LICENSE'
