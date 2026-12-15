@@ -201,6 +201,8 @@ internal fun KoreanPatchDialog(root: File, path: String, close: () -> Unit) {
                 } }) { Text("이 항목 AI 번역") }
                 TextButton(enabled = !busy && !dirty && completed < entries.size, onClick = { act {
                     // Batch processing is strictly offline. External transfer requires per-item approval.
+                    val epoch = AiGameGate.epoch()
+                    AiGameGate.check(epoch)
                     val pending = KoreanDrafts.pending(entries, project, nextBatch)
                     batching = true
                     stopBatch = false
@@ -209,6 +211,7 @@ internal fun KoreanPatchDialog(root: File, path: String, close: () -> Unit) {
                     var failed = 0
                     for ((i, position) in pending.withIndex()) {
                         if (stopBatch) break
+                        AiGameGate.check(epoch)
                         val item = entries[position]
                         nextBatch = (position + 1) % entries.size
                         currentCoroutineContext().ensureActive()
@@ -219,6 +222,7 @@ internal fun KoreanPatchDialog(root: File, path: String, close: () -> Unit) {
                         }
                         catch (e: CancellationException) { throw e }
                         catch (_: Exception) { failed++; continue }
+                        AiGameGate.check(epoch)
                         persist(project.copy(rows = project.rows + (item.key to KoreanProperties.Translation(KoreanProperties.digest(item.source), translated.text))))
                         success++
                     }
