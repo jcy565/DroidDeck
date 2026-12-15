@@ -31,12 +31,18 @@ internal fun AiModelPanel(sessionRunning: Boolean) {
             }
             val ram = OfflineAi.availableRam(ctx)
             val candidate = (listOf(offered) + AiModelCatalog.preferred(ctx)).distinctBy { it.sha }
-                .firstOrNull { ram >= it.minRam } ?: AiModelCatalog.balanced
+                .firstOrNull {
+                    val required = if (HighQualityAiModel.tested(ctx, it))
+                        HighQualityAiModel.measuredPeak(ctx, it) else it.minRam
+                    ram >= required
+                } ?: AiModelCatalog.balanced
             val envelope = offeredEnvelope.takeIf { candidate == offered }
-            if (ram < candidate.minRam) {
+            val required = if (HighQualityAiModel.tested(ctx, candidate))
+                HighQualityAiModel.measuredPeak(ctx, candidate) else candidate.minRam
+            if (ram < required) {
                 message = "고성능 AI 설치 시험에 필요한 메모리가 부족합니다. 다른 앱을 닫은 뒤 다시 시도하세요."; return
             }
-            if (checkOnly && envelope == null && HighQualityAiModel.tested(ctx, candidate)) {
+            if (envelope == null && HighQualityAiModel.tested(ctx, candidate)) {
                 message = "${candidate.name} 사용 가능"; return
             }
             val cm = ctx.getSystemService(Context.CONNECTIVITY_SERVICE) as ConnectivityManager
