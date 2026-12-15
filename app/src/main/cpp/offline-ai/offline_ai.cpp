@@ -8,11 +8,63 @@
 #include <stdexcept>
 #include <string>
 #include <vector>
+#include <cstdio>
+#include <cstdint>
+#include <thread>
 
 namespace {
 std::mutex inference_mutex;
 std::once_flag backend_once;
 std::atomic<bool> cancelled{false};
+std::atomic<int64_t> last_peak_rss{0};
+constexpr int64_t rss_budget = 6000000000LL;
+
+int64_t current_rss() {
+    auto* file = std::fopen("/proc/self/status", "r");
+    if (!file) return -1;
+    char line[256];
+    long long kb = -1;
+    while (std::fgets(line, sizeof(line), file)) {
+        if (std::sscanf(line, "VmRSS: %lld kB", &kb) == 1) break;
+    }
+    std::fclose(file);
+    return kb < 0 ? -1 : kb * 1024;
+}
+
+// RSS includes the launcher as well as the model. Polling is a guard, not an OS hard limit.
+class MemoryGuard {
+    std::atomic<bool> stop{false};
+    std::atomic<bool> exceeded{false};
+    std::atomic<int64_t> peak{0};
+    std::thread watcher;
+public:
+    void sample() {
+        const auto rss = current_rss();
+        if (rss < 0 || rss >= rss_budget) exceeded.store(true);
+        auto old = peak.load();
+        while (rss > old && !peak.compare_exchange_weak(old, rss)) {}
+    }
+    MemoryGuard() {
+        last_peak_rss.store(0);
+        sample();
+        watcher = std::thread([this] {
+            while (!stop.load()) {
+                sample();
+                std::this_thread::sleep_for(std::chrono::milliseconds(50));
+            }
+        });
+    }
+    bool failed() const { return exceeded.load(); }
+    void check() {
+        sample();
+        if (failed()) throw std::runtime_error("AI memory budget exceeded or RSS unavailable");
+    }
+    ~MemoryGuard() {
+        stop.store(true);
+        watcher.join();
+        last_peak_rss.store(peak.load());
+    }
+};
 
 std::string read_bytes(JNIEnv* env, jbyteArray bytes) {
     if (!bytes) throw std::runtime_error("Missing input");
@@ -29,12 +81,18 @@ std::string infer(const std::string& path, const std::string& prompt) {
     using Clock = std::chrono::steady_clock;
     auto deadline = Clock::now() + std::chrono::seconds(180);
     if (cancelled.load()) throw std::runtime_error("Inference cancelled");
+    MemoryGuard memory;
+    memory.check();
     auto mp = llama_model_default_params();
+    mp.use_mmap = true;
     mp.n_gpu_layers = 0;
-    mp.progress_callback = [](float, void*) -> bool { return !cancelled.load(); };
-    mp.progress_callback_user_data = nullptr;
+    mp.progress_callback = [](float, void* data) -> bool {
+        return !cancelled.load() && !static_cast<MemoryGuard*>(data)->failed();
+    };
+    mp.progress_callback_user_data = &memory;
     std::unique_ptr<llama_model, decltype(&llama_model_free)> model(
         llama_model_load_from_file(path.c_str(), mp), llama_model_free);
+    memory.check();
     if (!model || cancelled.load()) throw std::runtime_error("Model load failed or cancelled");
     const auto* vocab = llama_model_get_vocab(model.get());
 
@@ -53,16 +111,21 @@ std::string infer(const std::string& path, const std::string& prompt) {
     cp.n_threads_batch = 4;
     std::unique_ptr<llama_context, decltype(&llama_free)> ctx(
         llama_init_from_model(model.get(), cp), llama_free);
+    memory.check();
     if (!ctx) throw std::runtime_error("Cannot initialize inference context");
+    struct AbortState { Clock::time_point deadline; MemoryGuard* memory; };
+    AbortState abort_state{deadline, &memory};
     llama_set_abort_callback(ctx.get(), [](void* data) -> bool {
-        return cancelled.load() || Clock::now() >= *static_cast<Clock::time_point*>(data);
-    }, &deadline);
+        const auto& state = *static_cast<AbortState*>(data);
+        return cancelled.load() || state.memory->failed() || Clock::now() >= state.deadline;
+    }, &abort_state);
     std::unique_ptr<llama_sampler, decltype(&llama_sampler_free)> sampler(
         llama_sampler_chain_init(llama_sampler_chain_default_params()), llama_sampler_free);
     if (!sampler) throw std::runtime_error("Cannot initialize sampler");
     llama_sampler_chain_add(sampler.get(), llama_sampler_init_greedy());
 
     for (int offset = 0; offset < n; offset += batch_size) {
+        memory.check();
         if (cancelled.load()) throw std::runtime_error("Inference cancelled");
         const int count = std::min(batch_size, n - offset);
         if (llama_decode(ctx.get(), llama_batch_get_one(tokens.data() + offset, count)) != 0)
@@ -71,6 +134,7 @@ std::string infer(const std::string& path, const std::string& prompt) {
 
     std::string result;
     for (int i = 0; i < max_output; ++i) {
+        memory.check();
         if (cancelled.load() || Clock::now() >= deadline) throw std::runtime_error("Offline inference cancelled or timed out");
         llama_token token = llama_sampler_sample(sampler.get(), ctx.get(), -1);
         if (llama_vocab_is_eog(vocab, token)) break;
@@ -88,6 +152,7 @@ std::string infer(const std::string& path, const std::string& prompt) {
             throw std::runtime_error("Generation failed");
     }
     if (cancelled.load() || Clock::now() >= deadline) throw std::runtime_error("Offline inference cancelled or timed out");
+    memory.check();
     return result;
 }
 }
@@ -113,4 +178,9 @@ Java_com_droiddeck_launcher_files_OfflineAi_generate(JNIEnv* env, jobject,
 extern "C" JNIEXPORT void JNICALL
 Java_com_droiddeck_launcher_files_OfflineAi_setNativeCancelled(JNIEnv*, jobject, jboolean value) {
     cancelled.store(value == JNI_TRUE);
+}
+
+extern "C" JNIEXPORT jlong JNICALL
+Java_com_droiddeck_launcher_files_OfflineAi_lastPeakRss(JNIEnv*, jobject) {
+    return static_cast<jlong>(last_peak_rss.load());
 }
