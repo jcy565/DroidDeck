@@ -21,6 +21,36 @@ internal object KoreanDrafts {
             "inventory" to "인벤토리", "map" to "지도", "journal" to "일지", "help" to "도움말"
     )
 
+    data class Review(
+        val ready: Map<String, KoreanProperties.Translation>,
+        val changed: List<Int>,
+        val untranslated: List<Int>,
+        val removed: Set<String>,
+        val characters: Int,
+    )
+
+    fun review(entries: List<KoreanProperties.Entry>, project: KoreanProperties.Project): Review {
+        val ready = linkedMapOf<String, KoreanProperties.Translation>()
+        val changed = mutableListOf<Int>()
+        val untranslated = mutableListOf<Int>()
+        val removed = project.rows.keys.toMutableSet()
+        var characters = 0
+        entries.forEachIndexed { index, entry ->
+            removed.remove(entry.key)
+            val row = project.rows[entry.key]
+            when {
+                row == null -> untranslated += index
+                row.fingerprint != KoreanProperties.digest(entry.source) -> changed += index
+                else -> {
+                    ready[entry.key] = row
+                    return@forEachIndexed
+                }
+            }
+            characters += entry.source.length
+        }
+        return Review(ready, changed, untranslated, removed, characters)
+    }
+
     fun pending(entries: List<KoreanProperties.Entry>, project: KoreanProperties.Project, start: Int): List<Int> {
         if (entries.isEmpty()) return emptyList()
         return entries.indices.asSequence().map { (it + start) % entries.size }.filter { index ->

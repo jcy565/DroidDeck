@@ -97,7 +97,9 @@ internal fun KoreanPatchDialog(root: File, path: String, close: () -> Unit) {
     val export = rememberLauncherForActivityResult(ActivityResultContracts.CreateDocument("application/octet-stream")) { uri ->
         if (uri != null) act {
             withContext(Dispatchers.IO) {
-                val bytes = KoreanProperties.encode(project)
+                val review = KoreanDrafts.review(entries, project)
+                require(review.ready.isNotEmpty()) { "현재 버전에 맞는 번역이 없습니다." }
+                val bytes = KoreanProperties.encode(project.copy(rows = review.ready))
                 requireNotNull(ctx.contentResolver.openOutputStream(uri, "wt")).use { it.write(bytes) }
             }
             message = "패치를 내보냈습니다."
@@ -133,13 +135,28 @@ internal fun KoreanPatchDialog(root: File, path: String, close: () -> Unit) {
                 }
             }
             if (entry != null && backup == null) {
-                val completed = remember(project, entries) { entries.count { project.rows[it.key]?.fingerprint == KoreanProperties.digest(it.source) } }
-                Text("번역 완료 $completed / ${entries.size} · 현재 ${index + 1}번째")
+                val review = remember(project, entries) { KoreanDrafts.review(entries, project) }
+                val completed = review.ready.size
+                Text("현재 버전에 맞는 번역 $completed / ${entries.size} · 현재 ${index + 1}번째")
+                Text("원문 변경 ${review.changed.size}개 · 신규 또는 미번역 ${review.untranslated.size}개 · 남은 분량 ${review.characters}자")
+                if (review.removed.isNotEmpty()) {
+                    Text("현재 파일에서 사라진 항목 ${review.removed.size}개는 프로젝트에 보관하고 패치에서 제외합니다.")
+                }
                 Text(entry.key)
                 Text(entry.source)
                 OutlinedTextField(draft, { draft = it.take(4096); preview = null }, enabled = !busy, label = { Text("한국어 번역") })
                 val saved = project.rows[entry.key]?.takeIf { it.fingerprint == KoreanProperties.digest(entry.source) }?.value.orEmpty()
                 val dirty = draft != saved
+                if (index in review.changed) {
+                    Text("이전 버전 번역 · " + project.rows.getValue(entry.key).value)
+                }
+                val pendingRows = review.changed + review.untranslated
+                if (pendingRows.isNotEmpty()) {
+                    TextButton(enabled = !busy && !dirty, onClick = {
+                        val position = pendingRows.indexOf(index)
+                        edit(pendingRows[(position + 1) % pendingRows.size])
+                    }) { Text("다음 번역 대상") }
+                }
                 TextButton(enabled = !busy && dirty, onClick = { act {
                     KoreanProperties.validate(entry.source, draft)
                     persist(project.copy(rows = project.rows + (entry.key to KoreanProperties.Translation(KoreanProperties.digest(entry.source), draft))))

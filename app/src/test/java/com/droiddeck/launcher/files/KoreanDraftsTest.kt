@@ -35,4 +35,20 @@ class KoreanDraftsTest {
         val next = KoreanDrafts.pending(entries, empty.copy(rows = mapOf("item11" to saved)), 10)
         assertEquals(listOf(10, 12, 0, 1, 2, 3, 4, 5, 6, 7), next)
     }
+
+    @Test fun updateReportSeparatesChangedMissingAndDeletedKeys() {
+        val entries = KoreanProperties.parse("start=New Game\nload=Continue\nexit=Exit")
+        val original = KoreanProperties.Translation(KoreanProperties.digest("New Game"), "새 게임")
+        val saved = empty.copy(rows = mapOf("start" to original, "load" to original, "old" to original))
+        val review = KoreanDrafts.review(entries, saved)
+        assertEquals(mapOf("start" to original), review.ready)
+        assertEquals(listOf(1), review.changed)
+        assertEquals(listOf(2), review.untranslated)
+        assertEquals(setOf("old"), review.removed)
+        assertEquals(12, review.characters)
+        assertEquals(3, saved.rows.size)
+        val export = KoreanProperties.encode(saved.copy(rows = review.ready))
+        val reopened = KoreanProperties.decode(export.inputStream(), saved.path)
+        assertEquals(setOf("start"), reopened.rows.keys)
+    }
 }
