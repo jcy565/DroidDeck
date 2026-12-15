@@ -21,18 +21,21 @@ internal fun AiModelPanel(sessionRunning: Boolean) {
     var message by remember { mutableStateOf("") }
     suspend fun update(checkOnly: Boolean) {
         if (busy || SessionState.running) return
+        val epoch = AiGameGate.epoch()
         busy = true
         try {
+            AiGameGate.check(epoch)
             message = "모델 목록 확인 중"
             val (offered, offeredEnvelope) = withContext(Dispatchers.IO) {
-                runCatching { AiModelCatalog.candidate(ctx) }.getOrElse { AiModelCatalog.selected(ctx) to null }
+                try { AiModelCatalog.candidate(ctx) }
+                catch (e: CancellationException) { throw e }
+                catch (_: Exception) { AiModelCatalog.selected(ctx) to null }
             }
+            AiGameGate.check(epoch)
             val ram = OfflineAi.availableRam(ctx)
             val candidate = offered
             val envelope = offeredEnvelope
-            val required = if (HighQualityAiModel.tested(ctx, candidate))
-                HighQualityAiModel.measuredPeak(ctx, candidate) else candidate.minRam
-            if (ram < required) {
+            if (ram < 1024L * 1024 * 1024) {
                 message = "고성능 AI 설치 시험에 필요한 메모리가 부족합니다. 다른 앱을 닫은 뒤 다시 시도하세요."; return
             }
             if (envelope == null && HighQualityAiModel.tested(ctx, candidate)) {
@@ -44,10 +47,13 @@ internal fun AiModelPanel(sessionRunning: Boolean) {
             }
             message = "${candidate.name} 다운로드 및 검증 중"
             withContext(Dispatchers.IO) {
+                AiGameGate.check(epoch)
                 HighQualityAiModel.download(ctx, candidate)
+                AiGameGate.check(epoch)
                 val peakRss = OfflineAi.testCandidate(ctx, candidate)
+                AiGameGate.check(epoch)
                 synchronized(SessionState.startLock) {
-                    check(!SessionState.running)
+                    AiGameGate.check(epoch)
                     HighQualityAiModel.markTested(ctx, candidate, peakRss)
                     if (envelope != null) AiModelCatalog.activate(ctx, envelope, candidate)
                 }
@@ -56,7 +62,7 @@ internal fun AiModelPanel(sessionRunning: Boolean) {
             installed = HighQualityAiModel.tested(ctx, selected)
             val peak = HighQualityAiModel.measuredPeak(ctx, candidate)
             message = "모델 시험 완료 · 최대 관측 RSS %.2f GB · 게임 실행 시 추론 중지".format(peak / 1_000_000_000.0)
-        } catch (e: CancellationException) { throw e }
+        } catch (e: CancellationException) { message = "AI 모델 작업이 중단되었습니다."; throw e }
         catch (_: Exception) { message = "모델 설치 또는 시험 실패. 메모리와 연결 상태를 확인하세요." }
         finally { busy = false }
     }
