@@ -1,0 +1,94 @@
+name: AI model inference smoke test
+on:
+  workflow_dispatch:
+  push:
+    branches: [ai-quality-first-models]
+    paths:
+      - '.github/workflows/ai-model-smoke.yml'
+      - 'app/src/main/cpp/offline-ai/**'
+      - 'app/src/main/java/com/droiddeck/launcher/files/AiModelCatalog.kt'
+      - 'app/src/main/java/com/droiddeck/launcher/files/OfflineAi.kt'
+permissions:
+  contents: read
+concurrency:
+  group: ai-model-smoke
+  cancel-in-progress: true
+jobs:
+  model-smoke:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 40
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+      - name: Verify and download exact model declared in app
+        shell: bash
+        run: |
+          set -euo pipefail
+          python3 - <<'PY'
+          import hashlib, os, re, subprocess
+          from pathlib import Path
+          code = Path('app/src/main/java/com/droiddeck/launcher/files/AiModelCatalog.kt').read_text()
+          match = re.search(r'val initial = Model\(\d+,\s*"[^"]+",\s*"(https://huggingface\.co/[^"]+)",\s*"([a-f0-9]{64})",\s*(\d+)L,', code)
+          if not match:
+              raise SystemExit('Unable to read pinned default model')
+          url, expected, size = match.groups()
+          path = Path(os.environ['RUNNER_TEMP']) / 'model.gguf'
+          subprocess.run(['curl','-fSL','--proto','=https','--proto-redir','=https','--retry','2','--connect-timeout','20','--max-time','900','-o',str(path),url], check=True)
+          assert path.stat().st_size == int(size), 'Model size mismatch'
+          with path.open('rb') as f:
+              assert hashlib.file_digest(f, 'sha256').hexdigest() == expected, 'Model SHA256 mismatch'
+          print('Model download verified')
+          PY
+      - name: Compile host smoke harness using Android inference source
+        shell: bash
+        run: |
+          set -euo pipefail
+          mkdir -p "$RUNNER_TEMP/ai-host"
+          cat > "$RUNNER_TEMP/ai-host/CMakeLists.txt" <<'CMAKE'
+          cmake_minimum_required(VERSION 3.22)
+          project(ai_smoke C CXX)
+          find_package(JNI REQUIRED)
+          add_library(log INTERFACE)
+          add_subdirectory("$ENV{GITHUB_WORKSPACE}/app/src/main/cpp/offline-ai" offline-ai)
+          add_executable(ai_smoke smoke.cpp)
+          target_compile_features(ai_smoke PRIVATE cxx_std_17)
+          target_include_directories(ai_smoke PRIVATE ${JNI_INCLUDE_DIRS})
+          target_link_libraries(ai_smoke PRIVATE llama)
+          CMAKE
+          cat > "$RUNNER_TEMP/ai-host/smoke.cpp" <<'CPP'
+          #include "offline_ai.cpp"
+          #include <iostream>
+          int main(int argc, char** argv) {
+              if (argc != 2) return 2;
+              try {
+                  const std::string prompt = "<|im_start|>system\nTranslate game text to Korean. Preserve all variables exactly. Output only the translated line.<|im_end|>\n<|im_start|>user\nStart game {name}<|im_end|>\n<|im_start|>assistant\n<think>\n\n</think>\n\n";
+                  std::cout << "TRANSLATION=" << infer(argv[1], prompt, 4096, true) << "\n";
+                  std::cout << "PEAK_RSS=" << last_peak_rss.load() << "\n";
+                  return 0;
+              } catch (const std::exception& e) { std::cerr << e.what() << "\n"; return 1; }
+          }
+          CPP
+          cp app/src/main/cpp/offline-ai/offline_ai.cpp "$RUNNER_TEMP/ai-host/"
+          cmake -S "$RUNNER_TEMP/ai-host" -B "$RUNNER_TEMP/ai-host-build" -DCMAKE_BUILD_TYPE=Release
+          cmake --build "$RUNNER_TEMP/ai-host-build" --target ai_smoke --parallel 2
+      - name: Run real inference and assert translation and RSS
+        shell: bash
+        run: |
+          set -euo pipefail
+          "$RUNNER_TEMP/ai-host-build/ai_smoke" "$RUNNER_TEMP/model.gguf" | tee "$RUNNER_TEMP/ai-smoke.log"
+          python3 - <<'PY'
+          import os, re
+          from pathlib import Path
+          text = (Path(os.environ['RUNNER_TEMP']) / 'ai-smoke.log').read_text()
+          match = re.search(r'TRANSLATION=(.*?)\nPEAK_RSS=(\d+)', text, re.S)
+          assert match, 'Missing smoke output'
+          translation, rss = match.groups()
+          assert '{name}' in translation and re.search(r'[가-힣]', translation), 'Invalid Korean translation'
+          assert 0 < int(rss) < 6000000000, 'RSS budget exceeded'
+          print('Host inference smoke passed; Android device measurement still required')
+          PY
