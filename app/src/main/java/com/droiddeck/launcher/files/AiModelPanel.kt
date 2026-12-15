@@ -16,6 +16,7 @@ internal fun AiModelPanel(sessionRunning: Boolean) {
     val scope = rememberCoroutineScope()
     var selected by remember { mutableStateOf(AiModelCatalog.selected(ctx)) }
     var installed by remember { mutableStateOf(HighQualityAiModel.tested(ctx, selected)) }
+    var standardInstalled by remember { mutableStateOf(HighQualityAiModel.tested(ctx, AiModelCatalog.standard)) }
     var balancedInstalled by remember { mutableStateOf(HighQualityAiModel.tested(ctx, AiModelCatalog.balanced)) }
     var automatic by remember { mutableStateOf(prefs.getBoolean("automatic", true)) }
     var busy by remember { mutableStateOf(false) }
@@ -29,7 +30,8 @@ internal fun AiModelPanel(sessionRunning: Boolean) {
                 runCatching { AiModelCatalog.candidate(ctx) }.getOrElse { AiModelCatalog.selected(ctx) to null }
             }
             val ram = OfflineAi.availableRam(ctx)
-            val candidate = if (ram >= offered.minRam) offered else AiModelCatalog.balanced
+            val candidate = (listOf(offered) + AiModelCatalog.preferred(ctx)).distinctBy { it.sha }
+                .firstOrNull { ram >= it.minRam } ?: AiModelCatalog.balanced
             val envelope = offeredEnvelope.takeIf { candidate == offered }
             if (ram < candidate.minRam) {
                 message = "고성능 AI 설치 시험에 필요한 메모리가 부족합니다. 다른 앱을 닫은 뒤 다시 시도하세요."; return
@@ -53,6 +55,7 @@ internal fun AiModelPanel(sessionRunning: Boolean) {
             }
             selected = AiModelCatalog.selected(ctx)
             installed = HighQualityAiModel.tested(ctx, selected)
+            standardInstalled = HighQualityAiModel.tested(ctx, AiModelCatalog.standard)
             balancedInstalled = HighQualityAiModel.tested(ctx, AiModelCatalog.balanced)
             message = "모델 검증 완료. 게임 실행 시 추론은 중지됩니다."
         } catch (e: CancellationException) { throw e }
@@ -65,9 +68,10 @@ internal fun AiModelPanel(sessionRunning: Boolean) {
     Column {
         Text("AI 모델 관리", style = MaterialTheme.typography.titleMedium)
         Text(selected.name + if (installed) " · 검증 완료" else " · 설치 필요")
+        Text(AiModelCatalog.standard.name + if (standardInstalled) " · 검증 완료" else " · 메모리 부족 시 설치")
         Text(AiModelCatalog.balanced.name + if (balancedInstalled) " · 검증 완료" else " · 메모리 부족 시 설치")
         Text("한글 패치와 모드 제작은 검증된 고성능 모델만 사용합니다.")
-        Text("4B 약 3 GB / 2B 약 1.27 GB · 별도 이용료 없음")
+        Text("9B 약 4.67 GB / 4B 약 3 GB / 2B 약 1.27 GB · 별도 이용료 없음")
         Text("고성능 모델 자동 설치 및 업데이트 (비종량제 인터넷에서 AI 화면을 열 때)")
         Switch(automatic, { automatic = it; prefs.edit().putBoolean("automatic", it).apply() }, enabled = !busy && !sessionRunning)
         TextButton(enabled = !busy && !sessionRunning, onClick = { scope.launch { update(false) } }) {
