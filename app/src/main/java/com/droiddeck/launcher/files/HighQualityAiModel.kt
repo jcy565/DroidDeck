@@ -17,7 +17,7 @@ internal object HighQualityAiModel {
     fun installed(context: Context, model: AiModelCatalog.Model = AiModelCatalog.selected(context)): Boolean =
         target(context, model).let { it.isFile && it.length() == model.size }
     fun tested(context: Context, model: AiModelCatalog.Model): Boolean =
-        installed(context, model) && context.getSharedPreferences("ai_model_tests", Context.MODE_PRIVATE)
+        installed(context, model) && context.getSharedPreferences("ai_model_tests_rss_v2", Context.MODE_PRIVATE)
             .getBoolean(model.sha, false)
     fun markTested(context: Context, model: AiModelCatalog.Model) {
         check(installed(context, model))
@@ -51,7 +51,7 @@ internal object HighQualityAiModel {
         if (verifiedFile(context, model) != null) return
         val dir = directory(context)
         check(dir.isDirectory || dir.mkdirs())
-        check(dir.usableSpace >= model.size + 128L * 1024 * 1024) { "모델을 저장할 여유 공간이 부족합니다." }
+        check(dir.usableSpace - 128L * 1024 * 1024 >= model.size) { "모델을 저장할 여유 공간이 부족합니다." }
         check(!SessionState.running)
         val part = File.createTempFile("qwen4b-", ".part", dir)
         try {
@@ -83,11 +83,11 @@ internal object HighQualityAiModel {
                                 check(!SessionState.running && !Thread.currentThread().isInterrupted) { "게임 실행 또는 취소로 다운로드 중단" }
                                 val n = input.read(buf)
                                 if (n < 0) break
+                                check(n.toLong() <= model.size - count)
                                 count += n
-                                check(count <= model.size)
                                 md.update(buf, 0, n)
                                 output.write(buf, 0, n)
-                                val pct = (count * 100 / model.size).toInt()
+                                val pct = (count.toDouble() / model.size * 100).toInt()
                                 if (pct != last) { progress(pct); last = pct }
                             }
                             output.fd.sync()
