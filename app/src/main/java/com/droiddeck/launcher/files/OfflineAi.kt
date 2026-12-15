@@ -106,9 +106,12 @@ internal object OfflineAi {
 
     @Synchronized
     fun testCandidate(context: Context, model: AiModelCatalog.Model): Long {
+        val epoch = AiGameGate.epoch()
+        AiGameGate.check(epoch)
         var peak = 0L
-        fun record() { peak = maxOf(peak, measuredPeak) }
+        fun record() { AiGameGate.check(epoch); peak = maxOf(peak, measuredPeak) }
         for (source in listOf("Start game {name}", "Save failed. Try again in %d seconds.")) {
+            AiGameGate.check(epoch)
             val draft = analyze(context, "Translate to Korean", source, translation = true, testModel = model)
             KoreanProperties.validate(source, draft)
             check(draft.any { it in '가'..'힣' }) { "새 모델의 한국어 동작 확인 실패" }
@@ -116,11 +119,12 @@ internal object OfflineAi {
             record()
         }
         val original = "[game]\nprice=100\nhealth=50\n"
+        AiGameGate.check(epoch)
         val proposal = analyze(context, "Set price to 200 and do not change health.", original, mod = true, testModel = model)
         val preview = ModStudio.parse("test.ini", original, proposal).preview
         check(preview.changes.size == 1 && preview.changes.single().before == "100" &&
             preview.changes.single().after == "200") { "새 모델의 모드 제작 시험 실패" }
         record()
-        return peak.also { check(it in 1 until RAM_BUDGET_BYTES) }
+        return peak.also { AiGameGate.check(epoch); check(it in 1 until RAM_BUDGET_BYTES) }
     }
 }
