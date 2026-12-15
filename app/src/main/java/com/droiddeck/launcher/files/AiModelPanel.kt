@@ -15,10 +15,7 @@ internal fun AiModelPanel(sessionRunning: Boolean) {
     val prefs = remember { ctx.getSharedPreferences("ai_model_ui", Context.MODE_PRIVATE) }
     val scope = rememberCoroutineScope()
     var selected by remember { mutableStateOf(AiModelCatalog.selected(ctx)) }
-    var nanbeigeInstalled by remember { mutableStateOf(HighQualityAiModel.tested(ctx, AiModelCatalog.nanbeige)) }
     var installed by remember { mutableStateOf(HighQualityAiModel.tested(ctx, selected)) }
-    var standardInstalled by remember { mutableStateOf(HighQualityAiModel.tested(ctx, AiModelCatalog.standard)) }
-    var balancedInstalled by remember { mutableStateOf(HighQualityAiModel.tested(ctx, AiModelCatalog.balanced)) }
     var automatic by remember { mutableStateOf(prefs.getBoolean("automatic", true)) }
     var busy by remember { mutableStateOf(false) }
     var message by remember { mutableStateOf("") }
@@ -31,13 +28,8 @@ internal fun AiModelPanel(sessionRunning: Boolean) {
                 runCatching { AiModelCatalog.candidate(ctx) }.getOrElse { AiModelCatalog.selected(ctx) to null }
             }
             val ram = OfflineAi.availableRam(ctx)
-            val candidate = (listOf(offered).filter { offeredEnvelope != null } + AiModelCatalog.preferred(ctx)).distinctBy { it.sha }
-                .firstOrNull {
-                    val required = if (HighQualityAiModel.tested(ctx, it))
-                        HighQualityAiModel.measuredPeak(ctx, it) else it.minRam
-                    ram >= required
-                } ?: AiModelCatalog.balanced
-            val envelope = offeredEnvelope.takeIf { candidate == offered }
+            val candidate = offered
+            val envelope = offeredEnvelope
             val required = if (HighQualityAiModel.tested(ctx, candidate))
                 HighQualityAiModel.measuredPeak(ctx, candidate) else candidate.minRam
             if (ram < required) {
@@ -62,13 +54,10 @@ internal fun AiModelPanel(sessionRunning: Boolean) {
             }
             selected = AiModelCatalog.selected(ctx)
             installed = HighQualityAiModel.tested(ctx, selected)
-            nanbeigeInstalled = HighQualityAiModel.tested(ctx, AiModelCatalog.nanbeige)
-            standardInstalled = HighQualityAiModel.tested(ctx, AiModelCatalog.standard)
-            balancedInstalled = HighQualityAiModel.tested(ctx, AiModelCatalog.balanced)
             val peak = HighQualityAiModel.measuredPeak(ctx, candidate)
             message = "모델 시험 완료 · 최대 관측 RSS %.2f GB · 게임 실행 시 추론 중지".format(peak / 1_000_000_000.0)
         } catch (e: CancellationException) { throw e }
-        catch (_: Exception) { message = "모델 설치 또는 시험 실패. 기존 모델을 유지합니다." }
+        catch (_: Exception) { message = "모델 설치 또는 시험 실패. 메모리와 연결 상태를 확인하세요." }
         finally { busy = false }
     }
     LaunchedEffect(automatic, sessionRunning) {
@@ -76,11 +65,8 @@ internal fun AiModelPanel(sessionRunning: Boolean) {
     }
     Column {
         Text("AI 모델 관리", style = MaterialTheme.typography.titleMedium)
-        Text(AiModelCatalog.nanbeige.name + if (nanbeigeInstalled) " · 검증 완료" else " · 우선 시험 모델")
         Text(selected.name + if (installed) " · 검증 완료" else " · 설치 필요")
-        Text(AiModelCatalog.standard.name + if (standardInstalled) " · 검증 완료" else " · 메모리 부족 시 설치")
-        Text(AiModelCatalog.balanced.name + if (balancedInstalled) " · 검증 완료" else " · 메모리 부족 시 설치")
-        Text("한글 패치와 모드 제작은 검증된 고성능 모델만 사용합니다.")
+        Text("모든 내장 AI 작업에 동일한 모델을 사용합니다.")
         Text("저장 공간은 기기 여유 용량 기준 · 추론 프로세스 RSS 목표 6 GB 미만")
         Text("고성능 모델 자동 설치 및 업데이트 (비종량제 인터넷에서 AI 화면을 열 때)")
         Switch(automatic, { automatic = it; prefs.edit().putBoolean("automatic", it).apply() }, enabled = !busy && !sessionRunning)
