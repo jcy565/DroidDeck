@@ -91,6 +91,26 @@ internal object OfflineAi {
             clean(excerpt.take(2200)) + "<|im_end|>\n<|im_start|>assistant\n"
     }
 
+    private fun generateWithinBudget(path: File, input: String, allowReducedContext: Boolean): String {
+        val pathBytes = path.absolutePath.toByteArray(Charsets.UTF_8)
+        val promptBytes = input.toByteArray(Charsets.UTF_8)
+        val contexts = if (allowReducedContext) listOf(4096, 2048, 1024) else listOf(4096)
+        var failure: IllegalStateException? = null
+        for (size in contexts) {
+            if (SessionState.running) throw CancellationException("게임 실행 중 AI 중지")
+            try {
+                val result = generate(pathBytes, promptBytes, size).toString(Charsets.UTF_8).trim()
+                check(lastPeakRss() in 1 until RAM_BUDGET_BYTES) { "추론 메모리 사용량이 허용 범위를 초과했습니다." }
+                return result
+            } catch (e: IllegalStateException) {
+                if (SessionState.running) throw CancellationException("게임 실행 중 AI 중지")
+                if (lastPeakRss() < RAM_BUDGET_BYTES) throw e
+                failure = e
+            }
+        }
+        throw failure ?: IllegalStateException("AI 메모리 예산 초과")
+    }
+
     @Synchronized
     fun analyze(context: Context, question: String, excerpt: String, translation: Boolean = false, mod: Boolean = false, testModel: AiModelCatalog.Model? = null): String {
         require(question.isNotBlank())
@@ -127,9 +147,7 @@ internal object OfflineAi {
                 // Qwen3.5 uses the ChatML non-thinking assistant prefix.
                 if (high != null && profile?.template == "qwen35") it + "<think>\n\n</think>\n\n" else it
             }
-            val result = generate(selected.absolutePath.toByteArray(Charsets.UTF_8), input.toByteArray(Charsets.UTF_8))
-                .toString(Charsets.UTF_8).trim()
-            check(lastPeakRss() in 1 until RAM_BUDGET_BYTES) { "추론 메모리 사용량이 허용 범위를 초과했습니다." }
+            val result = generateWithinBudget(selected, input, allowReducedContext = testModel == null)
             if (SessionState.running) throw CancellationException("게임 실행으로 AI 중지")
             check(result.isNotBlank()) { "내장 AI가 응답을 생성하지 못했습니다." }
             return result
@@ -149,12 +167,24 @@ internal object OfflineAi {
 
     @Synchronized
     fun testCandidate(context: Context, model: AiModelCatalog.Model): Long {
-        val draft = analyze(context, "Translate to Korean", "Start game {name}", translation = true, testModel = model)
-        KoreanProperties.validate("Start game {name}", draft)
-        check(draft.any { it in '가'..'힣' }) { "새 모델의 한국어 동작 확인 실패" }
-        return lastPeakRss().also { check(it in 1 until RAM_BUDGET_BYTES) }
+        var peak = 0L
+        fun record() { peak = maxOf(peak, lastPeakRss()) }
+        for (source in listOf("Start game {name}", "Save failed. Try again in %d seconds.")) {
+            val draft = analyze(context, "Translate to Korean", source, translation = true, testModel = model)
+            KoreanProperties.validate(source, draft)
+            check(draft.any { it in '가'..'힣' }) { "새 모델의 한국어 동작 확인 실패" }
+            check(!draft.contains(HybridAi.ESCALATE, ignoreCase = true))
+            record()
+        }
+        val original = "[game]\nprice=100\nhealth=50\n"
+        val proposal = analyze(context, "Set price to 200 and do not change health.", original, mod = true, testModel = model)
+        val preview = ModStudio.parse("test.ini", original, proposal).preview
+        check(preview.changes.size == 1 && preview.changes.single().before == "100" &&
+            preview.changes.single().after == "200") { "새 모델의 모드 제작 시험 실패" }
+        record()
+        return peak.also { check(it in 1 until RAM_BUDGET_BYTES) }
     }
-    private external fun generate(modelPath: ByteArray, prompt: ByteArray): ByteArray
+    private external fun generate(modelPath: ByteArray, prompt: ByteArray, contextSize: Int): ByteArray
     private external fun lastPeakRss(): Long
     private external fun setNativeCancelled(value: Boolean)
 }
