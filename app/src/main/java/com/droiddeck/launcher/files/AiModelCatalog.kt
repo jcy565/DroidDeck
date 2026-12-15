@@ -28,7 +28,14 @@ internal object AiModelCatalog {
         "0bfe35afc9f05b7fac3fa04925e051ac7939a42a8a17ea11afc99701bea826cc",
         1270808032L, 3072L * 1024 * 1024, "qwen35")
 
-    fun preferred(c: Context): List<Model> = listOf(selected(c), initial, previous(c), standard, balanced).distinctBy { it.sha }
+    val nanbeige = Model(1, "Nanbeige4.3-3B Q6_K",
+        "https://huggingface.co/Nanbeige/Nanbeige4.3-3B-GGUF/resolve/fe50591c889c2beeb957f0bc39a9bec23783846f/Nanbeige4.3-3B-Q6_K.gguf",
+        "5d89fb9600b8ffa82a5291f13b5f1f7f6a3ff38d1c6158668621fbbff4bfca1c",
+        3722832480L, 5500000000L, "nanbeige43")
+
+    fun preferred(c: Context): List<Model> =
+        (listOf(selected(c)).filter { it.revision > 1 } + listOf(nanbeige, initial, previous(c), standard, balanced))
+            .distinctBy { it.sha }
 
     private const val ENDPOINT = "https://raw.githubusercontent.com/jcy565/DroidDeck/ai-model-catalog/catalog.json"
     private fun prefs(c: Context) = c.getSharedPreferences("ai_model_catalog_v1", Context.MODE_PRIVATE)
@@ -40,7 +47,7 @@ internal object AiModelCatalog {
         require(m.revision > 0 && m.name.length in 1..100 && m.name.none { it.isISOControl() })
         require(m.sha.matches(Regex("[0-9a-f]{64}")) && m.size >= 100_000_000L)
         require(m.minRam in 1024L*1024*1024..7L*1024*1024*1024)
-        require(m.template in setOf("qwen35", "chatml"))
+        require(m.template in setOf("qwen35", "chatml", "nanbeige43"))
         require(m.url.matches(Regex("https://huggingface\\.co/[A-Za-z0-9_-]+/[A-Za-z0-9_.-]+/resolve/[0-9a-f]{40}/[A-Za-z0-9_.-]+\\.gguf")))
         return m
     }
