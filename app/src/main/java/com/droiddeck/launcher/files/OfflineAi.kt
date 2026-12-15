@@ -106,10 +106,11 @@ internal object OfflineAi {
             active = done
         }
         try {
-            val profile = (testModel?.let { listOf(it) } ?: listOf(AiModelCatalog.selected(context), AiModelCatalog.previous(context))).distinctBy { it.sha }
+            val profile = (testModel?.let { listOf(it) } ?: AiModelCatalog.preferred(context)).distinctBy { it.sha }
                 .firstOrNull { memory.availMem >= it.minRam && (if (testModel != null) HighQualityAiModel.installed(context, it) else HighQualityAiModel.tested(context, it)) }
             val high = profile?.let { HighQualityAiModel.verifiedFile(context, it) }
             if (testModel != null) check(high != null) { "새 모델을 시험할 여유 메모리가 부족합니다." }
+            check(high != null || (!translation && !mod)) { "한글 패치와 모드 제작에는 Qwen3.5 고성능 모델을 설치해야 합니다." }
             val selected = high ?: model(context)
             if (SessionState.running) throw CancellationException("게임 실행 중 AI 중지")
             val input = prompt(question, excerpt, translation, mod).let {
@@ -129,6 +130,12 @@ internal object OfflineAi {
             active = null
         }
     }
+    fun availableRam(context: Context): Long {
+        val manager = context.getSystemService(Context.ACTIVITY_SERVICE) as ActivityManager
+        return ActivityManager.MemoryInfo().also { manager.getMemoryInfo(it) }
+            .let { if (it.lowMemory) 0L else it.availMem }
+    }
+
     fun testCandidate(context: Context, model: AiModelCatalog.Model) {
         val draft = analyze(context, "Translate to Korean", "Start game {name}", translation = true, testModel = model)
         KoreanProperties.validate("Start game {name}", draft)
