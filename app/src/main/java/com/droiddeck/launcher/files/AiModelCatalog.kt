@@ -60,14 +60,14 @@ internal object AiModelCatalog {
         runCatching { verify(raw) }.getOrDefault(initial)
     } ?: initial
 
-    fun candidate(c: Context): Pair<Model, String?> {
+    fun candidate(c: Context): Pair<Model, String?> = AiGameGate.work {
         val current = selected(c)
-        val connection = URL(ENDPOINT).openConnection() as HttpURLConnection
+        val connection = AiGameGate.track(URL(ENDPOINT).openConnection() as HttpURLConnection)
         try {
             connection.instanceFollowRedirects = false
             connection.connectTimeout = 10000; connection.readTimeout = 15000
             connection.setRequestProperty("Cache-Control", "no-cache")
-            if (connection.responseCode == 404) return current to null
+            if (connection.responseCode == 404) return@work current to null
             check(connection.responseCode == 200)
             val raw = connection.inputStream.bufferedReader().use { reader ->
                 val buf = CharArray(4096); val out = StringBuilder()
@@ -76,8 +76,8 @@ internal object AiModelCatalog {
                 out.toString()
             }
             val candidate = verify(raw)
-            return if (candidate.revision > current.revision) candidate to raw else current to null
-        } finally { connection.disconnect() }
+            if (candidate.revision > current.revision) candidate to raw else current to null
+        } finally { try { connection.disconnect() } finally { AiGameGate.release(connection) } }
     }
 
     fun activate(c: Context, raw: String, downloaded: Model) {
