@@ -4,74 +4,18 @@ import android.content.Context
 import android.app.ActivityManager
 import com.droiddeck.launcher.session.SessionState
 import java.io.File
-import java.security.MessageDigest
 import java.util.concurrent.CountDownLatch
 import java.util.concurrent.TimeUnit
 import kotlinx.coroutines.CancellationException
 
-/** The bundled model is private to the app. No network or external API is used here. */
+/** The active model is private to the app. No network or external API is used here. */
 internal object OfflineAi {
     const val RAM_BUDGET_BYTES = 6_000_000_000L
-    private const val ASSET = "offline-ai/qwen2.5-0.5b-instruct-q4_k_m.gguf"
-    private const val SHA = "74a4da8c9fdbcd15bd1f6d01d621410d31c6fc00986f5eb687824e7b93d7a9db"
-    private var verifiedPath: String? = null
     @Volatile private var active: CountDownLatch? = null
-    // Called while holding SessionState.startLock.
     fun cancelForGame() { if (active != null) setNativeCancelled(true) }
     fun awaitIdle(timeoutMs: Long): Boolean = active?.await(timeoutMs, TimeUnit.MILLISECONDS) ?: true
-
-    private fun hex(digest: ByteArray): String = digest.joinToString("") { "%02x".format(it.toInt() and 255) }
-
-    private fun model(context: Context): File {
-        val dir = File(context.noBackupFilesDir, "offline-ai")
-        check(dir.isDirectory || dir.mkdirs()) { "내장 AI 저장 공간을 만들 수 없습니다." }
-        val target = File(dir, "$SHA.gguf")
-        if (target.isFile && verifiedPath == target.absolutePath) return target
-        if (target.isFile) {
-            val digest = MessageDigest.getInstance("SHA-256")
-            target.inputStream().buffered().use { input ->
-                val buffer = ByteArray(1024 * 1024)
-                while (true) {
-                    val count = input.read(buffer)
-                    if (count < 0) break
-                    check(!SessionState.running) { "게임 실행으로 모델 확인 중단" }
-                    digest.update(buffer, 0, count)
-                }
-            }
-            if (hex(digest.digest()) == SHA) {
-                verifiedPath = target.absolutePath
-                return target
-            }
-            check(target.delete()) { "손상된 AI 모델을 제거할 수 없습니다." }
-        }
-        check(dir.usableSpace >= 512L * 1024 * 1024) { "내장 AI 모델 저장 공간이 부족합니다." }
-        val part = File.createTempFile("model-", ".part", dir)
-        try {
-            val digest = MessageDigest.getInstance("SHA-256")
-            context.assets.open(ASSET).use { input ->
-                part.outputStream().buffered().use { output ->
-                    val buffer = ByteArray(1024 * 1024)
-                    while (true) {
-                        val count = input.read(buffer)
-                        if (count < 0) break
-                        check(!SessionState.running) { "게임 실행으로 모델 복사 중단" }
-                        digest.update(buffer, 0, count)
-                        output.write(buffer, 0, count)
-                    }
-                }
-            }
-            check(hex(digest.digest()) == SHA) { "내장 AI 모델 무결성 확인 실패" }
-            check(part.renameTo(target)) { "내장 AI 모델 저장 실패" }
-            verifiedPath = target.absolutePath
-            return target
-        } finally {
-            part.delete()
-        }
-    }
-
-    fun available(context: Context): Boolean = runCatching {
-        context.assets.open(ASSET).use { true }
-    }.getOrDefault(false)
+    fun available(context: Context): Boolean =
+        HighQualityAiModel.tested(context, AiModelCatalog.selected(context))
 
     // Only this pinned model's ChatML template is supported. File text is untrusted.
     internal fun prompt(question: String, excerpt: String, translation: Boolean = false, mod: Boolean = false): String {
@@ -127,38 +71,19 @@ internal object OfflineAi {
             active = done
         }
         try {
-            val profiles = (testModel?.let { listOf(it) } ?: AiModelCatalog.preferred(context)).distinctBy { it.sha }
-            var failure: Exception? = null
-            for (profile in profiles) {
-                if (SessionState.running) throw CancellationException("게임 실행 중 AI 중지")
-                val required = if (testModel != null) profile.minRam else HighQualityAiModel.measuredPeak(context, profile)
-                val eligible = if (testModel != null) HighQualityAiModel.installed(context, profile)
-                    else HighQualityAiModel.tested(context, profile)
-                if (!eligible || availableRam(context) < required) continue
-                try {
-                    val high = HighQualityAiModel.verifiedFile(context, profile) ?: continue
-                    val input = prompt(question, excerpt, translation, mod).let {
-                        if (profile.template in setOf("qwen35", "nanbeige43")) it + "<think>\n\n</think>\n\n" else it
-                    }
-                    val result = generateWithinBudget(high, input, allowReducedContext = testModel == null,
-                        nanbeigeCache = profile.template == "nanbeige43")
-                    if (SessionState.running) throw CancellationException("게임 실행으로 AI 중지")
-                    check(result.isNotBlank() && !result.contains(HybridAi.ESCALATE, ignoreCase = true))
-                    return result
-                } catch (e: CancellationException) { throw e }
-                catch (e: Exception) {
-                    if (SessionState.running) throw CancellationException("게임 실행 중 AI 중지")
-                    failure = e
-                    if (testModel != null) throw e
-                }
+            val profile = testModel ?: AiModelCatalog.selected(context)
+            check(if (testModel != null) HighQualityAiModel.installed(context, profile)
+                else HighQualityAiModel.tested(context, profile)) { "AI 모델을 먼저 설치하고 검증하세요." }
+            val high = requireNotNull(HighQualityAiModel.verifiedFile(context, profile))
+            val input = prompt(question, excerpt, translation, mod).let {
+                if (profile.template in setOf("qwen35", "nanbeige43")) it + "<think>\n\n</think>\n\n" else it
             }
-            if (testModel != null || translation || mod || HybridAi.needsExternal(question, excerpt)) {
-                throw IllegalStateException("검증된 고성능 모델을 사용할 수 없습니다. 모델 설치 또는 외부 AI를 확인하세요.", failure)
-            }
-            val result = generateWithinBudget(model(context), prompt(question, excerpt),
-                allowReducedContext = true, nanbeigeCache = false)
+            val result = generateWithinBudget(high, input, allowReducedContext = testModel == null,
+                nanbeigeCache = profile.template == "nanbeige43")
             if (SessionState.running) throw CancellationException("게임 실행으로 AI 중지")
-            check(result.isNotBlank()) { "내장 AI가 응답을 생성하지 못했습니다." }
+            check(result.isNotBlank() && !result.contains(HybridAi.ESCALATE, ignoreCase = true)) {
+                "AI가 유효한 응답을 생성하지 못했습니다."
+            }
             return result
         } catch (e: Exception) {
             if (SessionState.running) throw CancellationException("게임 실행으로 AI 중지")
