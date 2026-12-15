@@ -108,7 +108,14 @@ internal object OfflineAi {
         }
         try {
             val profile = (testModel?.let { listOf(it) } ?: AiModelCatalog.preferred(context)).distinctBy { it.sha }
-                .firstOrNull { memory.availMem >= it.minRam && (if (testModel != null) HighQualityAiModel.installed(context, it) else HighQualityAiModel.tested(context, it)) }
+                .firstOrNull {
+                    if (testModel != null) {
+                        memory.availMem >= it.minRam && HighQualityAiModel.installed(context, it)
+                    } else {
+                        HighQualityAiModel.tested(context, it) &&
+                            memory.availMem >= HighQualityAiModel.measuredPeak(context, it)
+                    }
+                }
             val high = profile?.let { HighQualityAiModel.verifiedFile(context, it) }
             if (testModel != null) check(high != null) { "새 모델을 시험할 여유 메모리가 부족합니다." }
             check(high != null || (!translation && !mod && !HybridAi.needsExternal(question, excerpt))) {
