@@ -494,6 +494,7 @@ class SessionService : Service() {
                 SessionState.gameZoom = 1.0f
                 SessionState.running = true
                 com.droiddeck.launcher.files.OfflineAi.cancelForGame()
+                com.droiddeck.launcher.files.AiGameGate.cancelForGame()
                 // where the generation is taken: an older generation's startup thread can no longer clear a newer session's record
                 com.droiddeck.launcher.gpu.VkBridgeComponent.newSession()
                 ++sessionGen
@@ -523,8 +524,9 @@ class SessionService : Service() {
         }
         acquireLocks()
         Thread({
-            if (!com.droiddeck.launcher.files.OfflineAi.awaitIdle(15_000)) {
-                failSession(gen, "AI_BUSY", "Local AI is still releasing memory. Try launching again.", -1)
+            if (!com.droiddeck.launcher.files.OfflineAi.awaitIdle(15_000) ||
+                !com.droiddeck.launcher.files.AiGameGate.awaitIdle(5_000)) {
+                failSession(gen, "AI_BUSY", "AI work is still stopping. Try launching again.", -1)
                 stopSession(-1, gen)
                 return@Thread
             }
