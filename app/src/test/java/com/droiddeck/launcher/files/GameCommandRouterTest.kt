@@ -52,4 +52,22 @@ class GameCommandRouterTest {
         assertTrue(GameCommandRouter.route("session.log 복원", targets).candidates.isEmpty())
         assertEquals(GameCommandRouter.Task.RESTORE, GameCommandRouter.route("한글 패치 제거", files).task)
     }
+
+    @Test fun missingExplicitTargetsNeverFallBack() {
+        assertTrue(GameCommandRouter.route("missing.json 모드", files).candidates.isEmpty())
+        assertTrue(GameCommandRouter.route("missing/items.json 모드", files).candidates.isEmpty())
+        assertTrue(GameCommandRouter.route("items.json.bak 복원", files).candidates.isEmpty())
+    }
+
+    @Test fun filenameBoundariesAvoidSimilarNames() {
+        val targets = files + "data/old-items.json"
+        assertEquals(listOf("data/old-items.json"), GameCommandRouter.route("old-items.json 모드", targets).candidates)
+        assertEquals(listOf("data/items.json"), GameCommandRouter.route("items.json 모드", targets).candidates)
+    }
+
+    @Test fun windowsPathsAndKoreanParticlesResolveExistingTargets() {
+        val targets = files + "alternate/items.json"
+        assertEquals(listOf("data/items.json"), GameCommandRouter.route("data\\items.json을 복원해줘", targets).candidates)
+        assertEquals(listOf("config/GameUserSettings.ini"), GameCommandRouter.route("GameUserSettings.ini를 최적화", targets).candidates)
+    }
 }
