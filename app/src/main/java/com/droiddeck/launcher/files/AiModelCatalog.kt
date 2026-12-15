@@ -38,8 +38,8 @@ internal object AiModelCatalog {
         val m = Model(payload.getLong("revision"), payload.getString("name"), payload.getString("url"),
             payload.getString("sha256"), payload.getLong("size"), payload.getLong("minRam"), payload.getString("template"))
         require(m.revision > 0 && m.name.length in 1..100 && m.name.none { it.isISOControl() })
-        require(m.sha.matches(Regex("[0-9a-f]{64}")) && m.size in 100_000_000L..6_000_000_000L)
-        require(m.minRam in 1024L*1024*1024..7L*1024*1024*1024 && m.minRam >= m.size)
+        require(m.sha.matches(Regex("[0-9a-f]{64}")) && m.size >= 100_000_000L)
+        require(m.minRam in 1024L*1024*1024..7L*1024*1024*1024)
         require(m.template in setOf("qwen35", "chatml"))
         require(m.url.matches(Regex("https://huggingface\\.co/[A-Za-z0-9_-]+/[A-Za-z0-9_.-]+/resolve/[0-9a-f]{40}/[A-Za-z0-9_.-]+\\.gguf")))
         return m
