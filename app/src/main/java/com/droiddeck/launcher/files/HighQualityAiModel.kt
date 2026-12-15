@@ -51,8 +51,8 @@ internal object HighQualityAiModel {
     }
 
     @Synchronized
-    fun download(context: Context, model: AiModelCatalog.Model = AiModelCatalog.selected(context), progress: (Int) -> Unit = {}) {
-        if (verifiedFile(context, model) != null) return
+    fun download(context: Context, model: AiModelCatalog.Model = AiModelCatalog.selected(context), progress: (Int) -> Unit = {}) = AiGameGate.work {
+        if (verifiedFile(context, model) != null) return@work
         val dir = directory(context)
         check(dir.isDirectory || dir.mkdirs())
         check(dir.usableSpace - 128L * 1024 * 1024 >= model.size) { "모델을 저장할 여유 공간이 부족합니다." }
@@ -64,7 +64,7 @@ internal object HighQualityAiModel {
             try {
                 for (i in 0..5) {
                     check(url.protocol == "https" && url.userInfo == null && url.port in listOf(-1, 443) && (url.host == "huggingface.co" || url.host.endsWith(".huggingface.co") || url.host.endsWith(".hf.co")))
-                    val c = url.openConnection() as HttpURLConnection
+                    val c = AiGameGate.track(url.openConnection() as HttpURLConnection)
                     connection = c
                     c.instanceFollowRedirects = false
                     c.connectTimeout = 15000
@@ -72,7 +72,7 @@ internal object HighQualityAiModel {
                     val status = c.responseCode
                     if (status in listOf(301, 302, 303, 307, 308)) {
                         url = URL(url, requireNotNull(c.getHeaderField("Location")))
-                        c.disconnect()
+                        try { c.disconnect() } finally { AiGameGate.release(c) }
                         connection = null
                         continue
                     }
@@ -84,7 +84,8 @@ internal object HighQualityAiModel {
                             val buf = ByteArray(1024 * 1024)
                             var last = -1
                             while (true) {
-                                check(!SessionState.running && !Thread.currentThread().isInterrupted) { "게임 실행 또는 취소로 다운로드 중단" }
+                                AiGameGate.check()
+                                check(!Thread.currentThread().isInterrupted) { "다운로드 중단" }
                                 val n = input.read(buf)
                                 if (n < 0) break
                                 check(n.toLong() <= model.size - count)
@@ -98,12 +99,13 @@ internal object HighQualityAiModel {
                         }
                     }
                     check(count == model.size && hex(md.digest()) == model.sha) { "모델 크기 또는 SHA-256 불일치" }
+                    AiGameGate.check()
                     check(part.renameTo(target(context, model))) { "모델 저장 실패" }
                     verified.add(model.sha)
-                    return
+                    return@work
                 }
                 error("모델 다운로드 리디렉션 제한 초과")
-            } finally { connection?.disconnect() }
+            } finally { connection?.let { try { it.disconnect() } finally { AiGameGate.release(it) } } }
         } finally { part.delete() }
     }
 }
