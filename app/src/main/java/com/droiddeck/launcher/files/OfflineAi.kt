@@ -127,27 +127,36 @@ internal object OfflineAi {
             active = done
         }
         try {
-            val profile = (testModel?.let { listOf(it) } ?: AiModelCatalog.preferred(context)).distinctBy { it.sha }
-                .firstOrNull {
-                    if (testModel != null) {
-                        memory.availMem >= it.minRam && HighQualityAiModel.installed(context, it)
-                    } else {
-                        HighQualityAiModel.tested(context, it) &&
-                            memory.availMem >= HighQualityAiModel.measuredPeak(context, it)
+            val profiles = (testModel?.let { listOf(it) } ?: AiModelCatalog.preferred(context)).distinctBy { it.sha }
+            var failure: Exception? = null
+            for (profile in profiles) {
+                if (SessionState.running) throw CancellationException("게임 실행 중 AI 중지")
+                val required = if (testModel != null) profile.minRam else HighQualityAiModel.measuredPeak(context, profile)
+                val eligible = if (testModel != null) HighQualityAiModel.installed(context, profile)
+                    else HighQualityAiModel.tested(context, profile)
+                if (!eligible || availableRam(context) < required) continue
+                try {
+                    val high = HighQualityAiModel.verifiedFile(context, profile) ?: continue
+                    val input = prompt(question, excerpt, translation, mod).let {
+                        if (profile.template in setOf("qwen35", "nanbeige43")) it + "<think>\n\n</think>\n\n" else it
                     }
+                    val result = generateWithinBudget(high, input, allowReducedContext = testModel == null,
+                        nanbeigeCache = profile.template == "nanbeige43")
+                    if (SessionState.running) throw CancellationException("게임 실행으로 AI 중지")
+                    check(result.isNotBlank() && !result.contains(HybridAi.ESCALATE, ignoreCase = true))
+                    return result
+                } catch (e: CancellationException) { throw e }
+                catch (e: Exception) {
+                    if (SessionState.running) throw CancellationException("게임 실행 중 AI 중지")
+                    failure = e
+                    if (testModel != null) throw e
                 }
-            val high = profile?.let { HighQualityAiModel.verifiedFile(context, it) }
-            if (testModel != null) check(high != null) { "새 모델을 시험할 여유 메모리가 부족합니다." }
-            check(high != null || (!translation && !mod && !HybridAi.needsExternal(question, excerpt))) {
-                "이 작업에는 검증된 Qwen3.5 고성능 모델 또는 승인된 외부 AI가 필요합니다."
             }
-            val selected = high ?: model(context)
-            if (SessionState.running) throw CancellationException("게임 실행 중 AI 중지")
-            val input = prompt(question, excerpt, translation, mod).let {
-                // Qwen3.5 uses the ChatML non-thinking assistant prefix.
-                if (high != null && profile?.template in setOf("qwen35", "nanbeige43")) it + "<think>\n\n</think>\n\n" else it
+            if (testModel != null || translation || mod || HybridAi.needsExternal(question, excerpt)) {
+                throw IllegalStateException("검증된 고성능 모델을 사용할 수 없습니다. 모델 설치 또는 외부 AI를 확인하세요.", failure)
             }
-            val result = generateWithinBudget(selected, input, allowReducedContext = testModel == null, nanbeigeCache = profile?.template == "nanbeige43")
+            val result = generateWithinBudget(model(context), prompt(question, excerpt),
+                allowReducedContext = true, nanbeigeCache = false)
             if (SessionState.running) throw CancellationException("게임 실행으로 AI 중지")
             check(result.isNotBlank()) { "내장 AI가 응답을 생성하지 못했습니다." }
             return result
