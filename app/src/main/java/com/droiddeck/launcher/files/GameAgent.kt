@@ -15,7 +15,7 @@ internal object GameAgent {
     private val metadataOnly = setOf("locres", "locmeta", "po", "mo", "resx", "uasset", "uexp", "ubulk", "resource", "dll", "exe", "pck")
     private val formats = archives + readable + metadataOnly + EngineRegistry.extraExtensions
     private val tools = setOf("inspect_runtime_config", "propose_fps_limit", "restore_fps_limit", "list_files", "identify_engine", "read_text", "read_log", "inspect_archive_metadata",
-        "propose_config_patch", "propose_data_mod", "propose_translation", "inspect_language_table", "inspect_archive_languages", "inspect_engine_asset", "identify_asset_format", "restore_transaction")
+        "propose_config_patch", "propose_data_mod", "propose_translation", "inspect_language_table", "inspect_archive_languages", "inspect_engine_asset", "inspect_godot_pack", "identify_asset_format", "restore_transaction")
     private val schema = Regex("""\{\s*"tool"\s*:\s*"([a-z_]+)"\s*,\s*"id"\s*:\s*(0|[1-9][0-9]{0,3})\s*}""")
     private val search = Regex("""\{\s*"tool"\s*:\s*"search_files"\s*,\s*"query"\s*:\s*"([a-zA-Z0-9가-힣_. -]{1,48})"\s*}""")
     fun parse(raw: String, count: Int): Call {
@@ -167,6 +167,9 @@ internal object GameAgent {
                         ArchiveEvidence.inspect(root, path)
                     } else if (call.tool == "identify_asset_format") {
                         EngineRegistry.inspect(root, path, ::checkpoint)
+                    } else if (call.tool == "inspect_godot_pack") {
+                        require(ext == "pck")
+                        GodotPackScan.inspect(root, path, ::checkpoint).describe()
                     } else if (call.tool == "inspect_engine_asset") {
                         require(ext in setOf("locres", "bundle", "assets", "unity3d"))
                         EngineAssetScan.inspect(root, path, ::checkpoint)
