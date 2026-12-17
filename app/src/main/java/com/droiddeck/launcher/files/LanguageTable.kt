@@ -9,6 +9,7 @@ internal object LanguageTable {
     fun parse(path: String, text: String): List<KoreanProperties.Entry> {
         val ext = path.substringAfterLast('.').lowercase()
         if (ext == "properties") return KoreanProperties.parse(text)
+        if (ext == "rpy") return RenpyLanguage.parse(path, text)
         if (ext == "json") return NestedLanguageJson.parse(text, RpgMakerLanguage.kind(path))
         require(text.length in 1..262144)
         val pattern = when (ext) {
@@ -47,17 +48,20 @@ internal object LanguageTable {
             val replacement = row?.value ?: entry.source
             if (row != null) {
                 KoreanProperties.validate(entry.source, replacement)
+                if (project.path.endsWith(".rpy", true)) RenpyLanguage.validateValue(replacement)
                 if (project.path.endsWith(".csv", true) || project.path.endsWith(".tsv", true)) require(replacement.first() !in "=+-@")
                 if (project.path.endsWith(".json", true)) require(replacement.none { it == '"' })
             }
             entry.key to replacement
         }
         for (entry in entries.asReversed()) {
-            output.replace(entry.range.first, entry.range.last + 1, expected.getValue(entry.key))
+            if (project.rows[entry.key]?.fingerprint == KoreanProperties.digest(entry.source))
+                output.replace(entry.range.first, entry.range.last + 1, expected.getValue(entry.key))
             require(output.length <= 262144)
         }
         val rendered = output.toString()
         require(parse(project.path, rendered).map { it.key to it.source } == expected.toList())
+        if (project.path.endsWith(".rpy", true)) RenpyLanguage.validateRewrite(project.path, text, rendered)
         return rendered
     }
 }
