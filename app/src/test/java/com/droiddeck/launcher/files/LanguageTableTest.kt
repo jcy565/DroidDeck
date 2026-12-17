@@ -47,4 +47,15 @@ class LanguageTableTest {
             KoreanProperties.Translation(KoreanProperties.digest(row.source), "안녕\"")))
         assertTrue(runCatching { LanguageTable.render(source, project) }.isFailure)
     }
+
+    @Test fun tsvPreservesSeparatorsAndRejectsNewColumns() {
+        val source = "key\tvalue\r\nmenu\tStart {n}\r\n"
+        val path = "language.tsv"
+        val entry = LanguageTable.parse(path, source).single()
+        fun render(value: String) = LanguageTable.render(source, KoreanProperties.Project(path,
+            mapOf(entry.key to KoreanProperties.Translation(KoreanProperties.digest(entry.source), value))))
+        assertEquals("key\tvalue\r\nmenu\t시작 {n}\r\n", render("시작 {n}"))
+        assertTrue(runCatching { render("시작\t{n}") }.isFailure)
+        assertTrue(runCatching { render("=시작 {n}") }.isFailure)
+    }
 }
