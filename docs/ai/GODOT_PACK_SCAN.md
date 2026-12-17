@@ -1,0 +1,7 @@
+# Godot PCK language inspection
+
+Added inspect_godot_pack to the AI tool schema and prompt. Reads standalone Godot 4 PCK format version 2 directory records, locates supported unencrypted JSON/CSV/TSV/XML/properties language candidates, validates member bounds and MD5, and reports row counts without writing or extracting assets. Encrypted directories rejected, encrypted members not read. Directory cap 4 MiB/8192 entries, per member 256 KiB, total language reads 1 MiB, at most 12 attempts and 6 results. Embedded packs, other format versions, compiled translation resources, remapping and patch writing unsupported. MD5 is a corruption check, not an authenticity guarantee.
+
+Format source: https://github.com/godotengine/godot/blob/4.3-stable/core/io/file_access_pack.cpp and file_access_pack.h.
+
+Validation: copied GodotPackScan.kt blob 1a72117b53adfdca90d5013cae5a3df2e035507d compiled with kotlinc and 12 assertions passed on synthetic packs (nested JSON, encrypted entry exclusion, sensitive/traversal paths, corrupt hash, duplicate, bad offset, truncated header, cancellation, unchanged archive). Harness uses a minimal GameAgent.safe stub and earlier LanguageTable/KoreanProperties fixture implementation; only JSON actually exercised. Three repository JUnit test methods added, not run via Gradle. Real Godot assets, full Android build and local model tool selection are not verified. No APK published.
