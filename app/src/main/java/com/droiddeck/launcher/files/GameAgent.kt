@@ -8,13 +8,14 @@ internal object GameAgent {
     data class Result(val text: String, val review: String? = null, val path: String? = null, val fps: Int? = null)
     data class Call(val tool: String, val id: Int, val query: String = "")
     private val sensitive = Regex("save|userdata|profile|credential|secret|token|auth|account|license|password|cookie|private|anti.?cheat|multiplayer|login|api.?key|session|registry|keychain", RegexOption.IGNORE_CASE)
-    private val archives = setOf("zip", "jar", "pak", "ucas", "utoc", "bundle", "assets", "unity3d")
+    private val zipArchives = setOf("zip", "jar", "pk3", "pk4", "love")
+    private val archives = zipArchives + setOf("pak", "ucas", "utoc", "bundle", "assets", "unity3d")
     private val readable = setOf("ini", "cfg", "json", "csv", "xml", "properties", "log")
     // Discover metadata-only formats without claiming they are editable or readable as text.
     private val metadataOnly = setOf("locres", "locmeta", "po", "mo", "resx", "uasset", "uexp", "ubulk", "resource", "dll", "exe", "pck")
-    private val formats = archives + readable + metadataOnly
+    private val formats = archives + readable + metadataOnly + EngineRegistry.extraExtensions
     private val tools = setOf("inspect_runtime_config", "propose_fps_limit", "restore_fps_limit", "list_files", "identify_engine", "read_text", "read_log", "inspect_archive_metadata",
-        "propose_config_patch", "propose_data_mod", "propose_translation", "inspect_language_table", "inspect_archive_languages", "inspect_engine_asset", "restore_transaction")
+        "propose_config_patch", "propose_data_mod", "propose_translation", "inspect_language_table", "inspect_archive_languages", "inspect_engine_asset", "identify_asset_format", "restore_transaction")
     private val schema = Regex("""\{\s*"tool"\s*:\s*"([a-z_]+)"\s*,\s*"id"\s*:\s*(0|[1-9][0-9]{0,3})\s*}""")
     private val search = Regex("""\{\s*"tool"\s*:\s*"search_files"\s*,\s*"query"\s*:\s*"([a-zA-Z0-9가-힣_. -]{1,48})"\s*}""")
     fun parse(raw: String, count: Int): Call {
@@ -47,7 +48,7 @@ internal object GameAgent {
         val started = System.nanoTime()
         val paths = mutableListOf<String>()
         val hints = linkedSetOf<String>()
-        val engines = linkedMapOf<String, String>()
+        val engines = EngineRegistry.Inventory()
         var visited = 0
         var failure = ""
         fun checkpoint() {
@@ -67,18 +68,8 @@ internal object GameAgent {
                     val ext = path.substringAfterLast('.').lowercase()
                     if (hints.size < 5 && (ext in archives || "_Data/" in path || "StreamingAssets/" in path || ext == "exe"))
                         hints += path
-                    val name = path.substringAfterLast('/').lowercase()
-                    when {
-                        name == "unityplayer.dll" || name == "globalgamemanagers" ||
-                            path.contains("_Data/Managed/", ignoreCase = true) ->
-                            engines.putIfAbsent("Unity candidate", path)
-                        name.endsWith(".utoc") || name.endsWith(".ucas") ||
-                            path.contains("/Content/Paks/", ignoreCase = true) ->
-                            engines.putIfAbsent("Unreal candidate", path)
-                        ext == "pck" -> engines.putIfAbsent("Godot candidate", path)
-                        ext == "jar" -> engines.putIfAbsent("JVM archive candidate", path)
-                    }
-                    if (ext in formats) paths.add(path)
+                    val engineMarker = engines.add(path)
+                    if (engineMarker || ext in formats) paths.add(path)
                 }
             }
         } catch (e: java.util.concurrent.CancellationException) { throw e }
@@ -89,6 +80,7 @@ internal object GameAgent {
                 path in context -> 5
                 rank.containsMatchIn(path) -> 4
                 path.substringAfterLast('.').lowercase() in readable -> 2
+                EngineRegistry.hints(path).any { it.weight >= 3 } -> 2
                 else -> 1
             }
         }
@@ -164,8 +156,7 @@ internal object GameAgent {
                     "기본 목록 복원 · ${listed.size}개 · 아래 현재 목록만 사용"
                 }
                 "identify_engine" -> {
-                    val found = engines.entries.joinToString("; ") { "${it.key}: ${it.value}" }
-                    "경로 기반 후보(확정 아님): " + found.ifEmpty { "없음" } +
+                    "경로 기반 후보(확정 아님): " + engines.report() +
                         " · 기타 단서: " + hints.joinToString().ifEmpty { "없음" }
                 }
                 else -> {
@@ -174,11 +165,13 @@ internal object GameAgent {
                     if (call.tool == "inspect_archive_metadata") {
                         require(ext in archives)
                         ArchiveEvidence.inspect(root, path)
+                    } else if (call.tool == "identify_asset_format") {
+                        EngineRegistry.inspect(root, path, ::checkpoint)
                     } else if (call.tool == "inspect_engine_asset") {
                         require(ext in setOf("locres", "bundle", "assets", "unity3d"))
                         EngineAssetScan.inspect(root, path, ::checkpoint)
                     } else if (call.tool == "inspect_archive_languages") {
-                        require(ext in setOf("zip", "jar"))
+                        require(ext in zipArchives)
                         ArchiveLanguageScan.inspect(root, path, ::checkpoint).describe()
                     } else {
                         val file = GamePatchStore.source(root, path)
