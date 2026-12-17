@@ -1,0 +1,140 @@
+package com.droiddeck.launcher.ui
+
+import android.app.AlertDialog
+import android.content.Context
+import android.net.Uri
+import android.text.InputType
+import android.view.View
+import android.view.WindowManager
+import android.widget.EditText
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.foundation.layout.*
+import androidx.compose.material3.*
+import androidx.compose.runtime.*
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.unit.dp
+import com.droiddeck.launcher.update.DeviceKey
+import com.droiddeck.launcher.update.PreviewSource
+import com.droiddeck.launcher.update.UpdateWatch
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
+
+private fun passwordDialog(context: Context, accept: (CharArray) -> Unit): AlertDialog {
+    val field = EditText(context).apply {
+        inputType = InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_VARIATION_PASSWORD
+        importantForAutofill = View.IMPORTANT_FOR_AUTOFILL_NO_EXCLUDE_DESCENDANTS
+        imeOptions = android.view.inputmethod.EditorInfo.IME_FLAG_NO_PERSONALIZED_LEARNING
+        isSaveEnabled = false
+        setSingleLine()
+        hint = "기존 P12 암호"
+    }
+    return AlertDialog.Builder(context)
+        .setTitle("개인 서명키 등록")
+        .setMessage("기존 droiddeck-ai 인증서를 확인하고 Android Keystore에 등록합니다. 암호와 원본 파일은 앱에 저장하지 않습니다. Termux 원본은 계속 보관하세요.")
+        .setView(field)
+        .setNegativeButton("취소",null)
+        .setPositiveButton("등록") { _, _ ->
+            val password = CharArray(field.length())
+            field.text.getChars(0,password.size,password,0)
+            field.text.clear()
+            accept(password)
+        }.create().also {
+            it.window?.addFlags(WindowManager.LayoutParams.FLAG_SECURE)
+            it.setOnDismissListener { field.text.clear() }
+            it.show()
+        }
+}
+
+@Composable
+internal fun DeviceUpdatePanel(u: UpdatesState, actions: UpdatesActions, running: Boolean) {
+    val context = LocalContext.current
+    val scope = rememberCoroutineScope()
+    var registered by remember { mutableStateOf(false) }
+    var busy by remember { mutableStateOf(false) }
+    var message by remember { mutableStateOf("") }
+    var candidate by remember { mutableStateOf<PreviewSource.Offer?>(null) }
+    var dialog by remember { mutableStateOf<AlertDialog?>(null) }
+    DisposableEffect(Unit) { onDispose { dialog?.dismiss() } }
+    fun refresh() {
+        if (busy) return
+        busy = true
+        candidate = null
+        message = "GitHub의 Preview 검사 결과를 확인하고 있어요."
+        scope.launch {
+            try {
+                candidate = withContext(Dispatchers.IO) { PreviewSource.latest() }
+                message = if (candidate == null) "더 높은 버전의 Preview가 없습니다." else ""
+            } catch (_: Exception) {
+                message = "Preview 확인 실패 · 빌드 진행 상태와 GitHub 연결을 확인하세요."
+            } finally { busy = false }
+        }
+    }
+    LaunchedEffect(Unit) {
+        registered = withContext(Dispatchers.IO) { runCatching { DeviceKey.present() }.getOrDefault(false) }
+        if (registered && !running && UpdateWatch.automatic(context)) refresh()
+    }
+    val keyPicker = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri: Uri? ->
+        if (uri != null) dialog = passwordDialog(context) { password ->
+            busy = true
+            scope.launch {
+                try {
+                    withContext(Dispatchers.IO) { DeviceKey.register(context,uri,password) }
+                    registered = true
+                    message = "기기 등록 완료 · 다음 업데이트부터 화면 잠금 또는 지문으로 서명하세요."
+                } catch (_: Exception) {
+                    message = "등록 실패 · 기존 P12 파일, 인증서, 암호와 기기 화면 잠금을 확인하세요."
+                } finally {
+                    password.fill('\u0000')
+                    busy = false
+                }
+            }
+        }
+    }
+    val zipPicker = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
+        val offer = candidate
+        if (uri != null && offer != null) actions.onLocalPreview(offer.artifact,uri)
+    }
+    val enabled = !running && !busy && u.stage == null
+    Column(Modifier.fillMaxWidth().padding(vertical=12.dp),verticalArrangement=Arrangement.spacedBy(6.dp)) {
+        Text("이 기기에서 업데이트 서명",style=MaterialTheme.typography.titleMedium)
+        if (!registered) {
+            Text("Termux 홈에서 DroidDeck-AI-release.p12를 한 번 선택하세요. 등록하면 이 앱에서 기기 인증 후 키를 사용할 수 있습니다. Preview 알림은 자동 확인 설정을 따릅니다.")
+            Button(enabled=enabled,onClick={ keyPicker.launch(arrayOf("*/*")) }) { Text("기존 개인키 등록") }
+        } else {
+            Text("개인키 등록됨 · Android Keystore",color=MaterialTheme.colorScheme.primary)
+            Button(enabled=enabled,onClick={ refresh() }) { Text("Preview 확인") }
+            candidate?.let { offer ->
+                Text("Preview ${offer.code} · ${offer.size / 1048576} MiB · ${offer.sha.take(10)}")
+                Text("네 검사 통과 · 공개 ZIP은 nightly.link를 통해 받습니다. GitHub의 SHA-256과 대조한 후 기기 인증을 요청합니다.")
+                Button(enabled=enabled,onClick={ actions.onLocalPreview(offer.artifact,null) }) {
+                    Text("다운로드하고 서명")
+                }
+                TextButton(enabled=enabled,onClick={ zipPicker.launch(arrayOf("*/*")) }) {
+                    Text("직접 받은 ZIP 선택 · 빌드 ${offer.run}")
+                }
+            }
+            TextButton(enabled=enabled,onClick={
+                dialog = AlertDialog.Builder(context).setTitle("기기 등록을 해제할까요?")
+                    .setMessage("앱의 키만 삭제합니다. 다시 등록하려면 Termux 원본과 암호가 필요합니다.")
+                    .setNegativeButton("취소",null).setPositiveButton("등록 해제") { _, _ ->
+                        busy = true
+                        scope.launch {
+                            try {
+                                withContext(Dispatchers.IO) { DeviceKey.forget() }
+                                registered = false
+                                candidate = null
+                                message = "기기 등록을 해제했습니다."
+                            } catch (_: Exception) { message = "등록 해제 실패" }
+                            finally { busy = false }
+                        }
+                    }.show()
+            }) { Text("기기 등록 해제") }
+        }
+        if (busy) LinearProgressIndicator(Modifier.fillMaxWidth())
+        if (message.isNotBlank()) Text(message)
+        u.stage?.let { Text(it + if (u.percent >= 0) " ${u.percent}%" else "") }
+    }
+}

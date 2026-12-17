@@ -794,6 +794,7 @@ jobs:
           (cd "$(dirname "$APK")" && sha256sum "$(basename "$APK")" > apk.sha256)
           python3 tools/offline-ai/bundle.py "$APK" "$AAPT"
           APKSIGNER=$(find "$ANDROID_HOME/build-tools" -name apksigner | sort -V | tail -1)
+          bash tools/offline-ai/test-device-apk.sh "$APK" "$APKSIGNER"
           "$APKSIGNER" verify --min-sdk-version 21 --verbose --print-certs "$APK" | tee /tmp/sig.txt
           unzip -l "$APK" | grep -qE 'META-INF/.*\.(SF|RSA|DSA)$' \
             || { echo "::error::apk carries no JAR signature files"; exit 1; }

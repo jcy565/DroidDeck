@@ -1,5 +1,7 @@
 package com.droiddeck.launcher
 
+import com.droiddeck.launcher.update.DeviceKey
+import com.droiddeck.launcher.update.PreviewSource
 import android.app.Activity
 import android.content.BroadcastReceiver
 import android.content.Context
@@ -30,7 +32,7 @@ internal class UpdatesMenu(private val activity: Activity, private val ui: Handl
     var percent by mutableIntStateOf(-1)
     var askPermission by mutableStateOf(false)
     private var pending: AppUpdates.Release? = null
-    private data class SaveStateWarning(val file: File, val commit: String, val slots: Set<String>)
+    private data class SaveStateWarning(val file: File, val commit: String, val slots: Set<String>, val signed: PreviewSource.Signed?)
     private var saveStateWarning by mutableStateOf<SaveStateWarning?>(null)
     private var lastCheck = 0L
     private var request = 0
@@ -40,6 +42,7 @@ internal class UpdatesMenu(private val activity: Activity, private val ui: Handl
         saveStatesAtRisk = saveStateWarning?.slots?.size ?: 0)
 
     fun actions() = UpdatesActions(
+        onLocalPreview = ::localPreview,
         onCheck = { check(force = true) },
         onFollow = ::choose,
         onInstall = ::install,
@@ -52,10 +55,10 @@ internal class UpdatesMenu(private val activity: Activity, private val ui: Handl
         onConfirmSaveStateLoss = {
             saveStateWarning?.let { warning ->
                 saveStateWarning = null
-                installDownloaded(warning.file, warning.commit, warning.slots)
+                installDownloaded(warning.file, warning.commit, warning.slots, warning.signed)
             }
         },
-        onDismissSaveStateWarning = { saveStateWarning = null },
+        onDismissSaveStateWarning = { saveStateWarning?.signed?.file?.delete(); saveStateWarning = null },
         onSeen = { r -> UpdateWatch.seen(activity, r) },
     )
 
@@ -126,6 +129,70 @@ internal class UpdatesMenu(private val activity: Activity, private val ui: Handl
         }, "app-update-download").start()
     }
 
+    private var auth: android.os.CancellationSignal? = null
+    @Volatile private var closed = false
+
+    private fun localPreview(artifact: Long, uri: android.net.Uri?) {
+        if (closed || stage != null || saveStateWarning != null || sessionBlocksInstall()) return
+        if (!SelfInstaller.canInstall(activity)) { askPermission = true; return }
+        error = null
+        session = -1
+        stage = "GitHub 빌드 검증 중"
+        percent = -1
+        Thread({
+            runCatching {
+                val offer = requireNotNull(PreviewSource.latest())
+                require(offer.artifact == artifact)
+                PreviewSource.prepare(activity, offer, uri) { pct ->
+                    check(!closed)
+                    ui.post { percent = pct; stage = if (pct == 100) "APK 무결성 검사 중" else "Preview 가져오는 중" }
+                }
+            }.onSuccess { ready ->
+                ui.post {
+                    if (closed || activity.isFinishing || activity.isDestroyed || sessionBlocksInstall()) {
+                        ready.input.delete()
+                        return@post
+                    }
+                    stage = "기기 인증 대기"
+                    percent = -1
+                    val signal = android.os.CancellationSignal()
+                    auth = signal
+                    runCatching {
+                        DeviceKey.authenticate(activity, signal) { approved ->
+                            auth = null
+                            if (!approved || closed || sessionBlocksInstall()) {
+                                ready.input.delete()
+                                stage = null
+                                error = "서명을 취소했습니다."
+                            } else {
+                                stage = "기기에서 서명 및 재검증 중"
+                                Thread({
+                                    runCatching { PreviewSource.sign(activity,ready) }
+                                        .onSuccess { signed -> ui.post {
+                                            if (closed) signed.file.delete()
+                                            else installDownloaded(signed.file,ready.offer.sha,signed = signed)
+                                        } }
+                                        .onFailure { ui.post {
+                                            stage = null
+                                            error = "서명 또는 검증 실패 · 잠금 설정과 등록한 키를 확인하세요."
+                                        } }
+                                }, "ai-local-sign").start()
+                            }
+                        }
+                    }.onFailure {
+                        ready.input.delete()
+                        auth = null
+                        stage = null
+                        error = "기기 인증을 시작할 수 없습니다."
+                    }
+                }
+            }.onFailure { e -> ui.post {
+                stage = null
+                error = "Preview 확인 실패 (${e.javaClass.simpleName}) · 저장 공간과 네트워크를 확인하거나 같은 빌드의 ZIP을 선택하세요."
+            } }
+        }, "ai-preview-fetch").start()
+    }
+
     private fun sessionBlocksInstall(): Boolean {
         if (!SessionState.running && !SessionState.savingSnapshot) return false
         stage = null
@@ -133,20 +200,25 @@ internal class UpdatesMenu(private val activity: Activity, private val ui: Handl
         return true
     }
 
-    private fun installDownloaded(file: File, commit: String, confirmedSlots: Set<String> = emptySet()) {
+    private fun installDownloaded(file: File, commit: String, confirmedSlots: Set<String> = emptySet(), signed: PreviewSource.Signed? = null) {
         if (activity.isFinishing || activity.isDestroyed || sessionBlocksInstall()) return
         val slots = AppUpdates.saveStatesNeedingConfirmation(commit, confirmedSlots) {
             SessionSnapshots.all(activity).map { it.id }.toSet()
         }
         if (slots.isNotEmpty()) {
             stage = null
-            saveStateWarning = SaveStateWarning(file, commit, slots)
+            saveStateWarning = SaveStateWarning(file, commit, slots, signed)
             return
         }
         stage = activity.getString(R.string.upd_stage_installing)
         percent = -1
         Thread({
-            runCatching { SelfInstaller.install(activity, file) { id -> session = id } }
+            runCatching {
+                if (signed == null) SelfInstaller.install(activity, file) { id -> session = id }
+                else try {
+                    SelfInstaller.installSigned(activity,signed) { id -> session = id }
+                } finally { signed.file.delete() }
+            }
                 .onFailure { e -> ui.post { stage = null; error = e.message ?: activity.getString(R.string.upd_failed) } }
         }, "app-update-install").start()
     }
@@ -173,6 +245,7 @@ internal class UpdatesMenu(private val activity: Activity, private val ui: Handl
     }
 
     fun start() {
+        closed = false
         catalog = AppUpdates.cached(activity)
         follow = AppUpdates.follow(activity, catalog)
         UpdateWatch.sync(activity, follow)
@@ -182,6 +255,8 @@ internal class UpdatesMenu(private val activity: Activity, private val ui: Handl
     }
 
     fun unregister() {
+        closed = true
+        auth?.cancel()
         runCatching { activity.unregisterReceiver(receiver) }
     }
 }

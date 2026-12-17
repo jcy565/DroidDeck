@@ -92,6 +92,10 @@ object SelfInstaller {
         if (!apk.signerSha256.equals(BuildConfig.RELEASE_SIGNER, ignoreCase = true)) {
             throw IOException(context.getString(R.string.selfinst_metadata_signer))
         }
+        validateLocal(context,file,apk.versionCode,BuildConfig.RELEASE_SIGNER)
+    }
+
+    internal fun validateLocal(context: Context, file: File, version: Int, pin: String) {
         @Suppress("DEPRECATION")
         val flags = if (Build.VERSION.SDK_INT >= 28) {
             PackageManager.GET_SIGNING_CERTIFICATES or PackageManager.GET_SIGNATURES
@@ -105,8 +109,8 @@ object SelfInstaller {
         }
         @Suppress("DEPRECATION")
         val code = if (Build.VERSION.SDK_INT >= 28) info.longVersionCode else info.versionCode.toLong()
-        if (code != apk.versionCode.toLong()) {
-            throw IOException(context.getString(R.string.selfinst_version_mismatch, code, apk.versionCode))
+        if (code != version.toLong()) {
+            throw IOException(context.getString(R.string.selfinst_version_mismatch, code, version))
         }
         if (code <= BuildConfig.VERSION_CODE.toLong()) {
             throw IOException(context.getString(R.string.selfinst_downgrade, code, BuildConfig.VERSION_CODE))
@@ -114,7 +118,7 @@ object SelfInstaller {
 
         val digests = archiveSignerDigests(info)
         if (digests.isEmpty()) throw IOException(context.getString(R.string.selfinst_no_signing))
-        if (!AppUpdates.validSigner(BuildConfig.RELEASE_SIGNER, digests)) {
+        if (!AppUpdates.validSigner(pin, digests)) {
             throw IOException(context.getString(R.string.selfinst_wrong_signer))
         }
     }
@@ -128,9 +132,22 @@ object SelfInstaller {
     }
 
     fun install(context: Context, apk: File, packageName: String = context.packageName, action: String = ACTION_STATUS,
-                onSession: (Int) -> Unit = {}) {
+                onSession: (Int) -> Unit = {}) =
+        installChecked(context,apk,packageName,action,null,onSession)
+
+    internal fun installSigned(context: Context, signed: PreviewSource.Signed, onSession: (Int) -> Unit) =
+        installChecked(context,signed.file,context.packageName,ACTION_STATUS,signed,onSession)
+
+    private fun installChecked(context: Context, apk: File, packageName: String, action: String,
+                               signed: PreviewSource.Signed?, onSession: (Int) -> Unit) {
         val self = packageName == context.packageName
-        val expected = if (self) {
+        val expected = if (signed != null) {
+            require(self && signed.file == apk)
+            DeviceKey.requireOwner(context)
+            validateLocal(context,apk,signed.code,BuildConfig.RELEASE_SIGNER)
+            DeviceApk.verify(apk,BuildConfig.RELEASE_SIGNER)
+            signed.digest
+        } else if (self) {
             val catalog = requireNotNull(AppUpdates.cached(context))
             val metadata = requireNotNull((catalog.stable ?: catalog.preview)?.apk)
             require(metadata.name == apk.name && metadata.size == apk.length())

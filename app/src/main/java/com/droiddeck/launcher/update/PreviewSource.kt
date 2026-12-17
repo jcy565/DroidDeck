@@ -1,0 +1,189 @@
+package com.droiddeck.launcher.update
+
+import android.content.Context
+import android.net.Uri
+import com.droiddeck.launcher.BuildConfig
+import com.droiddeck.launcher.core.Hashes
+import com.droiddeck.launcher.files.AiGameGate
+import java.io.File
+import java.io.InputStream
+import java.net.HttpURLConnection
+import java.net.URL
+import java.util.zip.ZipFile
+import org.json.JSONObject
+
+internal object PreviewSource {
+    const val repo = "jcy565/DroidDeck"
+    const val branch = "ai-quality-apk-check"
+    private const val api = "https://api.github.com/repos/$repo/"
+    private const val limit = 536870912L
+    data class Offer(val sha: String, val run: Long, val suite: Long, val artifact: Long,
+                     val code: Int, val size: Long, val digest: String)
+    data class Ready(val input: File, val offer: Offer, val hash: String)
+    data class Signed(val file: File, val code: Int, val digest: String)
+
+    fun allowed(url: URL): Boolean {
+        val host = url.host
+        return url.protocol == "https" && url.port in listOf(-1,443) && url.userInfo == null &&
+            (host in setOf("nightly.link","objects.githubusercontent.com","release-assets.githubusercontent.com") ||
+             host.endsWith(".blob.core.windows.net") || host.endsWith(".actions.githubusercontent.com"))
+    }
+
+    private fun <T> request(source: String, json: Boolean, read: (InputStream) -> T): T {
+        var url = URL(source)
+        repeat(5) {
+            check(if (json) url.toString().startsWith(api) else allowed(url))
+            val c = AiGameGate.track(url.openConnection() as HttpURLConnection)
+            try {
+                c.instanceFollowRedirects = false
+                c.connectTimeout = 15000
+                c.readTimeout = 45000
+                c.useCaches = false
+                c.setRequestProperty("User-Agent","DroidDeck-AI")
+                c.setRequestProperty("Accept-Encoding","identity")
+                if (c.responseCode in listOf(301,302,303,307,308) && !json) {
+                    url = URL(url,requireNotNull(c.getHeaderField("Location")))
+                } else {
+                    check(c.responseCode == 200) { "HTTP ${c.responseCode}" }
+                    return c.inputStream.use(read)
+                }
+            } finally {
+                c.disconnect()
+                AiGameGate.release(c)
+            }
+        }
+        error("다운로드 경로 확인 실패")
+    }
+
+    private fun json(path: String) = request(api + path,true) { input ->
+        val bytes = ByteArray(524289)
+        var n = 0
+        while (n < bytes.size) {
+            val count = input.read(bytes,n,bytes.size-n)
+            if (count <= 0) break
+            n += count
+        }
+        require(n in 1..524288)
+        JSONObject(String(bytes,0,n,Charsets.UTF_8))
+    }
+
+    fun checkRun(r: JSONObject, workflow: String, sha: String?) {
+        require(r.getString("head_branch") == branch && r.getString("event") == "push" &&
+            r.getString("path") == ".github/workflows/$workflow" &&
+            r.getJSONObject("head_repository").getString("full_name") == repo &&
+            r.getString("head_sha").matches(Regex("[a-f0-9]{40}")) &&
+            (sha == null || r.getString("head_sha") == sha))
+        check(r.optString("conclusion") == "success" && r.getString("status") == "completed") {
+            "$workflow 검사가 통과하지 않았습니다."
+        }
+    }
+
+    fun latest(): Offer? = AiGameGate.work {
+        fun run(name: String, sha: String? = null): JSONObject {
+            val filter = if (sha == null) "" else "&head_sha=$sha"
+            val rows = json("actions/workflows/$name/runs?branch=$branch&event=push&per_page=1$filter")
+                .getJSONArray("workflow_runs")
+            check(rows.length() == 1) { "$name 검사 결과 없음" }
+            return rows.getJSONObject(0).also { checkRun(it,name,sha) }
+        }
+        val build = run("build.yml")
+        val sha = build.getString("head_sha")
+        val encoded = json("contents/tools/offline-ai/version-code?ref=$sha").getString("content")
+        val code = String(java.util.Base64.getMimeDecoder().decode(encoded),Charsets.UTF_8).trim().toInt()
+        require(code in 23..2100000000)
+        if (code <= BuildConfig.VERSION_CODE) return@work null
+        val comparison = json("compare/$sha...$branch?per_page=1")
+        require(comparison.getString("status") in setOf("ahead","identical"))
+        for (name in listOf("unit-tests.yml","ai-native-check.yml","ai-model-smoke.yml")) run(name,sha)
+        val id = build.getLong("id")
+        val items = json("actions/runs/$id/artifacts").getJSONArray("artifacts")
+        val artifact = (0 until items.length()).map { items.getJSONObject(it) }.single {
+            it.getString("name") == "droiddeck-apk" && !it.getBoolean("expired")
+        }
+        val digest = artifact.getString("digest")
+        require(digest.matches(Regex("sha256:[a-f0-9]{64}")))
+        Offer(sha,id,build.getLong("check_suite_id"),artifact.getLong("id"),code,
+            artifact.getLong("size_in_bytes"),digest.substringAfter(':')).also {
+            require(it.size in 1..limit && it.run > 0 && it.suite > 0 && it.artifact > 0)
+        }
+    }
+
+    fun validate(info: JSONObject, o: Offer, hash: String, pin: String, installed: Int) {
+        require(o.code > installed && o.code <= 2100000000 &&
+            info.getLong("versionCode") == o.code.toLong() && info.getString("commit") == o.sha &&
+            info.getString("run") == o.run.toString() && info.getString("signer") == pin &&
+            info.getString("package") == "com.droiddeck.launcher.ai" &&
+            info.getString("status") == "awaiting-local-signature" && info.getString("sha256") == hash)
+    }
+
+    private fun copy(input: InputStream, file: File, length: Long, progress: (Int) -> Unit) {
+        require(length in 1..limit)
+        file.outputStream().use { out ->
+            val buf = ByteArray(65536)
+            var total = 0L
+            var shown = -1
+            while (true) {
+                AiGameGate.check()
+                val n = input.read(buf)
+                if (n < 0) break
+                total += n
+                require(total <= length)
+                out.write(buf,0,n)
+                val pct = (total * 100 / length).toInt()
+                if (pct != shown) { progress(pct); shown = pct }
+            }
+            require(total == length)
+            out.fd.sync()
+        }
+    }
+
+    fun prepare(context: Context, offer: Offer, uri: Uri?, progress: (Int) -> Unit): Ready = AiGameGate.work {
+        DeviceKey.requireOwner(context)
+        val dir = File(context.cacheDir,"ai-local-update").apply { mkdirs() }
+        check(dir.usableSpace > offer.size * 4 + 33554432) { "저장 공간 부족" }
+        dir.listFiles()?.filter { it.lastModified() < System.currentTimeMillis()-86400000L }?.forEach { it.delete() }
+        val archive = File.createTempFile("ci-", ".zip",dir)
+        val input = File.createTempFile("input-", ".apk",dir)
+        try {
+            if (uri != null) {
+                require(uri.scheme == "content")
+                requireNotNull(context.contentResolver.openInputStream(uri)).use { copy(it,archive,offer.size,progress) }
+            } else {
+                request("https://nightly.link/$repo/suites/${offer.suite}/artifacts/${offer.artifact}",false) {
+                    copy(it,archive,offer.size,progress)
+                }
+            }
+            require(Hashes.sha256(archive) == offer.digest) { "GitHub ZIP 해시 불일치" }
+            ZipFile(archive).use { zip ->
+                require(zip.size() in 2..32)
+                val apk = requireNotNull(zip.getEntry("app-release.apk"))
+                val meta = requireNotNull(zip.getEntry("build-info.json"))
+                require(meta.size in 1..16384L && apk.size in 1..limit)
+                val info = JSONObject(zip.getInputStream(meta).bufferedReader().use { it.readText() })
+                zip.getInputStream(apk).use { copy(it,input,apk.size) {} }
+                val hash = Hashes.sha256(input)
+                validate(info,offer,hash,BuildConfig.RELEASE_SIGNER,BuildConfig.VERSION_CODE)
+                SelfInstaller.validateLocal(context,input,offer.code,DeviceApk.CI)
+                DeviceApk.verify(input,DeviceApk.CI)
+                Ready(input,offer,hash)
+            }
+        } catch (e: Throwable) {
+            input.delete()
+            throw e
+        } finally { archive.delete() }
+    }
+
+    fun sign(context: Context, ready: Ready): Signed = AiGameGate.work {
+        DeviceKey.requireOwner(context)
+        require(Hashes.sha256(ready.input) == ready.hash)
+        val output = File.createTempFile("signed-", ".apk",ready.input.parentFile)
+        try {
+            DeviceApk.sign(ready.input,output,DeviceKey.entry(),BuildConfig.RELEASE_SIGNER)
+            SelfInstaller.validateLocal(context,output,ready.offer.code,BuildConfig.RELEASE_SIGNER)
+            Signed(output,ready.offer.code,Hashes.sha256(output))
+        } catch (e: Throwable) {
+            output.delete()
+            throw e
+        } finally { ready.input.delete() }
+    }
+}

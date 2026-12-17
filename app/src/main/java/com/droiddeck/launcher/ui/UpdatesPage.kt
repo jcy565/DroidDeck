@@ -106,6 +106,7 @@ class UpdatesActions(
     val onConfirmSaveStateLoss: () -> Unit = {},
     val onDismissSaveStateWarning: () -> Unit = {},
     val onSeen: (Release) -> Unit = {},
+    val onLocalPreview: (Long, android.net.Uri?) -> Unit = { _, _ -> },
 )
 
 @OptIn(androidx.compose.foundation.ExperimentalFoundationApi::class)
@@ -125,15 +126,18 @@ internal fun UpdatesPage(s: FrontEndState, a: FrontEndActions, modifier: Modifie
             val installed: @Composable () -> Unit = {
                 SectionLabel(stringResource(R.string.upd_installed_label))
                 InstalledCard(s, u, me)
+                if (me.updatable && android.os.Build.VERSION.SDK_INT >= 30) {
+                    DeviceUpdatePanel(u, ua, s.sessionRunning)
+                }
                 CheckRow(u, ua)
                 var automatic by remember { mutableStateOf(UpdateWatch.automatic(context)) }
                 ToggleRow(host, "ai-auto-check", "AI 앱 업데이트 자동 확인",
-                    "서명된 버전만 확인합니다. 설치하려면 별도 승인이 필요합니다.", automatic) {
+                    "서명 카탈로그와 등록한 기기의 Preview를 확인합니다. 설치는 별도 승인합니다.", automatic) {
                     automatic = !automatic
                     UpdateWatch.setAutomatic(context, automatic, u.follow)
                 }
                 if (!me.updatable) Text("현재 설치본의 서명으로는 자체 업데이트가 불가능합니다. 개인 서명본을 확인하세요.")
-                if (u.catalog == null) Text("검증된 AI 카탈로그가 없습니다. 서명 대기 빌드는 설치할 수 없습니다.")
+                if (u.catalog == null) Text("게시된 개인 서명 카탈로그가 없습니다. 기기 서명 Preview는 위에서 별도로 확인하세요.")
                 LabBuilds(s.sessionRunning, header = { SectionLabel(stringResource(R.string.lab_builds)) }, onRebuild = if (agentReady) { info ->
                     com.droiddeck.launcher.agent.AgentHost.send(context, context.getString(R.string.agent_rebuild_lab, info.label))
                     context.startActivity(android.content.Intent(context, com.droiddeck.launcher.FrontEndActivity::class.java)

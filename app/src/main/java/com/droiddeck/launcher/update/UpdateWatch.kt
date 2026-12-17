@@ -66,6 +66,16 @@ class UpdateWatch : JobService() {
 
         internal fun check(context: Context) {
             if (!automatic(context) || com.droiddeck.launcher.session.SessionState.running) return
+            if (AppUpdates.installed().updatable && runCatching { DeviceKey.present() }.getOrDefault(false)) {
+                runCatching { PreviewSource.latest() }.getOrNull()?.let { candidate ->
+                    val token = candidate.digest
+                    if (prefs(context).getString("local_seen",null) != token &&
+                        postText(context,"DroidDeck AI Preview ${candidate.code} · 기기 서명 가능")) {
+                        prefs(context).edit().putString("local_seen",token).apply()
+                    }
+                    return
+                }
+            }
             val catalog = AppUpdates.refresh(context)
             val follow = AppUpdates.follow(context, catalog)
             val release = AppUpdates.release(catalog, follow) ?: return
@@ -78,7 +88,10 @@ class UpdateWatch : JobService() {
             if (post(context, release)) seen(context, release)
         }
 
-        private fun post(context: Context, release: AppUpdates.Release): Boolean {
+        private fun post(context: Context, release: AppUpdates.Release): Boolean =
+            postText(context,"DroidDeck AI · ${release.version} (${release.versionCode})")
+
+        private fun postText(context: Context, text: String): Boolean {
             val manager = context.getSystemService(NotificationManager::class.java) ?: return false
             manager.createNotificationChannel(
                 NotificationChannel(CHANNEL_ID, context.getString(R.string.upd_watch_channel), NotificationManager.IMPORTANCE_DEFAULT),
@@ -92,7 +105,7 @@ class UpdateWatch : JobService() {
                     .addFlags(Intent.FLAG_ACTIVITY_SINGLE_TOP or Intent.FLAG_ACTIVITY_REORDER_TO_FRONT),
                 PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT,
             )
-            val text = "DroidDeck AI · ${release.version} (${release.versionCode})"
+
             val notification = Notification.Builder(context, CHANNEL_ID)
                 .setSmallIcon(R.drawable.ic_stat_session)
                 .setContentTitle("새 업데이트 확인")
