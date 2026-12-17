@@ -1,0 +1,7 @@
+# Ren'Py localization support
+
+Added restricted generated translation script parsing for existing tl/<language>/*.rpy and game/tl/<language>/*.rpy files. Supports simple old/new string pairs and generated dialogue lines with matching source comments; blank translation fields use the source text for review. AI translation proposals and existing patch review UI can use these entries. Normal game scripts are excluded from the write path; GamePatchStore verifies that the non-translation skeleton is unchanged before writing, retaining the existing backup/restore path.
+
+Unsupported statements, escaped quotes, multi-line strings, arbitrary Python, compiled RPYC, RPA extraction, generation of new translation blocks, and language activation are not implemented. Interpolated/formatted text is skipped or rejected. A restrictive subset of generated translation files is supported, not every Ren'Py script. Changes still require review.
+
+Validation: exact RenpyLanguage.kt and LanguageTable.kt Git blob hashes matched the local copies. Isolated Kotlin compile and eight checks passed with a reduced KoreanProperties harness: dialogue and menu discovery, filling blank translations, preserving untouched fields, normal script exclusion, statement rejection, non-text rewrite rejection, interpolation rejection and CRLF preservation. Repository JUnit tests added, including backup/restore; full Gradle and device/game tests not executed. No APK published.
