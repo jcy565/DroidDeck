@@ -413,7 +413,7 @@ jobs:
             upstream=$(git rev-parse HEAD^2)
             test "$GITHUB_REF_NAME" = "ai-upstream-${upstream:0:12}-${base:0:12}"
             test "$(git show -s --format=%P HEAD)" = "$base $upstream"
-            git fetch --no-tags origin ai-simple-rebuild
+            git fetch --no-tags origin ai-quality-apk-check
             git merge-base --is-ancestor "$base" FETCH_HEAD
             git fetch --no-tags https://github.com/Droid-Deck/DroidDeck.git refs/heads/main
             git merge-base --is-ancestor "$upstream" FETCH_HEAD
@@ -733,7 +733,6 @@ jobs:
         id: build
         env:
           DROIDDECK_BUILD_LABEL: ${{ steps.build-label.outputs.label }}
-          SGDB_API_KEY: ${{ secrets.SGDB_API_KEY }}
         run: |
           set -o pipefail
           python3 tools/powervr/fetch.py

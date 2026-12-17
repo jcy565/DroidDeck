@@ -18,6 +18,7 @@ internal fun AiModelPanel(sessionRunning: Boolean) {
     var installed by remember { mutableStateOf(HighQualityAiModel.tested(ctx, selected)) }
     var automatic by remember { mutableStateOf(prefs.getBoolean("automatic", true)) }
     var busy by remember { mutableStateOf(false) }
+    var downloadJob by remember { mutableStateOf<Job?>(null) }
     var message by remember { mutableStateOf("") }
     suspend fun update(checkOnly: Boolean) {
         if (busy || SessionState.running) return
@@ -52,7 +53,17 @@ internal fun AiModelPanel(sessionRunning: Boolean) {
             message = "${candidate.name} 다운로드 및 검증 중"
             val cleaned = withContext(Dispatchers.IO) {
                 AiGameGate.check(epoch)
-                HighQualityAiModel.download(ctx, candidate)
+                val owner = currentCoroutineContext()
+                val started = System.nanoTime()
+                var initial = -1
+                HighQualityAiModel.download(ctx, candidate) { pct ->
+                    owner.ensureActive()
+                    if (initial < 0) initial = pct
+                    val seconds = (System.nanoTime() - started).coerceAtLeast(1L) / 1e9
+                    val speed = (pct - initial) * candidate.size / 100.0 / seconds / 1048576
+                    message = "$pct% · ${(100 - pct) * candidate.size / 104857600L} MiB 남음 · %.1f MiB/s".format(speed)
+                }
+                owner.ensureActive()
                 AiGameGate.check(epoch)
                 val peakRss = OfflineAi.testCandidate(ctx, candidate)
                 AiGameGate.check(epoch)
@@ -69,11 +80,11 @@ internal fun AiModelPanel(sessionRunning: Boolean) {
             val peak = HighQualityAiModel.measuredPeak(ctx, candidate)
             message = "모델 시험 완료 · 최대 관측 RSS %.2f GB · 게임 실행 시 추론 중지".format(peak / 1_000_000_000.0) + if (cleaned) "" else " · 이전 모델 정리 실패"
         } catch (e: CancellationException) { message = "AI 모델 작업이 중단되었습니다."; throw e }
-        catch (_: Exception) { message = "모델 설치 또는 시험 실패. 메모리와 연결 상태를 확인하세요." }
+        catch (e: Exception) { message = e.message ?: "모델 설치 또는 시험 실패. 메모리와 연결 상태를 확인하세요." }
         finally { busy = false }
     }
     LaunchedEffect(automatic, sessionRunning) {
-        if (automatic && !sessionRunning) update(true)
+        if (automatic && !sessionRunning) { downloadJob = launch { update(true) } }
     }
     Column {
         Text("AI 모델 관리", style = MaterialTheme.typography.titleMedium)
@@ -82,10 +93,10 @@ internal fun AiModelPanel(sessionRunning: Boolean) {
         Text("저장 공간은 기기 여유 용량 기준 · 추론 프로세스 RSS 목표 6 GB 미만")
         Text("고성능 모델 자동 설치 및 업데이트 (비종량제 인터넷에서 AI 화면을 열 때)")
         Switch(automatic, { automatic = it; prefs.edit().putBoolean("automatic", it).apply() }, enabled = !busy && !sessionRunning)
-        TextButton(enabled = !busy && !sessionRunning, onClick = { scope.launch { update(false) } }) {
+        TextButton(enabled = !busy && !sessionRunning, onClick = { downloadJob = scope.launch { update(false) } }) {
             Text("고성능 모델 설치 / 업데이트 확인")
         }
-        if (busy) LinearProgressIndicator()
+        if (busy) { LinearProgressIndicator(); TextButton(onClick = { downloadJob?.cancel() }) { Text("일시중지") } }
         if (message.isNotBlank()) Text(message)
     }
 }

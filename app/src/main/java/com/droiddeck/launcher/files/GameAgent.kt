@@ -88,7 +88,7 @@ internal object GameAgent {
         var bad = false
         repeat(5) { turn ->
             checkpoint()
-            val raw = infer("$status\n$evidence\n${inventory.take(800)}\n${context.takeLast(600)}").trim()
+            val raw = infer("${context.take(120)}\n$status\n$evidence\n${inventory.take(800)}\n${context.takeLast(440)}").trim()
             checkpoint()
             if (!raw.startsWith("{") && !raw.startsWith("```") && !raw.contains("\"tool\""))
                 return Result(raw.ifBlank { "빈 응답입니다. 다시 시도하세요." })

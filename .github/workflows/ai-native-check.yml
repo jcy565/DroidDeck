@@ -3,12 +3,9 @@ on:
   workflow_dispatch:
   push:
     branches: [ai-simple-rebuild, ai-quality-first-models, ai-quality-apk-check]
-    paths:
-      - "app/src/main/java/com/droiddeck/launcher/files/**"
-      - "tools/offline-ai/**"
-      - 'app/src/main/cpp/offline-ai/**'
-      - 'tools/offline-ai/**'
-      - '.github/workflows/ai-native-check.yml'
+    paths-ignore:
+      - "**/*.md"
+      - "docs/**"
 permissions:
   contents: read
 concurrency:

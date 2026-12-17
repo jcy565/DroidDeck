@@ -67,7 +67,7 @@ internal fun KoreanPatchDialog(root: File, path: String, close: () -> Unit) {
     suspend fun refresh() {
         val text = withContext(Dispatchers.IO) { LocalGameAdvisor.decode(GamePatchStore.readTarget(GamePatchStore.source(root, path))) }
         source = text
-        entries = KoreanProperties.parse(text)
+        entries = LanguageTable.parse(path, text)
         backup = withContext(Dispatchers.IO) { GamePatchStore.findMatchingBackup(root, path, backups) }
         if (entries.isNotEmpty()) edit(0)
     }
@@ -232,14 +232,14 @@ internal fun KoreanPatchDialog(root: File, path: String, close: () -> Unit) {
                 TextButton(enabled = !busy && !dirty, onClick = { import.launch(arrayOf("*/*")) }) { Text("패치 가져오기") }
                 TextButton(enabled = !busy && !dirty && completed > 0, onClick = { export.launch("translation.ddko") }) { Text("패치 내보내기") }
                 TextButton(enabled = !busy && !dirty && completed > 0, onClick = { act {
-                    preview = KoreanProperties.render(source, project)
+                    preview = LanguageTable.render(source, project)
                     message = "원문이 일치하는 번역 ${completed}개를 적용합니다. 예시: " +
                         entries.first { project.rows[it.key]?.fingerprint == KoreanProperties.digest(it.source) }.let { it.source + " → " + project.rows.getValue(it.key).value } +
                         "\n게임 내 한글 폰트 표시는 미검증입니다."
                 } }) { Text("설치 미리보기") }
                 preview?.takeIf { it != source }?.let { proposed ->
                     TextButton(enabled = !busy, onClick = { act {
-                        withContext(Dispatchers.IO) { stopped(); GamePatchStore.apply(root, path, source.toByteArray(), proposed.toByteArray(), backups) }
+                        withContext(Dispatchers.IO) { synchronized(SessionState.startLock) { stopped(); GamePatchStore.apply(root, path, source.toByteArray(), proposed.toByteArray(), backups) } }
                         refresh()
                         message = "패치를 적용했습니다. 게임에서 표시를 확인하세요."
                     } }) { Text("백업 후 설치") }
@@ -247,7 +247,7 @@ internal fun KoreanPatchDialog(root: File, path: String, close: () -> Unit) {
             }
             backup?.let { saved ->
                 TextButton(enabled = !busy, onClick = { act {
-                    withContext(Dispatchers.IO) { stopped(); GamePatchStore.restore(root, saved, path) }
+                    withContext(Dispatchers.IO) { synchronized(SessionState.startLock) { stopped(); GamePatchStore.restore(root, saved, path) } }
                     refresh()
                     message = "원본으로 복원했습니다."
                 } }) { Text("패치 제거 · 원본 복원") }

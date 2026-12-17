@@ -10,7 +10,8 @@ import android.os.Build
 import android.provider.Settings
 import com.droiddeck.launcher.BuildConfig
 import com.droiddeck.launcher.R
-import com.droiddeck.launcher.core.Downloader
+import com.droiddeck.launcher.files.AiGameGate
+import com.droiddeck.launcher.session.SessionState
 import com.droiddeck.launcher.core.FileUtils
 import com.droiddeck.launcher.core.Hashes
 import java.io.File
@@ -26,21 +27,47 @@ object SelfInstaller {
     fun permissionIntent(context: Context): Intent =
         Intent(Settings.ACTION_MANAGE_UNKNOWN_APP_SOURCES, Uri.parse("package:${context.packageName}"))
 
-    fun download(context: Context, apk: AppUpdates.Apk, progress: (Int) -> Unit): File {
+    @Synchronized
+    fun download(context: Context, apk: AppUpdates.Apk, progress: (Int) -> Unit): File =
+        AiGameGate.work { fetch(context, apk, progress) }
+
+    private fun fetch(context: Context, apk: AppUpdates.Apk, progress: (Int) -> Unit): File {
         if (!AppUpdates.validAsset(apk.name, apk.url) ||
             !AppUpdates.validSigner(BuildConfig.RELEASE_SIGNER, listOf(apk.signerSha256)) ||
             apk.packageName != context.packageName || apk.size <= 0 ||
             !Regex("^[0-9a-fA-F]{64}$").matches(apk.sha256) ||
-            apk.versionCode < BuildConfig.VERSION_CODE) {
+            apk.versionCode <= BuildConfig.VERSION_CODE || apk.size > 536870912L) {
             throw IOException(context.getString(R.string.selfinst_metadata_signer))
         }
         val dir = File(context.cacheDir, "updates")
         dir.listFiles()?.forEach { if (it.name != apk.name) FileUtils.delete(it) }
         dir.mkdirs()
-        val target = File(dir, apk.name)
-        val ok = Downloader.downloadFile(apk.url, target, true, apk.sha256) { f -> progress(if (f < 0) -1 else (f * 100).toInt()) }
-        if (!ok) throw IOException(context.getString(R.string.selfinst_download_failed))
+        check(dir.usableSpace > apk.size + 16777216L) { "저장 공간 부족" }
+        val target = File.createTempFile("update-", ".apk", dir)
         try {
+            val connection = AiRelease.open(apk.url)
+            try {
+                if (connection.responseCode != 200) throw IOException("HTTP ${connection.responseCode}")
+                connection.inputStream.use { input ->
+                    target.outputStream().use { output ->
+                        var size = 0L
+                        val buf = ByteArray(65536)
+                        while (true) {
+                            AiGameGate.check()
+                            val n = input.read(buf)
+                            if (n < 0) break
+                            size += n
+                            require(size <= apk.size) { "APK 크기 초과" }
+                            output.write(buf, 0, n)
+                            progress((100 * size / apk.size).toInt())
+                        }
+                        output.fd.sync()
+                    }
+                }
+            } finally {
+                connection.disconnect()
+                AiGameGate.release(connection)
+            }
             if (apk.size > 0 && target.length() != apk.size) {
                 throw IOException(context.getString(R.string.selfinst_size_mismatch))
             }
@@ -48,11 +75,14 @@ object SelfInstaller {
                 throw IOException(context.getString(R.string.selfinst_checksum_mismatch))
             }
             validateDownloaded(context, target, apk)
+            val ready = File(dir, apk.name)
+            java.nio.file.Files.move(target.toPath(), ready.toPath(),
+                java.nio.file.StandardCopyOption.ATOMIC_MOVE, java.nio.file.StandardCopyOption.REPLACE_EXISTING)
+            return ready
         } catch (e: Exception) {
             FileUtils.delete(target)
             throw e
         }
-        return target
     }
 
     private fun validateDownloaded(context: Context, file: File, apk: AppUpdates.Apk) {
@@ -78,7 +108,7 @@ object SelfInstaller {
         if (code != apk.versionCode.toLong()) {
             throw IOException(context.getString(R.string.selfinst_version_mismatch, code, apk.versionCode))
         }
-        if (code < BuildConfig.VERSION_CODE.toLong()) {
+        if (code <= BuildConfig.VERSION_CODE.toLong()) {
             throw IOException(context.getString(R.string.selfinst_downgrade, code, BuildConfig.VERSION_CODE))
         }
 
@@ -99,11 +129,19 @@ object SelfInstaller {
 
     fun install(context: Context, apk: File, packageName: String = context.packageName, action: String = ACTION_STATUS,
                 onSession: (Int) -> Unit = {}) {
+        val self = packageName == context.packageName
+        val expected = if (self) {
+            val catalog = requireNotNull(AppUpdates.cached(context))
+            val metadata = requireNotNull((catalog.stable ?: catalog.preview)?.apk)
+            require(metadata.name == apk.name && metadata.size == apk.length())
+            validateDownloaded(context, apk, metadata)
+            metadata.sha256
+        } else null
         val installer = context.packageManager.packageInstaller
         val params = PackageInstaller.SessionParams(PackageInstaller.SessionParams.MODE_FULL_INSTALL).apply {
             setAppPackageName(packageName)
             setSize(apk.length())
-            if (Build.VERSION.SDK_INT >= 31) setRequireUserAction(PackageInstaller.SessionParams.USER_ACTION_NOT_REQUIRED)
+            if (Build.VERSION.SDK_INT >= 31) setRequireUserAction(if (self) PackageInstaller.SessionParams.USER_ACTION_REQUIRED else PackageInstaller.SessionParams.USER_ACTION_NOT_REQUIRED)
         }
         val id = installer.createSession(params)
         installer.openSession(id).use { session ->
@@ -111,7 +149,9 @@ object SelfInstaller {
             try {
                 apk.inputStream().use { input ->
                     session.openWrite("base.apk", 0, apk.length()).use { out ->
-                        input.copyTo(out, 1 shl 16)
+                        val digest = MessageDigest.getInstance("SHA-256")
+                        java.security.DigestInputStream(input, digest).copyTo(out, 1 shl 16)
+                        if (self) require(expected == digest.digest().joinToString("") { "%02x".format(it) })
                         session.fsync(out)
                     }
                 }
@@ -121,8 +161,16 @@ object SelfInstaller {
             }
             val status = Intent(action).setPackage(context.packageName)
             val flags = PendingIntent.FLAG_UPDATE_CURRENT or (if (Build.VERSION.SDK_INT >= 31) PendingIntent.FLAG_MUTABLE else 0)
-            onSession(id)
-            session.commit(PendingIntent.getBroadcast(context, id, status, flags).intentSender)
+            try {
+                synchronized(SessionState.startLock) {
+                    if (self) check(!SessionState.running && !SessionState.savingSnapshot) { "게임을 먼저 종료하세요." }
+                    onSession(id)
+                    session.commit(PendingIntent.getBroadcast(context, id, status, flags).intentSender)
+                }
+            } catch (e: Exception) {
+                runCatching { session.abandon() }
+                throw e
+            }
         }
     }
 

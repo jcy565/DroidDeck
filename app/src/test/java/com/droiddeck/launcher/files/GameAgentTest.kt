@@ -5,6 +5,7 @@ import org.junit.Test
 import java.io.File
 import java.nio.file.Files
 
+@org.junit.runner.RunWith(org.robolectric.RobolectricTestRunner::class)
 class GameAgentTest {
     @Test fun strictCalls() {
         for (raw in listOf("""{"tool":"shell","id":1}""", """{"tool":"read_text","id":0}""",

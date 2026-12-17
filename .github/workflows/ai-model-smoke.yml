@@ -3,13 +3,9 @@ on:
   workflow_dispatch:
   push:
     branches: [ai-quality-first-models, ai-quality-apk-check]
-    paths:
-      - "app/src/main/java/com/droiddeck/launcher/files/**"
-      - "tools/offline-ai/**"
-      - '.github/workflows/ai-model-smoke.yml'
-      - 'app/src/main/cpp/offline-ai/**'
-      - 'app/src/main/java/com/droiddeck/launcher/files/AiModelCatalog.kt'
-      - 'app/src/main/java/com/droiddeck/launcher/files/OfflineAi.kt'
+    paths-ignore:
+      - "**/*.md"
+      - "docs/**"
 permissions:
   contents: read
 concurrency:

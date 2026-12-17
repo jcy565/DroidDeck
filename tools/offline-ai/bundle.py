@@ -29,7 +29,7 @@ def build(apk, aapt):
         shutil.copyfile(here/name, apk.parent/name)
     info = dict(package='com.droiddeck.launcher.ai', versionCode=code, versionName=match[2],
                 commit=subprocess.check_output(['git','rev-parse','HEAD'],text=True).strip(),
-                upstream=(here/'upstream-base').read_text().strip(), run=os.getenv('GITHUB_RUN_ID'),
+                officialTag='0.8.0085', upstream=(here/'upstream-base').read_text().strip(), run=os.getenv('GITHUB_RUN_ID'),
                 signer=pin, status='awaiting-local-signature', sha256=hashlib.sha256(apk.read_bytes()).hexdigest())
     (apk.parent/'build-info.json').write_text(json.dumps(info,indent=2)+'\n')
 

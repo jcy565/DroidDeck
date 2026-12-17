@@ -76,6 +76,9 @@ internal object AiModelCatalog {
                 out.toString()
             }
             val candidate = verify(raw)
+            val manager = c.getSystemService(Context.ACTIVITY_SERVICE) as android.app.ActivityManager
+            val ram = android.app.ActivityManager.MemoryInfo().also { manager.getMemoryInfo(it) }
+            require(candidate.minRam <= ram.totalMem && candidate.size <= 4_000_000_000L)
             if (candidate.revision > current.revision) candidate to raw else current to null
         } finally { try { connection.disconnect() } finally { AiGameGate.release(connection) } }
     }

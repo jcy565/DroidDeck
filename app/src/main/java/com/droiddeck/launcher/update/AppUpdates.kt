@@ -321,21 +321,38 @@ object AppUpdates {
         }
     }
 
+    @Synchronized
     fun cached(context: Context): Catalog? {
-        val raw = prefs(context).getString(KEY_CATALOG, null) ?: return null
-        return runCatching { readCachedCatalog(JSONObject(raw)) }.getOrNull()
+        val prefs = prefs(context)
+        val raw = prefs.getString(KEY_CATALOG, null) ?: return null
+        return runCatching {
+            val root = AiRelease.verify(raw)
+            require(root.getLong("sequence") == prefs.getLong("sequence", 0))
+            AiRelease.validate(root, 0, null, BuildConfig.VERSION_CODE)
+            readPublishedCatalog(root, context.packageName, prefs.getLong("checked", 0))
+        }.getOrNull()
     }
 
     fun refresh(context: Context): Catalog {
-        val checkedAt = System.currentTimeMillis()
-        val published = JSONObject(get(context, "$CATALOG_URL?checked=$checkedAt"))
-        val catalog = try {
-            readPublishedCatalog(published, context.packageName, checkedAt)
-        } catch (e: IOException) {
+        val now = System.currentTimeMillis()
+        val raw = get(context, "$CATALOG_URL?checked=$now")
+        try {
+            val root = AiRelease.verify(raw)
+            val catalog = readPublishedCatalog(root, context.packageName, now)
+            synchronized(this) {
+                val prefs = prefs(context)
+                val floor = prefs.getLong("sequence", 0)
+                val previous = if (floor == root.getLong("sequence"))
+                    prefs.getString(KEY_CATALOG, null)?.let { AiRelease.verify(it).toString() } else null
+                AiRelease.validate(root, floor, previous, BuildConfig.VERSION_CODE)
+                require((catalog.stable ?: catalog.preview)?.apk != null)
+                check(prefs.edit().putString(KEY_CATALOG, raw).putLong("sequence", root.getLong("sequence"))
+                    .putLong("checked", now).commit())
+            }
+            return catalog
+        } catch (e: Exception) {
             throw IOException(context.getString(R.string.appupd_catalog_rejected, e.message), e)
         }
-        prefs(context).edit().putString(KEY_CATALOG, writeCatalog(catalog).toString()).apply()
-        return catalog
     }
 
     internal fun readPublishedCatalog(
@@ -475,12 +492,7 @@ object AppUpdates {
     }
 
     private fun get(context: Context, source: String, url: String): String {
-        val c = URL(source).openConnection() as HttpURLConnection
-        c.connectTimeout = 15_000
-        c.readTimeout = 20_000
-        c.setRequestProperty("Accept", "application/json")
-        c.setRequestProperty("User-Agent", "DroidDeck-app")
-        c.setRequestProperty("Cache-Control", "no-cache")
+        val c = AiRelease.open(source)
         try {
             val code = c.responseCode
             if (code != 200) throw IOException(context.getString(R.string.appupd_http, code))

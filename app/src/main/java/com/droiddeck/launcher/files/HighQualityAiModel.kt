@@ -81,17 +81,14 @@ internal object HighQualityAiModel {
         if (verifiedFile(context, model) != null) return@work
         val dir = directory(context)
         check(dir.isDirectory || dir.mkdirs())
-        val damaged = target(context, model)
-        if (damaged.exists()) {
-            AiGameGate.check()
-            check(damaged.isFile && damaged.delete()) { "손상된 모델 파일을 제거할 수 없습니다." }
-            verified.remove(model.sha)
-            context.getSharedPreferences(TEST_PREFS, Context.MODE_PRIVATE).edit().remove(model.sha).commit()
-        }
-        check(dir.usableSpace - 128L * 1024 * 1024 >= model.size) { "모델을 저장할 여유 공간이 부족합니다." }
+        val part = File(dir, "${model.sha}.part")
+        val validator = File(dir, "${model.sha}.etag")
+        val etag = validator.takeIf { it.isFile && it.length() in 3L..256L }?.readText()
+            ?.takeIf { it.matches(Regex("""["][a-zA-Z0-9_.:-]+["]""")) }
+        val offset = if (etag != null && part.length() in 1L until model.size) part.length() else 0L
+        check(dir.usableSpace - 128L * 1024 * 1024 >= model.size - offset) { "모델 저장 공간 부족" }
         check(!SessionState.running)
-        val part = File.createTempFile("ai-model-", ".part", dir)
-        try {
+        run {
             var url = URL(model.url)
             var connection: HttpURLConnection? = null
             try {
@@ -102,6 +99,11 @@ internal object HighQualityAiModel {
                     c.instanceFollowRedirects = false
                     c.connectTimeout = 15000
                     c.readTimeout = 30000
+                    c.setRequestProperty("Accept-Encoding", "identity")
+                    if (offset > 0) {
+                        c.setRequestProperty("Range", "bytes=$offset-")
+                        c.setRequestProperty("If-Range", requireNotNull(etag))
+                    }
                     val status = c.responseCode
                     if (status in listOf(301, 302, 303, 307, 308)) {
                         url = URL(url, requireNotNull(c.getHeaderField("Location")))
@@ -109,11 +111,34 @@ internal object HighQualityAiModel {
                         connection = null
                         continue
                     }
-                    check(status == 200) { "모델 다운로드 HTTP $status" }
+                    val received = c.getHeaderField("ETag")
+                    val resume = status == 206 && offset > 0 && etag == received &&
+                        c.getHeaderField("Content-Range") == "bytes $offset-${model.size - 1}/${model.size}"
+                    if (!resume && status != 200) {
+                        if (status == 206 || status == 416) validator.delete()
+                        error("모델 다운로드 HTTP $status · 재시도하세요.")
+                    }
+                    if (!resume) {
+                        check(dir.usableSpace + part.length() >= model.size + 134217728L) { "모델 저장 공간 부족" }
+                        validator.delete()
+                        FileOutputStream(part).use { it.fd.sync() }
+                        if (received != null && received.length <= 256) validator.writeText(received)
+                    }
                     val md = MessageDigest.getInstance("SHA-256")
                     var count = 0L
+                    if (resume) part.inputStream().use { old ->
+                        val buffer = ByteArray(1048576)
+                        while (true) {
+                            AiGameGate.check()
+                            val n = old.read(buffer)
+                            if (n < 0) break
+                            md.update(buffer, 0, n)
+                            count += n
+                        }
+                        require(count == offset)
+                    }
                     c.inputStream.buffered().use { input ->
-                        FileOutputStream(part).use { output ->
+                        FileOutputStream(part, resume).use { output ->
                             val buf = ByteArray(1024 * 1024)
                             var last = -1
                             while (true) {
@@ -131,15 +156,21 @@ internal object HighQualityAiModel {
                             output.fd.sync()
                         }
                     }
-                    check(count == model.size && hex(md.digest()) == model.sha) { "모델 크기 또는 SHA-256 불일치" }
+                    check(count == model.size) { "다운로드 중단 · 다시 시도하세요." }
+                    if (hex(md.digest()) != model.sha) {
+                        validator.delete()
+                        part.delete()
+                        error("모델 SHA-256 불일치")
+                    }
                     AiGameGate.check()
                     check(part.renameTo(target(context, model))) { "모델 저장 실패" }
+                    validator.delete()
                     val installed = target(context, model)
                     verified[model.sha] = installed.length() to installed.lastModified()
                     return@work
                 }
                 error("모델 다운로드 리디렉션 제한 초과")
             } finally { connection?.let { try { it.disconnect() } finally { AiGameGate.release(it) } } }
-        } finally { part.delete() }
+        }
     }
 }

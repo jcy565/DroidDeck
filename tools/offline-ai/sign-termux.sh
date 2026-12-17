@@ -15,13 +15,12 @@ check_package() {
         die "공식판과 충돌할 수 있는 매니페스트입니다."
     fi
 }
-# parser
 verify_report() {
     awk -v pin="$1" '
     /Verified using v2 scheme .*: true/ {v2=1}
     /Verified using v3 scheme .*: true/ {v3=1}
     /^Number of signers:/ && $NF != 1 {bad=1}
-    /[Ss]igner #/ && !/Signer #1 / {bad=1}
+    /[Ss]igner #[0-9]+ certificate/ && !/Signer #1 / {bad=1}
     /certificate SHA-256 digest:/ {
         if (!/^(Signer #1|V[123](\.[0-9]+)? Signer):? certificate SHA-256 digest:/) bad=1
         sub(/^.*digest:[[:space:]]*/, "")

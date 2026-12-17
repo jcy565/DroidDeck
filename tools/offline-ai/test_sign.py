@@ -10,6 +10,9 @@ class Signature(unittest.TestCase):
         report = 'Verified using v2 scheme (x): true\nVerified using v3 scheme (x): true\n'+lines
         return subprocess.run(['bash',here/'sign-termux.sh','--report',pin],input=report,text=True).returncode == 0
 
+    def test_invalid_signature_report(self):
+        self.assertFalse(self.accepts("Signer #1 certificate SHA-256 digest: "+pin+"\nNumber of signers: 3"))
+
     def test_variants(self):
         classic = 'Signer #1 certificate SHA-256 digest: '+pin
         modern = 'V3.0 Signer: certificate SHA-256 digest: '+pin.upper()
