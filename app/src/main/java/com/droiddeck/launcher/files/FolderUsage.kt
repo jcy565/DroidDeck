@@ -38,7 +38,7 @@ internal object FolderUsage {
                 val dataCandidate = attrs.size() in 1L..96000L && relative.any { it.toString().lowercase() in setOf("data", "gamedata", "config", "configs", "balance", "items", "mods") } &&
                     name.substringAfterLast('.').lowercase() in setOf("ini", "cfg", "json") &&
                     listOf("token", "secret", "password", "account", "credential", "auth", "license", "save").none { it in name.lowercase() }
-                if (!protected && ((name.substringAfterLast('.').lowercase() in setOf("csv","json","xml","properties") && Regex("strings|locale|language|localization",RegexOption.IGNORE_CASE).containsMatchIn(relative.toString())) || name.endsWith(".log", true) || name.equals("GameUserSettings.ini", true) ||
+                if (!protected && ((name.substringAfterLast('.').lowercase() in setOf("csv","tsv","json","xml","properties") && Regex("strings|locale|language|localization",RegexOption.IGNORE_CASE).containsMatchIn(relative.toString())) || name.endsWith(".log", true) || name.equals("GameUserSettings.ini", true) ||
                         name.equals("re7_config.ini", true) || name.equals("strings.properties", true) || dataCandidate)) {
                     if (inputs.size < 64) inputs.add(relative.toString()) else partial = true
                 }
