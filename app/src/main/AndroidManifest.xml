@@ -100,7 +100,7 @@
 
         <meta-data android:name="android.game_mode_config" android:resource="@xml/game_mode_config" />
         <uses-native-library android:name="libcdsprpc.so" android:required="false" />
-        <provider android:name="androidx.core.content.FileProvider"
+        <provider android:name=".files.AiImageShareProvider"
             android:authorities="${applicationId}.aiimages"
             android:exported="false" android:grantUriPermissions="true">
             <meta-data android:name="android.support.FILE_PROVIDER_PATHS"
