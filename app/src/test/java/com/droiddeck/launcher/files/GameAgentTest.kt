@@ -63,4 +63,53 @@ class GameAgentTest {
             assertEquals("fps=60\n",file.readText())
         } finally { root.deleteRecursively() }
     }
+
+    @Test fun observationsSurviveMultipleToolCalls() {
+        val root = Files.createTempDirectory("multi-evidence").toFile()
+        try {
+            File(root, "a.ini").writeText("fps=60")
+            File(root, "b.ini").writeText("resolution=720")
+            var n = 0
+            val result = GameAgent.run(root, "", {}, {}) { observation ->
+                when (n++) {
+                    0 -> """{"tool":"read_text","id":1}"""
+                    1 -> """{"tool":"read_text","id":2}"""
+                    else -> {
+                        assertTrue(observation.contains("fps=60"))
+                        assertTrue(observation.contains("resolution=720"))
+                        "분석 완료"
+                    }
+                }
+            }
+            assertEquals("분석 완료", result.text)
+            assertNull(result.review)
+        } finally { root.deleteRecursively() }
+    }
+
+    @Test fun unsupportedBinaryRecoversWithoutWriting() {
+        val root = Files.createTempDirectory("engine-evidence").toFile()
+        try {
+            val binary = File(root,"UnityPlayer.dll").apply { writeBytes(byteArrayOf(1,2,3)) }
+            var n = 0
+            val result = GameAgent.run(root, "", {}, {}) { observation ->
+                when (n++) {
+                    0 -> {
+                        assertTrue(observation.contains("1=UnityPlayer.dll"))
+                        """{"tool":"read_text","id":1}"""
+                    }
+                    1 -> {
+                        assertTrue(observation.contains("도구 실패"))
+                        """{"tool":"identify_engine","id":0}"""
+                    }
+                    else -> {
+                        assertTrue(observation.contains("Unity candidate"))
+                        assertTrue(observation.contains("확정 아님"))
+                        "Unity 후보이며 바이너리 수정은 지원하지 않습니다."
+                    }
+                }
+            }
+            assertNull(result.review)
+            assertArrayEquals(byteArrayOf(1,2,3), binary.readBytes())
+        } finally { root.deleteRecursively() }
+    }
 }
