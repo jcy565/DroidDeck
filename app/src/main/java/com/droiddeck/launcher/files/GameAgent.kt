@@ -78,7 +78,7 @@ internal object GameAgent {
         val scores = paths.associateWith { path ->
             when {
                 path in context -> 5
-                rank.containsMatchIn(path) -> 4
+                rank.containsMatchIn(path) || RpgMakerLanguage.kind(path) != null -> 4
                 path.substringAfterLast('.').lowercase() in readable -> 2
                 EngineRegistry.hints(path).any { it.weight >= 3 } -> 2
                 else -> 1
@@ -189,7 +189,7 @@ internal object GameAgent {
                                 require(ext in setOf("properties","json","csv","tsv","xml"))
                                 val text = LocalGameAdvisor.decode(GamePatchStore.readTarget(file))
                                 val entries = LanguageTable.parse(path, text)
-                                "지원되는 번역 후보 " + entries.size +
+                                (if (RpgMakerLanguage.kind(path) != null) "RPG Maker MV/MZ · " else "") + "지원되는 번역 후보 " + entries.size +
                                     "개 · 원문은 검토 화면에서 확인 · 원본 수정 없음"
                             }
                             else -> {
