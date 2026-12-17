@@ -1,16 +1,15 @@
 package com.droiddeck.launcher.files
 
 internal object LanguageTable {
-    private val json = Regex("""["]([A-Za-z0-9_.-]{1,256})["]\s*:\s*["]([^"\\\r\n]{1,4096})["]""")
     private val xml = Regex("""<string name="([A-Za-z0-9_.-]{1,256})">([^<>&\r\n]{1,4096})</string>""")
     private val csv = Regex("""([A-Za-z0-9_.-]{1,256}),([^,"\r\n]{1,4096})""")
 
     fun parse(path: String, text: String): List<KoreanProperties.Entry> {
         val ext = path.substringAfterLast('.').lowercase()
         if (ext == "properties") return KoreanProperties.parse(text)
+        if (ext == "json") return NestedLanguageJson.parse(text)
         require(text.length in 1..262144)
         val pattern = when (ext) {
-            "json" -> json
             "xml" -> xml
             "csv" -> csv
             else -> error("언어 파일 형식 미지원")
@@ -21,7 +20,6 @@ internal object LanguageTable {
         for (m in pattern.findAll(text)) {
             val gap = text.substring(pos, m.range.first)
             require(when (ext) {
-                "json" -> gap.trim() == if (rows.isEmpty()) "{" else ","
                 "xml" -> gap.trim() == if (rows.isEmpty()) "<resources>" else ""
                 else -> if (rows.isEmpty()) gap in setOf("", "key,value\n", "key,value\r\n")
                     else gap == "\n" || gap == "\r\n"
@@ -34,7 +32,7 @@ internal object LanguageTable {
             pos = m.range.last + 1
         }
         require(rows.isNotEmpty())
-        require(text.substring(pos).trim() == when (ext) { "json" -> "}"; "xml" -> "</resources>"; else -> "" })
+        require(text.substring(pos).trim() == when (ext) { "xml" -> "</resources>"; else -> "" })
         return rows
     }
 
@@ -47,6 +45,7 @@ internal object LanguageTable {
             if (row != null) {
                 KoreanProperties.validate(entry.source, replacement)
                 if (project.path.endsWith(".csv", true)) require(replacement.first() !in "=+-@")
+                if (project.path.endsWith(".json", true)) require(replacement.none { it == '"' })
             }
             entry.key to replacement
         }
