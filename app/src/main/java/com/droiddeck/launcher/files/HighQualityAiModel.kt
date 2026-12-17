@@ -34,10 +34,11 @@ internal object HighQualityAiModel {
     fun pruneInactive(context: Context, keep: AiModelCatalog.Model): Boolean {
         check(AiModelCatalog.selected(context) == keep && tested(context, keep))
         val dir = directory(context).canonicalFile
+        val rollbackSha = AiModelCatalog.previous(context)?.sha
         var success = true
         for (file in dir.listFiles().orEmpty()) {
             AiGameGate.check()
-            if (file.name == "${keep.sha}.gguf" || !modelName.matches(file.name) ||
+            if (file.name == "${keep.sha}.gguf" || file.name == "$rollbackSha.gguf" || !modelName.matches(file.name) ||
                 !file.isFile || file.canonicalFile.parentFile != dir) continue
             if (file.delete()) {
                 val sha = file.name.removeSuffix(".gguf")
