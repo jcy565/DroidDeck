@@ -9,7 +9,7 @@ import java.security.MessageDigest
 
 internal object GamePatchStore {
     private const val LIMIT = 1024 * 1024
-    val extensions = setOf("ini", "cfg", "json", "xml", "csv", "tsv", "txt", "po", "yaml", "yml", "properties")
+    val extensions = setOf("ini", "cfg", "json", "xml", "csv", "tsv", "txt", "po", "yaml", "yml", "properties", "rpy")
     data class Backup(val relativePath: String, val original: ByteArray, val appliedHash: String)
     private fun hash(bytes: ByteArray) = MessageDigest.getInstance("SHA-256")
         .digest(bytes).joinToString("") { "%02x".format(it.toInt() and 255) }
@@ -25,6 +25,7 @@ internal object GamePatchStore {
             require(!Files.isSymbolicLink(file.toPath()))
         }
         require(file.extension.lowercase() in allowed)
+        if (file.extension.equals("rpy", true)) require(RenpyLanguage.supports(relative))
         require(Files.isRegularFile(file.toPath(), NOFOLLOW_LINKS))
         return file
     }
@@ -36,7 +37,10 @@ internal object GamePatchStore {
         return read(file)
     }
 
-    fun readTarget(file: File): ByteArray = read(target(file.parentFile!!, file.name))
+    fun readTarget(file: File): ByteArray = if (file.extension.equals("rpy", true)) {
+        require(Files.isRegularFile(file.toPath(), NOFOLLOW_LINKS) && file.canonicalFile == file.absoluteFile)
+        read(file)
+    } else read(target(file.parentFile!!, file.name))
 
     private fun read(file: File): ByteArray = Files.newInputStream(file.toPath(), NOFOLLOW_LINKS).use { readLimited(it) }
 
@@ -72,6 +76,12 @@ internal object GamePatchStore {
         require(expected.size <= LIMIT && proposed.size <= LIMIT)
         val file = target(root, relative)
         require(read(file).contentEquals(expected)) { "File changed; preview again" }
+        if (file.extension.equals("rpy", true)) {
+            val before = expected.toString(Charsets.UTF_8)
+            val after = proposed.toString(Charsets.UTF_8)
+            require(before.toByteArray().contentEquals(expected) && after.toByteArray().contentEquals(proposed))
+            RenpyLanguage.validateRewrite(relative, before, after)
+        }
         require(backupDir.isDirectory || backupDir.mkdirs())
         require(!Files.isSymbolicLink(backupDir.toPath()))
         val backup = Files.createTempFile(backupDir.toPath(), "ddpatch-", ".bak").toFile()
