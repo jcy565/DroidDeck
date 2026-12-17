@@ -19,7 +19,7 @@ internal object ArchiveLanguageScan {
     private val hint = Regex("lang|locale|locali|strings|dialog|text|translation|i18n", RegexOption.IGNORE_CASE)
     data class Found(val name: String, val rows: Int)
     data class Report(val total: Int, val inspected: Int, val found: List<Found>, val skipped: Int) {
-        fun describe(): String = "ZIP/JAR 언어 조사 · 전체 $total · 읽기 시도 $inspected · 건너뜀 $skipped · " +
+        fun describe(): String = "ZIP 호환 아카이브 언어 조사 · 전체 $total · 읽기 시도 $inspected · 건너뜀 $skipped · " +
             found.joinToString("; ") { it.name + " (" + it.rows + "개)" }.ifEmpty { "지원되는 언어 표 없음" } +
             " · 제한된 읽기 전용 조사, 압축 파일 수정 없음"
     }
@@ -65,7 +65,7 @@ internal object ArchiveLanguageScan {
         require(GameAgent.safe(path) && !Files.isSymbolicLink(root.toPath()))
         val file = File(root.canonicalFile, path)
         require(file.canonicalFile == file && Files.isRegularFile(file.toPath(), NOFOLLOW_LINKS))
-        require(file.extension.lowercase() in setOf("zip", "jar"))
+        require(file.extension.lowercase() in setOf("zip", "jar", "pk3", "pk4", "love"))
         checkpoint()
         val expected = preflight(file)
         return ZipFile(file).use { zip ->
