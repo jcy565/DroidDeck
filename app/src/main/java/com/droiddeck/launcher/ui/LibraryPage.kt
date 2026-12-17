@@ -637,6 +637,7 @@ private fun LibraryEmpty(s: FrontEndState, a: FrontEndActions, modifier: Modifie
         }
         Rise(1) { Note(stringResource(if (s.shortcutPicker && s.shortcutLibraryScanning) R.string.game_shortcut_scanning else R.string.games_empty)) }
         if (!s.shortcutPicker) Rise(2) {
+            com.droiddeck.launcher.files.GeneralChatButton()
             Actions {
                 PrimaryButton(stringResource(R.string.games_play_steam), enabled = !s.busy, main = true, icon = Icons.Filled.PlayArrow, modifier = Modifier.padding(top = 12.dp).testTag("play-steam"), onClick = a.onPlay)
             }
@@ -931,6 +932,7 @@ private fun LibraryHeader(
                 compact = true, modifier = Modifier.testTag("library-battlenet-open"), onClick = a.onBattleNet,
             )
         }
+        if (!soundMode && !s.shortcutPicker) com.droiddeck.launcher.files.GeneralChatButton()
         if (soundMode) HeaderIconButton(stringResource(R.string.soundtracks_saved), Icons.Filled.BookmarkBorder, "collections", onClick = onCollections)
         if (!soundMode && DeveloperTools.on && DevPreview.shortcuts) LibraryPreviewButton()
         if (!soundMode && !s.shortcutPicker && DevPreview.library == LibraryPreview.OFF) HeaderIconButton(

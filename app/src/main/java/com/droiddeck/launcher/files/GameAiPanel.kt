@@ -13,12 +13,33 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.withContext
 import java.io.File
+import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.rememberLazyListState
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.ui.unit.dp
+import androidx.compose.runtime.saveable.rememberSaveable
+import com.droiddeck.launcher.session.SessionState
 
 @Composable
-internal fun GameAiPanel(title: String, root: File, sessionRunning: Boolean) {
+internal fun GameAiPanel(title: String, root: File, sessionRunning: Boolean, identity: String = title, general: Boolean = false) {
     val context = LocalContext.current.applicationContext
     val scope = rememberCoroutineScope()
-    val history = remember(root) { mutableStateListOf<Pair<String, String>>() }
+    val store = remember(root, identity) { ConversationStore(context, "$identity|${root.absolutePath}") }
+    val history = remember(store) { mutableStateListOf<Pair<String, String>>().also { it.addAll(store.load()) } }
+    var days by remember(store) { mutableIntStateOf(store.days) }
+    var draft by remember(store) { mutableStateOf<ModStudio.Draft?>(null) }
+    var progress by remember(store) { mutableStateOf("") }
+    val list = rememberLazyListState()
+    fun record(role: String, body: String) {
+        history.add(role to body)
+        if (history.size > 60) history.removeAt(0)
+        store.append(role, body)
+        scope.launch { list.scrollToItem(history.lastIndex.coerceAtLeast(0)) }
+    }
+    LaunchedEffect(store) { if (history.isNotEmpty()) list.scrollToItem(history.lastIndex) }
     var chatJob by remember(root) { mutableStateOf<Job?>(null) }
     var busy by remember(root) { mutableStateOf(false) }
     var scan by remember { mutableIntStateOf(1) }
@@ -29,7 +50,7 @@ internal fun GameAiPanel(title: String, root: File, sessionRunning: Boolean) {
     var studio by remember { mutableStateOf<String?>(null) }
     var modStudio by remember { mutableStateOf<String?>(null) }
     var recovery by remember(root) { mutableStateOf<List<String>?>(null) }
-    var command by remember(root) { mutableStateOf("") }
+    var command by rememberSaveable(identity) { mutableStateOf("") }
     var routed by remember(root) { mutableStateOf<GameCommandRouter.Route?>(null) }
     var prefill by remember(root) { mutableStateOf("") }
     var showAdvanced by remember(root) { mutableStateOf(false) }
@@ -46,21 +67,32 @@ internal fun GameAiPanel(title: String, root: File, sessionRunning: Boolean) {
             GameCommandRouter.Task.DIAGNOSE, GameCommandRouter.Task.ANALYZE -> cloud = path
         }
     }
+    DisposableEffect(store) {
+        onDispose {
+            if (chatJob?.isActive == true) {
+                chatJob?.cancel()
+                OfflineAi.cancelForGame()
+            }
+        }
+    }
     LaunchedEffect(sessionRunning) {
         if (sessionRunning) {
-            chatJob?.cancel()
+            chatJob?.cancel(); draft = null
             local = null; cloud = null; studio = null; modStudio = null; recovery = null
             routed = null; chooseTask = false; scan = 0
         }
     }
     LaunchedEffect(root, scan, sessionRunning) {
         if (sessionRunning) return@LaunchedEffect
-        if (scan == 0) return@LaunchedEffect
+        if (general || scan == 0) return@LaunchedEffect
         report = null
         routed = null
         message = ""
         try {
-            report = withContext(Dispatchers.IO) { FolderUsage.inspect(root) { ensureActive() } }
+            report = withContext(Dispatchers.IO) {
+                val data = FolderUsage.inspect(root) { ensureActive() }
+                data.copy(inputs = data.inputs.filter(GameAgent::safe))
+            }
         } catch (e: CancellationException) { throw e }
         catch (_: Exception) { message = "설치 폴더를 읽을 수 없습니다. 게임 설치 상태와 저장소 권한을 확인하세요." }
     }
@@ -69,45 +101,105 @@ internal fun GameAiPanel(title: String, root: File, sessionRunning: Boolean) {
         Text(title, style = MaterialTheme.typography.titleMedium)
         Text(if (sessionRunning) "DroidDeck 게임 세션 실행 중" else "DroidDeck 게임 세션 중지됨")
         Text("내장 AI 대화 · 파일이 없어도 질문할 수 있습니다.")
-        history.forEach { (role, body) ->
+        Text(AiModelCatalog.selected(context).name + if (OfflineAi.available(context)) " · 준비됨" else " · 모델 관리에서 설치 및 검증")
+        LazyColumn(Modifier.fillMaxWidth().heightIn(max = 260.dp), state = list) {
+        items(history) { (role, body) ->
             Surface(color = MaterialTheme.colorScheme.surface, modifier = Modifier.fillMaxWidth()) {
                 Column {
                     Text(role, style = MaterialTheme.typography.labelMedium)
-                    Text(body)
+                    androidx.compose.foundation.text.selection.SelectionContainer { Text(body) }
+                    TextButton(onClick = {
+                        context.getSystemService(android.content.ClipboardManager::class.java)
+                            ?.setPrimaryClip(android.content.ClipData.newPlainText("DroidDeck", body))
+                    }) { Text("복사") }
                 }
             }
         }
+        }
         OutlinedTextField(command, { command = it.take(1000); routed = null },
             label = { Text("AI에게 원하는 작업을 말하세요") },
-            placeholder = { Text("예: 30 FPS 최적화, 한글 패치 만들기") }, enabled = !sessionRunning && !busy, modifier = Modifier.fillMaxWidth())
+            placeholder = { Text("예: 30 FPS 최적화, 한글 패치 만들기") }, enabled = !sessionRunning && !busy, maxLines = 4, modifier = Modifier.fillMaxWidth())
         Button(enabled = !sessionRunning && !busy && command.isNotBlank(), onClick = {
             val question = command.trim()
             val previous = history.takeLast(6).joinToString("\n") { (role, body) -> role + ": " + body.take(350) }.takeLast(1300)
-            val inventory = report?.let { "파일 " + it.files + "개, " + it.bytes / 1048576 + " MiB. 지원 파일: " + it.inputs.take(12).joinToString(", ") } ?: "파일 검색 결과 없음"
-            history.add("나" to question)
+            command = ""
+            draft = null
+            record("나", question)
             busy = true
+            progress = "게임 환경 확인 중"
+            val task = java.util.UUID.randomUUID().toString().take(8)
             chatJob = scope.launch {
                 try {
-                    val answer = withContext(Dispatchers.IO) {
+                    val job = coroutineContext[Job]!!
+                    val (answer, proposal) = withContext(Dispatchers.IO) {
                         AiGameGate.work {
-                            OfflineAi.analyze(context, question, ("게임: $title\n$inventory\n이전 대화:\n$previous").take(2200), chat = true)
+                            val device = "${android.os.Build.MODEL} · Android ${android.os.Build.VERSION.SDK_INT}"
+                            val result = GameAgent.run(if (general) null else root, "$identity $title $device\n$previous",
+                                { job.ensureActive(); AiGameGate.check() },
+                                { line -> scope.launch { progress = line; record("도구 $task", line) } },
+                                { data -> OfflineAi.analyze(context, question, data, chat = true) })
+                            job.ensureActive()
+                            val plan = if (result.review in setOf("propose_data_mod", "propose_config_patch")) {
+                                val path = requireNotNull(result.path)
+                                val original = ModStudio.readSource(root, path)
+                                ModStudio.generate(context, root, path, question, original)
+                            } else null
+                            result to plan
                         }
                     }
-                    history.add("DroidDeck AI" to answer)
+                    record("AI 제안 · 미적용", answer.text)
+                    draft = proposal
+                    when (answer.review) {
+                        "propose_translation" -> studio = answer.path
+                        "restore_transaction" -> recovery = listOf(requireNotNull(answer.path))
+                    }
                 } catch (e: CancellationException) {
-                    history.add("상태" to "AI 작업이 중지되었습니다.")
+                    record("상태", "AI 작업이 중지되었습니다.")
                     throw e
                 } catch (e: Exception) {
-                    history.add("오류" to (e.message ?: "AI 응답 실패. 모델 설치 및 검증 상태를 확인하세요."))
+                    record("오류", (e.message ?: "AI 응답 실패. 모델 설치 및 검증 상태를 확인하세요."))
                     showAdvanced = true
                 } finally { busy = false }
             }
         }) { Text("AI에게 보내기") }
         if (busy) {
             LinearProgressIndicator(Modifier.fillMaxWidth())
-            Text("내장 AI 응답 생성 중…")
+            Text(progress)
+            if (chatJob?.isActive == true) TextButton(onClick = {
+                chatJob?.cancel()
+                OfflineAi.cancelForGame()
+            }) { Text("중지") }
         }
-        TextButton(enabled = !busy, onClick = { history.clear() }) { Text("대화 지우기") }
+        draft?.let { plan ->
+            Text("승인 대기 · ${plan.path} · 원본 백업 후 설정 변경")
+            plan.preview.changes.forEach { Text("${it.key}   ${it.before} → ${it.after}") }
+            Button(enabled = !busy && !sessionRunning, onClick = {
+                busy = true
+                progress = "백업 및 변경 확인 중"
+                scope.launch {
+                    try {
+                        val backup = withContext(Dispatchers.IO) { ModStudio.install(context, root, plan) }
+                        record("적용 완료", "${plan.path} · 백업 ${backup.name}")
+                        draft = null
+                    } catch (e: Exception) { record("오류", e.message ?: "적용 실패") }
+                    finally { busy = false }
+                }
+            }) { Text("변경 승인") }
+            TextButton(enabled = !busy, onClick = { draft = null }) { Text("제안 취소") }
+        }
+        Row {
+            TextButton(enabled = !busy, onClick = { history.clear(); store.clear(); draft = null; command = "" }) { Text("새 대화 · 삭제") }
+            TextButton(enabled = !busy && history.any { it.first == "나" }, onClick = {
+                command = history.last { it.first == "나" }.second
+            }) { Text("다시 질문") }
+            TextButton(enabled = !busy, onClick = {
+                days = when (days) { 7 -> 30; 30 -> 0; else -> 7 }
+                store.days = days
+            }) { Text(if (days == 0) "저장 안 함" else "$days 일 보관") }
+        }
+        TextButton(onClick = { showAdvanced = !showAdvanced }) { Text(if (showAdvanced) "접기" else "모델 관리 · 고급 도구") }
+        if (showAdvanced) AiModelPanel(sessionRunning || busy)
+        if (showAdvanced && !general && !busy) {
         TextButton(enabled = !sessionRunning && !busy, onClick = { chooseTask = true }) {
             Text(selectedTask?.let { GameCommandRouter.label(it) } ?: "작업 자동 선택")
         }
@@ -139,8 +231,6 @@ internal fun GameAiPanel(title: String, root: File, sessionRunning: Boolean) {
                 recovery = GameCommandRouter.route("복원", data.inputs).candidates
             }) { Text("변경 기록 · 복원") }
         }
-        TextButton(onClick = { showAdvanced = !showAdvanced }) { Text(if (showAdvanced) "상세 도구 접기" else "AI 모델 · 상세 도구") }
-        if (showAdvanced) AiModelPanel(sessionRunning)
         val data = report
         if (data == null && message.isEmpty() && scan != 0) {
             Text("설정과 로그를 찾는 중…")
@@ -167,9 +257,25 @@ internal fun GameAiPanel(title: String, root: File, sessionRunning: Boolean) {
         }
     }
     }
+    }
     recovery?.let { paths -> GameRecoveryDialog(root, paths, sessionRunning) { recovery = null } }
     local?.let { GamePatchDialog(root, it, initialCommand = prefill) { local = null } }
     cloud?.let { AiFileAdvisorDialog(File(root, it), root, initialQuestion = prefill.ifBlank { "오류 원인을 분석하고 안전한 해결 방법을 알려줘." }) { cloud = null } }
     studio?.let { KoreanPatchDialog(root, it) { studio = null } }
     modStudio?.let { ModStudioDialog(root, it, initialRequest = prefill) { modStudio = null } }
+}
+
+@Composable
+internal fun GeneralChatButton() {
+    var open by rememberSaveable { mutableStateOf(false) }
+    TextButton(onClick = { open = true }) { Text("AI") }
+    if (open) androidx.compose.ui.window.Dialog(onDismissRequest = { open = false }) {
+        Surface(shape = MaterialTheme.shapes.large) {
+            Column(Modifier.imePadding().verticalScroll(rememberScrollState()).padding(12.dp)) {
+                TextButton(onClick = { open = false }) { Text("닫기") }
+                GameAiPanel("DroidDeck AI", File(LocalContext.current.noBackupFilesDir, "general-chat"),
+                    SessionState.running, "general", general = true)
+            }
+        }
+    }
 }

@@ -120,11 +120,12 @@ jobs:
       - name: Count the restored Robolectric jars
         if: steps.robolectric-jars.outputs.cache == 'true'
         run: echo "ROBOLECTRIC_JARS_BEFORE=$(find "$GITHUB_WORKSPACE/../robolectric-jars" -name '*.jar' | wc -l)" >> "$GITHUB_ENV"
+      - name: AI signing regression
+        run: python3 -B -m unittest discover -s tools/offline-ai -p "test_*.py"
       - name: Unit tests
         id: unit-tests
         env:
           DROIDDECK_BUILD_LABEL: ${{ steps.build-label.outputs.label }}
-          DROIDDECK_AI_SIGNER_SHA256: ${{ vars.AI_SIGNER_SHA256 }}
           SGDB_API_KEY: ${{ secrets.SGDB_API_KEY }}
         run: |
           set -o pipefail

@@ -94,6 +94,7 @@ internal object GamePatchStore {
             throw e
         }
         replace(file, expected, proposed)
+        require(read(file).contentEquals(proposed)) { "변경 검증 실패 · 백업을 보존했습니다." }
         return backup
     }
 
