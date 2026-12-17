@@ -13,7 +13,10 @@ def system_prompt(answer_only):
     return json.loads(line.split("return ",1)[1].strip().removesuffix(" +"))
 
 def infer(question, data, answer_only=False):
-    prompt = (system_prompt(answer_only) + "<|im_start|>user\n" + question + "\n--- Context ---\n" + data +
+    system = system_prompt(answer_only)
+    if answer_only:
+        system = system.replace("<|im_start|>system\n","<|im_start|>system\n한 문단으로 답하세요.\n",1)
+    prompt = (system + "<|im_start|>user\n" + question + "\n--- Context ---\n" + data +
               "<|im_end|>\n<|im_start|>assistant\n<think>\n\n</think>\n\n")
     with tempfile.NamedTemporaryFile() as f:
         f.write(prompt.encode())
@@ -25,7 +28,7 @@ def infer(question, data, answer_only=False):
 
 if __name__ == '__main__':
     answer = infer("안녕! 한국어로 짧게 인사해 줘.", "Crying Suns · Epic Games\n설치 폴더 방문 1 · 후보 0", answer_only=True)
-    if not re.search("[가-힣]",answer) or '"tool"' in answer:
+    if '\n\n' in answer or not re.search("[가-힣]",answer) or '"tool"' in answer:
         raise ValueError("Empty-inventory chat did not return Korean prose")
     context = "Test game\n1=settings.ini\n2=error.log"
     question = "settings.ini의 내용을 읽는 도구를 호출해 줘. 도구 호출 JSON 하나만 출력해."

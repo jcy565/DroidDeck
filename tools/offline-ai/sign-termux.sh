@@ -57,7 +57,12 @@ cp "$name" "$work/input.apk"
 cd "$work"
 printf '%s  input.apk\n' "$hash" | sha256sum -c -
 check_package input.apk aapt
-apksigner verify input.apk
+input_report=$(apksigner verify --verbose --print-certs input.apk) || die "CI 서명 검증 실패"
+verify_report a40da80a59d170caa950cf15c18c454d47a39b26989d8b640ecd745ba71bf5dc <<<"$input_report" || die "신뢰한 CI 인증서와 다릅니다."
+[[ -d /sdcard/Download && -w /sdcard/Download ]] || die "termux-setup-storage로 다운로드 폴더 쓰기를 허용하세요."
+available=$(df -Pk /sdcard/Download | awk 'END { print $4 }')
+size=$(stat -c %s input.apk)
+[[ $available =~ ^[0-9]+$ && $((available * 1024)) -gt $((2 * size + 16777216)) ]] || die "서명 및 복사 공간 부족"
 echo "개인 키 비밀번호는 Termux에만 입력하세요."
 apksigner sign --ks "$key" --ks-type PKCS12 --ks-key-alias droiddeck-ai \
     --out signed.apk input.apk
@@ -69,6 +74,7 @@ cp signed.apk "$dest/DroidDeck-AI.apk.part"
 digest=$(sha256sum signed.apk)
 printf '%s  %s\n' "${digest%% *}" "$dest/DroidDeck-AI.apk.part" | sha256sum -c -
 mv "$dest/DroidDeck-AI.apk.part" "$dest/DroidDeck-AI.apk"
+(cd "$dest" && printf '%s  DroidDeck-AI.apk\n' "${digest%% *}" | sha256sum -c -)
 echo "개인 서명 검증 완료 · $dest/DroidDeck-AI.apk"
 printf '%s  DroidDeck-AI.apk\n' "${digest%% *}" > "$dest/signed.sha256"
 cp build-info.json "$dest/"

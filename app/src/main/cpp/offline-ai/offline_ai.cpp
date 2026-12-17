@@ -139,6 +139,7 @@ std::string infer(const std::string& path, const std::string& prompt, int contex
             throw std::runtime_error("Prompt evaluation failed");
     }
 
+    const bool brief = prompt.rfind("<|im_start|>system\n한 문단으로 답하세요.\n", 0) == 0;
     std::string result;
     for (int i = 0; i < max_output; ++i) {
         memory.check();
@@ -154,6 +155,13 @@ std::string infer(const std::string& path, const std::string& prompt, int contex
             len = llama_token_to_piece(vocab, token, large.data(), static_cast<int32_t>(large.size()), 0, false);
             if (len < 0) throw std::runtime_error("Token conversion failed");
             result.append(large.data(), len);
+        }
+        if (brief) {
+            const auto cut = result.find("\n\n", 1);
+            if (cut != std::string::npos && cut >= 1) {
+                result.resize(cut);
+                break;
+            }
         }
         if (llama_decode(ctx.get(), llama_batch_get_one(&token, 1)) != 0)
             throw std::runtime_error("Generation failed");

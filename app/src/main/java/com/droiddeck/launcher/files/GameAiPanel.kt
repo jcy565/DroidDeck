@@ -13,6 +13,7 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.withContext
 import java.io.File
+import com.droiddeck.launcher.files.AgentJournal.State as TaskState
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
@@ -28,10 +29,12 @@ internal fun GameAiPanel(title: String, root: File, sessionRunning: Boolean, ide
     val context = LocalContext.current.applicationContext
     val scope = rememberCoroutineScope()
     val store = remember(root, identity) { ConversationStore(context, "$identity|${root.absolutePath}") }
+    val journal = remember(store) { AgentJournal(context, "$identity|${root.absolutePath}") }
     val history = remember(store) { mutableStateListOf<Pair<String, String>>().also { it.addAll(store.load()) } }
     var days by remember(store) { mutableIntStateOf(store.days) }
     var limit by remember(store) { mutableStateOf<RuntimeReview.Limit?>(null) }
     var draft by remember(store) { mutableStateOf<ModStudio.Draft?>(null) }
+    var brief by rememberSaveable(identity) { mutableStateOf(true) }
     var taskId by remember(store) { mutableStateOf("") }
     var progress by remember(store) { mutableStateOf("") }
     val list = rememberLazyListState()
@@ -58,6 +61,19 @@ internal fun GameAiPanel(title: String, root: File, sessionRunning: Boolean, ide
     var showAdvanced by remember(root) { mutableStateOf(false) }
     var selectedTask by remember(root) { mutableStateOf<GameCommandRouter.Task?>(null) }
     var chooseTask by remember(root) { mutableStateOf(false) }
+    LaunchedEffect(store) {
+        if (!sessionRunning && !general) {
+            try {
+                val pending = withContext(Dispatchers.IO) { journal.resume(root) }
+                if (pending != null && taskId.isEmpty() && !busy) {
+                    taskId = pending.id
+                    draft = pending.draft
+                    record("승인 대기 $taskId","이전 변경안을 복구했습니다. 원본 해시를 확인했습니다.")
+                }
+            } catch (e: CancellationException) { throw e }
+            catch (_: Exception) { record("복구 보류", "원본 파일이나 권한이 바뀌었습니다. 새로 검토하세요.") }
+        }
+    }
     fun openTask(task: GameCommandRouter.Task, path: String) {
         prefill = command.trim()
         routed = null
@@ -118,6 +134,9 @@ internal fun GameAiPanel(title: String, root: File, sessionRunning: Boolean, ide
             }
         }
         }
+        TextButton(enabled = !busy, onClick = { brief = !brief }) {
+            Text(if (brief) "일반 대화 · 한 문단" else "일반 대화 · 자세히")
+        }
         OutlinedTextField(command, { command = it.take(1000); routed = null },
             label = { Text("AI에게 원하는 작업을 말하세요") },
             placeholder = { Text("예: 30 FPS 최적화, 한글 패치 만들기") }, enabled = !sessionRunning && !busy, maxLines = 4, modifier = Modifier.fillMaxWidth())
@@ -134,9 +153,11 @@ internal fun GameAiPanel(title: String, root: File, sessionRunning: Boolean, ide
             progress = "게임 환경 확인 중"
             val task = java.util.UUID.randomUUID().toString().take(8)
             taskId = task
+            journal.write(task,TaskState.QUEUED)
             record("작업 $task", "대기 중")
             chatJob = scope.launch {
                 try {
+                    journal.write(task,TaskState.SCANNING)
                     record("작업 $task", "환경 확인")
                     val job = coroutineContext[Job]!!
                     val (answer, proposal, cap) = withContext(Dispatchers.IO) {
@@ -144,9 +165,9 @@ internal fun GameAiPanel(title: String, root: File, sessionRunning: Boolean, ide
                             val device = "${android.os.Build.MODEL} · Android ${android.os.Build.VERSION.SDK_INT}"
                             val result = GameAgent.run(if (general) null else root, "$identity $title $device\n$previous",
                                 { job.ensureActive(); AiGameGate.check() },
-                                { line -> scope.launch { progress = line; record("도구 $task", line) } },
+                                { line -> journal.write(task,TaskState.PLANNING); scope.launch { progress = line; record("도구 $task", line) } },
                                 if (general) null else ({ RuntimeReview.inspect(context, gameId, prefix) }),
-                                { data -> OfflineAi.analyze(context, question, data, chat = true, answerOnly = true) },
+                                { data -> OfflineAi.analyze(context, question, data, chat = true, answerOnly = true, brief = brief) },
                                 { data -> OfflineAi.analyze(context, question, data, chat = true) })
                             job.ensureActive()
                             val plan = if (result.review in setOf("propose_data_mod", "propose_config_patch")) {
@@ -164,6 +185,7 @@ internal fun GameAiPanel(title: String, root: File, sessionRunning: Boolean, ide
                     if (proposal != null) record("승인 대기 $task", proposal.path + " · " +
                         proposal.preview.changes.joinToString { "${it.key} ${it.before} → ${it.after}" }.take(400))
                     if (cap != null) record("승인 대기 $task", "FPS ${cap.before} → ${cap.after}")
+                    journal.write(task, if (answer.review == null) TaskState.SUCCEEDED else TaskState.WAITING_APPROVAL, proposal)
                     draft = proposal
                     limit = cap
                     when (answer.review) {
@@ -171,9 +193,11 @@ internal fun GameAiPanel(title: String, root: File, sessionRunning: Boolean, ide
                         "restore_transaction" -> recovery = listOf(requireNotNull(answer.path))
                     }
                 } catch (e: CancellationException) {
+                    journal.write(task,TaskState.CANCELED)
                     record("중지 $task", "AI 작업이 중지되었습니다.")
                     throw e
                 } catch (e: Exception) {
+                    journal.write(task,TaskState.FAILED)
                     record("오류 $task", (e.message ?: "AI 응답 실패. 모델 설치 및 검증 상태를 확인하세요."))
                     showAdvanced = true
                 } finally { busy = false }
@@ -195,13 +219,15 @@ internal fun GameAiPanel(title: String, root: File, sessionRunning: Boolean, ide
                 record("적용 중 $taskId","FPS 제한 변경")
                 scope.launch {
                     try {
+                        journal.write(taskId,TaskState.APPLYING)
                         withContext(Dispatchers.IO) { RuntimeReview.apply(context, gameId, plan) }
+                        journal.write(taskId,if (plan.restoring) TaskState.ROLLED_BACK else TaskState.SUCCEEDED)
                         record(if (plan.restoring) "복원 완료 $taskId" else "적용 완료 $taskId", "FPS 제한 ${plan.before} → ${plan.after}")
-                    } catch (e: Exception) { record("오류", e.message ?: "설정 변경 실패") }
+                    } catch (e: Exception) { journal.write(taskId,TaskState.FAILED); record("오류", e.message ?: "설정 변경 실패") }
                     finally { limit = null; busy = false }
                 }
             }) { Text(if (plan.restoring) "이전 제한 복원 승인" else "제한 변경 승인") }
-            TextButton(enabled = !busy, onClick = { record("취소 $taskId","FPS 제한"); limit = null }) { Text("취소") }
+            TextButton(enabled = !busy, onClick = { journal.write(taskId,TaskState.CANCELED); record("취소 $taskId","FPS 제한"); limit = null }) { Text("취소") }
         }
         draft?.let { plan ->
             Text("승인 대기 · ${plan.path} · 원본 백업 후 설정 변경")
@@ -215,11 +241,16 @@ internal fun GameAiPanel(title: String, root: File, sessionRunning: Boolean, ide
                 scope.launch {
                     try {
                         val backup = withContext(Dispatchers.IO) {
-                            ModStudio.install(context, root, plan)
+                            journal.write(taskId,TaskState.APPLYING,plan)
+                            val saved = ModStudio.install(context, root, plan, taskId)
+                            journal.write(taskId,TaskState.VERIFYING,plan)
+                            check(ModStudio.readSource(root,plan.path) == plan.preview.proposed)
+                            journal.write(taskId,TaskState.SUCCEEDED)
+                            saved
                         }
                         record("적용 완료 $taskId", "${plan.path} · 백업 ${backup.name}")
                         draft = null
-                    } catch (e: Exception) { record("오류", e.message ?: "적용 실패") }
+                    } catch (e: Exception) { journal.write(taskId,TaskState.FAILED); record("오류", e.message ?: "적용 실패") }
                     finally { busy = false }
                 }
             }) { Text("변경 승인") }
@@ -236,16 +267,17 @@ internal fun GameAiPanel(title: String, root: File, sessionRunning: Boolean, ide
                     finally { busy = false }
                 }
             }) { Text("모드 프로젝트로 저장") }
-            TextButton(enabled = !busy, onClick = { record("취소 $taskId",plan.path); draft = null }) { Text("제안 취소") }
+            TextButton(enabled = !busy, onClick = { journal.write(taskId,TaskState.CANCELED); record("취소 $taskId",plan.path); draft = null }) { Text("제안 취소") }
         }
         Row {
-            TextButton(enabled = !busy, onClick = { history.clear(); store.clear(); limit = null; draft = null; command = "" }) { Text("새 대화 · 삭제") }
+            TextButton(enabled = !busy, onClick = { history.clear(); journal.clear(); store.clear(); limit = null; draft = null; command = "" }) { Text("새 대화 · 삭제") }
             TextButton(enabled = !busy && history.any { it.first == "나" }, onClick = {
                 command = history.last { it.first == "나" }.second
             }) { Text("다시 질문") }
             TextButton(enabled = !busy, onClick = {
                 days = when (days) { 7 -> 30; 30 -> 0; else -> 7 }
                 store.days = days
+                if (days == 0) journal.clear()
             }) { Text(if (days == 0) "저장 안 함" else "$days 일 보관") }
         }
         TextButton(onClick = { showAdvanced = !showAdvanced }) { Text(if (showAdvanced) "접기" else "모델 관리 · 고급 도구") }

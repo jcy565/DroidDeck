@@ -81,12 +81,12 @@ internal object ModStudio {
             plan = plan, free = free)
     }
 
-    fun install(context: Context, root: File, draft: Draft): File = synchronized(SessionState.startLock) {
+    fun install(context: Context, root: File, draft: Draft, id: String = java.util.UUID.randomUUID().toString()): File = synchronized(SessionState.startLock) {
         check(!SessionState.running && SessionState.phase in setOf(SessionPhase.IDLE, SessionPhase.FAILED)) {
             "게임을 종료한 뒤 모드를 적용하세요."
         }
-        GamePatchStore.apply(root, draft.path, draft.preview.original.toByteArray(Charsets.UTF_8),
-            draft.preview.proposed.toByteArray(Charsets.UTF_8), File(context.filesDir, "game-patch-backups"))
+        ModLayers.install(File(context.filesDir, "ai-mod-projects"),
+            File(context.filesDir, "game-patch-backups"),root,draft,id)
     }
 
     // Portable single-file replacement ZIP, compatible with the existing import dialog.

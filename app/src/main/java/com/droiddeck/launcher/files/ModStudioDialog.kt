@@ -64,6 +64,9 @@ internal fun ModStudioDialog(root: File, path: String, initialRequest: String = 
     OutlinedAlertDialog(onDismissRequest = { if (!busy) close() }, title = { Text("AI 모드 제작") }, text = {
         Column(Modifier.verticalScroll(rememberScrollState())) {
             Text(path)
+            TextButton(enabled = !busy, onClick = { act {
+                message = withContext(Dispatchers.IO) { ModLayers.summary(projects,root,path) }
+            } }) { Text("설치된 모드 · 순서 및 대상 버전") }
             Text("초기 지원: 싱글플레이 게임 INI/CFG/JSON의 기존 숫자·참/거짓 값 변경. 실행 코드나 게임 바이너리는 변경하지 않습니다.")
             OutlinedTextField(request, { request = it.take(1000); draft = null; consent = false }, enabled = !busy,
                 label = { Text("만들고 싶은 모드") })

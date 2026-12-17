@@ -21,4 +21,5 @@ gh run download "$run" -R "$repo" -n droiddeck-apk -D .
 jq -e --arg sha "$sha" --arg run "$run" '.commit==$sha and .run==$run' build-info.json >/dev/null
 gh api "repos/$repo/contents/tools/offline-ai/sign-termux.sh?ref=$sha" --jq .content | base64 -d > verified.sh
 cmp verified.sh sign-termux.sh
+[[ $(sha256sum verified.sh | cut -d" " -f1) == c1cf2ad66a2c5aa664995528f25bc96d66d4c0b2d64ce3deccc0f842eba2036c ]] || { echo "서명 도구가 변경됐습니다. 검토한 최신 업데이트 도구를 사용하세요."; exit 1; }
 bash verified.sh
