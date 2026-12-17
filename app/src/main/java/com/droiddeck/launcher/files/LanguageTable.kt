@@ -4,6 +4,8 @@ internal object LanguageTable {
     private val xml = Regex("""<string name="([A-Za-z0-9_.-]{1,256})">([^<>&\r\n]{1,4096})</string>""")
     private val csv = Regex("""([A-Za-z0-9_.-]{1,256}),([^,"\r\n]{1,4096})""")
 
+    private val tsv = Regex("""([A-Za-z0-9_.-]{1,256})\t([^\t"\r\n]{1,4096})""")
+
     fun parse(path: String, text: String): List<KoreanProperties.Entry> {
         val ext = path.substringAfterLast('.').lowercase()
         if (ext == "properties") return KoreanProperties.parse(text)
@@ -12,6 +14,7 @@ internal object LanguageTable {
         val pattern = when (ext) {
             "xml" -> xml
             "csv" -> csv
+            "tsv" -> tsv
             else -> error("언어 파일 형식 미지원")
         }
         val rows = mutableListOf<KoreanProperties.Entry>()
@@ -21,7 +24,7 @@ internal object LanguageTable {
             val gap = text.substring(pos, m.range.first)
             require(when (ext) {
                 "xml" -> gap.trim() == if (rows.isEmpty()) "<resources>" else ""
-                else -> if (rows.isEmpty()) gap in setOf("", "key,value\n", "key,value\r\n")
+                else -> if (rows.isEmpty()) gap in if (ext == "tsv") setOf("", "key\tvalue\n", "key\tvalue\r\n") else setOf("", "key,value\n", "key,value\r\n")
                     else gap == "\n" || gap == "\r\n"
             }) { "단순 문자열 표만 지원합니다." }
             val key = m.groupValues[1]
@@ -44,7 +47,7 @@ internal object LanguageTable {
             val replacement = row?.value ?: entry.source
             if (row != null) {
                 KoreanProperties.validate(entry.source, replacement)
-                if (project.path.endsWith(".csv", true)) require(replacement.first() !in "=+-@")
+                if (project.path.endsWith(".csv", true) || project.path.endsWith(".tsv", true)) require(replacement.first() !in "=+-@")
                 if (project.path.endsWith(".json", true)) require(replacement.none { it == '"' })
             }
             entry.key to replacement
