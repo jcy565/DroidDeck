@@ -1,0 +1,12 @@
+name: AI ai-native-check dispatch
+on:
+  workflow_dispatch:
+permissions: {}
+jobs:
+  choose-ref:
+    runs-on: ubuntu-24.04
+    steps:
+      - name: Require the AI branch implementation
+        run: |
+          echo "::error::Dispatch against the AI candidate ref, which contains the full ai-native-check workflow."
+          exit 1

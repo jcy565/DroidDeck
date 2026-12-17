@@ -1,0 +1,12 @@
+name: AI unit-tests dispatch
+on:
+  workflow_dispatch:
+permissions: {}
+jobs:
+  choose-ref:
+    runs-on: ubuntu-24.04
+    steps:
+      - name: Require the AI branch implementation
+        run: |
+          echo "::error::Dispatch against the AI candidate ref, which contains the full unit-tests workflow."
+          exit 1
