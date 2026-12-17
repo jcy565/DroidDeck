@@ -9,7 +9,7 @@ import java.security.MessageDigest
 
 internal object GamePatchStore {
     private const val LIMIT = 1024 * 1024
-    val extensions = setOf("ini", "cfg", "json", "xml", "csv", "tsv", "txt", "po", "yaml", "yml", "properties", "rpy")
+    val extensions = setOf("ini", "cfg", "json", "xml", "csv", "tsv", "txt", "po", "yaml", "yml", "properties", "rpy", "png")
     data class Backup(val relativePath: String, val original: ByteArray, val appliedHash: String)
     private fun hash(bytes: ByteArray) = MessageDigest.getInstance("SHA-256")
         .digest(bytes).joinToString("") { "%02x".format(it.toInt() and 255) }
@@ -82,6 +82,7 @@ internal object GamePatchStore {
             require(before.toByteArray().contentEquals(expected) && after.toByteArray().contentEquals(proposed))
             RenpyLanguage.validateRewrite(relative, before, after)
         }
+        if (file.extension.equals("png", true)) ImagePatchBridge.validate(expected, proposed)
         require(backupDir.isDirectory || backupDir.mkdirs())
         require(!Files.isSymbolicLink(backupDir.toPath()))
         val backup = Files.createTempFile(backupDir.toPath(), "ddpatch-", ".bak").toFile()
