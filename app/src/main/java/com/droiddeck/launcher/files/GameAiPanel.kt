@@ -59,6 +59,7 @@ internal fun GameAiPanel(title: String, root: File, sessionRunning: Boolean, ide
     var routed by remember(root) { mutableStateOf<GameCommandRouter.Route?>(null) }
     var prefill by remember(root) { mutableStateOf("") }
     var showAdvanced by remember(root) { mutableStateOf(false) }
+    var imagePatch by remember(root) { mutableStateOf(false) }
     var selectedTask by remember(root) { mutableStateOf<GameCommandRouter.Task?>(null) }
     var chooseTask by remember(root) { mutableStateOf(false) }
     LaunchedEffect(store) {
@@ -97,7 +98,7 @@ internal fun GameAiPanel(title: String, root: File, sessionRunning: Boolean, ide
         if (sessionRunning) {
             chatJob?.cancel(); limit = null; draft = null
             local = null; cloud = null; studio = null; modStudio = null; recovery = null
-            routed = null; chooseTask = false; scan = 0
+            routed = null; chooseTask = false; scan = 0; imagePatch = false
         }
     }
     LaunchedEffect(root, scan, sessionRunning) {
@@ -280,6 +281,7 @@ internal fun GameAiPanel(title: String, root: File, sessionRunning: Boolean, ide
                 if (days == 0) journal.clear()
             }) { Text(if (days == 0) "저장 안 함" else "$days 일 보관") }
         }
+        if (!general) TextButton(enabled = !busy && !sessionRunning, onClick = { imagePatch = true }) { Text("이미지 한글 패치 · ChatGPT") }
         TextButton(onClick = { showAdvanced = !showAdvanced }) { Text(if (showAdvanced) "접기" else "모델 관리 · 고급 도구") }
         if (showAdvanced) AiModelPanel(sessionRunning || busy)
         if (showAdvanced && !general && !busy) {
@@ -342,6 +344,7 @@ internal fun GameAiPanel(title: String, root: File, sessionRunning: Boolean, ide
     }
     }
     }
+    if (imagePatch && !sessionRunning) ImagePatchDialog(root) { imagePatch = false }
     recovery?.let { paths -> GameRecoveryDialog(root, paths, sessionRunning) { recovery = null } }
     local?.let { GamePatchDialog(root, it, initialCommand = prefill) { local = null } }
     cloud?.let { AiFileAdvisorDialog(File(root, it), root, initialQuestion = prefill.ifBlank { "오류 원인을 분석하고 안전한 해결 방법을 알려줘." }) { cloud = null } }
