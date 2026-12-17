@@ -14,7 +14,7 @@ internal object GameAgent {
     private val metadataOnly = setOf("locres", "locmeta", "po", "mo", "resx", "uasset", "uexp", "ubulk", "resource", "dll", "exe", "pck")
     private val formats = archives + readable + metadataOnly
     private val tools = setOf("inspect_runtime_config", "propose_fps_limit", "restore_fps_limit", "list_files", "identify_engine", "read_text", "read_log", "inspect_archive_metadata",
-        "propose_config_patch", "propose_data_mod", "propose_translation", "restore_transaction")
+        "propose_config_patch", "propose_data_mod", "propose_translation", "inspect_language_table", "restore_transaction")
     private val schema = Regex("""\{\s*"tool"\s*:\s*"([a-z_]+)"\s*,\s*"id"\s*:\s*(0|[1-9][0-9]{0,3})\s*}""")
     private val search = Regex("""\{\s*"tool"\s*:\s*"search_files"\s*,\s*"query"\s*:\s*"([a-zA-Z0-9가-힣_. -]{1,48})"\s*}""")
     fun parse(raw: String, count: Int): Call {
@@ -183,12 +183,26 @@ internal object GameAgent {
                                 allowContent(text)
                                 if (ext == "log") text.takeLast(700) else text.take(700)
                             }
+                            "inspect_language_table" -> {
+                                require(ext in setOf("properties","json","csv","xml"))
+                                val text = LocalGameAdvisor.decode(GamePatchStore.readTarget(file))
+                                allowContent(text)
+                                val entries = LanguageTable.parse(path, text)
+                                "지원되는 번역 후보 " + entries.size + "개 · 예시: " +
+                                    entries.take(3).joinToString(" | ") { it.source.take(100) } +
+                                    " · 검토 필요, 원본 수정 없음"
+                            }
                             else -> {
                                 require(when (call.tool) {
                                     "propose_translation" -> ext in setOf("properties","json","csv","xml")
                                     "restore_transaction" -> ext in readable && ext != "log"
                                     else -> ModStudio.supports(path)
                                 }) { "이 파일 형식은 해당 작업을 지원하지 않습니다." }
+                                if (call.tool == "propose_translation") {
+                                    val text = LocalGameAdvisor.decode(GamePatchStore.readTarget(file))
+                                    allowContent(text)
+                                    LanguageTable.parse(path, text)
+                                }
                                 trace("${call.tool} · $path")
                                 return Result("검토 대상 · $path", call.tool, path)
                             }
