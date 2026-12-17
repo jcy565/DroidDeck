@@ -10,7 +10,7 @@ internal object GameAgent {
     private val sensitive = Regex("save|userdata|profile|credential|secret|token|auth|account|license|password|cookie|private|anti.?cheat|multiplayer|login|api.?key|session|registry|keychain", RegexOption.IGNORE_CASE)
     private val zipArchives = setOf("zip", "jar", "pk3", "pk4", "love")
     private val archives = zipArchives + setOf("pak", "ucas", "utoc", "bundle", "assets", "unity3d")
-    private val readable = setOf("ini", "cfg", "json", "csv", "xml", "properties", "log")
+    private val readable = setOf("ini", "cfg", "json", "csv", "tsv", "xml", "properties", "log")
     // Discover metadata-only formats without claiming they are editable or readable as text.
     private val metadataOnly = setOf("locres", "locmeta", "po", "mo", "resx", "uasset", "uexp", "ubulk", "resource", "dll", "exe", "pck")
     private val formats = archives + readable + metadataOnly + EngineRegistry.extraExtensions
@@ -183,7 +183,7 @@ internal object GameAgent {
                                 if (ext == "log") text.takeLast(700) else text.take(700)
                             }
                             "inspect_language_table" -> {
-                                require(ext in setOf("properties","json","csv","xml"))
+                                require(ext in setOf("properties","json","csv","tsv","xml"))
                                 val text = LocalGameAdvisor.decode(GamePatchStore.readTarget(file))
                                 val entries = LanguageTable.parse(path, text)
                                 "지원되는 번역 후보 " + entries.size +
@@ -191,7 +191,7 @@ internal object GameAgent {
                             }
                             else -> {
                                 require(when (call.tool) {
-                                    "propose_translation" -> ext in setOf("properties","json","csv","xml")
+                                    "propose_translation" -> ext in setOf("properties","json","csv","tsv","xml")
                                     "restore_transaction" -> ext in readable && ext != "log"
                                     else -> ModStudio.supports(path)
                                 }) { "이 파일 형식은 해당 작업을 지원하지 않습니다." }
