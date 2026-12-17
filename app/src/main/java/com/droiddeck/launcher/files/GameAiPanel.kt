@@ -146,6 +146,7 @@ internal fun GameAiPanel(title: String, root: File, sessionRunning: Boolean, ide
                                 { job.ensureActive(); AiGameGate.check() },
                                 { line -> scope.launch { progress = line; record("도구 $task", line) } },
                                 if (general) null else ({ RuntimeReview.inspect(context, gameId, prefix) }),
+                                { data -> OfflineAi.analyze(context, question, data, chat = true, answerOnly = true) },
                                 { data -> OfflineAi.analyze(context, question, data, chat = true) })
                             job.ensureActive()
                             val plan = if (result.review in setOf("propose_data_mod", "propose_config_patch")) {

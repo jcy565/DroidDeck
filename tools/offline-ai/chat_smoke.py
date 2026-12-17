@@ -6,13 +6,14 @@ import tempfile
 import time
 from pathlib import Path
 
-def system_prompt():
+def system_prompt(answer_only):
     code = Path("app/src/main/java/com/droiddeck/launcher/files/OfflineAi.kt").read_text()
-    line = next(line for line in code.splitlines() if "if (chat) return " in line)
+    selector = "if (chat && answerOnly) return " if answer_only else "if (chat) return "
+    line = next(line for line in code.splitlines() if selector in line)
     return json.loads(line.split("return ",1)[1].strip().removesuffix(" +"))
 
-def infer(question, data):
-    prompt = (system_prompt() + "<|im_start|>user\n" + question + "\n--- Context ---\n" + data +
+def infer(question, data, answer_only=False):
+    prompt = (system_prompt(answer_only) + "<|im_start|>user\n" + question + "\n--- Context ---\n" + data +
               "<|im_end|>\n<|im_start|>assistant\n<think>\n\n</think>\n\n")
     with tempfile.NamedTemporaryFile() as f:
         f.write(prompt.encode())
@@ -23,7 +24,7 @@ def infer(question, data):
         return answer
 
 if __name__ == '__main__':
-    answer = infer("안녕! 한국어로 짧게 인사해 줘.", "Crying Suns · Epic Games\n설치 폴더 방문 1 · 후보 0")
+    answer = infer("안녕! 한국어로 짧게 인사해 줘.", "Crying Suns · Epic Games\n설치 폴더 방문 1 · 후보 0", answer_only=True)
     if not re.search("[가-힣]",answer) or '"tool"' in answer:
         raise ValueError("Empty-inventory chat did not return Korean prose")
     context = "Test game\n1=settings.ini\n2=error.log"

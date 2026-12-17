@@ -15,6 +15,20 @@ class GameAgentTest {
             assertFalse(GameAgent.safe(path))
     }
 
+    @Test fun emptyInventoryDoesNotAdvertiseFileTools() {
+        val root = Files.createTempDirectory("empty").toFile()
+        try {
+            val result = GameAgent.run(root, "Epic Games", {}, {}, answerOnly = { data ->
+                assertTrue(data.contains("후보 0"))
+                val prompt = OfflineAi.prompt("안녕", data, chat = true, answerOnly = true)
+                assertFalse(prompt.contains("read_text"))
+                "안녕하세요"
+            }) { error("No file model prompt expected") }
+            assertNull(result.review)
+            assertEquals("안녕하세요", result.text)
+        } finally { root.delete() }
+    }
+
     @Test fun emptyAndRepeated() {
         assertEquals("안녕", GameAgent.run(null,"", {}, {}) { "안녕" }.text)
         var count = 0

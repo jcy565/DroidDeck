@@ -50,7 +50,7 @@ internal object GameAgent {
     }
 
     fun run(root: File?, context: String, checkActive: () -> Unit, trace: (String) -> Unit,
-            runtime: (() -> String)? = null, infer: (String) -> String): Result {
+            runtime: (() -> String)? = null, answerOnly: ((String) -> String)? = null, infer: (String) -> String): Result {
         val started = System.nanoTime()
         val paths = mutableListOf<String>()
         val hints = linkedSetOf<String>()
@@ -99,6 +99,16 @@ internal object GameAgent {
         val status = if (root == null) "일반 대화" else "설치 폴더 방문 $visited · 후보 ${paths.size} · 상위 ${listed.size}개 $failure" +
             if (visited >= 20000) " (검색 제한)" else ""
         trace(status)
+        fun reply(reason: String): Result {
+            checkpoint()
+            val answer = answerOnly?.invoke("$status\n${context.take(1600)}")?.trim().orEmpty()
+            checkpoint()
+            val prose = answer.takeIf { it.isNotBlank() && !it.contains("\"tool\"") && !it.startsWith("{") }
+            return Result(listOfNotNull(reason.ifBlank { null }, prose).joinToString("\n").ifBlank {
+                "일반 답변을 만들지 못했습니다. 변경된 파일은 없습니다."
+            })
+        }
+        if (listed.isEmpty() && answerOnly != null) return reply("")
         val seen = mutableSetOf<Call>()
         var evidence = ""
         var bad = false
@@ -110,11 +120,12 @@ internal object GameAgent {
                 return Result(raw.ifBlank { "빈 응답입니다. 다시 시도하세요." })
             val call = runCatching { parse(raw, listed.size) }.getOrNull()
             if (call == null) {
-                if (bad) return Result("도구 형식 오류로 실행하지 않았습니다. $status")
+                if (bad) return reply("도구 형식 오류로 실행하지 않았습니다. $status")
                 bad = true
                 evidence = "Invalid tool JSON. Answer in Korean prose or follow the exact schema."
                 return@repeat
             }
+            if (call in seen && answerOnly != null && turn < 4) return reply("동일한 도구 호출이 반복되어 중지했습니다.")
             if (!seen.add(call) || turn == 4) return Result("반복 또는 호출 한도에 도달해 중지했습니다. $status")
             val path = listed.getOrNull(call.id - 1)
             val ext = path?.substringAfterLast('.')?.lowercase()
