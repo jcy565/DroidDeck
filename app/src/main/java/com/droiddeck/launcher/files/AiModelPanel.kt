@@ -91,7 +91,10 @@ internal fun AiModelPanel(sessionRunning: Boolean) {
                 synchronized(SessionState.startLock) {
                     AiGameGate.check(epoch)
                     HighQualityAiModel.markTested(ctx, candidate, peakRss)
-                    if (envelope != null) AiModelCatalog.activate(ctx, envelope, candidate)
+                    if (envelope != null) {
+                        check(AiModelCatalog.selected(ctx) == current) { "비교 기준 모델 변경 · 다시 시험하세요." }
+                        AiModelCatalog.activate(ctx, envelope, candidate)
+                    }
                 }
                 AiGameGate.check(epoch)
                 OfflineAi.pruneInactiveModels(ctx)
