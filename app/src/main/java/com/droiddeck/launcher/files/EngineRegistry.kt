@@ -27,7 +27,7 @@ internal object EngineRegistry {
         Rule("Source/Source 2", 3) { _,n -> n == "gameinfo.txt" || n == "gameinfo.gi" || n == "tier0.dll" || n.endsWith("_dir.vpk") },
         Rule("id Tech", 2) { _,n -> n.endsWith(".pk3") || n.endsWith(".pk4") || n == "doom3.exe" },
         Rule("CryEngine", 3) { _,n -> n == "cryengine.dll" || n == "crysystem.dll" || n.endsWith(".cryproject") },
-        Rule("Amazon Lumberyard/O3DE", 3) { _,n -> n == "bootstrap.cfg" || n == "azcore.dll" || n == "engine.json" },
+        Rule("Amazon Lumberyard/O3DE", 3) { _,n -> n == "azcore.dll" },
         Rule("Cocos2d", 3) { _,n -> n == "libcocos2d.dll" || n == "libcocos2d.so" || n == "cocos2d-x.dll" },
         Rule("Construct", 3) { _,n -> n == "c2runtime.js" || n == "c3runtime.js" },
         Rule("Defold", 3) { _,n -> n == "game.projectc" || n == "game.arci" || n == "game.arcd" },
@@ -36,14 +36,14 @@ internal object EngineRegistry {
         Rule("libGDX/JVM", 2) { _,n -> n == "gdx.dll" || n == "gdx.jar" || n == "gdx-natives.dll" },
         Rule("Adventure Game Studio", 2) { _,n -> n.endsWith(".ags") || n == "acwin.exe" },
         Rule("KiriKiri", 2) { _,n -> n.endsWith(".xp3") || n == "krkr.exe" },
-        Rule("NScripter", 3) { _,n -> n == "nscript.dat" || n == "nscr_sec.dat" || n == "0.txt" },
+        Rule("NScripter", 3) { _,n -> n == "nscript.dat" || n == "nscr_sec.dat" },
         Rule("TyranoScript", 3) { p,n -> n == "tyrano.js" || p.startsWith("tyrano/") },
-        Rule("WOLF RPG Editor", 2) { _,n -> n.endsWith(".wolf") || n == "game.dat" },
+        Rule("WOLF RPG Editor", 2) { _,n -> n.endsWith(".wolf") },
         Rule("RAGE", 2) { _,n -> n.endsWith(".rpf") || n == "rage.dll" },
         Rule("RE Engine", 3) { _,n -> n.startsWith("re_chunk_") && n.endsWith(".pak") },
         Rule("Frostbite", 2) { _,n -> n.endsWith(".sb") || n.endsWith(".toc") },
         Rule("Creation/Gamebryo", 3) { _,n -> n.endsWith(".bsa") || n.endsWith(".ba2") || n.endsWith(".esm") },
-        Rule("Anvil candidate", 1) { _,n -> n.endsWith(".forge") },
+        Rule("Anvil", 1) { _,n -> n.endsWith(".forge") },
         Rule("Game archive (generic)", 1) { _,n -> n.endsWith(".jar") || n.endsWith(".zip") }
     )
     val extraExtensions = setOf("godot","tscn","tres","rpy","rpyc","rpa","rxdata","rvdata","rvdata2",
@@ -101,6 +101,44 @@ internal object EngineRegistry {
         }
     }
 
+    /** Header fields only, with explicit bounds; unknown versions remain signature-only. */
+    fun headerFacts(bytes: ByteArray, fileSize: Long): String {
+        val sig = signature(bytes) ?: return "미확인"
+        val b = ByteBuffer.wrap(bytes).order(ByteOrder.LITTLE_ENDIAN)
+        fun u32(offset: Int) = b.getInt(offset).toLong() and 0xffffffffL
+        val detail = when {
+            sig == "Godot PCK 헤더" && bytes.size >= 20 -> {
+                val version = u32(4)
+                val engine = listOf(u32(8), u32(12), u32(16))
+                if (version in 1L..4L && engine.all { it <= 1000 }) {
+                    val flags = if (version >= 2 && bytes.size >= 24) u32(20) else 0L
+                    " · 팩 v$version · 엔진 " + engine.joinToString(".") +
+                        if (flags and 1L != 0L) " · 디렉터리 암호화 표시 (접근하지 않음)" else ""
+                } else " · 헤더 버전 미확인"
+            }
+            sig == "Valve VPK 헤더" && bytes.size >= 12 -> {
+                val version = u32(4)
+                val header = when (version) { 1L -> 12L; 2L -> 28L; else -> 0L }
+                val tree = u32(8)
+                if (header > 0 && fileSize >= header && tree <= fileSize - header)
+                    " · v$version · 디렉터리 바이트 $tree" else " · 헤더 구조 미검증"
+            }
+            sig == "Bethesda BA2 헤더" && bytes.size >= 24 -> {
+                val type = String(bytes,8,4,Charsets.US_ASCII)
+                val offset = b.getLong(16)
+                if (type in setOf("GNRL","DX10") && offset in 24L..fileSize)
+                    " · v" + u32(4) + " · $type · 선언 파일 수 " + u32(12) else " · 헤더 구조 미검증"
+            }
+            sig == "Bethesda BSA 헤더" && bytes.size >= 36 -> {
+                val version = u32(4)
+                if (version in 103L..105L && u32(8) in 36L..fileSize)
+                    " · v$version · 선언 폴더 " + u32(16) + " · 선언 파일 " + u32(20) else " · 헤더 구조 미검증"
+            }
+            else -> ""
+        }
+        return sig + detail
+    }
+
     fun inspect(root: File, path: String, checkpoint: () -> Unit): String {
         require(GameAgent.safe(path) && !Files.isSymbolicLink(root.toPath()))
         val file = File(root.canonicalFile,path)
@@ -111,8 +149,8 @@ internal object EngineRegistry {
             val count = minOf(ch.size(),64L).toInt()
             val b = ByteBuffer.allocate(count)
             while (b.hasRemaining()) { checkpoint(); require(ch.read(b) > 0) }
-            val sig = signature(b.array())
-            "경로 단서: $marker · 헤더: " + (sig ?: "미확인") +
+            val sig = headerFacts(b.array(), ch.size())
+            "경로 단서: $marker · 헤더: " + sig +
                 " · " + ch.size() + " bytes · 식별만 수행, 추출/수정 지원을 의미하지 않음"
         }
     }
