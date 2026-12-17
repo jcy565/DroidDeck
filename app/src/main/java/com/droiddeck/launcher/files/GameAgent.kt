@@ -10,7 +10,7 @@ internal object GameAgent {
     private val sensitive = Regex("save|userdata|profile|credential|secret|token|auth|account|license|password|cookie|private|anti.?cheat|multiplayer|login|api.?key|session|registry|keychain", RegexOption.IGNORE_CASE)
     private val zipArchives = setOf("zip", "jar", "pk3", "pk4", "love")
     private val archives = zipArchives + setOf("pak", "ucas", "utoc", "bundle", "assets", "unity3d")
-    private val readable = setOf("ini", "cfg", "json", "csv", "tsv", "xml", "properties", "log")
+    private val readable = setOf("ini", "cfg", "json", "csv", "tsv", "xml", "properties", "rpy", "log")
     // Discover metadata-only formats without claiming they are editable or readable as text.
     private val metadataOnly = setOf("locres", "locmeta", "po", "mo", "resx", "uasset", "uexp", "ubulk", "resource", "dll", "exe", "pck")
     private val formats = archives + readable + metadataOnly + EngineRegistry.extraExtensions
@@ -78,7 +78,7 @@ internal object GameAgent {
         val scores = paths.associateWith { path ->
             when {
                 path in context -> 5
-                rank.containsMatchIn(path) || RpgMakerLanguage.kind(path) != null -> 4
+                rank.containsMatchIn(path) || RpgMakerLanguage.kind(path) != null || RenpyLanguage.supports(path) -> 4
                 path.substringAfterLast('.').lowercase() in readable -> 2
                 EngineRegistry.hints(path).any { it.weight >= 3 } -> 2
                 else -> 1
@@ -186,7 +186,7 @@ internal object GameAgent {
                                 if (ext == "log") text.takeLast(700) else text.take(700)
                             }
                             "inspect_language_table" -> {
-                                require(ext in setOf("properties","json","csv","tsv","xml"))
+                                require(ext in setOf("properties","json","csv","tsv","xml","rpy"))
                                 val text = LocalGameAdvisor.decode(GamePatchStore.readTarget(file))
                                 val entries = LanguageTable.parse(path, text)
                                 (if (RpgMakerLanguage.kind(path) != null) "RPG Maker MV/MZ · " else "") + "지원되는 번역 후보 " + entries.size +
@@ -194,7 +194,7 @@ internal object GameAgent {
                             }
                             else -> {
                                 require(when (call.tool) {
-                                    "propose_translation" -> ext in setOf("properties","json","csv","tsv","xml")
+                                    "propose_translation" -> ext in setOf("properties","json","csv","tsv","xml","rpy")
                                     "restore_transaction" -> ext in readable && ext != "log"
                                     else -> ModStudio.supports(path)
                                 }) { "이 파일 형식은 해당 작업을 지원하지 않습니다." }
