@@ -102,7 +102,7 @@ class GameAgentTest {
                         """{"tool":"identify_engine","id":0}"""
                     }
                     else -> {
-                        assertTrue(observation.contains("Unity candidate"))
+                        assertTrue(observation.contains("Unity (강한 경로 단서)"))
                         assertTrue(observation.contains("확정 아님"))
                         "Unity 후보이며 바이너리 수정은 지원하지 않습니다."
                     }
