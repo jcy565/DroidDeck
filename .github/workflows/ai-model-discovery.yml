@@ -1,0 +1,22 @@
+name: AI model discovery
+on:
+  workflow_dispatch:
+  schedule:
+    - cron: '40 18 * * 1'
+permissions:
+  contents: read
+jobs:
+  review:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - name: Discover review-only GGUF candidates
+        run: python3 tools/offline-ai/discover-models.py > model-candidates.json
+      - uses: actions/upload-artifact@v4
+        with:
+          name: model-candidates-review-only
+          path: model-candidates.json
+          retention-days: 14
