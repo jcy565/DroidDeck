@@ -6,7 +6,7 @@ import java.nio.file.Files
 import java.nio.file.StandardCopyOption.*
 
 internal object KoreanProperties {
-    data class Entry(val key: String, val source: String, val range: IntRange)
+    data class Entry(val key: String, val source: String, val range: IntRange, val displayKey: String = key)
     data class Translation(val fingerprint: String, val value: String)
     data class Project(val path: String, val rows: Map<String, Translation>)
 
