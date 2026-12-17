@@ -142,7 +142,7 @@ internal fun KoreanPatchDialog(root: File, path: String, close: () -> Unit) {
                 if (review.removed.isNotEmpty()) {
                     Text("현재 파일에서 사라진 항목 ${review.removed.size}개는 프로젝트에 보관하고 패치에서 제외합니다.")
                 }
-                Text(entry.key)
+                Text(entry.displayKey)
                 Text(entry.source)
                 OutlinedTextField(draft, { draft = it.take(4096); preview = null }, enabled = !busy, label = { Text("한국어 번역") })
                 val saved = project.rows[entry.key]?.takeIf { it.fingerprint == KoreanProperties.digest(entry.source) }?.value.orEmpty()
