@@ -79,7 +79,7 @@ internal object GameAgent {
         } catch (e: java.util.concurrent.CancellationException) { throw e }
         catch (e: Exception) { failure = "접근 실패 또는 부분 검색" }
         val rank = Regex("settings|config|language|strings|locali|korean|ko_KR", RegexOption.IGNORE_CASE)
-        paths.sortByDescending { path ->
+        val scores = paths.associateWith { path ->
             when {
                 path in context -> 5
                 rank.containsMatchIn(path) -> 4
@@ -87,6 +87,7 @@ internal object GameAgent {
                 else -> 1
             }
         }
+        paths.sortByDescending { scores.getValue(it) }
         val listed = mutableListOf<String>()
         var chars = 0
         for (p in paths.take(16)) {

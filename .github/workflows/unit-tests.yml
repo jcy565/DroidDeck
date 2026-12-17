@@ -126,6 +126,7 @@ jobs:
         id: unit-tests
         env:
           DROIDDECK_BUILD_LABEL: ${{ steps.build-label.outputs.label }}
+          SGDB_API_KEY: ''
         run: |
           set -o pipefail
           mkdir -p app/build
