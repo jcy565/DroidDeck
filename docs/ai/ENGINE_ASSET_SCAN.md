@@ -1,0 +1,7 @@
+# Engine asset inspection
+
+Added inspect_engine_asset to the agent tool schema and local prompt. UnityFS v6–8 header facts are recognized; v7/8 uncompressed combined directory metadata with unambiguous supported flags is parsed within 2 MiB and 8192 block/node limits, using offsets and sizes to validate directory structure. UnityFS v6 alignment, compressed block metadata and ambiguous encryption/padding flags are explicitly unsupported. File-name hints are not extracted dialogue. Unreal standalone LocRes versions 0–3 are structurally inspected up to 2 MiB / 16384 entries, including namespace counts, table offsets, FString length and terminator validation, and string index bounds. ANSI strings are not decoded or exposed. Unknown formats fail closed. No PAK/IoStore extraction, encrypted asset access, real game translation, or asset rewriting.
+
+Format references: https://github.com/K0lb3/UnityPy/blob/master/UnityPy/files/BundleFile.py and https://github.com/akintos/UnrealLocres/blob/master/LocresLib/LocresFile.cs; independent bounded Kotlin reader, not a port of either library.
+
+Verification: isolated Kotlin/JVM compile and 18 assertions passed with copied reader logic and a minimal GameAgent.safe stub, using synthetic locres v0–3 and UnityFS v7 fixtures, unchanged file checks, truncated input and invalid string index. Added three JUnit test methods to repository. Full Android build, actual game assets, model tool selection, and on-device integration are not verified. No new APK or stable release.
