@@ -88,7 +88,7 @@ internal object GameAgent {
             when {
                 path in context -> 5
                 rank.containsMatchIn(path) -> 4
-                path.substringAfterLast('.').lowercase() !in archives -> 2
+                path.substringAfterLast('.').lowercase() in readable -> 2
                 else -> 1
             }
         }
@@ -142,10 +142,10 @@ internal object GameAgent {
                 remember("Invalid tool JSON. Answer in Korean prose or follow the exact schema.")
                 return@repeat
             }
-            val path = listed.getOrNull(call.id - 1)
+            val path = if (call.tool in setOf("propose_fps_limit", "restore_fps_limit", "inspect_runtime_config", "list_files", "identify_engine", "search_files")) null else listed.getOrNull(call.id - 1)
             val key = call to path
             if (key in seen && answerOnly != null && turn < 4) return reply("동일한 도구 호출이 반복되어 중지했습니다.")
-            if (!seen.add(key) || turn == 4) return Result("반복 또는 호출 한도에 도달해 중지했습니다. $status")
+            if (!seen.add(key) || turn == 4) return Result("반복 또는 호출 한도에 도달해 중지했습니다. $status\n변경된 파일은 없습니다.")
             val ext = path?.substringAfterLast('.')?.lowercase()
             val result = try { when (call.tool) {
                 "inspect_runtime_config" -> runtime?.invoke() ?: "게임 환경 없음"
@@ -161,7 +161,7 @@ internal object GameAgent {
                 }
                 "list_files" -> {
                     listed = shortlist(paths)
-                    inventory().ifEmpty { status }
+                    "기본 목록 복원 · ${listed.size}개 · 아래 현재 목록만 사용"
                 }
                 "identify_engine" -> {
                     val found = engines.entries.joinToString("; ") { "${it.key}: ${it.value}" }
