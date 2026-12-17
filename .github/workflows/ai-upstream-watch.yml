@@ -5,61 +5,67 @@ on:
   workflow_dispatch:
 permissions:
   contents: write
-  pull-requests: write
   actions: write
 concurrency:
   group: ai-upstream-watch
   cancel-in-progress: false
 jobs:
   candidate:
-    if: github.repository == 'jcy565/DroidDeck'
+    if: github.repository == 'jcy565/DroidDeck' && github.ref == 'refs/heads/main'
     runs-on: ubuntu-24.04
     timeout-minutes: 15
     steps:
       - uses: actions/checkout@v4
         with:
-          ref: ai-simple-rebuild
+          ref: ai-quality-apk-check
           fetch-depth: 0
-      - name: Merge official upstream into a candidate, never the stable branch
+          persist-credentials: false
+      - name: Verify official release and prepare isolated candidate
         env:
           GH_TOKEN: ${{ github.token }}
         shell: bash
         run: |
           set -euo pipefail
-          base="$(git rev-parse HEAD)"
-          git fetch --no-tags https://github.com/Droid-Deck/DroidDeck.git refs/heads/main
-          upstream="$(git rev-parse FETCH_HEAD)"
-          echo "AI base: $base; upstream: $upstream" >> "$GITHUB_STEP_SUMMARY"
+          base=$(git rev-parse HEAD)
+          tag=$(gh api repos/Droid-Deck/DroidDeck/releases/latest --jq 'select(.draft==false and .prerelease==false) | .tag_name')
+          [[ $tag =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]]
+          git fetch --no-tags https://github.com/Droid-Deck/DroidDeck.git \
+            "refs/tags/$tag:refs/dd/release" refs/heads/main:refs/dd/main
+          upstream=$(git rev-parse 'refs/dd/release^{commit}')
+          test "$upstream" = "$(gh api "repos/Droid-Deck/DroidDeck/commits/$tag" --jq .sha)"
+          git merge-base --is-ancestor "$upstream" refs/dd/main
+          echo "AI $base · official $tag ($upstream)" >> "$GITHUB_STEP_SUMMARY"
           if git merge-base --is-ancestor "$upstream" "$base"; then
-            echo "Already includes upstream." >> "$GITHUB_STEP_SUMMARY"
+            echo "Already integrated" >> "$GITHUB_STEP_SUMMARY"
             exit 0
           fi
+          git merge-base --is-ancestor "$(cat tools/offline-ai/upstream-base)" "$upstream"
           candidate="ai-upstream-${upstream:0:12}-${base:0:12}"
           git config user.name 'github-actions[bot]'
           git config user.email '41898282+github-actions[bot]@users.noreply.github.com'
           if ! git merge --no-ff --no-edit "$upstream"; then
-            echo '### Merge conflict: AI branch unchanged' >> "$GITHUB_STEP_SUMMARY"
+            echo 'Conflict, manual resolution required. AI branch unchanged.' >> "$GITHUB_STEP_SUMMARY"
             git diff --name-only --diff-filter=U >> "$GITHUB_STEP_SUMMARY"
-            git merge --abort
+            git merge --abort || true
             exit 1
           fi
+          if ! git diff --quiet "$base" HEAD -- .github/workflows .github/actions tools/offline-ai; then
+            git diff --name-status "$base" HEAD -- .github/workflows .github/actions tools/offline-ai >> "$GITHUB_STEP_SUMMARY"
+            echo 'Review automation changes before dispatch' >> "$GITHUB_STEP_SUMMARY"
+            exit 1
+          fi
+          tree=$(git rev-parse 'HEAD^{tree}')
+          test "$tree" = "$(git merge-tree --write-tree "$base" "$upstream")"
+          gh auth setup-git
           if ! git ls-remote --exit-code --heads origin "refs/heads/$candidate" >/dev/null; then
             git push origin "HEAD:refs/heads/$candidate"
           fi
-          # Pushes and PRs created with GITHUB_TOKEN do not trigger ordinary CI.
-          # Explicitly dispatch both workflows on the pinned candidate branch.
-          candidate_sha="$(git ls-remote origin "refs/heads/$candidate" | cut -f1)"
-          [[ "$candidate_sha" =~ ^[0-9a-f]{40}$ ]]
-          for workflow in build.yml unit-tests.yml; do
-            count="$(gh api "repos/$GITHUB_REPOSITORY/actions/workflows/$workflow/runs?head_sha=$candidate_sha&per_page=1" --jq '.total_count')"
-            if [[ "$count" == 0 ]]; then
-              gh workflow run "$workflow" --ref "$candidate"
-            fi
+          git fetch --no-tags origin "refs/heads/$candidate"
+          candidate_sha=$(git rev-parse FETCH_HEAD)
+          test "$(git show -s --format=%P "$candidate_sha")" = "$base $upstream"
+          test "$(git rev-parse "$candidate_sha^{tree}")" = "$tree"
+          echo "Candidate $candidate · $candidate_sha · no stable promotion" >> "$GITHUB_STEP_SUMMARY"
+          for workflow in unit-tests.yml ai-native-check.yml ai-model-smoke.yml build.yml; do
+            count=$(gh api "repos/$GITHUB_REPOSITORY/actions/workflows/$workflow/runs?head_sha=$candidate_sha&event=workflow_dispatch&per_page=1" --jq .total_count)
+            if [[ $count == 0 ]]; then gh workflow run "$workflow" --ref "$candidate"; fi
           done
-          existing="$(gh pr list --state all --base ai-simple-rebuild --head "$candidate" --json number --jq '.[0].number // empty')"
-          if [[ -z "$existing" ]]; then
-            gh pr create --base ai-simple-rebuild --head "$candidate" --title "AI: upstream $upstream" --body "Automated merge candidate. Candidate APK and unit checks are dispatched explicitly. Review conflicts, results and device compatibility before merging. No automatic signing."
-          else
-            echo "Existing PR #$existing" >> "$GITHUB_STEP_SUMMARY"
-          fi
-          echo "Candidate: $candidate. No APK published." >> "$GITHUB_STEP_SUMMARY"
