@@ -1,0 +1,136 @@
+# DroidDeck AI — Work 개발 인계서 및 완료 기준 V3.0
+작성일: 2026-12-17 (KST)  
+대상: ChatGPT Work의 개발 에이전트 / 원작자 및 최종 승인권자: 사용자
+
+## 0. 최우선 지시
+공식 DroidDeck의 기능을 유지하면서 실제로 작동하는 게임 전문 내장 AI 에이전트와 지속 가능한 업데이트 체계를 완성한다. 기존에 구현한 메뉴나 코드의 존재만으로 완료를 주장하지 않는다. 각 단계에서 실제 파일을 수정하고 테스트한 뒤 GitHub에 검증 가능한 커밋을 남긴다. 사용자가 요청한 것은 단순 채팅, 키워드 분류기, 번역기 또는 미리 정해진 버튼의 모음이 아니다. 사용자가 자연어로 원하는 결과를 말하면 AI가 환경을 조사하고 적절한 도구를 선택하여 안전하게 작업을 수행하는 앱이다.
+중간 단계마다 사용자에게 개발 여부를 재질문하지 않는다. 기술적 선택은 위임받았으나 데이터 삭제, 비밀키 전송, 비용 발생, 보호 장치 해제 등은 위임 범위가 아니다. 충돌, 실패, 접근권한 부족, 실기기 부재를 숨기지 않는다. 실제 도구와 권한이 허용하는 작업을 계속 수행하고 검증 로그를 기록한다. 백그라운드 작업을 할 수 없는 실행 환경에서 완료를 약속하지 않는다. 최종 실기기 테스트 전에는 완성품이라 부르지 않는다.
+
+## 1. 저장소 및 확인된 기준점
+- 저장소: https://github.com/jcy565/DroidDeck (공개 저장소, 비밀정보 금지)
+- 공식 upstream: https://github.com/Droid-Deck/DroidDeck
+- 현재 AI 개발 브랜치: ai-quality-apk-check. 먼저 최신 HEAD와 작업 중인 Work의 변경사항을 확인한다. main이나 다른 개발 브랜치를 덮어쓰지 않는다.
+- 기준 코드 커밋: 97065eac25f75739fdb6479dbfdc12acc9f138c7 (Add real local game chat with history and visible inference errors).
+- 직전 커밋 b93f561e2c1f746e5e8eeb095d0b2dda95fb7366: OfflineAi의 별도 chat 프롬프트 추가.
+- 이전 설치 APK 기준점: 504adc32923690a4d5529f8c53dcc3a9ae869bcb (빌드와 단위 테스트 트리거 일치 수정).
+- 과거 작업: ai-simple-rebuild, ai-quality-first-models. 참고용이며 그 브랜치로 무조건 되돌리지 않는다.
+- 2026-12-17 확인: 최신 코드 기준 단위 테스트 run 49790721959 성공, APK 빌드 run 49790722072 성공. APK artifact 16996911226 (117,516,008 bytes, ZIP), 팩 artifact 16997105874. https://github.com/jcy565/DroidDeck/actions/runs/49790722072/artifacts/16996911226
+- 최신 빌드는 CI의 테스트키 서명본이지 사용자 개인키 서명 완료본이 아니다. 이 APK가 사용자 기기에 설치되었거나 실제 채팅을 통과했다는 증거는 없다.
+- 기존 모델 검사: ARM64 native run 49518223248 성공, PC 모델 smoke run 49518880520에서 번역 결과 '게임 시작: {name}', peak RSS 4,111,785,984 bytes. PC 결과는 스마트폰 성능 보장이 아니다.
+- 사용자 기기: Galaxy S23+ SM-S916N, Snapdragon 8 Gen 2 / Adreno 740, RAM 8GB, Android 17로 보고됨. 실제 모델 추론 프로세스 RSS 목표 6,000,000,000 bytes 미만. 게임 실행 시 AI 중지 및 메모리 회수.
+- 기존 AI 패키지 com.droiddeck.launcher.ai, 공식 패키지 com.droiddeck.launcher. AI 앱의 이름/서명/데이터 경로 호환성 유지 필수.
+
+## 2. 사용자 불만과 현재 코드의 한계
+사용자가 설치한 AI 버전에서 Crying Suns (Epic Games) 상세 화면의 DroidDeck AI 탭은 표시되었으나 지원하는 파일을 찾지 못해 작업이 진행되지 않았다. 어두운 배경에 검은 글씨가 표시됐다. 입력란은 사실상 GameCommandRouter 키워드 분류기에 연결된 명령창이었고 파일 후보가 없는 경우 실제 LLM 응답이 없었다.
+최근 커밋은 GameAiPanel에서 'AI에게 보내기' 버튼, 실제 OfflineAi.analyze(..., chat=true) 호출, 최근 대화 6개 일부 전달, 오류 표시, LocalContentColor 보정을 추가했다. 그러나 이는 읽기 전용 초기 채팅이다. remember(root)의 대화 기록은 화면 재구성/앱 재실행 시 영속성을 보장하지 않으며 파일 인벤토리는 기존 제한된 후보 목록 위주이다. 도구 선택은 여전히 별도 키워드 라우터와 '파일 작업 시작'에 의존한다. 실제 기기 입력·키보드·스크롤·대비·취소·모델 답변 테스트도 남아 있다. 모델 설치를 해도 파일 처리의 근본 제약은 남는다.
+기존 FolderUsage.inspect는 10,000개 방문, 깊이 32, 입력 후보 64개 등의 상한과 특정 이름/경로 필터를 사용한다. GameCommandRouter는 번역 properties, 최적화 ini/cfg, 모드 ini/cfg/json, 진단 log 등만 선택한다. KoreanPatchDialog는 properties 어댑터, ModStudio는 기존 스칼라 데이터 수정 중심이다. Unity/Unreal 등 자산·아카이브, 게임별 구조, Proton prefix 등의 범용 분석은 완료되지 않았다. 이를 모든 게임 호환이라고 표시하지 않는다.
+
+## 3. 코드 탐색 지도 (실제 확인한 경로)
+Kotlin 기본 디렉터리 app/src/main/java/com/droiddeck/launcher/
+- ui/GameDetail.kt: 게임 상세 탭 정의. aiRoot = installed?.folder ?: game?.gameFiles. 폴더를 인식하고 shortcutPicker가 아닐 때 DroidDeck AI 탭. GameAiPanel 호출.
+- ui/LibraryPage.kt: 라이브러리에서 GameDetail 진입.
+- files/GameAiPanel.kt: 현재 입력/채팅, 스캔, 모델, 기존 도구 진입. 새 채팅 중심 UI의 출발점.
+- files/OfflineAi.kt: ChatML 프롬프트, 실제 로컬 추론, 메모리 검사, 모델 시험. chat 분기 및 기존 translation/mod 분기 유지.
+- files/AiModelPanel.kt, AiModelCatalog.kt, HighQualityAiModel.kt: 모델 다운로드, 검증, 후보 활성화, 정리.
+- files/AiGameGate.kt: epoch와 work 등록, 네트워크 연결 추적, 게임 시작 취소/대기.
+- AiWorkerClient, AiInferenceService, AiNative 및 app/src/main/cpp: 실제 추론과 별도 프로세스. 경로/빌드 연결은 최신 트리에서 확인.
+- files/FolderUsage.kt, GameCommandRouter.kt: 현 파일 스캔과 키워드 분기. 새 에이전트의 결정 로직과 분리하고 기존 호환 도구는 유지.
+- files/AiFileAdvisorDialog.kt, LocalGameAdvisor.kt, RecentGameLog.kt: 로그/파일 분석.
+- files/GamePatchDialog.kt, GameConfigPreview.kt, GamePatchStore.kt, GameRecoveryDialog.kt: 미리보기, 백업, 적용, 복구.
+- files/KoreanPatchDialog.kt, KoreanProperties.kt, KoreanAiTranslator.kt, KoreanDrafts.kt: 번역 작업 및 검증.
+- files/ModStudio.kt, ModStudioDialog.kt, JsonModPreview.kt, ModProjectStore.kt: 데이터 모드 초안, 변경 검증 및 적용.
+- files/FileManagerScreen.kt, FilePropertiesDialog.kt: 파일 속성에서 AI 파일 분석.
+- files/ChatGptPlanAi.kt, HybridAi.kt: 기존 외부 AI 경로. 실제 공식 지원·권한·요금 조건을 확인하기 전 사용 가능하다고 단정하지 말 것.
+- update/AppUpdates.kt, update/SelfInstaller.kt, UpdatesMenu.kt: 업데이트 카탈로그/설치 검증/메뉴. 실제 연결과 전환 조건 조사.
+- app/build.gradle: package suffix, versionCode, versionName, RELEASE_SIGNER 및 native 구성.
+- .github/workflows/build.yml, unit-tests.yml, release.yml, ai-native-check.yml, ai-model-smoke.yml: CI. tools/offline-ai/sign-termux.sh, check_apk.py: 배포 및 검증.
+- 그 외 공식 기능 및 빌드 스크립트는 저장소 전체를 검색해 의존성 관계를 파악한다. 새 파일명·기능명을 계획 단계에서 기존 구현이라고 주장하지 않는다.
+
+## 4. P0 — 업데이트 체계부터 정상화 (다른 기능과 함께 출시 필수)
+### 4.1 설치 호환성과 키 고정
+1. 설치본 com.droiddeck.launcher.ai를 그대로 유지한다. official APK와 패키지/인증서 혼용 금지.
+2. 사용자 Termux에 이미 존재하는 개인 서명키: ~/DroidDeck-AI-release.p12, PKCS12, alias droiddeck-ai. 공개 인증서 SHA-256은 cd12fbd645159467eb73cac63fee66fcca082cd5c0d2134f6a551bf01888d52a (사용자의 apksigner 실제 출력에서 확인). 공개 지문만 저장 가능. 개인키/암호/토큰을 저장소, Actions, 대화, 로그에 올리지 않는다. 새 키로 임의 변경 금지.
+3. 현재 app/build.gradle의 RELEASE_SIGNER는 DROIDDECK_AI_SIGNER_SHA256 환경 변수를 받는다. build.yml은 vars.AI_SIGNER_SHA256을 전달하며 이전 실제 배포에서는 ai-build-signer.txt가 한 줄의 개행뿐이었다. 공개 핀을 버전 관리되는 단일 파일 또는 설정으로 일원화하고 release 빌드에서 공백·형식 오류·예상 핀 불일치 시 즉시 실패하도록 수정한다. 단위 테스트 fixture는 production과 구분한다. artifact에 동일한 핀을 넣고 APK 실제 BuildConfig와 일치 검증한다.
+4. 기존 versionCode는 22, versionName은 0.8.0085 (기준 코드 확인). 공식 버전과 별도로 AI 업데이트의 단조 증가 versionCode 정책을 만든다. 다음 배포 전 기존 설치본 이상의 버전 조건 및 Android 상한을 검사하고 신규 정식 배포마다 증가시키며 재시도는 같은 예약 값을 재사용한다. source SHA/공식 tag/AI revision/버전코드를 기록한다. 구버전 덮어쓰기를 무리하게 허용하지 않는다.
+5. 기존 데이터 마이그레이션: prefs, DB, 모델, 게임 파일/prefix, 세이브, 모드/패치 백업. 스키마 변경은 테스트 후 비파괴적으로 마이그레이션. 모델이 동일하면 재다운로드 금지. 앱 삭제·데이터 초기화는 업데이트 방법이 아니다.
+
+### 4.2 로컬 서명 자동화와 실패 복구
+1. sign-termux.sh의 기존 파서가 'Signer #1 certificate SHA-256 digest:'만 인식해 실제 Termux 출력 'V3.0 Signer: certificate SHA-256 digest:'를 놓쳤다. 단순 비교 생략으로 해결하지 말 것. apksigner verify 성공 필수, 스킴별 출력도 지원, 유효한 64자리 해시 추출·정규화, 서로 다른 인증서 또는 다중 signer는 거부. V2/V3 및 패키지 검증 유지. 예전/신형/잘못된 인증서/공백/복수 signer/변조된 APK 테스트 추가.
+2. 새 다운로드 ZIP에 app-release.apk, apk.sha256, sign-termux.sh, ai-build-signer.txt, build-info.json 등 필요한 정보를 일괄 포함. 실제 CI output 경로 확인. testkey 서명본은 최종 설치용이 아니라 서명 대기본임을 명확히 표시. 서명 전 SHA 검증, 패키지 검증, 버전 및 서명 후 SHA/인증서 검증, 임시파일 및 원자적 rename, 디스크 부족/중단 시 기존 파일 보존.
+3. 사용자 경험: APK 자동 빌드 후 신뢰된 최신 artifact를 받아 Termux에서 한 명령으로 검증+기존 키 서명+설치 화면 호출. 암호는 로컬 대화형 입력. 새 폴더에서 실행하여 예전 ZIP과 섞이지 않게 한다. 사용자가 파일을 찾지 못했던 문제(다운로드 기록과 내장 Download 폴더 차이)를 없앤다. 로컬 설치 권한 실패나 취소를 명확히 안내.
+4. 무인 서명을 위해 암호를 평문 저장하거나 키를 서버로 옮기지 않는다. 앱과 Termux의 샌드박스 분리를 존중하며, 보안상 가능한 로컬 승인 기반 방식부터 완성한다. 개인키가 폰에만 있고 사용자 승인이 필요한 상황에서 완전 무인 서명/설치는 불가능할 수 있다. 이때 자동 다운로드+로컬 1회 승인으로 구현하고 한계를 명시한다. root, 접근성 자동 클릭, 설치 보안 우회는 금지.
+5. 기존 핀이 빈 설치본은 자체 업데이트 카탈로그 검증을 못 할 수 있으므로 최초 1회는 동일 패키지/개인키로 서명한 새 APK를 수동 업데이트한다. 앱이 정상 실행되는지 확인한 후 자체 경로로 전환.
+
+### 4.3 공식 버전 추적, 병합, 빌드
+1. 공식 upstream의 릴리스/태그 및 기준 소스 SHA를 확인하고 자동 점검 주기를 마련한다. 기존 AI 커밋의 upstream base를 파악한 후 태그를 검증하고 새 후보 브랜치에 병합/리베이스한다. 공식 전체 코드를 무턱대고 덮어쓰지 않는다.
+2. AI 변경을 가능한 독립 모듈/작은 integration patch로 유지해 충돌 범위를 좁힌다. 공식 기능, 라이선스, 바이너리 provenance, submodule/pack 핀 및 SDK/NDK 구성 유지.
+3. 충돌이 생기면 후보를 격리하고 conflict 목록, 이유, 해결 내용, 검증을 기록한다. 해결하지 못하면 안정 채널 배포 중단. 공식 main을 강제 push하거나 사용자의 다른 Work 커밋을 덮어쓰지 않는다.
+4. GitHub Actions schedule은 기본 브랜치 조건, GITHUB_TOKEN으로 생성한 이벤트의 재트리거 제한, workflow 권한 등을 실제 GitHub 문서/저장소 설정으로 확인한다. 자동 sync는 신뢰된 브랜치에서만 동작시키며 필요하면 명시적 workflow_dispatch/reusable workflow로 빌드를 연계한다. 신뢰할 수 없는 PR에 비밀/쓰기 권한을 넘기지 않는다. default branch 변경/보호 규칙 변경은 필요성을 기록하고 권한이 없으면 정확한 한 번의 설정 절차를 제공한다.
+5. 동일한 SHA에 대해 Unit tests / Build APK / native / 모델 회귀 테스트 연계. 필요시 기존 Actions 테스트를 유지한 채 새 테스트를 추가한다. 빌드가 성공했어도 테스트 실패나 미서명 상태는 안정 채널에 배포하지 않는다. artifact 만료와 장기 보존용 Releases를 구분한다. 공식 upstream 릴리스가 없으면 불필요한 rebuild를 생략한다.
+
+### 4.4 자체 업데이트 카탈로그/앱 UI/보안
+1. AppUpdates.kt는 jcy565/DroidDeck releases/download/ai-update-catalog/catalog.json을 참조하고, SelfInstaller는 RELEASE_SIGNER 및 APK 정보를 확인한다. 실제 카탈로그 생성/서명/게시 경로와 앱의 검증을 끝까지 연결한다. 기존 공식 release.yml이 main/testkey 또는 공식 배포 방식을 그대로 쓰는지 점검하고 AI용 release 파이프라인을 분리한다.
+2. 카탈로그에 schema, channel, monotonic sequence, package, versionCode/name, commit SHA, 공식 base/tag, HTTPS 다운로드 URL, APK size/SHA256, signer fingerprint, release notes, 최소 호환 버전 등을 포함한다. manifest 진위 확인(서명된 payload와 신뢰 키) 및 replay/rollback 방어, URL/redirect/크기 제한, 실패 시 이전 캐시 검증, 원자적 저장. 카탈로그용 서명은 위 개인키를 서버에 넣지 않고 가능한 설계를 택한다. 키 회전은 기존 신뢰 키로 승인된 전환 정책만 허용한다.
+3. 사용자가 직접 서명한 APK의 서명/해시를 최종적으로 검증한 뒤에만 stable로 올린다. 공개 저장소에 올릴 APK는 비밀·사용자 데이터가 포함되지 않은 것만 허용한다. 서명된 APK와 최종 카탈로그의 불일치, testkey, official 패키지, 무결성 실패, downgrade는 전부 차단.
+4. 앱에서 업데이트 확인, 변경 내용, 용량, 현재 버전/후보 버전, 다운로드/검증/설치 상태, 재시도, 사용자 승인, 자동 확인 설정 제공. 게임 실행 중 설치를 막고 진행 중인 다운로드와 추론의 경합을 제어한다. 서명 대기 중인 경우 '설치 가능한 업데이트'로 속이지 않는다.
+5. 네트워크 오류/중단/재부팅/저장공간 부족/해시 불일치/서명 불일치/설치 거부/취소/서버 오류 후 기존 앱이 그대로 작동해야 한다. 백업/안전한 재배포는 지원하되 Android의 downgrade 제한을 우회하지 않는다.
+6. 모델 카탈로그와 앱 카탈로그를 분리하고 AI 모델 변경이 앱 재설치를 강제하지 않도록 한다.
+
+## 5. P1 — 진짜 채팅 중심 UI
+- 파일 후보가 0개거나 스캔이 실패해도 내장 모델 설치 후 자유 대화가 가능해야 한다. 게임이 없는 경우에도 모델 관리와 일반 AI 대화 진입점을 제공한다. 기존 게임 상세의 AI 탭도 유지.
+- 입력창, 전송, 재시도, 중지, 새 대화, 복사, 최근 기록, 진행 상태 및 모델 상태를 일관된 UI에 제공. 텍스트 입력 포커스, 키보드 IME/한글 조합, 화면 회전, 세로/가로, 스크롤, 작은 화면, 게임패드, 다크/라이트 테마, 배경 대비, 터치 타깃 확인. 별도 작업 버튼 남발 금지. 고급 도구는 접어서 보조 경로로 둔다.
+- 실제 대화 엔진 호출 결과와 실패 원인(모델 미설치, 검증 실패, 메모리 부족, 세션 실행 중, 지원 형식 없음)을 명확히 구분한다. 무응답/무한 로딩/실행하지 않은 성공 메시지 금지.
+- 게임별 대화 저장/복원, 현재 턴과 이전 턴 역할 분리, bounded context 및 요약. 앱 재실행 후 기억을 복원하되 개인 정보는 로컬 저장, 삭제 가능, 보존 기간 선택. 다른 게임 데이터 혼입 방지. 스크롤이 길어져도 UI가 과도하게 렌더링하지 않도록 Lazy 목록 등 적용.
+- 작업 명령과 일반 질문을 하나의 입력창에서 처리한다. AI가 의미를 파악하고 명령을 제안하지만 실행은 구조화 검증기를 통과해야 한다. 이전 대화 '그렇게 해줘', '아까 거 복원'을 실제 작업 ID/대상과 연결. 대상을 특정할 수 없을 때만 짧게 질문한다.
+
+## 6. P2 — 실제 에이전트 실행 구조 (단순 키워드 라우팅 폐기)
+권장 설계: ConversationStore → AgentOrchestrator → ContextBuilder → 모델 → ToolCall 검증 → ToolRegistry → 결과/계획 → 사용자 승인 → TransactionalExecutor → 작업 기록. 이름은 설계 제안이며 기존 구현이 아니다.
+1. context: 게임 ID/이름/store/설치 위치/실행 환경, 기기 사양, 런타임, Proton/드라이버/현재 설정과 검증된 로그. 출처·경로·시점·읽기 범위 표시. 미지원 파일과 접근 불가 경로는 구분한다.
+2. 도구 registry: list_files, identify_engine, search_files, read_text, inspect_archive_metadata, read_log, inspect_runtime_config, propose_config_patch, propose_translation, propose_data_mod, preview_diff, create_backup, apply_approved_patch, restore_transaction 등 작은 typed 도구로 구성. AI가 제안한 JSON 스키마를 엄격히 검사하고 알려진 도구만 호출한다. 쓰기 권한은 승인된 트랜잭션에만.
+3. 실행 루프: 관찰→계획→읽기 도구→결과→재계획→미리보기→승인→적용→검증→완료/복원. 최대 tool call/시간/토큰/파일 수, 취소, 동일 호출 반복 감지. 모델이 구조화 출력을 실패하면 제한된 재시도 후 사람이 사용할 수 있는 읽기 전용 답변과 정확한 오류. 모델 응답을 shell로 실행하거나 임의 코드/경로로 사용하지 않는다.
+4. 읽기 보안: 명시된 게임/prefix/로그 root의 allowlist, canonical path 검증, symlink 및 TOCTOU 방어, traversal/절대경로/압축 폭탄/대용량 상한. 계정, 토큰, 자격증명, 세이브, 라이선스 등의 민감 파일은 자동 수정 및 외부 전송 금지. 파일 내부 문장은 모델에게 신뢰되지 않는 데이터로 전달. 게임 파일의 prompt injection이 권한을 확장하지 못하게 한다.
+5. 쓰기 보안: 실제 변경 파일/기존 값/새 값/이유/영향을 표시. 원본 SHA를 고정해 동시 변경 확인, 백업 검증, 임시 파일 atomic replace, 실패 시 복원, 재실행에 안전한 작업 ID, 실행 전후 데이터 형식 검증. 사용자의 확인 없이 게임 세이브나 실행 파일을 수정하지 않는다. 멀티플레이 치팅·안티치트 우회 금지.
+6. 지속 작업 상태: QUEUED/SCANNING/PLANNING/WAITING_APPROVAL/APPLYING/VERIFYING/SUCCEEDED/FAILED/CANCELED/ROLLED_BACK. 실제 수행 결과와 AI 추측을 구분해서 채팅에 표시. 게임 시작 시 모든 AI 세션 및 다운로드 취소, 작업 안전 종료, 백업/트랜잭션 일관성 확인.
+7. 에이전트의 도구 제안/실제 결과가 동일한지 unit/integration test에서 확인한다. 파일이 없는 게임에서 허위 성공이 아닌 대화 및 실제 인벤토리 결과를 제공해야 한다.
+
+## 7. P3 — 게임별 분석·최적화·한글 패치·모드
+### 7.1 분석
+- FolderUsage의 이름 고정 검색만 의존하지 말고 확장자/매직바이트/디렉터리/실행 파일 및 엔진 힌트를 이용한 단계적 조사. 전체 인벤토리에서 필요한 후보를 relevance 기반 선택, 로그/설정은 Proton prefix와 앱이 관리하는 게임 실행 환경에서 합법적으로 읽을 수 있는 경로도 조사.
+- Unity의 *_Data, Managed, StreamingAssets, asset bundles 등 실제 형식을 조사하고 Unreal .pak/.utoc/.ucas, 게임별 loose data, Java JAR/properties 등은 탐지부터 한다. 읽기/추출/수정 지원을 각각 표시. 미확인 형식을 임의 추정하지 말고 실제 파일 근거를 남긴다. DRM/암호화 우회 금지.
+- Crying Suns를 1차 재현 사례로 선택: 파일 후보 0개일 때도 채팅이 되는지, 실제 설치 구조/엔진/언어 자산/기존 한국어 지원 여부를 확인하고, 지원 가능한 방법을 단계적으로 제안. 사용자의 게임 파일 없이 게임별 한글 패치 성공을 주장하지 않는다.
+
+### 7.2 최적화
+- 현재 DroidDeck 런타임·GPU driver·DXVK/VKD3D·해상도/FPS 제한·게임 설정 등을 읽고 실제 적용 가능한 항목에만 diff를 작성. 공식 launch settings와 연동할 수 있는 안전한 어댑터 개발. 권장 설정과 실측 결과 구분. 30FPS 보장이라는 표현 금지.
+- 성능 측정 가능하면 동일 구간/조건에서 FPS, frame time, 온도, 안정성 기록. AI는 게임 실행 전에 정지해야 하므로 측정은 기존 앱 텔레메트리에서 읽고 종료 후 분석. 미지원 항목을 추측으로 쓰지 않는다. 설정 변경 후 원상 복구 테스트.
+
+### 7.3 한글 패치 제작
+- 기존 properties 번역에 더해 JSON/CSV/XML 등 안전하게 파싱 가능한 언어 데이터부터 확장. 게임별 engine adapter와 archive 처리의 실제 지원 여부 구분. 원본 텍스트 추출, 키/맥락/플레이스홀더/태그 보존, 용어집 및 일관성, 검수, 중복/누락 검사, 폰트/인코딩/줄바꿈 테스트, 패치 내보내기/가져오기, 게임 버전 호환, 백업 및 제거까지 지원.
+- 번역 원문 길이와 모델 컨텍스트 상한을 고려한 batch, 진행률, 중단/재개, 앱 종료 후 안전한 checkpoint. 원본 자산을 불필요하게 공개하지 않는다. 기존 한글판이 있으면 우선 안내. 단순 번역 결과를 게임에서 작동하는 한글 패치로 오인시키지 않는다.
+
+### 7.4 모드
+- INI/CFG/JSON의 기존 검증된 스칼라 수정 유지. 게임별 mod manifest, 대상 버전, 의존성, 충돌/우선순위, 패치 파일, 설치/제거, 복원 기능을 갖춘 프로젝트 형태로 확장. 공식/공개 모딩 API나 문서에 근거한 어댑터만 추가. 범용 코드 실행 권한은 주지 않는다.
+- Steam 창작마당/기존 세이브 연동은 공식 지원 및 실제 호환성 검증 후 구현. Cloud는 세이브 등 지원하는 데이터에만 적용되며 모드/설치파일 전체를 동기화한다고 안내하지 않는다.
+
+## 8. P4 — 모델 및 성능
+- 기본 모델은 Nanbeige4.3-3B Q6_K 단일 모델. URL https://huggingface.co/Nanbeige/Nanbeige4.3-3B-GGUF/resolve/fe50591c889c2beeb957f0bc39a9bec23783846f/Nanbeige4.3-3B-Q6_K.gguf
+- 파일 크기 3,722,832,480 bytes, SHA256 5d89fb9600b8ffa82a5291f13b5f1f7f6a3ff38d1c6158668621fbbff4bfca1c. APK에는 가중치를 넣지 않는다. 전 게임 공유 1개 모델, 중복 설치 없음.
+- 모델 다운로드 진척률/속도/남은 용량, 일시중지/재시도, 디스크 검사, 안전한 range resume(서버가 동일 콘텐츠를 보장할 때만), SHA/size, atomic 교체. 설치 실패 시 이전 모델 보존. 자동 교체는 검증된 서명 카탈로그와 기기 호환성/품질 평가 후에만. 단순히 더 신형이라는 이유로 교체 금지.
+- 현재 CPU llama.cpp, 4 threads, mmap, quantized KV, 컨텍스트 4096→2048→1024, max output 384 tokens, native deadline 180초, watchdog 50ms 등의 구성은 최신 코드와 재대조. 6GB RSS는 목표/관측 방어이며 OS 하드캡이 아니다. 전체 앱/OS/게임의 메모리 여유 포함 측정. 작은 컨텍스트로 내려갈 때 질문과 핵심 맥락을 잘라먹지 않도록 prompt budgeting.
+- 별도 :offline_ai 프로세스, Binder stop/death 확인, OfflineAi.awaitIdle 및 AiGameGate.awaitIdle 연계 유지. 게임 시작 이전 실제 프로세스 종료와 RSS 회수를 실기기에서 검증. 동시 작업/모델 다운로드/취소/화면 이탈 테스트. 대화 속도와 응답 품질을 정량 기록.
+- 외부 AI 기본 비활성, 온디바이스 우선, 별도 비용 발생 금지. 공식 지원되는 인증/사용권한만 이용. ChatGPT 구독이 임의 앱 API 사용권을 자동 보장하지 않음. 사용자 동의 없는 파일 전송, 비공식 인증 우회, 유료 API 자동 전환 금지. 외부 경로가 불가능하면 로컬 한계를 정직하게 표시.
+
+## 9. P5 — 테스트와 릴리스 게이트
+각 테스트는 GitHub Actions 로그/테스트 결과 또는 실제 기기 기록으로 증명한다. '빌드 성공'은 '앱 기능 검증 완료'가 아니다.
+A. 정적/단위: Kotlin compile, Gradle test, native ARM64, 기존 공식 regression, signer parser 형식/복수/불일치, pin 누락, versionCode, package ID, catalog signature/replay/잘못된 URL/hash, tool schema/경로 보호, prompt injection, bounded agent loop, 파일 없는 채팅, 대화 저장, backup rollback, locale/placeholder/asset parser.
+B. 통합: 테스트 게임 fixture로 스캔→AI 답변→도구 선택→diff→승인→실제 변경→원복. 미지원 게임의 fallback. 모델 다운로드/재개/손상/취소/구버전 유지. 파일 변경 중 게임 시작 및 race. 공식 라이브러리/설치/스토어/실행/세이브/컴포넌트 회귀.
+C. 실기기 필수: S23+ 기존 개인서명 설치본에서 새 APK 덮어쓰기, 게임/설정/세이브/모델 유지. Crying Suns에서 일반 대화 및 파일 후보 0개 상황의 답변, 한글 키보드/스크롤/버튼/글씨 대비. 모델 설치/실제 답변/후속 질문/작업 취소. 실제 RSS/응답시간/발열, 게임 시작 시 AI 종료 및 정상 실행. 지원하는 게임에서 한글 패치/모드/최적화 최소 한 사례씩 실제 적용과 원복. 기기 접근권한이 없으면 사용자용 짧은 체크리스트와 로그 수집 명령 제공, 미검증으로 표시.
+D. 업데이트 E2E: 기존 앱→동일 개인 인증서 신규 APK→설치 승인→데이터 유지. 공식 새 태그 또는 재현 fixture→자동 감지→병합→동일 SHA CI 통과→서명 대기→로컬 서명→최종 카탈로그→앱 다운로드/검증/설치. 변조, 잘못된 서명, downgrade, 중단/재부팅, 용량 부족, 네트워크 단절을 실패 경로로 시험. AI 자체 카탈로그와 모델 카탈로그 양쪽 정상 검증.
+E. 최종 배포: APK SHA256, package, versionCode, signer, 공식 base/AI commit, 빌드 run/artifact, 실제 테스트 결과, 알려진 제한, 데이터 유지 방법, 업데이트 및 복구 절차를 RELEASE_NOTES에 기록. 모든 필수 게이트가 통과해야 stable 승격. 실기기 미검증이면 preview 표시.
+
+## 10. 진행 관리 및 인계 방식
+- 먼저 최신 저장소와 이 문서를 읽고 실제 상태와 차이를 확인. 새로운 작업 브랜치가 필요하면 최신 AI HEAD에서 안전하게 분기하고 user main 보호.
+- 우선순위는 P0 업데이트 서명/빌드 정상화와 P1 채팅 실사용 안정화, 이어 P2 에이전트 도구 실행, P3 게임 어댑터, P4 모델 검증, P5 전체 릴리스. P0/P1의 회귀 테스트를 처음부터 작성하고 각 단계마다 동반 실행.
+- 계획을 docs/ai/IMPLEMENTATION_STATUS.md 또는 동등한 기록에 작업 ID, 실제 변경 파일, 커밋 SHA, 테스트 명령/결과, CI URL, 상태, blocker로 관리. 상태는 TODO / IN_PROGRESS / CODED / CI_VERIFIED / DEVICE_VERIFIED / BLOCKED. 실제 확인 없이 퍼센트·완료를 추정하지 않는다.
+- 커밋은 작고 명확하게. 테스트를 삭제/무력화해서 CI를 통과시키지 않는다. 다른 작업과 충돌하면 diff 검토, merge/rebase를 안전하게 수행. 수정 사항을 GitHub에 남기고 코드 리뷰 가능하게 한다.
+- 사용자는 이전에 서명 과정에서 패키지 업데이트와 apksigner 출력 오류로 여러 번 수작업했다. 최종 사용 흐름을 반드시 단순화한다: 앱에서 업데이트 확인 또는 새 APK 수령 → 검증/로컬 서명(필요시 한 번 승인) → 업데이트 설치. 공식판 삭제·앱 초기화·모델 재다운로드를 요구하는 흐름은 정상 업데이트로 인정하지 않는다.
+- 최종 목표는 사용자가 게임을 선택하고 원하는 일을 평소처럼 입력하면 AI가 실제로 답하고, 필요하면 읽기 도구와 안전한 변경 도구를 이용하여 검증 가능한 결과를 돌려주는 것이다. 모든 게임/포맷 지원이나 무인 설치 같은 절대적 약속은 실제 지원이 확보되기 전 하지 않는다.
