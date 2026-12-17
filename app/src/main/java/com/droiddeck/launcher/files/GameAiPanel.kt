@@ -328,7 +328,7 @@ internal fun GameAiPanel(title: String, root: File, sessionRunning: Boolean, ide
                     if (path.endsWith(".properties", true)) {
                         TextButton(enabled = !sessionRunning, onClick = { prefill = ""; studio = path }) { Text("한글 패치 제작") }
                     } else {
-                        if (path.substringAfterLast('.').lowercase() in setOf("csv","tsv","json","xml")) TextButton(onClick = { studio = path }) { Text("언어 표 검토") }
+                        if (path.substringAfterLast('.').lowercase() in setOf("csv","tsv","json","xml","rpy")) TextButton(onClick = { studio = path }) { Text("언어 표 검토") }
                         TextButton(enabled = !sessionRunning, onClick = { prefill = ""; local = path }) {
                             Text(if (path.endsWith(".log", true)) "오류 진단" else "최적화 · 변경 복원")
                         }
