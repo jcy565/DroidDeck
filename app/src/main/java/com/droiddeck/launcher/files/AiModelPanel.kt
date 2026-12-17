@@ -20,6 +20,7 @@ internal fun AiModelPanel(sessionRunning: Boolean) {
     var busy by remember { mutableStateOf(false) }
     var downloadJob by remember { mutableStateOf<Job?>(null) }
     var message by remember { mutableStateOf("") }
+    var previous by remember { mutableStateOf(AiModelCatalog.previous(ctx)) }
     suspend fun update(checkOnly: Boolean) {
         if (busy || SessionState.running) return
         val epoch = AiGameGate.epoch()
@@ -34,8 +35,10 @@ internal fun AiModelPanel(sessionRunning: Boolean) {
             }
             AiGameGate.check(epoch)
             val ram = OfflineAi.availableRam(ctx)
-            val candidate = offered
-            val envelope = offeredEnvelope
+            val current = AiModelCatalog.selected(ctx)
+            val baselineReady = HighQualityAiModel.tested(ctx, current)
+            val candidate = if (baselineReady) offered else current
+            val envelope = if (baselineReady) offeredEnvelope else null
             if (ram < 1024L * 1024 * 1024) {
                 message = "고성능 AI 설치 시험에 필요한 메모리가 부족합니다. 다른 앱을 닫은 뒤 다시 시도하세요."; return
             }
@@ -65,7 +68,25 @@ internal fun AiModelPanel(sessionRunning: Boolean) {
                 }
                 owner.ensureActive()
                 AiGameGate.check(epoch)
-                val peakRss = OfflineAi.testCandidate(ctx, candidate)
+                message = "모델 품질 시험 중 · 게임을 실행하면 중단됩니다."
+                val peakRss = if (envelope == null) OfflineAi.testCandidate(ctx, candidate) else {
+                    val baseline = OfflineAi.benchmarkCandidate(ctx, current)
+                    owner.ensureActive()
+                    AiGameGate.check(epoch)
+                    val trial = OfflineAi.benchmarkCandidate(ctx, candidate)
+                    val decision = ModelQualityGate.compare(baseline, trial)
+                    owner.ensureActive()
+                    AiGameGate.check(epoch)
+                    if (!decision.accepted) {
+                        synchronized(SessionState.startLock) {
+                            AiGameGate.check(epoch)
+                            AiModelCatalog.reject(ctx, candidate)
+                        }
+                        error(decision.reason)
+                    }
+                    trial.peakRss
+                }
+                owner.ensureActive()
                 AiGameGate.check(epoch)
                 synchronized(SessionState.startLock) {
                     AiGameGate.check(epoch)
@@ -76,6 +97,7 @@ internal fun AiModelPanel(sessionRunning: Boolean) {
                 OfflineAi.pruneInactiveModels(ctx)
             }
             selected = AiModelCatalog.selected(ctx)
+            previous = AiModelCatalog.previous(ctx)
             installed = HighQualityAiModel.tested(ctx, selected)
             val peak = HighQualityAiModel.measuredPeak(ctx, candidate)
             message = "모델 시험 완료 · 최대 관측 RSS %.2f GB · 게임 실행 시 추론 중지".format(peak / 1_000_000_000.0) + if (cleaned) "" else " · 이전 모델 정리 실패"
@@ -91,11 +113,29 @@ internal fun AiModelPanel(sessionRunning: Boolean) {
         Text(selected.name + if (installed) " · 검증 완료" else " · 설치 필요")
         Text("모든 내장 AI 작업에 동일한 모델을 사용합니다.")
         Text("저장 공간은 기기 여유 용량 기준 · 추론 프로세스 RSS 목표 6 GB 미만")
-        Text("고성능 모델 자동 설치 및 업데이트 (비종량제 인터넷에서 AI 화면을 열 때)")
+        Text("서명된 후보 자동 비교 · 품질 및 자원 시험 통과 시 교체 (비종량제 인터넷)")
+        Text("이전 검증 모델을 복구용으로 보관합니다. 추가 저장 공간이 필요합니다.")
         Switch(automatic, { automatic = it; prefs.edit().putBoolean("automatic", it).apply() }, enabled = !busy && !sessionRunning)
         TextButton(enabled = !busy && !sessionRunning, onClick = { downloadJob = scope.launch { update(false) } }) {
             Text("고성능 모델 설치 / 업데이트 확인")
         }
+        if (previous != null) TextButton(enabled = !busy && !sessionRunning, onClick = {
+            downloadJob = scope.launch {
+                busy = true
+                try {
+                    val old = requireNotNull(previous)
+                    withContext(Dispatchers.IO) {
+                        OfflineAi.rollbackModel(ctx, old)
+                    }
+                    selected = AiModelCatalog.selected(ctx)
+                    previous = AiModelCatalog.previous(ctx)
+                    installed = HighQualityAiModel.tested(ctx, selected)
+                    message = "이전 모델로 복구했습니다."
+                } catch (e: CancellationException) { throw e }
+                catch (e: Exception) { message = e.message ?: "모델 복구 실패" }
+                finally { busy = false }
+            }
+        }) { Text("이전 모델 복구") }
         if (busy) { LinearProgressIndicator(); TextButton(onClick = { downloadJob?.cancel() }) { Text("일시중지") } }
         if (message.isNotBlank()) Text(message)
     }
