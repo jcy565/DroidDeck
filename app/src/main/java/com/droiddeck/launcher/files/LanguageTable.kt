@@ -9,7 +9,7 @@ internal object LanguageTable {
     fun parse(path: String, text: String): List<KoreanProperties.Entry> {
         val ext = path.substringAfterLast('.').lowercase()
         if (ext == "properties") return KoreanProperties.parse(text)
-        if (ext == "json") return NestedLanguageJson.parse(text)
+        if (ext == "json") return NestedLanguageJson.parse(text, RpgMakerLanguage.kind(path))
         require(text.length in 1..262144)
         val pattern = when (ext) {
             "xml" -> xml
