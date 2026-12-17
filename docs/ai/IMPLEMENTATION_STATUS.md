@@ -1,0 +1,50 @@
+# DroidDeck AI V3 검증 기록
+
+2026-12-17 KST · Preview · 기준 브랜치 `ai-quality-apk-check` · 인계서 HEAD `f3ac274207c15b59a8d81222f666e21931f0cb94`
+
+## 변경 이력
+
+|작업|커밋|구현 경로와 검증 범위|
+|---|---|---|
+|P0.1–2|[58362b2](https://github.com/jcy565/DroidDeck/commit/58362b2ff7d2b8ecdb938fc741ac790fb3fd1ba8)|app/build.gradle, tools/offline-ai/{version-code,ai-build-signer.txt,bundle.py,sign-termux.sh}, build.yml. 인증서 핀, 버전 예약, 빌드 정보, 서명 도구|
+|P1–2|9b9e6ee63269ef11dd8f4796fc15cd0bb94b018e|files/{GameAiPanel,ConversationStore,GameAgent,OfflineAi,GamePatchStore}, ui/{LibraryPage,GameDetail}, unit-tests.yml. 대화, 도구 선택, 수동 승인|
+|P0.4, P3–4|ccc91dd5e3523a6f9479590d0b6e141c00b9ee58|update/{AiRelease,AppUpdates,SelfInstaller}, files/{LanguageTable,KoreanPatchDialog,FolderUsage,HighQualityAiModel,AiModelPanel,AiModelCatalog}, 로컬 서명 도구|
+|P0–5|05679eae05e53b26f7b2b1917df1eecc1bf9e74d|RuntimeReview, GameAgent, GameAiPanel, OfflineAi, GameDetail, UpdatesMenu, UpdatesPage, UpdateWatch, SignCatalog.java, prepare-catalog.sh, publish-preview.sh, chat_smoke.py 및 테스트|
+|P0.3|5719f3ebf248bba13ab91c8d81ef0ea4f46bc28e, 0bbb9642c3d1afad530cd7428a5a92dd8205409d|[예약 작업 변경안](https://github.com/jcy565/DroidDeck/compare/main...ai-v3-scheduled-sync)과 독립 Git fixture. main 변경 없음|
+
+Kotlin 경로는 app/src/main/java/com/droiddeck/launcher 아래, 테스트는 app/src/test/java/com/droiddeck/launcher 아래에 있다.
+
+## 요구사항별 범위
+
+|항목|상태|증거와 남은 검증|
+|---|---|---|
+|4.1 패키지, 버전, 데이터|CODED|AI suffix와 기존 저장 경로 유지. 버전 23 예약. 설정·DB 마이그레이션 없음. 실제 v22 덮어쓰기와 데이터 비교 필요|
+|4.2 개인 서명|CODED|기존 PKCS12 계정만 사용. SHA, 패키지, 버전, V2/V3, 단일 인증서 검사. Termux 실제 출력과 설치 UI 미검증|
+|4.3 공식 동기화|IN_PROGRESS|공식 릴리스 0.8.0085 태그 2934f5b96a007afd4184a5e9f746e4599c1a9ca9 포함 확인. 공식 main 당시 a2b00854ff50ecc0d4bc2398aebd0368a6090d52와 공통 기준 e922a4ad2d1b83b38f9a2c8c64b88ba2974ae474. 예약 작업은 별도 브랜치에 있음|
+|4.4 업데이트|IN_PROGRESS|인증서 서명 봉투, 앱별 캐시, 재전송 검사, 다운로드 크기·URL·해시·설치 직전 복사본 검사. 공개 게시와 실제 설치 미실행. Preview 전용 도구이며 stable 승격 불가|
+|5 채팅|CODED|게임별 최대 60개 로컬 기록, 7일/30일/저장 끄기. 만료 정리는 대화 열 때 수행. 재질문은 입력창 복원 후 전송. 전체 대화 요약 및 회전 중 추론 이어가기 미지원|
+|6 에이전트|IN_PROGRESS|앱이 부여한 숫자 ID만 허용. 최대 5회 추론 루프와 1회 형식 교정. 파일 도구, 세션 환경, 설정/모드 diff, 번역/복구 검토 화면. 세션별 진행 기록은 저장하지만 장기 트랜잭션 상태 머신과 모든 후속 발화의 ID 연결 미완료. 경로 재검사와 NOFOLLOW_LINKS 사용. 상위 디렉터리 동시 교체에 대한 완전한 경합 방어 미검증|
+|7.1 분석|IN_PROGRESS|깊이 32, 방문 2만, 상위 16개 이내. UnityFS/ZIP 헤더, 엔진 단서와 확장자 탐지. 암호화 또는 엔진 번들 추출·수정 미지원. Crying Suns 실제 설치 구조 및 한국어 자산 미확인|
+|7.2 최적화|IN_PROGRESS|SessionPrefs 실행 설정과 제한된 prefix DLL 존재 여부 조회. 게임 ID가 유효할 때 FPS 제한 변경과 한 단계 복원. 드라이버별 실측, 프레임 시간·온도 비교 미검증|
+|7.3 한글 패치|IN_PROGRESS|properties, 단순 문자열 JSON, 따옴표 없는 2열 CSV, resources/string XML 부분집합. DDKO1 키·원문 해시, 토큰·태그 검증, 기존 검수·저장·복원 경로. 복합 구조와 게임별 폰트·인코딩 보장 없음|
+|7.4 모드|IN_PROGRESS|단일 대상 INI/CFG/JSON 스칼라 초안, 원본 다이제스트 검증, 백업·복원. 다중 모드 의존성·우선순위 및 Steam 창작마당과 세이브 연동 미완료|
+|8 모델|IN_PROGRESS|공유 Nanbeige Q6_K 유지. 강한 ETag와 정확한 Content-Range가 일치할 때 이어받기. 미지원 서버는 처음부터 받음. 실제 중단·복구·발열·게임 시작 시 RSS 회수 검증 필요. 기존 CPU 4스레드, mmap, Q8_0/Q5_1 KV, 4096/2048/1024, 출력 384, 180초, 50ms 확인. 6GB는 목표치|
+|9 C–E|BLOCKED|S23+ 및 개인키 접근 없음. 별도 기기 확인 전 stable 금지. 원본 데이터 삭제·다운그레이드·새 개인키 생성 금지|
+
+## 로컬 검증
+
+- `python3 -B -m unittest discover -s tools/offline-ai -p 'test_*.py' -v` 4개 통과. 구형 및 V3 출력, 다중·불일치·공백, 잘못된 패키지, 변조 및 범위 밖 버전 차단.
+- `bash -n` 서명 관련 스크립트, 워크플로 YAML 파싱, `git diff --check` 통과.
+- 별도 브랜치에서 `python3 tools/offline-ai/test_upstream_sync.py` 실행. 최신 상태, 정상 병합, 충돌, 워크플로 변경 격리 통과. 원격 GitHub 호출은 대역으로 검증.
+- 임시 PKCS12와 Java 서명, OpenSSL 검증, payload 변조 거절 확인. 표준 출력 리디렉션으로 Console을 잃던 문제 수정 후 재시험. 모의 aapt/apksigner/gh로 번들 생성부터 Preview 게시 후 SHA 비교까지 실행. 실제 사용자 인증서와 배포 서버를 사용하지 않음.
+- [첫 단위 실행](https://github.com/jcy565/DroidDeck/actions/runs/50017015670)은 빈 환경변수로 Gradle 구성 실패. unit-tests.yml에서 잘못된 주입 제거. 후속 커밋으로 취소된 이전 실행은 통과 수에 포함하지 않음.
+
+## 수정 후 재검증
+
+- [05679ea 빌드](https://github.com/jcy565/DroidDeck/actions/runs/50019534345)의 APK 컴파일은 성공했으나 Python 회귀 검사에서 test_build_and_tests_use_identical_generated_metadata가 실패했다. 공개 빌드에서 SGDB_API_KEY 자체를 제거했던 것이 원인이었다. cf935c6c3d09a4111c18d4a20826063ef4bcb3b1에서 두 워크플로에 빈 값을 명시하고 원본 테스트를 다시 실행했다. 개인 API 키는 포함하지 않았다.
+- [cf935c6 실모델 검사](https://github.com/jcy565/DroidDeck/actions/runs/50023036476)에서 빈 인벤토리의 인사 질문에 잘못된 read_text 0 호출을 관측했다. d22ab50b0470f31fbb768039edd3e860705ac4a8에서 파일 후보가 없을 때 일반 대화 전용 프롬프트로 분리하고 잘못된 도구 호출의 읽기 전용 대체 답변 경로를 추가했다. 후보가 없는 게임은 FPS 변경도 채팅으로 제안할 수 없다.
+- 최종 코드 기준은 [d22ab50](https://github.com/jcy565/DroidDeck/commit/d22ab50b0470f31fbb768039edd3e860705ac4a8)이다. 이 문서는 코드 빌드 이후의 기록이다.
+- CI_VERIFIED · [ARM64](https://github.com/jcy565/DroidDeck/actions/runs/50023860440) · [실제 호스트 추론](https://github.com/jcy565/DroidDeck/actions/runs/50023860511/job/154203908325) · [Python 및 네이티브 회귀](https://github.com/jcy565/DroidDeck/actions/runs/50023860522/job/154204451905).
+- 호스트 프로세스에서 번역 결과는 `게임 시작: {name}`, RSS 4,111,777,792 bytes. 파일 없는 모의 게임 인사에 한국어 응답 121.8초, RSS 4,126,146,560 bytes. 짧은 인사에도 장황하고 끝이 잘린 답변이 나왔다. 두 파일 중 올바른 `{"tool":"read_text","id":1}` 선택 22.3초, RSS 4,126,171,136 bytes. 실모델 시험은 추론 소스와 채팅 시스템 프롬프트를 사용했다. Android Binder 및 실제 게임 I/O는 이 시험 범위 밖이다.
+- CI_VERIFIED · [단위 테스트](https://github.com/jcy565/DroidDeck/actions/runs/50023860531) · [JUnit 결과 ZIP](https://github.com/jcy565/DroidDeck/actions/runs/50023860531/artifacts/17102792218). ZIP의 SHA-256 대조 및 XML 집계 결과 6,390개 중 6,389개 통과, 실패 0, 오류 0, 건너뜀 1. RockstarTest.directLaunchPreservesArgumentsThroughTheWindowsBatchInterpreter는 Windows에서만 실행하는 기존 조건으로 제외됐다. 신규 GameAgentTest 4개, LanguageTableTest 1개, RuntimeReviewTest 2개, AiReleaseTest 1개 통과.
+- CI_VERIFIED · [Build APK](https://github.com/jcy565/DroidDeck/actions/runs/50023860522) · [컴파일 및 패키징](https://github.com/jcy565/DroidDeck/actions/runs/50023860522/job/154207082078). 서명 대기 ZIP을 내려받아 GitHub artifact 다이제스트와 대조했다. 내부 APK 해시, 빌드 메타데이터, 매니페스트 패키지 문자열, DEX의 공개 핀, ARM64 라이브러리, 스크립트 원문 일치, GGUF 미포함을 확인했다. 이 검사는 개인키 설치 확인을 대체하지 않는다.
