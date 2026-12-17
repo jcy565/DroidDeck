@@ -177,4 +177,15 @@ internal object OfflineAi {
         val elapsed = TimeUnit.NANOSECONDS.toMillis(System.nanoTime() - start).coerceAtLeast(1)
         return ModelQualityGate.Measurement(quality, peak, elapsed)
     }
+
+    @Synchronized
+    fun rollbackModel(context: Context, model: AiModelCatalog.Model) = AiGameGate.work {
+        val epoch = AiGameGate.epoch()
+        AiGameGate.check(epoch)
+        check(HighQualityAiModel.verifiedFile(context, model) != null) { "이전 모델 파일 검증 실패" }
+        synchronized(SessionState.startLock) {
+            AiGameGate.check(epoch)
+            AiModelCatalog.rollback(context, model)
+        }
+    }
 }
