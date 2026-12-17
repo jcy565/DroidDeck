@@ -15,7 +15,7 @@ import java.util.zip.CRC32
 internal object ArchiveLanguageScan {
     private const val MAX_ENTRY = 262144L
     private const val MAX_TOTAL = 1048576L
-    private val language = setOf("properties", "json", "csv", "xml")
+    private val language = setOf("properties", "json", "csv", "tsv", "xml")
     private val hint = Regex("lang|locale|locali|strings|dialog|text|translation|i18n", RegexOption.IGNORE_CASE)
     data class Found(val name: String, val rows: Int)
     data class Report(val total: Int, val inspected: Int, val found: List<Found>, val skipped: Int) {
