@@ -77,7 +77,7 @@ internal object NestedLanguageJson {
                     val key = if (path.size == 1) path.single().removePrefix("k:")
                         else "nested-" + KoreanProperties.digest(path.joinToString("/"))
                     require(rows.size < 2048 && ids.add(key)) { "Translation row limit or duplicate ID" }
-                    rows += KoreanProperties.Entry(key, source, range)
+                    rows += KoreanProperties.Entry(key, source, range, path.joinToString(" / ") { it.substring(2) })
                 }
                 else -> {
                     val start = pos
