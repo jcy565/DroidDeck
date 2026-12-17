@@ -28,7 +28,7 @@ internal object AiModelCatalog {
         val m = Model(payload.getLong("revision"), payload.getString("name"), payload.getString("url"),
             payload.getString("sha256"), payload.getLong("size"), payload.getLong("minRam"), payload.getString("template"))
         require(m.revision > 0 && m.name.length in 1..100 && m.name.none { it.isISOControl() })
-        require(m.sha.matches(Regex("[0-9a-f]{64}")) && m.size >= 100_000_000L)
+        require(m.sha.matches(Regex("[0-9a-f]{64}")) && m.size in 100_000_000L..4_000_000_000L)
         require(m.minRam in 1024L*1024*1024..7L*1024*1024*1024)
         require(m.template in setOf("qwen35", "chatml", "nanbeige43"))
         require(m.url.matches(Regex("https://huggingface\\.co/[A-Za-z0-9_-]+/[A-Za-z0-9_.-]+/resolve/[0-9a-f]{40}/[A-Za-z0-9_.-]+\\.gguf")))
@@ -79,15 +79,35 @@ internal object AiModelCatalog {
             val manager = c.getSystemService(Context.ACTIVITY_SERVICE) as android.app.ActivityManager
             val ram = android.app.ActivityManager.MemoryInfo().also { manager.getMemoryInfo(it) }
             require(candidate.minRam <= ram.totalMem && candidate.size <= 4_000_000_000L)
-            if (candidate.revision > current.revision) candidate to raw else current to null
+            if (candidate.revision > maxOf(current.revision, prefs(c).getLong("revisionFloor", 0L)) && candidate.sha != current.sha) candidate to raw else current to null
         } finally { try { connection.disconnect() } finally { AiGameGate.release(connection) } }
+    }
+
+    fun previous(c: Context): Model? = prefs(c).getString("previous", null)?.let {
+        if (it == "initial") initial else runCatching { verify(it) }.getOrNull()
     }
 
     fun activate(c: Context, raw: String, downloaded: Model) {
         val m = verify(raw)
-        require(m == downloaded && m.revision > selected(c).revision)
-        check(prefs(c).edit().remove("previous")
-            .putString("active", raw).commit())
+        val current = selected(c)
+        require(m == downloaded && m.sha != current.sha &&
+            m.revision > maxOf(current.revision, prefs(c).getLong("revisionFloor", 0L)))
+        require(HighQualityAiModel.tested(c, current) && HighQualityAiModel.tested(c, m))
+        check(prefs(c).edit().putString("previous", prefs(c).getString("active", null) ?: "initial")
+            .putString("active", raw).putLong("revisionFloor", m.revision).commit())
     }
 
+    fun reject(c: Context, model: Model) {
+        check(prefs(c).edit().putLong("revisionFloor", maxOf(model.revision,
+            prefs(c).getLong("revisionFloor", 0L))).commit())
+    }
+
+    fun rollback(c: Context, expected: Model) {
+        require(previous(c) == expected && HighQualityAiModel.tested(c, expected))
+        val old = requireNotNull(prefs(c).getString("previous", null))
+        val floor = maxOf(selected(c).revision, prefs(c).getLong("revisionFloor", 0L))
+        val edit = prefs(c).edit().remove("previous").putLong("revisionFloor", floor)
+        if (old == "initial") edit.remove("active") else edit.putString("active", old)
+        check(edit.commit())
+    }
 }
