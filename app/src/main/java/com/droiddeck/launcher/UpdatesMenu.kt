@@ -69,7 +69,7 @@ internal class UpdatesMenu(private val activity: Activity, private val ui: Handl
     }
 
     fun check(force: Boolean) {
-        if (checking || stage != null) return
+        if (checking || stage != null || (!force && !UpdateWatch.automatic(activity))) return
         val now = System.currentTimeMillis()
         if (!force && now - lastCheck < 60_000) return
         lastCheck = now
@@ -175,6 +175,7 @@ internal class UpdatesMenu(private val activity: Activity, private val ui: Handl
     fun start() {
         catalog = AppUpdates.cached(activity)
         follow = AppUpdates.follow(activity, catalog)
+        UpdateWatch.sync(activity, follow)
         val filter = IntentFilter(SelfInstaller.ACTION_STATUS)
         if (Build.VERSION.SDK_INT >= 33) activity.registerReceiver(receiver, filter, Context.RECEIVER_NOT_EXPORTED)
         else activity.registerReceiver(receiver, filter)

@@ -24,12 +24,13 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import com.droiddeck.launcher.session.SessionState
 
 @Composable
-internal fun GameAiPanel(title: String, root: File, sessionRunning: Boolean, identity: String = title, general: Boolean = false) {
+internal fun GameAiPanel(title: String, root: File, sessionRunning: Boolean, identity: String = title, general: Boolean = false, gameId: String? = null, prefix: File? = null) {
     val context = LocalContext.current.applicationContext
     val scope = rememberCoroutineScope()
     val store = remember(root, identity) { ConversationStore(context, "$identity|${root.absolutePath}") }
     val history = remember(store) { mutableStateListOf<Pair<String, String>>().also { it.addAll(store.load()) } }
     var days by remember(store) { mutableIntStateOf(store.days) }
+    var limit by remember(store) { mutableStateOf<RuntimeReview.Limit?>(null) }
     var draft by remember(store) { mutableStateOf<ModStudio.Draft?>(null) }
     var progress by remember(store) { mutableStateOf("") }
     val list = rememberLazyListState()
@@ -77,7 +78,7 @@ internal fun GameAiPanel(title: String, root: File, sessionRunning: Boolean, ide
     }
     LaunchedEffect(sessionRunning) {
         if (sessionRunning) {
-            chatJob?.cancel(); draft = null
+            chatJob?.cancel(); limit = null; draft = null
             local = null; cloud = null; studio = null; modStudio = null; recovery = null
             routed = null; chooseTask = false; scan = 0
         }
@@ -121,34 +122,45 @@ internal fun GameAiPanel(title: String, root: File, sessionRunning: Boolean, ide
             placeholder = { Text("예: 30 FPS 최적화, 한글 패치 만들기") }, enabled = !sessionRunning && !busy, maxLines = 4, modifier = Modifier.fillMaxWidth())
         Button(enabled = !sessionRunning && !busy && command.isNotBlank(), onClick = {
             val question = command.trim()
-            val previous = history.takeLast(6).joinToString("\n") { (role, body) -> role + ": " + body.take(350) }.takeLast(1300)
+            val previous = history.filterNot { it.first.startsWith("작업 ") }.takeLast(8).joinToString("\n") { (role, body) -> role + ": " + body.take(350) }.takeLast(1300)
             command = ""
             draft = null
+            limit = null
             record("나", question)
             busy = true
             progress = "게임 환경 확인 중"
             val task = java.util.UUID.randomUUID().toString().take(8)
+            record("작업 $task", "대기 중")
             chatJob = scope.launch {
                 try {
+                    record("작업 $task", "환경 확인")
                     val job = coroutineContext[Job]!!
-                    val (answer, proposal) = withContext(Dispatchers.IO) {
+                    val (answer, proposal, cap) = withContext(Dispatchers.IO) {
                         AiGameGate.work {
                             val device = "${android.os.Build.MODEL} · Android ${android.os.Build.VERSION.SDK_INT}"
                             val result = GameAgent.run(if (general) null else root, "$identity $title $device\n$previous",
                                 { job.ensureActive(); AiGameGate.check() },
                                 { line -> scope.launch { progress = line; record("도구 $task", line) } },
+                                if (general) null else ({ RuntimeReview.inspect(context, gameId, prefix) }),
                                 { data -> OfflineAi.analyze(context, question, data, chat = true) })
                             job.ensureActive()
                             val plan = if (result.review in setOf("propose_data_mod", "propose_config_patch")) {
                                 val path = requireNotNull(result.path)
                                 val original = ModStudio.readSource(root, path)
+                                GameAgent.allowContent(original)
                                 ModStudio.generate(context, root, path, question, original)
                             } else null
-                            result to plan
+                            val fps = if (result.review in setOf("propose_fps_limit","restore_fps_limit"))
+                                RuntimeReview.preview(context,gameId,result.fps) else null
+                            Triple(result,plan,fps)
                         }
                     }
                     record(if (answer.review == null) "DroidDeck AI · 답변" else "AI 제안 · 미적용", answer.text)
+                    if (proposal != null) record("승인 대기 $task", proposal.path + " · " +
+                        proposal.preview.changes.joinToString { "${it.key} ${it.before} → ${it.after}" }.take(400))
+                    if (cap != null) record("승인 대기 $task", "FPS ${cap.before} → ${cap.after}")
                     draft = proposal
+                    limit = cap
                     when (answer.review) {
                         "propose_translation" -> studio = answer.path
                         "restore_transaction" -> recovery = listOf(requireNotNull(answer.path))
@@ -170,25 +182,57 @@ internal fun GameAiPanel(title: String, root: File, sessionRunning: Boolean, ide
                 OfflineAi.cancelForGame()
             }) { Text("중지") }
         }
+        limit?.let { plan ->
+            Text("게임 FPS 제한 · ${plan.before} → ${plan.after} (0은 제한 해제)")
+            Button(enabled = !sessionRunning && !busy, onClick = {
+                busy = true
+                progress = "게임 설정 확인 중"
+                scope.launch {
+                    try {
+                        withContext(Dispatchers.IO) { RuntimeReview.apply(context, gameId, plan) }
+                        record(if (plan.restoring) "복원 완료" else "적용 완료", "FPS 제한 ${plan.before} → ${plan.after}")
+                    } catch (e: Exception) { record("오류", e.message ?: "설정 변경 실패") }
+                    finally { limit = null; busy = false }
+                }
+            }) { Text(if (plan.restoring) "이전 제한 복원 승인" else "제한 변경 승인") }
+            TextButton(enabled = !busy, onClick = { limit = null }) { Text("취소") }
+        }
         draft?.let { plan ->
             Text("승인 대기 · ${plan.path} · 원본 백업 후 설정 변경")
+            Text("요청 · " + history.lastOrNull { it.first == "나" }?.second.orEmpty())
+            Text("게임 동작과 안정성에 영향을 줄 수 있습니다. 오프라인 싱글 플레이에서만 사용하세요.")
             plan.preview.changes.forEach { Text("${it.key}   ${it.before} → ${it.after}") }
             Button(enabled = !busy && !sessionRunning, onClick = {
                 busy = true
                 progress = "백업 및 변경 확인 중"
                 scope.launch {
                     try {
-                        val backup = withContext(Dispatchers.IO) { ModStudio.install(context, root, plan) }
+                        val backup = withContext(Dispatchers.IO) {
+                            ModStudio.install(context, root, plan)
+                        }
                         record("적용 완료", "${plan.path} · 백업 ${backup.name}")
                         draft = null
                     } catch (e: Exception) { record("오류", e.message ?: "적용 실패") }
                     finally { busy = false }
                 }
             }) { Text("변경 승인") }
+            TextButton(enabled = !busy && !sessionRunning, onClick = {
+                val request = history.lastOrNull { it.first == "나" }?.second.orEmpty()
+                busy = true
+                scope.launch {
+                    try {
+                        withContext(Dispatchers.IO) {
+                            ModProjectStore.save(File(context.filesDir, "ai-mod-projects"),root,request,plan)
+                        }
+                        record("초안 저장", plan.path)
+                    } catch (e: Exception) { record("오류",e.message ?: "저장 실패") }
+                    finally { busy = false }
+                }
+            }) { Text("모드 프로젝트로 저장") }
             TextButton(enabled = !busy, onClick = { draft = null }) { Text("제안 취소") }
         }
         Row {
-            TextButton(enabled = !busy, onClick = { history.clear(); store.clear(); draft = null; command = "" }) { Text("새 대화 · 삭제") }
+            TextButton(enabled = !busy, onClick = { history.clear(); store.clear(); limit = null; draft = null; command = "" }) { Text("새 대화 · 삭제") }
             TextButton(enabled = !busy && history.any { it.first == "나" }, onClick = {
                 command = history.last { it.first == "나" }.second
             }) { Text("다시 질문") }

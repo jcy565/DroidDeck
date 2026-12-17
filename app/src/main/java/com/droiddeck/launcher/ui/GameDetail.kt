@@ -342,7 +342,7 @@ internal fun GameDetail(
                                     if (!s.shortcutPicker) GameResourcesRow(title.takeUnless { it == id }.orEmpty(), game)
                                 }
                                 GameTab.ACHIEVEMENTS -> achievementState?.let { st -> AchievementsTab(StoreAchievements.forSource(store?.id)?.label.orEmpty(), st) }
-                                GameTab.AI -> if (aiRoot != null) key(key, aiRoot) { com.droiddeck.launcher.files.GameAiPanel(title, aiRoot, s.sessionRunning, "$source:$favoriteKey") }
+                                GameTab.AI -> if (aiRoot != null) key(key, aiRoot) { com.droiddeck.launcher.files.GameAiPanel(title, aiRoot, s.sessionRunning, "$source:$favoriteKey", gameId = game?.gameIdString, prefix = prefix) }
                                 GameTab.LAUNCH -> if (game != null) LaunchTab(game, s, a, hopRail)
                                 GameTab.SAVES -> if (game != null && prefix != null) SavesTab(game, prefix, a)
                                 GameTab.ADDONS -> if (game != null) AddonsTab(game, addonTargets, s.sessionRunning, a)

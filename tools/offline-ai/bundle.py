@@ -25,7 +25,7 @@ def build(apk, aapt):
     configs = list(Path('app/build/generated').rglob('com/droiddeck/launcher/BuildConfig.java'))
     if not any('release' in p.parts and f'RELEASE_SIGNER = "{pin}"' in p.read_text() for p in configs):
         raise ValueError("release BuildConfig pin mismatch")
-    for name in ['sign-termux.sh','ai-build-signer.txt']:
+    for name in ["sign-termux.sh","ai-build-signer.txt","update-termux.sh"]:
         shutil.copyfile(here/name, apk.parent/name)
     info = dict(package='com.droiddeck.launcher.ai', versionCode=code, versionName=match[2],
                 commit=subprocess.check_output(['git','rev-parse','HEAD'],text=True).strip(),

@@ -811,6 +811,7 @@ jobs:
             app/build/outputs/apk/release/*.apk
             app/build/outputs/apk/release/apk.sha256
             app/build/outputs/apk/release/sign-termux.sh
+            app/build/outputs/apk/release/update-termux.sh
             app/build/outputs/apk/release/ai-build-signer.txt
             app/build/outputs/apk/release/build-info.json
           if-no-files-found: error

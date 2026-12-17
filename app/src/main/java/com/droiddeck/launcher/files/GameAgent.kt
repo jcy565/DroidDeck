@@ -5,25 +5,33 @@ import java.nio.file.Files
 import java.nio.file.LinkOption.NOFOLLOW_LINKS
 
 internal object GameAgent {
-    data class Result(val text: String, val review: String? = null, val path: String? = null)
+    data class Result(val text: String, val review: String? = null, val path: String? = null, val fps: Int? = null)
     data class Call(val tool: String, val id: Int)
     private val sensitive = Regex("save|userdata|profile|credential|secret|token|auth|account|license|password|cookie|private|anti.?cheat|multiplayer|login|api.?key|session|registry|keychain", RegexOption.IGNORE_CASE)
     private val archives = setOf("zip", "jar", "pak", "ucas", "utoc", "bundle", "assets")
     private val formats = archives + setOf("ini", "cfg", "json", "csv", "xml", "properties", "log")
-    private val tools = setOf("list_files", "identify_engine", "read_text", "read_log", "inspect_archive_metadata",
+    private val tools = setOf("inspect_runtime_config", "propose_fps_limit", "restore_fps_limit", "list_files", "identify_engine", "read_text", "read_log", "inspect_archive_metadata",
         "propose_config_patch", "propose_data_mod", "propose_translation", "restore_transaction")
     private val schema = Regex("""\{\s*"tool"\s*:\s*"([a-z_]+)"\s*,\s*"id"\s*:\s*(0|[1-9][0-9]{0,3})\s*}""")
     fun parse(raw: String, count: Int): Call {
         val m = requireNotNull(schema.matchEntire(raw.trim()))
         val call = Call(m.groupValues[1], m.groupValues[2].toInt())
         require(call.tool in tools)
-        require(if (call.tool in setOf("list_files","identify_engine")) call.id == 0 else call.id in 1..count)
+        require(when (call.tool) {
+            "list_files","identify_engine","inspect_runtime_config","restore_fps_limit" -> call.id == 0
+            "propose_fps_limit" -> call.id in setOf(30,40,45,60,90,120)
+            else -> call.id in 1..count
+        })
         return call
     }
 
     fun safe(path: String) = path.length in 1..240 && !sensitive.containsMatchIn(path) &&
         path.none { it.isISOControl() || it in "\\:<>|" } &&
         path.split('/').none { it.isBlank() || it.startsWith('.') }
+
+    fun allowContent(text: String) {
+        require(!sensitive.containsMatchIn(text)) { "민감한 내용이 감지되어 읽기를 중단했습니다." }
+    }
 
     private fun inspect(root: File, path: String): String {
         val file = File(root, path)
@@ -42,7 +50,7 @@ internal object GameAgent {
     }
 
     fun run(root: File?, context: String, checkActive: () -> Unit, trace: (String) -> Unit,
-            infer: (String) -> String): Result {
+            runtime: (() -> String)? = null, infer: (String) -> String): Result {
         val started = System.nanoTime()
         val paths = mutableListOf<String>()
         val hints = linkedSetOf<String>()
@@ -70,15 +78,22 @@ internal object GameAgent {
             }
         } catch (e: java.util.concurrent.CancellationException) { throw e }
         catch (e: Exception) { failure = "접근 실패 또는 부분 검색" }
+        val rank = Regex("settings|config|language|strings|locali|korean|ko_KR", RegexOption.IGNORE_CASE)
         paths.sortByDescending { path ->
             when {
                 path in context -> 5
-                Regex("settings|config|language|strings|locali|korean|ko_KR", RegexOption.IGNORE_CASE).containsMatchIn(path) -> 4
+                rank.containsMatchIn(path) -> 4
                 path.substringAfterLast('.').lowercase() !in archives -> 2
                 else -> 1
             }
         }
-        val listed = paths.take(16)
+        val listed = mutableListOf<String>()
+        var chars = 0
+        for (p in paths.take(16)) {
+            if (chars + p.length + 4 > 800) break
+            listed += p
+            chars += p.length + 4
+        }
         val inventory = listed.mapIndexed { i, p -> "${i+1}=$p" }.joinToString("\n")
         val status = if (root == null) "일반 대화" else "설치 폴더 방문 $visited · 후보 ${paths.size} · 상위 ${listed.size}개 $failure" +
             if (visited >= 20000) " (검색 제한)" else ""
@@ -103,6 +118,12 @@ internal object GameAgent {
             val path = listed.getOrNull(call.id - 1)
             val ext = path?.substringAfterLast('.')?.lowercase()
             val result = when (call.tool) {
+                "inspect_runtime_config" -> runtime?.invoke() ?: "게임 환경 없음"
+                "propose_fps_limit","restore_fps_limit" -> {
+                    require(runtime != null && root != null) { "게임 상세에서 요청하세요." }
+                    return Result("게임 실행 FPS 제한 · 실측 성능과 다를 수 있습니다.",call.tool,
+                        fps = call.id.takeIf { it > 0 })
+                }
                 "list_files" -> inventory.ifEmpty { status }
                 "identify_engine" -> hints.joinToString().ifEmpty { "엔진 근거 없음" }
                 else -> {
@@ -116,9 +137,8 @@ internal object GameAgent {
                         when (call.tool) {
                             "read_text", "read_log" -> {
                                 require((ext == "log") == (call.tool == "read_log"))
-                                val bytes = if (ext == "log") GamePatchStore.readLog(file) else GamePatchStore.readTarget(file)
-                                val text = LocalGameAdvisor.decode(bytes)
-                                require(!sensitive.containsMatchIn(text)) { "민감한 내용이 감지되어 읽기를 중단했습니다." }
+                                val text = if (ext == "log") RecentGameLog.read(file) else LocalGameAdvisor.decode(GamePatchStore.readTarget(file))
+                                allowContent(text)
                                 if (ext == "log") text.takeLast(700) else text.take(700)
                             }
                             else -> {

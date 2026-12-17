@@ -22,8 +22,9 @@ class SignCatalog {
             signer.update(payload);
             if (!signer.verify(signature)) throw new SecurityException("Invalid signature");
             var enc = Base64.getEncoder();
-            System.out.printf("{\"certificate\":\"%s\",\"payload\":\"%s\",\"signature\":\"%s\"}%n",
+            var envelope = String.format("{\"certificate\":\"%s\",\"payload\":\"%s\",\"signature\":\"%s\"}%n",
                 enc.encodeToString(cert.getEncoded()),enc.encodeToString(payload),enc.encodeToString(signature));
+            Files.writeString(Path.of(args[3]), envelope, StandardOpenOption.CREATE_NEW);
         } finally { Arrays.fill(password, '\0'); }
     }
 }

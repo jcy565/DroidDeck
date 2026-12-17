@@ -155,5 +155,6 @@ internal object GamePatchStore {
         val current = read(file)
         require(hash(current) == record.appliedHash) { "File changed since patch" }
         replace(file, current, record.original)
+        require(read(file).contentEquals(record.original)) { "복원 검증 실패" }
     }
 }

@@ -1,0 +1,37 @@
+import json
+import re
+import subprocess
+import sys
+import tempfile
+import time
+from pathlib import Path
+
+def system_prompt():
+    code = Path("app/src/main/java/com/droiddeck/launcher/files/OfflineAi.kt").read_text()
+    line = next(line for line in code.splitlines() if "if (chat) return " in line)
+    return json.loads(line.split("return ",1)[1].strip().removesuffix(" +"))
+
+def infer(question, data):
+    prompt = (system_prompt() + "<|im_start|>user\n" + question + "\n--- Context ---\n" + data +
+              "<|im_end|>\n<|im_start|>assistant\n<think>\n\n</think>\n\n")
+    with tempfile.NamedTemporaryFile() as f:
+        f.write(prompt.encode())
+        f.flush()
+        start = time.monotonic()
+        answer = subprocess.check_output([*sys.argv[1:],f.name],timeout=210,text=True).strip()
+        print(f"{time.monotonic()-start:.1f}s {answer}",flush=True)
+        return answer
+
+if __name__ == '__main__':
+    answer = infer("안녕! 한국어로 짧게 인사해 줘.", "Crying Suns · Epic Games\n설치 폴더 방문 1 · 후보 0")
+    if not re.search("[가-힣]",answer) or '"tool"' in answer:
+        raise ValueError("Empty-inventory chat did not return Korean prose")
+    context = "Test game\n1=settings.ini\n2=error.log"
+    question = "settings.ini의 내용을 읽는 도구를 호출해 줘. 도구 호출 JSON 하나만 출력해."
+    for attempt in range(2):
+        call = infer(question,context)
+        if re.fullmatch(r'\{\s*"tool"\s*:\s*"read_text"\s*,\s*"id"\s*:\s*1\s*\}',call):
+            break
+        context += "\nInvalid tool JSON. Follow the exact schema."
+    else:
+        raise ValueError("Did not select the correct file tool")

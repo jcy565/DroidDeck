@@ -61,8 +61,19 @@ jobs:
           cat > "$RUNNER_TEMP/ai-host/smoke.cpp" <<'CPP'
           #include "offline_ai.cpp"
           #include <iostream>
+          #include <fstream>
+          #include <iterator>
           int main(int argc, char** argv) {
-              if (argc != 2) return 2;
+              if (argc < 2) return 2;
+              if (argc == 3) {
+                  std::ifstream file(argv[2]);
+                  const std::string input((std::istreambuf_iterator<char>(file)), std::istreambuf_iterator<char>());
+                  if (input.empty()) return 3;
+                  auto answer = infer(argv[1], input, 4096, true);
+                  std::cout << answer;
+                  std::cerr << "PEAK_RSS=" << last_peak_rss.load() << std::endl;
+                  return last_peak_rss.load() > 0 && last_peak_rss.load() < 6000000000LL ? 0 : 4;
+              }
               try {
                   const std::string prompt = "<|im_start|>system\nTranslate game text to Korean. Preserve all variables exactly. Output only the translated line.<|im_end|>\n<|im_start|>user\nStart game {name}<|im_end|>\n<|im_start|>assistant\n<think>\n\n</think>\n\n";
                   std::cout << "TRANSLATION=" << infer(argv[1], prompt, 4096, true) << "\n";
@@ -90,3 +101,6 @@ jobs:
           assert 0 < int(rss) < 6000000000, 'RSS budget exceeded'
           print('Host inference smoke passed; Android device measurement still required')
           PY
+      - name: Exercise empty inventory chat and a structured tool call on the pinned model
+        run: |
+          python3 tools/offline-ai/chat_smoke.py "$RUNNER_TEMP/ai-host-build/ai_smoke" "$RUNNER_TEMP/model.gguf"

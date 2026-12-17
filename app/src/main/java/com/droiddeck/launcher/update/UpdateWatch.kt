@@ -35,9 +35,16 @@ class UpdateWatch : JobService() {
         private const val KEY_SEEN = "watch_seen"
         private const val INTERVAL_MS = 60 * 60 * 1000L
 
+        fun automatic(context: Context) = prefs(context).getBoolean("ai_auto_check", true)
+
+        fun setAutomatic(context: Context, value: Boolean, follow: AppUpdates.Follow) {
+            prefs(context).edit().putBoolean("ai_auto_check", value).apply()
+            sync(context, follow)
+        }
+
         fun sync(context: Context, follow: AppUpdates.Follow, current: AppUpdates.Release? = null) {
             val scheduler = context.getSystemService(JobScheduler::class.java) ?: return
-            if (follow.channel != AppUpdates.Channel.TEST) {
+            if (!automatic(context) || !AppUpdates.installed().updatable) {
                 scheduler.cancel(JOB_ID)
                 return
             }
@@ -58,9 +65,9 @@ class UpdateWatch : JobService() {
 
 
         internal fun check(context: Context) {
+            if (!automatic(context) || com.droiddeck.launcher.session.SessionState.running) return
             val catalog = AppUpdates.refresh(context)
             val follow = AppUpdates.follow(context, catalog)
-            if (follow.channel != AppUpdates.Channel.TEST) return
             val release = AppUpdates.release(catalog, follow) ?: return
             if (prefs(context).getString(KEY_SEEN, null) == key(release)) return
             val me = AppUpdates.installed()
@@ -85,10 +92,10 @@ class UpdateWatch : JobService() {
                     .addFlags(Intent.FLAG_ACTIVITY_SINGLE_TOP or Intent.FLAG_ACTIVITY_REORDER_TO_FRONT),
                 PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT,
             )
-            val text = context.getString(R.string.upd_watch_text, release.title.ifBlank { release.commit.take(7) })
+            val text = "DroidDeck AI · ${release.version} (${release.versionCode})"
             val notification = Notification.Builder(context, CHANNEL_ID)
                 .setSmallIcon(R.drawable.ic_stat_session)
-                .setContentTitle(context.getString(R.string.upd_watch_title, release.pr))
+                .setContentTitle("새 업데이트 확인")
                 .setContentText(text)
                 .setStyle(Notification.BigTextStyle().bigText(text))
                 .setContentIntent(open)

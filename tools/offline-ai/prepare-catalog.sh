@@ -45,5 +45,5 @@ jq -ce --arg name "$name" --arg pin "$pin" --argjson code "$code" --arg file "$a
    preview:{version:$name,versionCode:$code,commit,upstream,officialTag,tag:$tag,title:"DroidDeck AI Preview",summary:$notes,
     url:($base+"tag/"+$tag),publishedAt:(now*1000|floor),apks:{(.package):{packageName:.package,name:$file,
     versionCode:$code,size:$size,sha256:$hash,signerSha256:$pin,url:($base+"download/"+$tag+"/"+$file)}}}}' build-info.json > "$tmp/payload"
-java "$tools/SignCatalog.java" "$HOME/DroidDeck-AI-release.p12" "$tmp/payload" "$pin" > "$out/catalog.json"
+java "$tools/SignCatalog.java" "$HOME/DroidDeck-AI-release.p12" "$tmp/payload" "$pin" "$out/catalog.json"
 echo "검토용 Preview · $out"
