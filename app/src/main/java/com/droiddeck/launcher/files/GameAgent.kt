@@ -186,11 +186,9 @@ internal object GameAgent {
                             "inspect_language_table" -> {
                                 require(ext in setOf("properties","json","csv","xml"))
                                 val text = LocalGameAdvisor.decode(GamePatchStore.readTarget(file))
-                                allowContent(text)
                                 val entries = LanguageTable.parse(path, text)
-                                "지원되는 번역 후보 " + entries.size + "개 · 예시: " +
-                                    entries.take(3).joinToString(" | ") { it.source.take(100) } +
-                                    " · 검토 필요, 원본 수정 없음"
+                                "지원되는 번역 후보 " + entries.size +
+                                    "개 · 원문은 검토 화면에서 확인 · 원본 수정 없음"
                             }
                             else -> {
                                 require(when (call.tool) {
@@ -200,7 +198,6 @@ internal object GameAgent {
                                 }) { "이 파일 형식은 해당 작업을 지원하지 않습니다." }
                                 if (call.tool == "propose_translation") {
                                     val text = LocalGameAdvisor.decode(GamePatchStore.readTarget(file))
-                                    allowContent(text)
                                     LanguageTable.parse(path, text)
                                 }
                                 trace("${call.tool} · $path")
