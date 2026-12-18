@@ -57,6 +57,8 @@ jobs:
             if (( SECONDS >= deadline )); then echo "Emulator boot timed out" >&2; exit 1; fi
             sleep 5
           done
+          adb -s emulator-5554 shell cmd connectivity airplane-mode enable
           adb -s emulator-5554 shell svc wifi disable
-          adb -s emulator-5554 shell svc data disable
+          test "$(adb -s emulator-5554 shell settings get global airplane_mode_on | tr -d '\r')" = 1
+          test "$(adb -s emulator-5554 shell settings get global wifi_on | tr -d '\r')" = 0
           bash tools/offline-ai/android-first-launch-smoke.sh "$apk" emulator-5554
