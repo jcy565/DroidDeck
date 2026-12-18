@@ -20,8 +20,9 @@ internal object LanguageTable {
         val rows = mutableListOf<KoreanProperties.Entry>()
         val seen = hashSetOf<String>()
         var pos = 0
-        fun add(id: String, value: String, span: IntRange) {
-            require(key.matches(id) && seen.add(id) && rows.size < 2048)
+        fun add(id: String, value: String, span: IntRange, allowEmpty: Boolean = false) {
+            require(key.matches(id) && seen.add(id) && seen.size <= 2048)
+            if (allowEmpty && value.isEmpty()) return
             require(value.length in 1..4096 && value.trim() == value && value.none { it.isISOControl() || it == '\\' })
             rows.add(KoreanProperties.Entry(id,value,span))
         }
@@ -60,6 +61,11 @@ internal object LanguageTable {
         fun obj(prefix: String, depth: Int) {
             require(depth <= 16)
             expect('{')
+            whitespace()
+            if (text.getOrNull(pos) == '}') {
+                pos++
+                return
+            }
             val keys = hashSetOf<String>()
             while (true) {
                 val (part) = quoted()
@@ -71,7 +77,7 @@ internal object LanguageTable {
                 if (text.getOrNull(pos) == '{') obj("$id.",depth+1)
                 else {
                     val (value,span) = quoted(decodeEscapes = true)
-                    add(id,value,span)
+                    add(id,value,span,allowEmpty = true)
                 }
                 whitespace()
                 if (text.getOrNull(pos) != ',') break

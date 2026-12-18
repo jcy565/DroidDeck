@@ -50,4 +50,18 @@ class LanguageTableTest {
         }
         assertTrue(runCatching { LanguageTable.parse("en.json","""{"\u0061":"One"}""") }.isFailure)
     }
+
+    @Test fun blankKeysAndEmptyObjectsStayUntouched() {
+        val path = "strings.json"
+        val text = """{"menu":{"subtitle":"","layout":{},"play":"Play {n}"},"end":""}"""
+        val entry = LanguageTable.parse(path,text).single()
+        assertEquals("menu.play",entry.key)
+        val translated = KoreanProperties.Translation(KoreanProperties.digest(entry.source),"시작 {n}")
+        val project = KoreanProperties.Project(path,mapOf(entry.key to translated,"menu.subtitle" to translated))
+        assertEquals(text.replace("Play","시작"),LanguageTable.render(text,project))
+        for (unsupported in listOf("""{"a":"","a":"Play"}""",
+            """{"a.b":"","a":{"b":"Play"}}""","""{"empty":"","nested":{}}""","""{"a":"Play",}""")) {
+            assertTrue(unsupported,runCatching { LanguageTable.parse(path,unsupported) }.isFailure)
+        }
+    }
 }
