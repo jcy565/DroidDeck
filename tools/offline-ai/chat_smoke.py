@@ -12,11 +12,18 @@ def system_prompt(answer_only):
     line = next(line for line in code.splitlines() if selector in line)
     return json.loads(line.split("return ",1)[1].strip().removesuffix(" +"))
 
-def infer(question, data, answer_only=False):
-    system = system_prompt(answer_only)
+def infer(question, data, answer_only=False, resource_selection=False):
+    separator = "\n--- Context ---\n"
+    if resource_selection:
+        code = Path("app/src/main/java/com/droiddeck/launcher/files/ResourceSelection.kt").read_text()
+        line = next(line for line in code.splitlines() if "const val SYSTEM = " in line)
+        system = "<|im_start|>system\n" + json.loads(line.split(" = ",1)[1]) + "<|im_end|>\n"
+        separator = "\n--- Candidates ---\n"
+    else:
+        system = system_prompt(answer_only)
     if answer_only:
         system = system.replace("<|im_start|>system\n","<|im_start|>system\n한 문단으로 답하세요.\n",1)
-    prompt = (system + "<|im_start|>user\n" + question + "\n--- Context ---\n" + data +
+    prompt = (system + "<|im_start|>user\n" + question + separator + data +
               "<|im_end|>\n<|im_start|>assistant\n<think>\n\n</think>\n\n")
     with tempfile.NamedTemporaryFile() as f:
         f.write(prompt.encode())
@@ -48,14 +55,11 @@ if __name__ == '__main__':
     if not re.fullmatch(r'\{\s*"tool"\s*:\s*"propose_translation"\s*,\s*"id"\s*:\s*1\s*\}', call):
         raise ValueError("Korean patch request did not select the language table")
 
-    # The resource editor accepts exactly one tool and an ID from this inventory.
-    for request, tool, inventory, target in [
-        ("메뉴 이미지 한패 만들어줘", "propose_translation", "1 · menu.png\n2 · sky.png", 1),
-        ("영어 언어 팩을 확인하고 한글 패치 만들어줘", "inspect_archive_metadata", "1 · sounds.bundle\n2 · english.bundle", 2),
-        ("난이도 모드 세트 만들어줘", "propose_data_mod", "1 · difficulty.ini\n2 · graphics.cfg", 1)
+    # Resource Studio selects the action separately; the model must return the correct candidate ID.
+    for request, inventory, target in [
+        ("메뉴 이미지 한패 만들어줘", "1 · menu.png\n2 · sky.png", 1),
+        ("영어 언어 팩을 확인하고 한글 패치 만들어줘", "1 · sounds.bundle\n2 · english.bundle", 2),
+        ("난이도 모드 세트 만들어줘", "1 · difficulty.ini\n2 · graphics.cfg", 1)
     ]:
-        call = infer(request+"\n가장 알맞은 파일에 대해 "+tool+" 호출 JSON 하나만 출력해.",inventory).replace("\r\n","\n")
-        if call.startswith("```json\n") and call.endswith("\n```"):
-            call = call[len("```json\n"):-len("\n```")].strip()
-        if not re.fullmatch(r'\{\s*"tool"\s*:\s*"'+tool+r'"\s*,\s*"id"\s*:\s*'+str(target)+r'\s*\}',call):
-            raise ValueError("Resource selection failed: "+tool)
+        if infer(request,inventory,resource_selection=True) != str(target):
+            raise ValueError("Resource selection returned the wrong or malformed candidate ID")

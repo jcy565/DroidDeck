@@ -100,11 +100,15 @@ private class StudioState(val ctx:Context,val root:File,val tool:StudioTool,val 
                 } else if (question.isNotBlank() && paths.isNotEmpty() && OfflineAi.available(ctx)) {
                     status="내장 AI가 후보 검토 중"
                     val picked=tool.choose(paths) {
-                        OfflineAi.analyze(ctx,question.take(850)+"\n가장 알맞은 파일에 대해 ${tool.action} 호출 JSON 하나만 출력해.",it,chat=true)
+                        OfflineAi.analyze(ctx,question,it,resourceSelection=true)
                     }
                     check()
-                    status="AI 선택 · $picked"
-                    open(picked)
+                    if (picked == null) {
+                        status="AI가 파일을 특정하지 못했습니다. 목록에서 직접 선택하세요."
+                    } else {
+                        open(picked)
+                        status="AI 선택 · $picked"
+                    }
                 }
             }
         }
