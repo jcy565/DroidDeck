@@ -2,13 +2,16 @@ package com.droiddeck.launcher.files
 
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
-import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.window.DialogProperties
+import com.droiddeck.launcher.ui.GlideDialog
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.input.PasswordVisualTransformation
 import com.droiddeck.launcher.session.SessionPhase
@@ -125,8 +128,8 @@ internal fun KoreanPatchDialog(root: File, path: String, onVerified: (Boolean) -
             message = "현재 원문과 일치하는 번역 ${changed}개를 가져왔습니다."
         }
     }
-    OutlinedAlertDialog(onDismissRequest = { if (!busy) close() }, title = { Text("한글 패치 제작") }, text = {
-        Column(Modifier.verticalScroll(rememberScrollState())) {
+    PatchReviewWindow(busy, close) {
+        Column(Modifier.fillMaxWidth().verticalScroll(rememberScrollState())) {
             Text(path)
             if (busy) LinearProgressIndicator()
             if (batching) {
@@ -274,5 +277,23 @@ internal fun KoreanPatchDialog(root: File, path: String, onVerified: (Boolean) -
             }
             if (!batching) Text(message)
         }
-    }, confirmButton = { TextButton(onClick = close, enabled = !busy) { Text("닫기") } })
+    }
+}
+
+@Composable
+private fun PatchReviewWindow(busy: Boolean, close: () -> Unit, content: @Composable () -> Unit) {
+    GlideDialog(
+        onDismissRequest = { if (!busy) close() },
+        properties = DialogProperties(usePlatformDefaultWidth = false)
+    ) {
+        Surface(Modifier.fillMaxSize()) {
+            Column(Modifier.safeDrawingPadding().imePadding().padding(horizontal = 16.dp)) {
+                Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                    Text("한글 패치 제작", Modifier.weight(1f), style = MaterialTheme.typography.titleLarge)
+                    TextButton(onClick = close, enabled = !busy) { Text("닫기") }
+                }
+                Box(Modifier.weight(1f)) { content() }
+            }
+        }
+    }
 }

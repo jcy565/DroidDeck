@@ -28,7 +28,7 @@ import org.robolectric.annotation.GraphicsMode
 import java.io.File
 
 @RunWith(RobolectricTestRunner::class)
-@Config(sdk = [28], application = Application::class, qualifiers = "w420dp-h860dp-port")
+@Config(sdk = [34], application = Application::class, qualifiers = "w420dp-h860dp-port")
 @GraphicsMode(GraphicsMode.Mode.NATIVE)
 class KoreanPatchFlowTest {
     @get:Rule val compose = createRobolectricComposeRule()
