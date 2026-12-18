@@ -1,0 +1,163 @@
+name: Real model Korean patch integration
+on:
+  push:
+    branches: [ai-korean-patch-qa]
+permissions:
+  contents: read
+jobs:
+  patch:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ github.event_name == 'pull_request' && github.event.pull_request.head.sha || github.sha }}
+          fetch-depth: 0
+          sparse-checkout: |
+            /*
+            !/docs/releases/media/
+          sparse-checkout-cone-mode: false
+          persist-credentials: false
+
+      - name: Merge the pinned APK base
+        if: github.event_name == 'pull_request'
+        env:
+          PR_BASE_SHA: ${{ github.event.pull_request.base.sha }}
+        run: |
+          set -euo pipefail
+          git config user.name "ci"
+          git config user.email "ci@users.noreply.github.com"
+          git fetch --no-tags origin "$PR_BASE_SHA"
+          git merge-tree --write-tree HEAD FETCH_HEAD >/dev/null || true
+          git merge --no-ff --no-edit FETCH_HEAD || { echo "::error::the pull request conflicts with main; Build APK lists the files"; exit 1; }
+
+      - name: Check out MaliBridge
+        run: git submodule update --init external/MaliBridge
+
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+
+      - uses: gradle/actions/setup-gradle@v4
+        with:
+          cache-read-only: ${{ github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name != github.repository }}
+          cache-cleanup: ${{ github.event_name == 'pull_request' && 'never' || 'on-success' }}
+
+      - name: Resolve the pinned Android NDK
+        run: bash tools/ci/resolve-ndk.sh
+
+      - name: Set the APK build label
+        id: build-label
+        env:
+          PR_NUMBER: ${{ github.event.pull_request.number }}
+          PR_TITLE: ${{ github.event.pull_request.title }}
+          PR_HEAD_SHA: ${{ github.event.pull_request.head.sha }}
+          BUILD_REF: ${{ github.ref_name }}
+          BUILD_SHA: ${{ github.sha }}
+        run: bash tools/ci/build-label.sh
+
+      - name: Resolve the Robolectric version
+        id: robolectric
+        run: |
+          echo "version=$(grep -o "org.robolectric:robolectric:[0-9.]*" app/build.gradle | cut -d: -f3)" >> "$GITHUB_OUTPUT"
+      # Robolectric downloads these from Maven Central on first use without retrying, and 429s fail whole test classes.
+      # The cache path sits beside the workspace because runner homes are at different depths from it, and
+      # actions/cache stores paths relative to the workspace. It is passed as an absolute path: the save action rejects
+      # "..". Runners that keep their own ~/.m2 skip the cache.
+      - name: Place Robolectric's Android jars beside the workspace
+        id: robolectric-jars
+        run: |
+          set -euo pipefail
+          jars="$GITHUB_WORKSPACE/../robolectric-jars"
+          m2="$HOME/.m2/repository/org/robolectric/android-all-instrumented"
+          if [ -d "$m2" ] && [ ! -L "$m2" ]; then
+            echo "cache=false" >> "$GITHUB_OUTPUT"
+          else
+            mkdir -p "$jars" "$(dirname "$m2")"
+            jars=$(cd "$jars" && pwd)
+            ln -sfn "$jars" "$m2"
+            echo "path=$jars" >> "$GITHUB_OUTPUT"
+            echo "cache=true" >> "$GITHUB_OUTPUT"
+          fi
+      - name: Restore Robolectric's Android jars
+        id: robolectric-cache
+        if: steps.robolectric-jars.outputs.cache == 'true'
+        uses: actions/cache/restore@v4
+        with:
+          path: ${{ steps.robolectric-jars.outputs.path }}
+          key: robolectric-android-all-v3-${{ steps.robolectric.outputs.version }}-${{ github.run_id }}
+          restore-keys: robolectric-android-all-v3-${{ steps.robolectric.outputs.version }}-
+      - name: Count the restored Robolectric jars
+        if: steps.robolectric-jars.outputs.cache == 'true'
+        run: echo "ROBOLECTRIC_JARS_BEFORE=$(find "$GITHUB_WORKSPACE/../robolectric-jars" -name '*.jar' | wc -l)" >> "$GITHUB_ENV"
+      - name: Verify and download exact model declared in app
+        shell: bash
+        run: |
+          set -euo pipefail
+          python3 - <<'PY'
+          import hashlib, os, re, subprocess
+          from pathlib import Path
+          code = Path('app/src/main/java/com/droiddeck/launcher/files/AiModelCatalog.kt').read_text()
+          match = re.search(r'val initial = Model\(\d+,\s*"[^"]+",\s*"(https://huggingface\.co/[^"]+)",\s*"([a-f0-9]{64})",\s*(\d+)L,', code)
+          if not match:
+              raise SystemExit('Unable to read pinned default model')
+          url, expected, size = match.groups()
+          path = Path(os.environ['RUNNER_TEMP']) / 'model.gguf'
+          subprocess.run(['curl','-fSL','--proto','=https','--proto-redir','=https','--retry','2','--connect-timeout','20','--max-time','900','-o',str(path),url], check=True)
+          assert path.stat().st_size == int(size), 'Model size mismatch'
+          with path.open('rb') as f:
+              assert hashlib.file_digest(f, 'sha256').hexdigest() == expected, 'Model SHA256 mismatch'
+          print('Model download verified')
+          PY
+      - name: Compile host smoke harness using Android inference source
+        shell: bash
+        run: |
+          set -euo pipefail
+          mkdir -p "$RUNNER_TEMP/ai-host"
+          cat > "$RUNNER_TEMP/ai-host/CMakeLists.txt" <<'CMAKE'
+          cmake_minimum_required(VERSION 3.22)
+          project(ai_smoke C CXX)
+          find_package(JNI REQUIRED)
+          add_library(log INTERFACE)
+          add_subdirectory("$ENV{GITHUB_WORKSPACE}/app/src/main/cpp/offline-ai" offline-ai)
+          add_executable(ai_smoke smoke.cpp)
+          target_compile_features(ai_smoke PRIVATE cxx_std_17)
+          target_include_directories(ai_smoke PRIVATE ${JNI_INCLUDE_DIRS})
+          target_link_libraries(ai_smoke PRIVATE llama)
+          CMAKE
+          cat > "$RUNNER_TEMP/ai-host/smoke.cpp" <<'CPP'
+          #include "offline_ai.cpp"
+          #include <iostream>
+          #include <fstream>
+          #include <iterator>
+          int main(int argc, char** argv) {
+              if (argc < 2) return 2;
+              if (argc == 3) {
+                  std::ifstream file(argv[2]);
+                  const std::string input((std::istreambuf_iterator<char>(file)), std::istreambuf_iterator<char>());
+                  if (input.empty()) return 3;
+                  auto answer = infer(argv[1], input, 4096, true);
+                  std::cout << answer;
+                  std::cerr << "PEAK_RSS=" << last_peak_rss.load() << std::endl;
+                  return last_peak_rss.load() > 0 && last_peak_rss.load() < 6000000000LL ? 0 : 4;
+              }
+              try {
+                  const std::string prompt = "<|im_start|>system\nTranslate game text to Korean. Preserve all variables exactly. Output only the translated line.<|im_end|>\n<|im_start|>user\nStart game {name}<|im_end|>\n<|im_start|>assistant\n<think>\n\n</think>\n\n";
+                  std::cout << "TRANSLATION=" << infer(argv[1], prompt, 4096, true) << "\n";
+                  std::cout << "PEAK_RSS=" << last_peak_rss.load() << "\n";
+                  return 0;
+              } catch (const std::exception& e) { std::cerr << e.what() << "\n"; return 1; }
+          }
+          CPP
+          cp app/src/main/cpp/offline-ai/offline_ai.cpp "$RUNNER_TEMP/ai-host/"
+          cmake -S "$RUNNER_TEMP/ai-host" -B "$RUNNER_TEMP/ai-host-build" -DCMAKE_BUILD_TYPE=Release
+          cmake --build "$RUNNER_TEMP/ai-host-build" --target ai_smoke --parallel 2
+      - name: Request Korean patch and verify apply and restore
+        env:
+          DROIDDECK_BUILD_LABEL: ${{ steps.build-label.outputs.label }}
+          SGDB_API_KEY: ''
+        run: |
+          set -euo pipefail
+          ./gradlew :app:testReleaseUnitTest --tests '*RealPatchJourneyTest' --console=plain --info -PskipRust=true -PunitTestsOnly=true -PndkVersion="$NDK_VERSION"
+          grep -F REAL_MODEL_PATCH_RESTORE_OK app/build/test-results/testReleaseUnitTest/*RealPatchJourneyTest*.xml
