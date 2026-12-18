@@ -1,6 +1,6 @@
 # DroidDeck AI V3 검증 기록
 
-2026-12-17 KST · Preview · 기준 브랜치 `ai-quality-apk-check` · 인계서 HEAD `f3ac274207c15b59a8d81222f666e21931f0cb94`
+2026-12-18 KST · Preview · 기준 브랜치 `ai-quality-apk-check` · 인계서 HEAD `f3ac274207c15b59a8d81222f666e21931f0cb94`
 
 ## 변경 이력
 
@@ -20,9 +20,9 @@ Kotlin 경로는 app/src/main/java/com/droiddeck/launcher 아래, 테스트는 a
 
 |항목|상태|증거와 남은 검증|
 |---|---|---|
-|4.1 패키지, 버전, 데이터|CODED|AI suffix와 기존 저장 경로 유지. 버전 24 예약. 설정·DB 마이그레이션 없음. 실제 v22 덮어쓰기와 데이터 비교 필요|
+|4.1 패키지, 버전, 데이터|CODED|AI suffix와 기존 저장 경로 유지. 버전 25 예약. 설정·DB 마이그레이션 없음. 실제 v22 덮어쓰기와 데이터 비교 필요|
 |4.2 개인 서명|CODED|기존 PKCS12 계정만 사용. SHA, 패키지, 버전, V2/V3, 단일 인증서 검사. Termux 실제 출력과 설치 UI 미검증|
-|4.3 공식 동기화|IN_PROGRESS|공식 릴리스 0.8.0085 태그 2934f5b96a007afd4184a5e9f746e4599c1a9ca9 포함 확인. 공식 main 당시 a2b00854ff50ecc0d4bc2398aebd0368a6090d52와 공통 기준 e922a4ad2d1b83b38f9a2c8c64b88ba2974ae474. main에 등록. 최초 예약 실행 및 실제 새 태그의 후보 생성·검사 미확인|
+|4.3 공식 동기화|IN_PROGRESS|공식 릴리스 0.8.0085 태그 2934f5b96a007afd4184a5e9f746e4599c1a9ca9 포함 확인. 공식 main 당시 a2b00854ff50ecc0d4bc2398aebd0368a6090d52와 공통 기준 e922a4ad2d1b83b38f9a2c8c64b88ba2974ae474. main에 등록. 최초 예약 실행 성공. 실제 새 태그의 후보 생성·검사 미확인|
 |4.4 업데이트|IN_PROGRESS|인증서 서명 봉투, 앱별 캐시, 재전송 검사, 다운로드 크기·URL·해시·설치 직전 복사본 검사. 공개 게시와 실제 설치 미실행. Preview 전용 도구이며 stable 승격 불가|
 |5 채팅|CODED|게임별 최대 60개 로컬 기록, 7일/30일/저장 끄기. 만료 정리는 대화 열 때 수행. 재질문은 입력창 복원 후 전송. 전체 대화 요약 및 회전 중 추론 이어가기 미지원|
 |6 에이전트|IN_PROGRESS|앱이 부여한 숫자 ID만 허용. 최대 5회 추론 루프와 1회 형식 교정. 파일 도구, 세션 환경, 설정/모드 diff, 번역/복구 검토 화면. 게임별 단일 스칼라 변경 승인 대기를 저장하고 재개 시 파일을 재검증. 자동 재적용 금지. 여러 작업의 복원과 모든 후속 발화의 ID 연결 미완료. 경로 재검사와 NOFOLLOW_LINKS 사용. 상위 디렉터리 동시 교체에 대한 완전한 경합 방어 미검증|
@@ -59,3 +59,14 @@ Kotlin 경로는 app/src/main/java/com/droiddeck/launcher 아래, 테스트는 a
 - CI_VERIFIED · [Python 및 네이티브 회귀](https://github.com/jcy565/DroidDeck/actions/runs/50030772432/job/154228343768), [스토어](https://github.com/jcy565/DroidDeck/actions/runs/50030772432/job/154228343719), [Xbox ARM64](https://github.com/jcy565/DroidDeck/actions/runs/50030772432/job/154228343656).
 - CI_VERIFIED · [APK 빌드](https://github.com/jcy565/DroidDeck/actions/runs/50030772432/job/154231089188) 성공. [빌드 정보 및 SHA-256](RELEASE_NOTES.md). ZIP과 APK CRC, GitHub ZIP 다이제스트, 내부 APK 해시, 패키지, 코드 24, AI 커밋, 공개 핀과 DEX, 스크립트 원문, ARM64 라이브러리, GGUF 미포함을 확인했다. META-INF 인증서 지문과 V2/V3 블록 존재를 확인했다. 기기의 apksigner 검증은 별도로 필요하다.
 - BLOCKED · 개인키는 사용자의 Termux에만 있다. S23+의 실제 설치·데이터 유지 및 게임 실행, 공식 새 태그부터 서명 카탈로그 배포까지의 전체 운영 검증이 남았다. Preview 상태를 유지한다.
+
+## Preview 25 · 기기 내 서명
+
+- [78ab646](https://github.com/jcy565/DroidDeck/commit/78ab6464f2f198e4635b1629901d863654af3fa3) · P0.1–4, P5. AndroidManifest, app/build.gradle, UpdatesMenu, ui/{UpdatesPage,DeviceUpdatePanel}, update/{DeviceApk,DeviceKey,PreviewSource,SelfInstaller,UpdateWatch}, PreviewSourceTest, build.yml, tools/offline-ai/{DeviceApkSmoke.java,test-device-apk.sh,version-code}.
+- CI_VERIFIED · [빌드 및 재서명](https://github.com/jcy565/DroidDeck/actions/runs/50034990736/job/154244973733). 실제 APK에 앱과 동일한 DeviceApk.java를 사용했다. 일회용 RSA 시험키로 V2/V3 재서명하고 Android SDK apksigner 검증 통과. 잘못된 핀과 변조 APK 거부. CI ZIP 해시와 APK 해시, CRC, 인증서 핀 포함 여부, ARM64 엔진 확인. [다운로드 및 설치 조건](RELEASE_NOTES.md).
+- CI_VERIFIED · [JUnit](https://github.com/jcy565/DroidDeck/actions/runs/50034990747/artifacts/17106572237) ZIP SHA-256 `22976562c363912cbadffd4d8864124a135cf0c5fefc010707e4b56b321ba48c`. XML 6,396건 중 6,395건 통과. Windows 전용 RockstarTest 1건 제외. 실패 및 오류 0. [모델](https://github.com/jcy565/DroidDeck/actions/runs/50034990710), [ARM64](https://github.com/jcy565/DroidDeck/actions/runs/50034990708), [XR](https://github.com/jcy565/DroidDeck/actions/runs/50034990749) 성공.
+- [공식 감시 예약 실행](https://github.com/jcy565/DroidDeck/actions/runs/50134355286) 성공. 공식 태그 0.8.0085 조회. 새 공식 후보의 실제 병합과 승격은 검증하지 않았다.
+- BLOCKED · 실제 S23+에서 개인 P12 가져오기와 인증, GitHub API 및 nightly.link 다운로드, 권한·설치 승인, 실제 세이브와 모델 보존은 검증하지 못했다. stable 배포 보류.
+- [QA 분기](https://github.com/jcy565/DroidDeck/tree/ai-device-signing-qa/tools/offline-ai/device-qa)에서 독립 Android 시험을 추가했다. [첫 실행](https://github.com/jcy565/DroidDeck/actions/runs/50246092691)은 sdkmanager 경로가 없어 실패했다. PATH를 수정한 [다음 실행](https://github.com/jcy565/DroidDeck/actions/runs/50246170009)은 AVD 위치 불일치로 실패했다. AVD 디렉터리를 명시하고 시작 오류 감지를 추가했다.
+- CI_VERIFIED · [Android 14 가상 기기](https://github.com/jcy565/DroidDeck/actions/runs/50247047001/job/154973080538) · 496d5a460d48930bb179c37b190dfd06ac063c7f. 테스트 전용 앱에서 일회용 PKCS12 키를 Android Keystore로 가져와 비공개 키 인코딩을 내보낼 수 없는지 검사했다. 동일 DeviceApk.java로 시험용 버전 2를 V2/V3 서명했다. adb install -r을 실행한 뒤 버전 1에서 저장한 파일과 Keystore 인증서 지문을 확인했다. 시험 앱은 실사용자 데이터나 개인 인증서를 포함하지 않는다. 설치 확인 UI와 실제 세이브는 별도 검증이 필요하다.
+- CI_VERIFIED · [공개 다운로드와 실제 APK 기기 서명](https://github.com/jcy565/DroidDeck/actions/runs/50247357548/job/154974081769) · 19dc7663c0f563150c0d508b3ef2dbbbc3d161e8. 러너의 Python 시험에서 공개 GitHub API의 동일 SHA 검사 4개와 빌드 정보, nightly.link로 받은 원본 ZIP 다이제스트 및 내부 APK 해시를 확인했다. 실물 Preview 25 APK를 Android 14 에뮬레이터로 보내 시험 앱 업데이트 후에도 유지된 시험 키로 재서명했다. REAL_APK_OK 후 Android SDK apksigner로 V2와 V3를 재검증했다. 이 APK는 설치 또는 배포하지 않았다. 앱의 Kotlin 네트워크 코드와 생체 인증 UI를 포함한 기기 전체 흐름은 미검증이다.
