@@ -58,6 +58,23 @@ internal object LanguageTable {
             require(wellFormedUnicode(decoded))
             return decoded to (start until pos++)
         }
+        fun strings(prefix: String) {
+            expect('[')
+            whitespace()
+            if (text.getOrNull(pos) == ']') {
+                pos++
+                return
+            }
+            var index = 0
+            while (true) {
+                val (value,span) = quoted(decodeEscapes = true)
+                add(prefix + index++,value,span,allowEmpty = true)
+                whitespace()
+                if (text.getOrNull(pos) != ',') break
+                pos++
+            }
+            expect(']')
+        }
         fun obj(prefix: String, depth: Int) {
             require(depth <= 16)
             expect('{')
@@ -74,10 +91,13 @@ internal object LanguageTable {
                 require(id.length <= 256)
                 expect(':')
                 whitespace()
-                if (text.getOrNull(pos) == '{') obj("$id.",depth+1)
-                else {
-                    val (value,span) = quoted(decodeEscapes = true)
-                    add(id,value,span,allowEmpty = true)
+                when (text.getOrNull(pos)) {
+                    '{' -> obj("$id.",depth+1)
+                    '[' -> strings("$id.")
+                    else -> {
+                        val (value,span) = quoted(decodeEscapes = true)
+                        add(id,value,span,allowEmpty = true)
+                    }
                 }
                 whitespace()
                 if (text.getOrNull(pos) != ',') break
@@ -86,7 +106,12 @@ internal object LanguageTable {
             expect('}')
         }
         when (ext) {
-            "json" -> { obj("",0); whitespace(); require(pos == text.length) }
+            "json" -> {
+                whitespace()
+                if (text.getOrNull(pos) == '[') strings("") else obj("",0)
+                whitespace()
+                require(pos == text.length)
+            }
             "xml" -> {
                 for (m in xml.findAll(text)) {
                     require(text.substring(pos,m.range.first).trim() == if (rows.isEmpty()) "<resources>" else "")

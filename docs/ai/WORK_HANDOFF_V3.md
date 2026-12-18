@@ -3,6 +3,7 @@
 대상: ChatGPT Work의 개발 에이전트 / 원작자 및 최종 승인권자: 사용자
 
 ## 최신 인계 · 2026-12-18 KST
+- **P3.3 후속 · CODED:** 문자열 배열로 저장된 JSON 대사를 스캔하고 한글 초안을 만들 수 있다. 루트 배열과 객체 내부 문자열 배열을 지원하며 번호·빈 항목·원본 서식은 보존한다. 원문과 번호가 맞지 않는 기존 초안은 적용하지 않는다. 숫자·객체 등과 섞인 배열 및 겹치는 경로는 거절한다. 호스트 검증 23건 통과(배열 파싱·서식 보존·지원하지 않는 배열 거절·스캔에서 초안까지 포함). Android 검증은 아래와 동일하게 남아 있다. 빌드 환경이 갖춰지면 `./gradlew -PskipRust=true :app:testDebugUnitTest --tests '*LanguageTableTest' --tests '*KoreanBuildTest'`를 먼저 실행한다.
 - **작업 브랜치:** `dot-ai-localization-json-fix`. `ai-quality-apk-check`의 Preview 28 (`4d82b83`)에서 분기했다. 기존 AI 브랜치와 `main`은 변경하지 않았다. 이어서 병합할 때는 최신 AI HEAD와 먼저 비교한다.
 - **P3.3 · CODED:** [이전 커밋](https://github.com/jcy565/DroidDeck/commit/e816a2ae5aec18266ce3f9287ed3efe32eb2d605)은 JSON 대사의 이스케이프된 따옴표와 유니코드를 처리하고, 파일명을 직접 지정했을 때 접미사가 비슷한 다른 파일을 고르지 않도록 했다. 이번 변경은 빈 문자열이나 빈 객체가 섞인 언어 파일에서도 나머지 대사를 번역한다. 빈 값·빈 객체는 그대로 두며, 중복 키·충돌하는 경로·실제 번역 항목이 없는 파일은 계속 거절한다.
 - **검증:** `LanguageTableTest`, `KoreanBuildTest`, `KoreanPropertiesTest`, `KoreanDraftsTest`를 호스트 Kotlin/JUnit에서 20건 통과했다. Android 전용 모드 경로는 대역을 썼고 모델 출력은 시험값으로 넣었다. 시험 파일의 패치 적용·바이트 단위 원복·시험용 세이브 불변을 확인했다. Android 앱이나 실모델 검증 결과가 아니다.

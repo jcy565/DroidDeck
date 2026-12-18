@@ -138,4 +138,22 @@ class KoreanBuildTest {
         assertTrue(paths("missing/locales/en.json 한패 만들어줘").isEmpty())
         assertTrue(paths("en.jsonl 한패 만들어줘").isEmpty())
     }
+
+    @Test fun scansAndDraftsStringArraysWithoutChangingTheGame() = fixture { root,work ->
+        val path = "locales/en.json"
+        val source = """{"dialogue":["","Collect {n}","Next"]}"""
+        val file = File(root,path).apply { parentFile!!.mkdirs();writeText(source) }
+        assertEquals(listOf(KoreanBuild.Table(path,2)),KoreanBuild.scan(root,"한패 만들어줘") {}.tables)
+        val result = KoreanBuild.draft(root,work,path,{},{}) {
+            when (it) {
+                "Collect {n}" -> "{n} 수집"
+                "Next" -> "다음"
+                else -> error("Unexpected translation input")
+            }
+        }
+        assertEquals(2,result.ready)
+        assertEquals(source,file.readText())
+        val project = KoreanBuild.projectFile(work,root,path).inputStream().use { KoreanProperties.decode(it,path) }
+        assertEquals("""{"dialogue":["","{n} 수집","다음"]}""",LanguageTable.render(source,project))
+    }
 }

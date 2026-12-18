@@ -64,4 +64,26 @@ class LanguageTableTest {
             assertTrue(unsupported,runCatching { LanguageTable.parse(path,unsupported) }.isFailure)
         }
     }
+
+    @Test fun stringArraysPreserveIndicesAndFormatting() {
+        val path = "dialogue.json"
+        val source = "\uFEFF{\r\n" + """ "scene": ["", "Play {n}", "Quit"], "empty": [] }""" + "\r\n"
+        val entries = LanguageTable.parse(path,source)
+        assertEquals(listOf("scene.1","scene.2"),entries.map { it.key })
+        val entry = entries.first()
+        val row = KoreanProperties.Translation(KoreanProperties.digest(entry.source),"시작 {n}")
+        val project = KoreanProperties.Project(path,mapOf(entry.key to row))
+        assertEquals(source.replace("Play","시작"),LanguageTable.render(source,project))
+        val shifted = source.replace("""["", "Play {n}", "Quit"]""","""["Play {n}", "Quit"]""")
+        assertEquals(shifted,LanguageTable.render(shifted,project))
+        assertEquals(listOf("1"),LanguageTable.parse(path,"""["", "Play"]""").map { it.key })
+    }
+
+    @Test fun refuseMixedArraysAndAmbiguousArrayPaths() {
+        val path = "dialogue.json"
+        for (source in listOf("""["Play", 1]""","""["Play", null]""","""["Play", {}]""",
+            """["Play", ["Nested"]]""","""["Play",]""", """{"a.0":"Start","a":["Play"]}""")) {
+            assertTrue(source,runCatching { LanguageTable.parse(path,source) }.isFailure)
+        }
+    }
 }
