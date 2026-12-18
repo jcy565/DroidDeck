@@ -156,4 +156,47 @@ class KoreanBuildTest {
         val project = KoreanBuild.projectFile(work,root,path).inputStream().use { KoreanProperties.decode(it,path) }
         assertEquals("""{"dialogue":["","{n} 수집","다음"]}""",LanguageTable.render(source,project))
     }
+
+    @Test fun iniLocalizationExportImportApplyAndRestoreKeepsOtherData() = fixture { root,work ->
+        val path = "locales/en.ini"
+        val original = "\uFEFF; language only\r\n[Menu]\r\n launch = Start {name}  \r\n blank =  \r\n revision=22\r\n[Dialog]\r\n hint=Find {name}\r\n"
+        val file = File(root,path).apply { parentFile!!.mkdirs(); writeText(original) }
+        val config = File(root,"settings.ini").apply { writeText("[Graphics]\nrenderer=Vulkan") }
+        val save = File(root,"save.dat").apply { writeText("existing save") }
+        val scan = KoreanBuild.scan(root,"locales/en.ini 한패 만들어줘") {}
+        assertEquals(listOf(KoreanBuild.Table(path,2)),scan.tables)
+        assertTrue(KoreanBuild.scan(root,"missing/en.ini 한패 만들어줘") {}.tables.isEmpty())
+        assertFalse(LanguageTable.candidate(config.name))
+        val result = KoreanBuild.draft(root,work,path,{},{}) {
+            when (it) {
+                "Start {name}" -> "{name} 시작"
+                "Find {name}" -> "{name} 찾기"
+                else -> error("Only language rows may reach translation: $it")
+            }
+        }
+        assertEquals(2,result.ready)
+        assertEquals(original,file.readText())
+        val project = KoreanBuild.projectFile(work,root,path).inputStream().use { KoreanProperties.decode(it,path) }
+        assertEquals(setOf("Menu.launch","Dialog.hint"),project.rows.keys)
+        val sharedPatch = KoreanProperties.encode(project)
+        val reopened = KoreanProperties.decode(sharedPatch.inputStream(),path)
+        val localized = LanguageTable.render(original,reopened)
+        assertEquals(original.replace("Start {name}","{name} 시작").replace("Find {name}","{name} 찾기"),localized)
+        val backup = GamePatchStore.apply(root,path,original.toByteArray(),localized.toByteArray(),work)
+        assertArrayEquals(localized.toByteArray(),file.readBytes())
+        GamePatchStore.restore(root,backup,path)
+        assertArrayEquals(original.toByteArray(),file.readBytes())
+        assertEquals("[Graphics]\nrenderer=Vulkan",config.readText())
+        assertEquals("existing save",save.readText())
+    }
+
+    @Test fun iniRefusesAmbiguousKeysOrDialect() {
+        val path = "locales/en.ini"
+        for (text in listOf("[Menu]\nplay=Play\nPLAY=Go", "[Menu]\na=Play\n[menu]\na=Go",
+            "menu.play=Play\n[menu]\nplay=Go", "[Menu]\nplay=Play ; inline comment",
+            "[Menu]\nplay=\"Play\"", "[Menu]\nplay=Play\\\nMore")) {
+            assertTrue(text,runCatching { LanguageTable.parse(path,text) }.isFailure)
+        }
+        assertTrue(runCatching { LanguageTable.parse("settings.ini","play=Play") }.isFailure)
+    }
 }
