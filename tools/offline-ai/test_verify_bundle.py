@@ -3,10 +3,12 @@ import json
 from pathlib import Path
 from tempfile import TemporaryDirectory
 import unittest
+from unittest.mock import patch
+from subprocess import CalledProcessError
 import warnings
 from zipfile import ZipFile
 
-from verify_bundle import APK, PACKAGE, verify
+from verify_bundle import APK, CI_CERT, PACKAGE, verify, verify_android
 
 
 COMMIT = "a" * 40
@@ -68,6 +70,54 @@ class VerifyBundleTest(unittest.TestCase):
         self.write(raw_info='{"commit":"one","commit":"two"}')
         with self.assertRaisesRegex(ValueError, "Duplicate build-info"):
             verify(self.path, COMMIT, RUN, PIN)
+
+
+    def android_fixture(self):
+        self.write()
+        tools = self.path.parent / "sdk"
+        tools.mkdir()
+        for name in ("aapt", "apksigner"):
+            (tools / name).touch()
+        return tools, verify(self.path, COMMIT, RUN, PIN)
+
+    def test_android_checks_real_manifest_and_pinned_ci_signer(self):
+        tools, info = self.android_fixture()
+        package = f"package: name='{PACKAGE}' versionCode='29' versionName='test'\n"
+        with patch("verify_bundle.check_engine") as engine, \
+             patch("verify_bundle.subprocess.check_output", side_effect=[package, "certificate report"]) as sdk, \
+             patch("verify_bundle.subprocess.run") as shell:
+            verify_android(self.path, info, tools)
+        engine.assert_called_once()
+        self.assertEqual([call.args[0][1] for call in sdk.call_args_list], ["dump", "verify"])
+        self.assertEqual(shell.call_args_list[0].args[0][2], "--check")
+        self.assertEqual(shell.call_args_list[1].args[0][2:], ["--report", CI_CERT])
+        self.assertEqual(shell.call_args_list[1].kwargs["input"], "certificate report")
+
+    def test_android_rejects_wrong_actual_version_and_changed_apk(self):
+        tools, info = self.android_fixture()
+        for package in [
+            f"package: name='{PACKAGE}' versionCode='28' versionName='test'\n",
+            "package: name='com.droiddeck.launcher' versionCode='29' versionName='test'\n",
+        ]:
+            with self.subTest(package=package), patch("verify_bundle.check_engine"), \
+                 patch("verify_bundle.subprocess.check_output", return_value=package), \
+                 patch("verify_bundle.subprocess.run") as shell:
+                with self.assertRaisesRegex(ValueError, "Actual Android package"):
+                    verify_android(self.path, info, tools)
+                shell.assert_not_called()
+        self.write(apk=b"replacement")
+        with self.assertRaisesRegex(ValueError, "APK changed"):
+            verify_android(self.path, info, tools)
+
+    def test_android_signature_rejection_is_fatal(self):
+        tools, info = self.android_fixture()
+        package = f"package: name='{PACKAGE}' versionCode='29' versionName='test'\n"
+        fail = CalledProcessError(1, ["bash", "sign-termux.sh", "--report"])
+        with patch("verify_bundle.check_engine"), \
+             patch("verify_bundle.subprocess.check_output", side_effect=[package, "wrong signer"]), \
+             patch("verify_bundle.subprocess.run", side_effect=[None, fail]):
+            with self.assertRaises(CalledProcessError):
+                verify_android(self.path, info, tools)
 
 
 if __name__ == "__main__":
