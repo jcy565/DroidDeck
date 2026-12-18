@@ -65,7 +65,10 @@ internal object EnginePack {
     }
     fun read(bytes: ByteArray): Pack {
         require(bytes.size in 44..MAX)
-        return if (String(bytes,0,8,Charsets.US_ASCII)=="UnityFS\u0000") unity(bytes) else pak(bytes)
+        if (String(bytes,0,8,Charsets.US_ASCII)=="UnityFS\u0000") return unity(bytes)
+        if (ByteBuffer.wrap(bytes).order(ByteOrder.LITTLE_ENDIAN).getInt(bytes.size-44)==MAGIC) return pak(bytes)
+        require(UnityText.inspect(bytes).isNotEmpty()) { "지원되는 Unity TextAsset 또는 Unreal PAK이 없습니다." }
+        return Pack("Unity SerializedFile",listOf(Entry("SerializedFile",bytes))) { it.single().bytes }
     }
     private fun unity(bytes: ByteArray): Pack {
         val b = ByteBuffer.wrap(bytes)

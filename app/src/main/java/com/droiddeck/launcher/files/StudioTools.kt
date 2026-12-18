@@ -12,13 +12,14 @@ import com.droiddeck.launcher.session.SessionPhase
 
 internal enum class StudioTool(val label:String, val extensions:Set<String>, val action:String="") {
     IMAGE("이미지 한패",setOf("png"),"propose_translation"),
-    PACK("압축 언어 표",setOf("pak","bundle","unity3d"),"inspect_archive_metadata"),
+    PACK("압축 언어 표",setOf("pak","bundle","unity3d","assets"),"inspect_archive_metadata"),
     MOD("모드 세트",setOf("json","ini","cfg"),"propose_data_mod"),
     STEAM("창작마당·저장",emptySet()),
     HISTORY("변경 복원",emptySet());
 
     companion object {
         fun route(q:String): StudioTool? = when {
+            Regex("하지|말아|말고|금지|취소|어떻게|설명|가능|알려|방법|왜|오류").containsMatchIn(q) -> null
             Regex("창작마당|워크숍|workshop|스팀.*(세이브|저장)|슬더스.*세이브",RegexOption.IGNORE_CASE).containsMatchIn(q) -> STEAM
             Regex("(이미지|그림|png|텍스처|image).*(한패|번역|한글|패치)|(한패|한글|번역).*(이미지|그림|png)",RegexOption.IGNORE_CASE).containsMatchIn(q) -> IMAGE
             Regex("(압축|유니티|언리얼|unity|unreal|pak|bundle).*(한패|한글|번역|언어|패치)|(한패|한글|번역).*(압축|번들|pak)",RegexOption.IGNORE_CASE).containsMatchIn(q) -> PACK

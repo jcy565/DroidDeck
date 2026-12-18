@@ -43,6 +43,6 @@ internal object PackedLanguage {
             project.rows[row.key]?.let { "${row.key} · ${row.source} → ${it.value}" }
         }
         val packed=source.pack(proposed.toByteArray())
-        return Preview(ContentTransactions.Edit(path,original,packed),changes)
+        return Preview(ContentTransactions.Edit(path,original,packed),listOf("검토할 초안 ${result.ready} / ${result.total} · 실패 ${result.failed} · 미번역 행은 원문 유지")+changes)
     }
 }

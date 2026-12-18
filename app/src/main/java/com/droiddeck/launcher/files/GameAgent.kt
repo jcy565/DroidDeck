@@ -8,19 +8,22 @@ internal object GameAgent {
     data class Result(val text: String, val review: String? = null, val path: String? = null, val fps: Int? = null)
     data class Call(val tool: String, val id: Int, val query: String = "")
     private val sensitive = Regex("save|userdata|profile|credential|secret|token|auth|account|license|password|cookie|private|anti.?cheat|multiplayer|login|api.?key|session|registry|keychain", RegexOption.IGNORE_CASE)
-    private val archives = setOf("zip", "jar", "pak", "ucas", "utoc", "bundle", "assets")
-    private val formats = archives + setOf("ini", "cfg", "json", "csv", "tsv", "xml", "properties", "log")
+    private val archives = setOf("zip", "jar", "pak", "ucas", "utoc", "bundle", "assets", "unity3d")
+    private val formats = archives + setOf("png","ini", "cfg", "json", "csv", "tsv", "xml", "properties", "log")
     private val tools = setOf("inspect_runtime_config", "propose_fps_limit", "restore_fps_limit", "list_files", "identify_engine", "read_text", "read_log", "inspect_archive_metadata",
         "propose_config_patch", "propose_data_mod", "propose_translation", "restore_transaction")
     private val schema = Regex("""\{\s*"tool"\s*:\s*"([a-z_]+)"\s*,\s*"id"\s*:\s*(0|[1-9][0-9]{0,3})\s*}""")
     private val search = Regex("""\{\s*"tool"\s*:\s*"search_files"\s*,\s*"query"\s*:\s*"([a-zA-Z0-9가-힣_. -]{1,48})"\s*}""")
     fun parse(raw: String, count: Int): Call {
-        search.matchEntire(raw.trim())?.let {
+        val body=raw.trim().replace("\r\n","\n")
+        val json=if (body.startsWith("```json\n") && body.endsWith("\n```"))
+            body.removePrefix("```json\n").removeSuffix("\n```") else body
+        search.matchEntire(json.trim())?.let {
             val term = it.groupValues[1].trim().lowercase()
             require(term.isNotBlank() && ".." !in term)
             return Call("search_files", 0, term)
         }
-        val m = requireNotNull(schema.matchEntire(raw.trim()))
+        val m = requireNotNull(schema.matchEntire(json.trim()))
         val call = Call(m.groupValues[1], m.groupValues[2].toInt())
         require(call.tool in tools)
         require(when (call.tool) {
@@ -73,6 +76,7 @@ internal object GameAgent {
             when {
                 path in context -> 5
                 rank.containsMatchIn(path) -> 4
+                path.endsWith(".png",true) -> 0
                 path.substringAfterLast('.').lowercase() !in archives -> 2
                 else -> 1
             }
@@ -145,6 +149,11 @@ internal object GameAgent {
                 else -> {
                     requireNotNull(path)
                     requireNotNull(root)
+                    if (call.tool=="propose_translation" && ext in setOf("png","bundle","unity3d","assets","pak")) {
+                        ContentTransactions.target(root,path)
+                        trace("propose_translation · $path · 형식 검토")
+                        return Result("한글 패치 리소스 검토 · $path",call.tool,path)
+                    }
                     if (call.tool == "inspect_archive_metadata") {
                         require(ext in archives)
                         ArchiveEvidence.inspect(root, path)

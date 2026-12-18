@@ -74,7 +74,9 @@ internal object ArchiveEvidence {
                 } -> "Unreal PAK 푸터 후보"
                 else -> "확장자 ${file.extension} · 내부 형식 미확인"
             }
-            "$note · $size bytes · 메타데이터만 읽음, 추출·수정 미지원"
+            val support=if (file.extension.lowercase() in setOf("bundle","pak","assets","unity3d") && size<=16777216)
+                "메타데이터만 읽음 · 압축 언어 표에서 편집 가능 여부 검사" else "메타데이터만 읽음, 추출·수정 미지원"
+            "$note · $size bytes · $support"
         }
     }
 }

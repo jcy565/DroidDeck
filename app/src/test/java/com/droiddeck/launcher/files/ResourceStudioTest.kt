@@ -35,6 +35,10 @@ class ResourceStudioTest {
         b.putLong(1).putInt(0).putInt(size).putInt(0)
         b.position(128)
         b.putInt(7).put("en.json".toByteArray()).put(0).putInt(table.size).put(table)
+        val loose=PackedLanguage.sources(EnginePack.read(b.array())).single()
+        assertArrayEquals(table,loose.data)
+        val changed="""{"play":"새 게임을 시작합니다"}""".toByteArray()
+        assertArrayEquals(changed,UnityText.inspect(loose.pack(changed)).single().bytes)
         val raw=EnginePack.buildUnity(listOf(EnginePack.Entry("CAB-a",b.array())),listOf(4),7,"5","2020")
         val compressed=raw.copyOf(raw.size-b.capacity())+byteArrayOf(0xf0.toByte(),(b.capacity()-15).toByte())+b.array()
         ByteBuffer.wrap(compressed).putLong(19,compressed.size.toLong()).putInt(48+24,b.capacity()+2).putShort(48+28,2)
@@ -136,5 +140,58 @@ class ResourceStudioTest {
         assertEquals("b.png",StudioTool.IMAGE.choose(paths) { """{"tool":"propose_translation","id":2}""" })
         assertTrue(runCatching { StudioTool.IMAGE.choose(paths) { """{"tool":"read_text","id":1}""" } }.isFailure)
         assertTrue(runCatching { StudioTool.IMAGE.choose(paths) { """{"tool":"propose_translation","id":3}""" } }.isFailure)
+    }
+
+    @Test fun zlibPakWithSingleRelativeBlock() {
+        fun sha(data:ByteArray)=java.security.MessageDigest.getInstance("SHA-1").digest(data)
+        val stream=java.io.ByteArrayOutputStream()
+        java.util.zip.DeflaterOutputStream(stream).use { it.write(table) }
+        val data=stream.toByteArray()
+        val b=ByteBuffer.allocate(2048).order(LITTLE_ENDIAN)
+        fun name(s:String) { b.putInt(s.length+1).put(s.toByteArray()).put(0) }
+        fun header() {
+            b.putLong(0).putLong(data.size.toLong()).putLong(table.size.toLong()).putInt(1).put(sha(data))
+            b.putInt(1).putLong(73).putLong(73L+data.size).put(0).putInt(65536)
+        }
+        header()
+        b.put(data)
+        val index=b.position()
+        name("../../../")
+        b.putInt(1)
+        name("en.json")
+        header()
+        val end=b.position()
+        val digest=sha(b.array().copyOfRange(index,end))
+        b.put(0).putInt(0x5A6F12E1).putInt(5).putLong(index.toLong()).putLong((end-index).toLong()).put(digest)
+        val original=b.array().copyOf(b.position())
+        val source=PackedLanguage.sources(EnginePack.read(original)).single()
+        assertArrayEquals(table,source.data)
+        val next="""{"play":"게임 시작"}""".toByteArray()
+        assertArrayEquals(next,EnginePack.read(source.pack(next)).entries.single().bytes)
+        original[end]=1
+        assertTrue(runCatching { EnginePack.read(original) }.isFailure)
+    }
+
+    @Test fun agentCanChoosePngButCannotReadItAsText() = fixture { root,_ ->
+        File(root,"menu.png").writeBytes(byteArrayOf(1,2,3))
+        val result=GameAgent.run(root,"menu.png",{},{}) { """{"tool":"propose_translation","id":1}""" }
+        assertEquals("menu.png",result.path)
+        assertEquals("propose_translation",result.review)
+        assertTrue(runCatching { GameAgent.run(root,"menu.png",{},{}) { """{"tool":"read_text","id":1}""" } }.isFailure)
+    }
+
+    @Test fun noSymlinksAndRecoveryAfterPartialRollback() = fixture { root,storage ->
+        val external=File(storage,"secret.ini").apply { writeText("hp=10") }
+        Files.createSymbolicLink(File(root,"items.ini").toPath(),external.toPath())
+        assertTrue(runCatching { ContentTransactions.target(root,"items.ini") }.isFailure)
+        val paths=listOf("numbers.ini","characters.ini")
+        paths.forEach { File(root,it).writeText("hp=10") }
+        val edits=ModSet.create(root,paths) { _,_ -> """{"section":null,"updates":{"hp":"11"}}""" }.edits
+        val record=ContentTransactions.install(storage,root,edits,"partial")
+        File(root,paths[1]).writeText("hp=10")
+        ContentTransactions.restore(storage,root,record)
+        assertTrue(paths.all { File(root,it).readText()=="hp=10" })
+        assertTrue(ContentTransactions.records(storage,root).isEmpty())
+        assertTrue(runCatching { ContentTransactions.restore(storage,root,record) }.isFailure)
     }
 }

@@ -28,7 +28,14 @@ internal object RuntimeReview {
                 }
             }
         }
-        return "SessionPrefs global RUN: GPU=${SessionPrefs.gpuDriverMode(context)}, " +
+        val memory=android.app.ActivityManager.MemoryInfo()
+        context.getSystemService(android.app.ActivityManager::class.java)?.getMemoryInfo(memory)
+        val thermal=if (android.os.Build.VERSION.SDK_INT>=29) runCatching {
+            context.getSystemService(android.os.PowerManager::class.java)?.currentThermalStatus
+        }.getOrNull() else null
+        val sampled=System.currentTimeMillis()
+        return "Android at $sampled ms UTC · free RAM ${memory.availMem/1048576} MiB, thermal status ${thermal ?: "unknown"} (not degrees). " +
+            "SessionPrefs global RUN: GPU=${SessionPrefs.gpuDriverMode(context)}, " +
             "Android driver=${SessionPrefs.androidDriver(context).take(48)}, Linux=${SessionPrefs.linuxDriver(context).take(48)}, " +
             "resolution=${SessionPrefs.resolutionChoice(context,mode,panel)}, bridgeProtonDxvk=${SessionPrefs.bridgeProtonDxvk(context)}, " +
             "game FPS limit=${fps ?: "unavailable"} (0=off, not measured). Prefix DLL names only: $hints"

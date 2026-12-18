@@ -21,7 +21,7 @@ import java.io.File
 import kotlinx.coroutines.*
 
 private class StudioState(val ctx:Context,val root:File,val tool:StudioTool,val scope:CoroutineScope,
-                          val done:(String)->Unit,val close:()->Unit) {
+                          val target:String?,val done:(String,String,Boolean)->Unit,val close:()->Unit) {
     val storage=ctx.noBackupFilesDir
     var job by mutableStateOf<Job?>(null)
     var writing by mutableStateOf(false)
@@ -63,7 +63,7 @@ private class StudioState(val ctx:Context,val root:File,val tool:StudioTool,val 
         }
         job?.start()
     }
-    fun finish(message:String) { scope.launch { done(message); close() } }
+    fun finish(message:String,folder:File,restored:Boolean) { scope.launch { done(message,folder.name,restored); close() } }
     fun ask(message:String,action:()->Unit) { confirm=message to action }
     fun open(p:String) {
         if (tool==StudioTool.MOD) {
@@ -88,14 +88,16 @@ private class StudioState(val ctx:Context,val root:File,val tool:StudioTool,val 
                 items=SteamBridge.workshop(root,app)
                 slots=SteamBridge.slots(root,app)
             }
-            StudioTool.HISTORY -> records=ContentTransactions.records(storage,root).map { folder ->
+            StudioTool.HISTORY -> records=ContentTransactions.records(storage,root).filter { target==null || it.name==target }.map { folder ->
                 val entry=ContentTransactions.record(storage,root,folder)
                 val files=entry.getJSONArray("files")
                 folder to (entry.getString("title")+"\n"+List(files.length()) { files.getJSONObject(it).getString("path") }.joinToString("\n"))
             }
             else -> {
                 paths=tool.scan(root,query,check)
-                if (question.isNotBlank() && paths.isNotEmpty() && OfflineAi.available(ctx)) {
+                if (question in paths) {
+                    open(question)
+                } else if (question.isNotBlank() && paths.isNotEmpty() && OfflineAi.available(ctx)) {
                     status="내장 AI가 후보 검토 중"
                     val picked=tool.choose(paths) {
                         OfflineAi.analyze(ctx,question.take(850)+"\n가장 알맞은 파일에 대해 ${tool.action} 호출 JSON 하나만 출력해.",it,chat=true)
@@ -232,7 +234,7 @@ private class StudioState(val ctx:Context,val root:File,val tool:StudioTool,val 
         if (records.isEmpty()) Text("복원할 리소스 변경이 없습니다.")
         Pages(records) { (folder,label) ->
             TextButton(onClick={ ask("$label\n백업으로 되돌릴까요? 적용 뒤 수정된 파일은 덮어쓰지 않습니다.") {
-                run("복원 중",true) { ContentTransactions.restore(storage,root,folder); finish("원본 복원 검증 완료 · $label") }
+                run("복원 중",true) { ContentTransactions.restore(storage,root,folder); finish("원본 복원 검증 완료 · $label",folder,true) }
             } }) { Text("$label · 복원") }
         }
         return
@@ -291,18 +293,18 @@ private class StudioState(val ctx:Context,val root:File,val tool:StudioTool,val 
     Text("게임의 리소스 무결성 검사가 실패할 수 있습니다. 오프라인 싱글플레이에서만 사용하세요.")
     Button(onClick={ ask("위 ${r.edits.size}개 파일을 백업한 뒤 교체할까요?") {
         run("백업·적용·재검증 중",true) {
-            ContentTransactions.install(storage,root,r.edits,r.title)
-            finish("${r.title} · ${r.edits.size}개 파일 적용 검증 완료 · 변경 복원에서 되돌릴 수 있습니다.")
+            val folder=ContentTransactions.install(storage,root,r.edits,r.title)
+            finish("${r.title} · ${r.edits.size}개 파일 적용 검증 완료 · 변경 복원에서 되돌릴 수 있습니다.",folder,false)
         }
     } }) { Text("백업 후 적용") }
     TextButton(onClick={ review=null; status="" }) { Text("편집으로 돌아가기") }
 }
 
-@Composable internal fun ContentStudio(root:File,steamId:Int?,initial:StudioTool,question:String,done:(String)->Unit,close:()->Unit) {
+@Composable internal fun ContentStudio(root:File,steamId:Int?,initial:StudioTool,question:String,target:String?,done:(String,String,Boolean)->Unit,close:()->Unit) {
     val ctx=LocalContext.current
     val scope=rememberCoroutineScope()
     var activeTab by remember { mutableStateOf(initial) }
-    val state=remember(activeTab) { StudioState(ctx,root,activeTab,scope,done,close).apply { request=if (activeTab==initial) question else "" } }
+    val state=remember(activeTab) { StudioState(ctx,root,activeTab,scope,target,done,close).apply { request=if (activeTab==initial) question else "" } }
     LaunchedEffect(state) { state.scan("",if (activeTab==initial) question else "",steamId) }
     with(state) {
         AlertDialog(onDismissRequest={ if (job==null) { if (confirm!=null) confirm=null else close() } },

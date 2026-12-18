@@ -47,3 +47,15 @@ if __name__ == '__main__':
         call = call[len("```json\n"):-len("\n```")].strip()
     if not re.fullmatch(r'\{\s*"tool"\s*:\s*"propose_translation"\s*,\s*"id"\s*:\s*1\s*\}', call):
         raise ValueError("Korean patch request did not select the language table")
+
+    # The resource editor accepts exactly one tool and an ID from this inventory.
+    for request, tool, inventory, target in [
+        ("메뉴 이미지 한패 만들어줘", "propose_translation", "1 · menu.png\n2 · sky.png", 1),
+        ("영어 언어 팩을 확인하고 한글 패치 만들어줘", "inspect_archive_metadata", "1 · sounds.bundle\n2 · english.bundle", 2),
+        ("난이도 모드 세트 만들어줘", "propose_data_mod", "1 · difficulty.ini\n2 · graphics.cfg", 1)
+    ]:
+        call = infer(request+"\n가장 알맞은 파일에 대해 "+tool+" 호출 JSON 하나만 출력해.",inventory).replace("\r\n","\n")
+        if call.startswith("```json\n") and call.endswith("\n```"):
+            call = call[len("```json\n"):-len("\n```")].strip()
+        if not re.fullmatch(r'\{\s*"tool"\s*:\s*"'+tool+r'"\s*,\s*"id"\s*:\s*'+str(target)+r'\s*\}',call):
+            raise ValueError("Resource selection failed: "+tool)

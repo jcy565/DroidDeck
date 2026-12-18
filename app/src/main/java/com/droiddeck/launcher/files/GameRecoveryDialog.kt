@@ -15,7 +15,7 @@ import java.text.DateFormat
 import java.util.Date
 
 @Composable
-internal fun GameRecoveryDialog(root: File, paths: List<String>, running: Boolean, close: () -> Unit) {
+internal fun GameRecoveryDialog(root: File, paths: List<String>, running: Boolean, expected: String? = null, restored: (String) -> Unit = {}, close: () -> Unit) {
     val directory = File(LocalContext.current.filesDir, "game-patch-backups")
     var records by remember { mutableStateOf<Map<String, GamePatchStore.History>?>(null) }
     var selected by remember { mutableStateOf<Pair<String, File>?>(null) }
@@ -28,7 +28,10 @@ internal fun GameRecoveryDialog(root: File, paths: List<String>, running: Boolea
             paths.associateWith { path ->
                 ensureActive()
                 try {
-                    GamePatchStore.history(root, path, directory)
+                    val entry = GamePatchStore.history(root, path, directory)
+                    if (expected!=null && entry.restorable?.name!=expected)
+                        GamePatchStore.History(null,"지정한 작업의 적용본과 일치하지 않습니다. 더 최근 변경을 먼저 확인하세요.")
+                    else entry
                 } catch (e: CancellationException) {
                     throw e
                 } catch (_: Exception) {
@@ -67,10 +70,10 @@ internal fun GameRecoveryDialog(root: File, paths: List<String>, running: Boolea
                     scope.launch {
                         try {
                             withContext(Dispatchers.IO) {
-                                check(!SessionState.running && SessionState.phase in setOf(SessionPhase.IDLE, SessionPhase.FAILED))
-                                GamePatchStore.restore(root, backup, path)
+                                StudioTool.locked { GamePatchStore.restore(root, backup, path) }
                             }
                             notice = "$path 복원 완료"
+                            restored(path)
                         } catch (e: CancellationException) {
                             throw e
                         } catch (_: Exception) {

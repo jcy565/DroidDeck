@@ -56,6 +56,8 @@ internal fun GameAiPanel(title: String, root: File, sessionRunning: Boolean, ide
     var resources by remember(store) { mutableStateOf<Pair<StudioTool,String>?>(null) }
     var studio by remember(store) { mutableStateOf<String?>(null) }
     var modStudio by remember { mutableStateOf<String?>(null) }
+    var undoTarget by remember(store) { mutableStateOf<AgentFollowUp.Target?>(null) }
+    var planRequest by remember(store) { mutableStateOf("") }
     var recovery by remember(root) { mutableStateOf<List<String>?>(null) }
     var command by rememberSaveable(identity) { mutableStateOf("") }
     var routed by remember(root) { mutableStateOf<GameCommandRouter.Route?>(null) }
@@ -70,6 +72,7 @@ internal fun GameAiPanel(title: String, root: File, sessionRunning: Boolean, ide
                 if (pending != null && taskId.isEmpty() && !busy) {
                     taskId = pending.id
                     draft = pending.draft
+                    planRequest = history.lastOrNull { it.first=="나" && !AgentFollowUp.pending(it.second) }?.second.orEmpty()
                     record("승인 대기 $taskId","이전 변경안을 복구했습니다. 원본 해시를 확인했습니다.")
                 }
             } catch (e: CancellationException) { throw e }
@@ -177,7 +180,7 @@ internal fun GameAiPanel(title: String, root: File, sessionRunning: Boolean, ide
     LaunchedEffect(sessionRunning) {
         if (sessionRunning) {
             chatJob?.cancel(); limit = null; draft = null
-            local = null; cloud = null; resources = null; studio = null; modStudio = null; recovery = null
+            local = null; cloud = null; undoTarget = null; resources = null; studio = null; modStudio = null; recovery = null
             routed = null; chooseTask = false; scan = 0
         }
     }
@@ -228,9 +231,41 @@ internal fun GameAiPanel(title: String, root: File, sessionRunning: Boolean, ide
             val previous = history.filterNot { it.first.startsWith("작업 ") }.takeLast(8).joinToString("\n") { (role, body) -> role + ": " + body.take(350) }.takeLast(1000) +
                 (transaction?.let { "\n최근 검증 결과 ${it.first}: ${it.second.take(300)}" } ?: "")
             command = ""
+            record("나", question)
+            if (!general && AgentFollowUp.pending(question) && (draft!=null || limit!=null)) {
+                record("승인 대기 $taskId","이전 제안을 유지했습니다. 변경 내용을 확인한 뒤 아래 승인 버튼을 눌러주세요.")
+                return@Button
+            }
+            undoTarget=null
+            if (!general) AgentFollowUp.undo(question,history)?.let { undo ->
+                when (undo.type) {
+                    AgentFollowUp.Type.MOD -> {
+                        undoTarget=undo
+                        recovery=listOf(undo.path)
+                    }
+                    AgentFollowUp.Type.KOREAN -> { taskId=undo.id; draft=null; limit=null; studio=undo.path }
+                    AgentFollowUp.Type.RESOURCE -> { undoTarget=undo; resources=StudioTool.HISTORY to "" }
+                    AgentFollowUp.Type.FPS -> {
+                        val plan=runCatching { RuntimeReview.preview(context,gameId,null) }.getOrNull()
+                        if (plan==null || undo.copy!="FPS 제한 ${plan.after} → ${plan.before}") {
+                            record("복원 보류","현재 제한과 작업 기록이 일치하지 않습니다.")
+                            return@Button
+                        }
+                        taskId=undo.id
+                        draft=null
+                        limit=plan
+                    }
+                    AgentFollowUp.Type.UNKNOWN -> {
+                        record("복원 보류","적용 기록을 특정하지 못했습니다. 게임 파일이나 설정 이름을 알려주세요.")
+                        return@Button
+                    }
+                }
+                record("복원 검토 ${undo.id}","대상 · ${undo.path.ifBlank { undo.copy }} · 승인 전까지 변경하지 않습니다.")
+                return@Button
+            }
             draft = null
             limit = null
-            record("나", question)
+            planRequest=question
             projects = emptyList()
             if (!general) StudioTool.route(question)?.let { resources = it to question; return@Button }
             if (!general && KoreanBuild.requested(question)) {
@@ -277,7 +312,12 @@ internal fun GameAiPanel(title: String, root: File, sessionRunning: Boolean, ide
                     draft = proposal
                     limit = cap
                     when (answer.review) {
-                        "propose_translation" -> studio = answer.path
+                        "propose_translation" -> {
+                            val path=requireNotNull(answer.path)
+                            val ext=path.substringAfterLast('.').lowercase()
+                            val type=listOf(StudioTool.IMAGE,StudioTool.PACK).firstOrNull { ext in it.extensions }
+                            if (type==null) studio=path else resources=type to path
+                        }
                         "restore_transaction" -> recovery = listOf(requireNotNull(answer.path))
                     }
                 } catch (e: CancellationException) {
@@ -335,7 +375,7 @@ internal fun GameAiPanel(title: String, root: File, sessionRunning: Boolean, ide
         }
         draft?.let { plan ->
             Text("승인 대기 · ${plan.path} · 원본 백업 후 설정 변경")
-            Text("요청 · " + history.lastOrNull { it.first == "나" }?.second.orEmpty())
+            Text("요청 · " + planRequest)
             Text("게임 동작과 안정성에 영향을 줄 수 있습니다. 오프라인 싱글 플레이에서만 사용하세요.")
             plan.preview.changes.forEach { Text("${it.key}   ${it.before} → ${it.after}") }
             Button(enabled = !busy && !sessionRunning, onClick = {
@@ -359,7 +399,7 @@ internal fun GameAiPanel(title: String, root: File, sessionRunning: Boolean, ide
                 }
             }) { Text("변경 승인") }
             TextButton(enabled = !busy && !sessionRunning, onClick = {
-                val request = history.lastOrNull { it.first == "나" }?.second.orEmpty()
+                val request = planRequest
                 busy = true
                 scope.launch {
                     try {
@@ -446,10 +486,16 @@ internal fun GameAiPanel(title: String, root: File, sessionRunning: Boolean, ide
     }
     }
     }
-    recovery?.let { paths -> GameRecoveryDialog(root, paths, sessionRunning) { recovery = null } }
+    recovery?.let { paths -> GameRecoveryDialog(root, paths, sessionRunning, undoTarget?.copy, { path ->
+        undoTarget?.let { record("복원 완료 ${it.id}",path) }
+    }) { recovery = null; undoTarget=null } }
     local?.let { GamePatchDialog(root, it, initialCommand = prefill) { local = null } }
     cloud?.let { AiFileAdvisorDialog(File(root, it), root, initialQuestion = prefill.ifBlank { "오류 원인을 분석하고 안전한 해결 방법을 알려줘." }) { cloud = null } }
-    resources?.let { (tool,q) -> ContentStudio(root,steamId,tool,q,{ record("리소스 작업",it) }) { resources=null } }
+    resources?.let { (tool,q) -> ContentStudio(root,steamId,tool,q,undoTarget?.copy,{ message,folder,restored ->
+        val id=if (restored) history.lastOrNull { it.first.startsWith("리소스 적용 ") && it.second.substringBefore('\n')==folder }?.first?.substringAfterLast(' ')
+            else java.util.UUID.randomUUID().toString().take(8)
+        record(if (restored) "복원 완료 ${id.orEmpty()}" else "리소스 적용 $id","$folder\n$message")
+    }) { resources=null; undoTarget=null } }
     studio?.let { path ->
         KoreanPatchDialog(root, path, onVerified = { applied ->
             record(if (applied) "적용 완료 $taskId" else "복원 완료 $taskId", "$path · 파일 대조 완료 · 게임 내 표시는 미확인")
