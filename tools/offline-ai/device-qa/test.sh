@@ -37,3 +37,9 @@ adb exec-out run-as "$pkg" cat files/output.apk >signed.apk
 "$ANDROID_HOME/build-tools/34.0.0/apksigner" verify --min-sdk-version 26 --verbose signed.apk
 adb install -r signed.apk
 probe UPGRADE_OK
+adb shell am force-stop "$pkg"
+adb push real.apk /data/local/tmp/real.apk
+adb shell "cat /data/local/tmp/real.apk | run-as $pkg sh -c 'cat >files/real.apk'"
+probe REAL_APK_OK
+adb exec-out run-as "$pkg" cat files/real-signed.apk > verified.apk
+"$ANDROID_HOME/build-tools/34.0.0/apksigner" verify --min-sdk-version 26 --verbose verified.apk

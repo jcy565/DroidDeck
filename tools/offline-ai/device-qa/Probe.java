@@ -44,6 +44,12 @@ public final class Probe extends Activity {
                     if (!marker.exists() || !ks.containsAlias(alias) ||
                             !pin.equals(DeviceApk.pin((X509Certificate)ks.getCertificate(alias)))) throw new AssertionError();
                     Log.i("DeviceQA","UPGRADE_OK");
+                    File real = new File(dir,"real.apk");
+                    if (real.exists()) {
+                        DeviceApk.sign(real,new File(dir,"real-signed.apk"),
+                            (KeyStore.PrivateKeyEntry)ks.getEntry(alias,null),pin);
+                        Log.i("DeviceQA","REAL_APK_OK");
+                    }
                 }
             } catch(Throwable t) { Log.e("DeviceQA","QA_FAILURE",t); }
         }).start();

@@ -29,6 +29,8 @@ jobs:
         run: |
           sdkmanager "platforms;android-34" "build-tools;34.0.0"
           bash tools/offline-ai/device-qa/build.sh
+      - name: Verify public Preview 25 download
+        run: python3 tools/offline-ai/device-qa/fetch.py
       - name: Boot disposable Android 14 emulator
         run: |
           set -eu
