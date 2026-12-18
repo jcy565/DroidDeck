@@ -39,3 +39,9 @@ if __name__ == '__main__':
         context += "\nInvalid tool JSON. Follow the exact schema."
     else:
         raise ValueError("Did not select the correct file tool")
+
+    context = "Validated language files. Select one source using propose_translation.\n1=locales/en.json (3)"
+    question = "이 게임 한글 패치 만들어줘\n원문 파일의 propose_translation 도구 호출 JSON 하나만 출력해."
+    call = infer(question, context)
+    if not re.fullmatch(r'\{\s*"tool"\s*:\s*"propose_translation"\s*,\s*"id"\s*:\s*1\s*\}', call):
+        raise ValueError("Korean patch request did not select the language table")

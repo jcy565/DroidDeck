@@ -1,0 +1,101 @@
+package com.droiddeck.launcher.files
+
+import org.junit.Assert.*
+import org.junit.Test
+import java.io.File
+import java.nio.file.Files
+import java.util.concurrent.CancellationException
+
+@org.junit.runner.RunWith(org.robolectric.RobolectricTestRunner::class)
+class KoreanBuildTest {
+    private fun fixture(run: (File,File) -> Unit) {
+        val dir = Files.createTempDirectory("ko-agent").toFile()
+        try {
+            run(File(dir,"game").apply { mkdir() },File(dir,"work").apply { mkdir() })
+        } finally { dir.deleteRecursively() }
+    }
+
+    @Test fun selectTranslateReviewApplyAndRestore() = fixture { root,work ->
+        val path = "StreamingAssets/locales/en.json"
+        val original = "\uFEFF{\r\n  \"menu\": {\"play\": \"Start game\", \"msg\": \"Find {name}\", \"again\": \"Find {name}\"}\r\n}\r\n"
+        val file = File(root,path).apply { parentFile!!.mkdirs();writeText(original) }
+        File(root,"UnityPlayer.dll").createNewFile()
+        File(root,"save").apply { mkdir() }.resolve("en.json").writeText(original)
+        Files.createSymbolicLink(File(root,"strings.json").toPath(),file.toPath())
+        File(root,"items.json").writeText(original)
+        val question = "이 게임 한글 패치 만들어줘"
+        assertTrue(KoreanBuild.requested(question))
+        val scan = KoreanBuild.scan(root,question) {}
+        assertTrue(scan.details.contains("Unity"))
+        assertEquals(listOf(path),scan.tables.map { it.path })
+        val table = requireNotNull(KoreanBuild.select(scan) { inventory ->
+            assertTrue(inventory.contains("1=$path"))
+            """{"tool":"propose_translation","id":1}"""
+        })
+        var calls = 0
+        val result = KoreanBuild.draft(root,work,table.path,{},{}) {
+            calls++
+            assertEquals("Find {name}",it)
+            "{name} 찾기"
+        }
+        assertEquals(1,calls)
+        assertEquals(3,result.ready)
+        assertEquals(2,result.reused)
+        assertEquals(original,file.readText())
+        val project = KoreanBuild.projectFile(work,root,path).inputStream().use { KoreanProperties.decode(it,path) }
+        val patch = LanguageTable.render(original,project)
+        assertEquals(original.replace("Start game","게임 시작").replace("Find {name}","{name} 찾기"),patch)
+        val backup = GamePatchStore.apply(root,path,original.toByteArray(),patch.toByteArray(),work)
+        assertEquals(patch,file.readText())
+        GamePatchStore.restore(root,backup,path)
+        assertArrayEquals(original.toByteArray(),file.readBytes())
+    }
+
+    @Test fun interruptedWorkResumesAndStaleRowsStayOut() = fixture { root,work ->
+        val path = "strings.properties"
+        val file = File(root,path).apply { writeText("a=Open door\nb=Collect {n}\nc=Next") }
+        assertTrue(runCatching {
+            KoreanBuild.draft(root,work,path,{},{}) {
+                if (it == "Collect {n}") throw CancellationException()
+                "문 열기"
+            }
+        }.exceptionOrNull() is CancellationException)
+        val next = KoreanBuild.draft(root,work,path,{},{}) {
+            assertNotEquals("Open door",it)
+            if (it == "Next") "다음" else "토큰 누락"
+        }
+        assertEquals(2,next.ready)
+        assertEquals(1,next.failed)
+        file.writeText("a=New value\nb=Collect {n}\nc=Next")
+        val project = KoreanBuild.projectFile(work,root,path).inputStream().use { KoreanProperties.decode(it,path) }
+        assertEquals("a=New value\nb=Collect {n}\nc=다음",LanguageTable.render(file.readText(),project))
+    }
+
+    @Test fun refuseAmbiguousDataAndInvalidSelection() = fixture { root,_ ->
+        assertFalse(KoreanBuild.requested("한글 패치 만들지 말고 설명해줘"))
+        for (data in listOf("""{"a.b":"One","a":{"b":"Two"}}""","""{"n":10}""","""{"a":{"x":"One"},"a":{"y":"Two"}}"""))
+            assertTrue(runCatching { LanguageTable.parse("en.json",data) }.isFailure)
+        File(root,"ko.json").writeText("""{"a":"한글"}""")
+        File(root,"en.json").writeText("""{"a":"English"}""")
+        val scan = KoreanBuild.scan(root,"한패 만들어줘") {}
+        assertEquals(listOf("ko.json"),scan.existing)
+        assertNull(KoreanBuild.select(scan) { """{"tool":"propose_translation","id":2}""" })
+        assertNull(KoreanBuild.select(scan) { """{"tool":"propose_config_patch","id":1}""" })
+        assertTrue(KoreanBuild.scan(root,"없는파일.json 한패 제작") {}.tables.isEmpty())
+    }
+
+    @Test fun csvAndTsvHeadersAreNeverTranslated() {
+        for ((path,src) in listOf("strings.csv" to "key,value\r\nhello,\"Hi, \"\"Sam\"\"\"\r\n",
+            "lang/en.tsv" to "key\tvalue\nhello\tHi, Sam\n")) {
+            val entry = LanguageTable.parse(path,src).single()
+            assertEquals("hello",entry.key)
+            fun render(v: String) = LanguageTable.render(src,KoreanProperties.Project(path,
+                mapOf(entry.key to KoreanProperties.Translation(KoreanProperties.digest(entry.source),v))))
+            val rendered = render("안녕, \"샘\"")
+            assertEquals("안녕, \"샘\"",LanguageTable.parse(path,rendered).single().source)
+            assertTrue(rendered.startsWith(src.takeWhile { it != '\n' }+"\n"))
+            assertTrue(runCatching { render("=SUM(A1)") }.isFailure)
+            assertEquals(listOf(path),GameCommandRouter.route("한글 패치",listOf(path,"data/items.json")).candidates)
+        }
+    }
+}

@@ -1,57 +1,128 @@
 package com.droiddeck.launcher.files
 
+/** Keep every byte outside the translated value spans, including BOM and CRLF. */
 internal object LanguageTable {
-    private val json = Regex("""["]([A-Za-z0-9_.-]{1,256})["]\s*:\s*["]([^"\\\r\n]{1,4096})["]""")
+    val formats = setOf("properties","json","csv","tsv","xml")
+    private val names = Regex("""(?i)(?:^|[/_.-])(?:i18n|l10n|lang(?:uages?)?|locales?|locali[sz]ations?|translations?|strings?|texts?|dialogues?|english|en|korean|ko)(?:[/_.-]|$)""")
+    fun candidate(path: String) = path.substringAfterLast('.').lowercase() in formats &&
+        (path.endsWith(".properties",true) || names.containsMatchIn(path))
+    private val key = Regex("[A-Za-z0-9_.-]{1,256}")
     private val xml = Regex("""<string name="([A-Za-z0-9_.-]{1,256})">([^<>&\r\n]{1,4096})</string>""")
-    private val csv = Regex("""([A-Za-z0-9_.-]{1,256}),([^,"\r\n]{1,4096})""")
 
     fun parse(path: String, text: String): List<KoreanProperties.Entry> {
+        require(text.length in 1..262144)
+        if (text.startsWith('\uFEFF')) {
+            require(!text.startsWith("\uFEFF\uFEFF"))
+            return parse(path,text.drop(1)).map { it.copy(range = (it.range.first+1)..(it.range.last+1)) }
+        }
         val ext = path.substringAfterLast('.').lowercase()
         if (ext == "properties") return KoreanProperties.parse(text)
-        require(text.length in 1..262144)
-        val pattern = when (ext) {
-            "json" -> json
-            "xml" -> xml
-            "csv" -> csv
-            else -> error("언어 파일 형식 미지원")
-        }
         val rows = mutableListOf<KoreanProperties.Entry>()
         val seen = hashSetOf<String>()
         var pos = 0
-        for (m in pattern.findAll(text)) {
-            val gap = text.substring(pos, m.range.first)
-            require(when (ext) {
-                "json" -> gap.trim() == if (rows.isEmpty()) "{" else ","
-                "xml" -> gap.trim() == if (rows.isEmpty()) "<resources>" else ""
-                else -> if (rows.isEmpty()) gap in setOf("", "key,value\n", "key,value\r\n")
-                    else gap == "\n" || gap == "\r\n"
-            }) { "단순 문자열 표만 지원합니다." }
-            val key = m.groupValues[1]
-            val value = requireNotNull(m.groups[2])
-            require(seen.add(key) && rows.size < 2048 && value.value.trim() == value.value)
-            require(value.value.none { it.isISOControl() || it == '\\' })
-            rows.add(KoreanProperties.Entry(key, value.value, value.range))
-            pos = m.range.last + 1
+        fun add(id: String, value: String, span: IntRange) {
+            require(key.matches(id) && seen.add(id) && rows.size < 2048)
+            require(value.length in 1..4096 && value.trim() == value && value.none { it.isISOControl() || it == '\\' })
+            rows.add(KoreanProperties.Entry(id,value,span))
+        }
+        fun whitespace() {
+            while (pos < text.length && text[pos] in " \r\n\t") pos++
+        }
+        fun expect(c: Char) { whitespace(); require(text.getOrNull(pos) == c); pos++ }
+        fun quoted(): IntRange {
+            expect('"')
+            val start = pos
+            while (pos < text.length && text[pos] != '"') {
+                require(text[pos] != '\\' && !text[pos].isISOControl())
+                pos++
+            }
+            require(pos < text.length)
+            return start until pos++
+        }
+        fun obj(prefix: String, depth: Int) {
+            require(depth <= 16)
+            expect('{')
+            val keys = hashSetOf<String>()
+            while (true) {
+                val part = text.substring(quoted())
+                require(key.matches(part) && keys.add(part))
+                val id = prefix + part
+                require(id.length <= 256)
+                expect(':')
+                whitespace()
+                if (text.getOrNull(pos) == '{') obj("$id.",depth+1)
+                else {
+                    val span = quoted()
+                    add(id,text.substring(span),span)
+                }
+                whitespace()
+                if (text.getOrNull(pos) != ',') break
+                pos++
+            }
+            expect('}')
+        }
+        when (ext) {
+            "json" -> { obj("",0); whitespace(); require(pos == text.length) }
+            "xml" -> {
+                for (m in xml.findAll(text)) {
+                    require(text.substring(pos,m.range.first).trim() == if (rows.isEmpty()) "<resources>" else "")
+                    val v = requireNotNull(m.groups[2])
+                    add(m.groupValues[1],v.value,v.range)
+                    pos = m.range.last + 1
+                }
+                require(text.substring(pos).trim() == "</resources>")
+            }
+            "csv","tsv" -> {
+                val sep = if (ext == "csv") ',' else '\t'
+                while (pos < text.length) {
+                    val end = text.indexOf('\n',pos).let { if (it < 0) text.length else it }
+                    val line = text.substring(pos,end).removeSuffix("\r")
+                    val split = line.indexOf(sep)
+                    require(split > 0)
+                    val id = line.take(split)
+                    val raw = line.substring(split+1)
+                    if (pos != 0 || id != "key" || raw != "value") {
+                        val quoted = raw.startsWith('"')
+                        val value = if (quoted) {
+                            require(raw.length >= 2 && raw.endsWith('"'))
+                            val body = raw.substring(1,raw.lastIndex)
+                            require('"' !in body.replace("\"\"",""))
+                            body.replace("\"\"","\"")
+                        } else {
+                            require(sep !in raw && '"' !in raw)
+                            raw
+                        }
+                        add(id,value,(pos+split+1) until (pos+line.length))
+                    }
+                    pos = end+1
+                }
+            }
+            else -> error("언어 파일 형식 미지원")
         }
         require(rows.isNotEmpty())
-        require(text.substring(pos).trim() == when (ext) { "json" -> "}"; "xml" -> "</resources>"; else -> "" })
         return rows
     }
 
     fun render(text: String, project: KoreanProperties.Project): String {
         val entries = parse(project.path, text)
         val output = StringBuilder(text)
+        val ext = project.path.substringAfterLast('.').lowercase()
         val expected = entries.associate { entry ->
             val row = project.rows[entry.key]?.takeIf { it.fingerprint == KoreanProperties.digest(entry.source) }
             val replacement = row?.value ?: entry.source
             if (row != null) {
                 KoreanProperties.validate(entry.source, replacement)
-                if (project.path.endsWith(".csv", true)) require(replacement.first() !in "=+-@")
+                if (ext in setOf("csv","tsv")) require(replacement.first() !in "=+-@")
             }
             entry.key to replacement
         }
         for (entry in entries.asReversed()) {
-            output.replace(entry.range.first, entry.range.last + 1, expected.getValue(entry.key))
+            val value = expected.getValue(entry.key)
+            if (value == entry.source) continue
+            val encoded = if (ext in setOf("csv","tsv") &&
+                (text[entry.range.first] == '"' || '"' in value || (ext == "csv" && ',' in value)))
+                "\"" + value.replace("\"","\"\"") + "\"" else value
+            output.replace(entry.range.first, entry.range.last + 1, encoded)
             require(output.length <= 262144)
         }
         val rendered = output.toString()

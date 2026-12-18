@@ -9,7 +9,7 @@ internal object GameAgent {
     data class Call(val tool: String, val id: Int, val query: String = "")
     private val sensitive = Regex("save|userdata|profile|credential|secret|token|auth|account|license|password|cookie|private|anti.?cheat|multiplayer|login|api.?key|session|registry|keychain", RegexOption.IGNORE_CASE)
     private val archives = setOf("zip", "jar", "pak", "ucas", "utoc", "bundle", "assets")
-    private val formats = archives + setOf("ini", "cfg", "json", "csv", "xml", "properties", "log")
+    private val formats = archives + setOf("ini", "cfg", "json", "csv", "tsv", "xml", "properties", "log")
     private val tools = setOf("inspect_runtime_config", "propose_fps_limit", "restore_fps_limit", "list_files", "identify_engine", "read_text", "read_log", "inspect_archive_metadata",
         "propose_config_patch", "propose_data_mod", "propose_translation", "restore_transaction")
     private val schema = Regex("""\{\s*"tool"\s*:\s*"([a-z_]+)"\s*,\s*"id"\s*:\s*(0|[1-9][0-9]{0,3})\s*}""")
@@ -159,7 +159,7 @@ internal object GameAgent {
                             }
                             else -> {
                                 require(when (call.tool) {
-                                    "propose_translation" -> ext in setOf("properties","json","csv","xml")
+                                    "propose_translation" -> ext in LanguageTable.formats
                                     "restore_transaction" -> ext != "log"
                                     else -> ModStudio.supports(path)
                                 }) { "이 파일 형식은 해당 작업을 지원하지 않습니다." }

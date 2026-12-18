@@ -7,7 +7,8 @@ import java.nio.file.attribute.BasicFileAttributes
 
 internal object FolderUsage {
     data class Report(val files: Int, val bytes: Long, val temporaryBytes: Long,
-                      val candidates: List<String>, val partial: Boolean, val inputs: List<String>)
+                      val candidates: List<String>, val partial: Boolean, val inputs: List<String>,
+                      val languages: List<String> = emptyList(), val engines: Set<String> = emptySet())
 
     fun inspect(root: File, limit: Int = 10000, checkActive: () -> Unit = {}): Report {
         val start = root.toPath()
@@ -19,6 +20,8 @@ internal object FolderUsage {
         var partial = false
         val names = mutableMapOf<Pair<String, Long>, String>()
         val candidates = mutableListOf<String>()
+        val languages = mutableListOf<String>()
+        val engines = linkedSetOf<String>()
         val inputs = mutableListOf<String>()
         fun next(): FileVisitResult {
             checkActive()
@@ -38,7 +41,19 @@ internal object FolderUsage {
                 val dataCandidate = attrs.size() in 1L..96000L && relative.any { it.toString().lowercase() in setOf("data", "gamedata", "config", "configs", "balance", "items", "mods") } &&
                     name.substringAfterLast('.').lowercase() in setOf("ini", "cfg", "json") &&
                     listOf("token", "secret", "password", "account", "credential", "auth", "license", "save").none { it in name.lowercase() }
-                if (!protected && ((name.substringAfterLast('.').lowercase() in setOf("csv","json","xml","properties") && Regex("strings|locale|language|localization",RegexOption.IGNORE_CASE).containsMatchIn(relative.toString())) || name.endsWith(".log", true) || name.equals("GameUserSettings.ini", true) ||
+                val rel = relative.toString()
+                val language = !protected && GameAgent.safe(rel) && LanguageTable.candidate(rel)
+                if (language) {
+                    if (languages.size < 256) languages.add(rel) else partial = true
+                }
+                when {
+                    name.equals("UnityPlayer.dll",true) || name == "globalgamemanagers" -> engines.add("Unity")
+                    name.endsWith(".utoc",true) || rel.contains("/Content/Paks/",true) -> engines.add("Unreal")
+                    name.endsWith(".pck",true) || name == "project.godot" -> engines.add("Godot")
+                    name.endsWith(".rpyc",true) || name.endsWith(".rpa",true) -> engines.add("Ren’Py")
+                    name in setOf("rpg_core.js","rmmz_core.js") -> engines.add("RPG Maker")
+                }
+                if (!protected && (language || name.endsWith(".log", true) || name.equals("GameUserSettings.ini", true) ||
                         name.equals("re7_config.ini", true) || name.equals("strings.properties", true) || dataCandidate)) {
                     if (inputs.size < 64) inputs.add(relative.toString()) else partial = true
                 }
@@ -60,6 +75,6 @@ internal object FolderUsage {
                 return FileVisitResult.CONTINUE
             }
         })
-        return Report(files, bytes, temporary, candidates, partial, inputs.sorted())
+        return Report(files, bytes, temporary, candidates, partial, inputs.sorted(), languages.sorted(), engines)
     }
 }

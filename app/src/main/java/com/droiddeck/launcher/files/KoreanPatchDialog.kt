@@ -3,6 +3,7 @@ package com.droiddeck.launcher.files
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.*
@@ -16,7 +17,7 @@ import kotlinx.coroutines.*
 import java.io.File
 
 @Composable
-internal fun KoreanPatchDialog(root: File, path: String, close: () -> Unit) {
+internal fun KoreanPatchDialog(root: File, path: String, onVerified: (Boolean) -> Unit = {}, close: () -> Unit) {
     val ctx = LocalContext.current
     val scope = rememberCoroutineScope()
     val store = remember { AiCredentials(ctx.applicationContext) }
@@ -24,7 +25,7 @@ internal fun KoreanPatchDialog(root: File, path: String, close: () -> Unit) {
     var account by remember { mutableStateOf(ChatGptPlanAi.Account("", false, false)) }
     var usePlan by remember { mutableStateOf(false) }
     var useFree by remember { mutableStateOf(false) }
-    val projectFile = remember(root, path) { File(ctx.filesDir, "ko-" + KoreanProperties.digest(root.absolutePath + "/" + path)) }
+    val projectFile = remember(root, path) { KoreanBuild.projectFile(ctx.filesDir,root,path) }
     val backups = File(ctx.filesDir, "game-patch-backups")
     var project by remember { mutableStateOf(KoreanProperties.Project(path, emptyMap())) }
     var entries by remember { mutableStateOf(emptyList<KoreanProperties.Entry>()) }
@@ -238,8 +239,21 @@ internal fun KoreanPatchDialog(root: File, path: String, close: () -> Unit) {
                         "\n게임 내 한글 폰트 표시는 미검증입니다."
                 } }) { Text("설치 미리보기") }
                 preview?.takeIf { it != source }?.let { proposed ->
-                    TextButton(enabled = !busy, onClick = { act {
+                    var page by remember(proposed) { mutableIntStateOf(0) }
+                    val changed = remember(proposed) { entries.filter { it.key in review.ready && review.ready[it.key]?.value != it.source } }
+                    Text("실제 변경 ${changed.size}개 · ${page+1}쪽")
+                    changed.drop(page*5).take(5).forEach { item ->
+                        Text(item.key)
+                        Text("− " + item.source)
+                        Text("+ " + review.ready.getValue(item.key).value)
+                    }
+                    Row {
+                        if (page > 0) TextButton(onClick = { page-- }) { Text("이전 변경") }
+                        if ((page+1)*5 < changed.size) TextButton(onClick = { page++ }) { Text("다음 변경") }
+                    }
+                    TextButton(enabled = !busy && !dirty, onClick = { act {
                         withContext(Dispatchers.IO) { synchronized(SessionState.startLock) { stopped(); GamePatchStore.apply(root, path, source.toByteArray(), proposed.toByteArray(), backups) } }
+                        onVerified(true)
                         refresh()
                         message = "패치를 적용했습니다. 게임에서 표시를 확인하세요."
                     } }) { Text("백업 후 설치") }
@@ -248,6 +262,7 @@ internal fun KoreanPatchDialog(root: File, path: String, close: () -> Unit) {
             backup?.let { saved ->
                 TextButton(enabled = !busy, onClick = { act {
                     withContext(Dispatchers.IO) { synchronized(SessionState.startLock) { stopped(); GamePatchStore.restore(root, saved, path) } }
+                    onVerified(false)
                     refresh()
                     message = "원본으로 복원했습니다."
                 } }) { Text("패치 제거 · 원본 복원") }

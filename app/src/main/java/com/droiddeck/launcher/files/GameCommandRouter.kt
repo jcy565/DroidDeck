@@ -20,8 +20,8 @@ internal object GameCommandRouter {
         val compatible = files.distinct().filter { path ->
             val ext = path.substringAfterLast('.').lowercase()
             when (task) {
-                Task.RESTORE -> ext in setOf("properties", "ini", "cfg", "json")
-                Task.TRANSLATE -> ext == "properties"
+                Task.RESTORE -> ext in GamePatchStore.extensions
+                Task.TRANSLATE -> LanguageTable.candidate(path)
                 Task.MOD -> ext in setOf("ini", "cfg", "json")
                 Task.OPTIMIZE -> ext in setOf("ini", "cfg")
                 Task.DIAGNOSE -> ext == "log"
