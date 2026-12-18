@@ -1,0 +1,55 @@
+name: Dot first Android launch
+on:
+  push:
+    branches: [dot-android-smoke-53ec3e5]
+
+permissions:
+  actions: read
+  contents: read
+
+jobs:
+  launch:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - name: Boot a disposable emulator and launch the exact audited APK
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          bundle="$RUNNER_TEMP/droiddeck-audited.zip"
+          apk="$RUNNER_TEMP/droiddeck-audited.apk"
+          gh api repos/jcy565/DroidDeck/actions/artifacts/17219359292/zip > "$bundle"
+          python3 tools/offline-ai/verify_bundle.py "$bundle" \
+            --commit 53ec3e5554dfb8be619a1e4b2f5daecbd29b7fe3 --run 50278779425 \
+            --artifact-sha256 f4b4f11111bb8323d851bb2f7a4ac0e250ba412152c98b76165d7bcebf1fedcc
+          unzip -p "$bundle" app-release.apk > "$apk"
+          test -c /dev/kvm || { echo "Standard runner does not expose /dev/kvm" >&2; exit 3; }
+          sudo chown "$(id -u)" /dev/kvm
+          export PATH="$ANDROID_HOME/emulator:$ANDROID_HOME/platform-tools:$ANDROID_HOME/cmdline-tools/latest/bin:$PATH"
+          image='system-images;android-35;google_apis;x86_64'
+          sdkmanager --install emulator platform-tools "$image"
+          emulator -accel-check
+          printf 'no\n' | avdmanager create avd --force --name droiddeck-smoke --package "$image"
+          emulator -avd droiddeck-smoke -port 5554 -no-window -no-audio -no-snapshot \
+            -no-boot-anim -gpu swiftshader_indirect -memory 3072 > "$RUNNER_TEMP/dd-emulator.log" 2>&1 &
+          pid=$!
+          cleanup() {
+            local status=$?
+            if (( status )); then tail -60 "$RUNNER_TEMP/dd-emulator.log" >&2 || true; fi
+            kill "$pid" 2>/dev/null || true
+          }
+          trap cleanup EXIT
+          timeout 240 adb -s emulator-5554 wait-for-device
+          deadline=$((SECONDS + 360))
+          until [[ "$(timeout 10 adb -s emulator-5554 shell getprop sys.boot_completed | tr -d '\r')" == 1 ]]; do
+            kill -0 "$pid"
+            if (( SECONDS >= deadline )); then echo "Emulator boot timed out" >&2; exit 1; fi
+            sleep 5
+          done
+          adb -s emulator-5554 shell svc wifi disable
+          adb -s emulator-5554 shell svc data disable
+          bash tools/offline-ai/android-first-launch-smoke.sh "$apk" emulator-5554
