@@ -98,7 +98,8 @@ std::string infer(const std::string& path, const std::string& prompt, int contex
 
     if (context_size != 4096 && context_size != 2048 && context_size != 1024)
         throw std::runtime_error("Invalid context size");
-    constexpr int max_output = 384;
+    const bool resource_selection = prompt.rfind("<|im_start|>system\nDROIDDECK_RESOURCE_SELECTION\n", 0) == 0;
+    const int max_output = resource_selection ? 4 : 384;
     const int max_prompt = context_size - max_output - 32;
     const int batch_size = context_size >= 4096 ? 128 : 64;
     std::vector<llama_token> tokens(max_prompt);
@@ -129,6 +130,11 @@ std::string infer(const std::string& path, const std::string& prompt, int contex
     std::unique_ptr<llama_sampler, decltype(&llama_sampler_free)> sampler(
         llama_sampler_chain_init(llama_sampler_chain_default_params()), llama_sampler_free);
     if (!sampler) throw std::runtime_error("Cannot initialize sampler");
+    if (resource_selection) {
+        auto* grammar = llama_sampler_init_grammar(vocab, "root ::= [0-8]", "root");
+        if (!grammar) throw std::runtime_error("Cannot initialize resource selection grammar");
+        llama_sampler_chain_add(sampler.get(), grammar);
+    }
     llama_sampler_chain_add(sampler.get(), llama_sampler_init_greedy());
 
     for (int offset = 0; offset < n; offset += batch_size) {
@@ -140,6 +146,7 @@ std::string infer(const std::string& path, const std::string& prompt, int contex
     }
 
     const bool brief = prompt.rfind("<|im_start|>system\n한 문단으로 답하세요.\n", 0) == 0;
+    const bool translation_line = prompt.rfind("<|im_start|>system\nDROIDDECK_TRANSLATION_LINE\n", 0) == 0;
     std::string result;
     for (int i = 0; i < max_output; ++i) {
         memory.check();
@@ -159,6 +166,14 @@ std::string infer(const std::string& path, const std::string& prompt, int contex
         if (brief) {
             const auto cut = result.find("\n\n", 1);
             if (cut != std::string::npos && cut >= 1) {
+                result.resize(cut);
+                break;
+            }
+        }
+        if (translation_line) {
+            const auto start = result.find_first_not_of(" \t\r\n");
+            const auto cut = result.find_first_of("\r\n", start);
+            if (cut != std::string::npos) {
                 result.resize(cut);
                 break;
             }

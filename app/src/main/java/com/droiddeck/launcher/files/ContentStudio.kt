@@ -95,8 +95,16 @@ private class StudioState(val ctx:Context,val root:File,val tool:StudioTool,val 
             }
             else -> {
                 paths=tool.scan(root,query,check)
-                if (question in paths) {
-                    open(question)
+                val named=ResourceSelection.named(paths,question,tool.extensions)
+                if (named != null) {
+                    when (named.size) {
+                        0 -> status="요청한 파일을 후보에서 찾지 못했습니다. 목록에서 직접 선택하세요."
+                        1 -> { check(); open(named.single()) }
+                        else -> {
+                            paths=named
+                            status="같은 이름의 파일이 있거나 여러 파일이 지정됐습니다. 목록에서 직접 선택하세요."
+                        }
+                    }
                 } else if (question.isNotBlank() && paths.isNotEmpty() && OfflineAi.available(ctx)) {
                     status="내장 AI가 후보 검토 중"
                     val picked=tool.choose(paths) {

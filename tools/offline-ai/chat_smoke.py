@@ -12,18 +12,22 @@ def system_prompt(answer_only):
     line = next(line for line in code.splitlines() if selector in line)
     return json.loads(line.split("return ",1)[1].strip().removesuffix(" +"))
 
-def infer(question, data, answer_only=False, resource_selection=False):
+def infer(question, data, answer_only=False, resource_selection=False, translation_line=False):
     separator = "\n--- Context ---\n"
     if resource_selection:
         code = Path("app/src/main/java/com/droiddeck/launcher/files/ResourceSelection.kt").read_text()
         line = next(line for line in code.splitlines() if "const val SYSTEM = " in line)
         system = "<|im_start|>system\n" + json.loads(line.split(" = ",1)[1]) + "<|im_end|>\n"
         separator = "\n--- Candidates ---\n"
+    elif translation_line:
+        code = Path("app/src/main/java/com/droiddeck/launcher/files/OfflineAi.kt").read_text()
+        line = next(line for line in code.splitlines() if "const val TRANSLATION_SYSTEM = " in line)
+        system = "<|im_start|>system\n" + json.loads(line.split(" = ",1)[1]) + "<|im_end|>\n"
     else:
         system = system_prompt(answer_only)
     if answer_only:
         system = system.replace("<|im_start|>system\n","<|im_start|>system\n한 문단으로 답하세요.\n",1)
-    prompt = (system + "<|im_start|>user\n" + question + separator + data +
+    prompt = (system + "<|im_start|>user\n" + (data if translation_line else question + separator + data) +
               "<|im_end|>\n<|im_start|>assistant\n<think>\n\n</think>\n\n")
     with tempfile.NamedTemporaryFile() as f:
         f.write(prompt.encode())
@@ -63,3 +67,7 @@ if __name__ == '__main__':
     ]:
         if infer(request,inventory,resource_selection=True) != str(target):
             raise ValueError("Resource selection returned the wrong or malformed candidate ID")
+    translated = infer("", "Start game {name}", translation_line=True)
+    if ("\n" in translated or "\r" in translated or translated.count("{name}") != 1
+            or not re.search("[가-힣]", translated) or "NEED_EXTERNAL_AI" in translated):
+        raise ValueError("Translation must be one Korean line with the original placeholder exactly once")
