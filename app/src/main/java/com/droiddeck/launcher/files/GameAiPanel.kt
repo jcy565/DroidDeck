@@ -42,9 +42,14 @@ internal fun GameAiPanel(title: String, root: File, sessionRunning: Boolean, ide
         history.add(role to body)
         if (history.size > 60) history.removeAt(0)
         store.append(role, body)
-        scope.launch { list.scrollToItem(history.lastIndex.coerceAtLeast(0)) }
     }
-    LaunchedEffect(store) { if (history.isNotEmpty()) list.scrollToItem(history.lastIndex) }
+    LaunchedEffect(store, history.size, history.lastOrNull()) {
+        // A scan can append multiple results before LazyColumn attaches the new rows.
+        if (history.isNotEmpty()) {
+            withFrameNanos { }
+            if (history.isNotEmpty()) list.scrollToItem(history.lastIndex)
+        }
+    }
     var chatJob by remember(root) { mutableStateOf<Job?>(null) }
     var busy by remember(root) { mutableStateOf(false) }
     var scan by remember { mutableIntStateOf(1) }
