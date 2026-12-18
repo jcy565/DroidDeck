@@ -110,4 +110,32 @@ class KoreanBuildTest {
             assertEquals(listOf(path),GameCommandRouter.route("한글 패치",listOf(path,"data/items.json")).candidates)
         }
     }
+
+    @Test fun draftHandlesQuotedJsonDialogue() = fixture { root,work ->
+        val path = "locales/en.json"
+        val source = """{"dialogue":{"line":"Say \"ready\", {name}."}}"""
+        val file = File(root,path).apply { parentFile!!.mkdirs();writeText(source) }
+        val selected = KoreanBuild.scan(root,"한패 만들어줘") {}.tables.single()
+        assertEquals(path,selected.path)
+        val draft = KoreanBuild.draft(root,work,selected.path,{},{}) {
+            assertEquals("""Say "ready", {name}.""",it)
+            """{name}, "준비됐어"라고 말해."""
+        }
+        assertEquals(1,draft.ready)
+        assertEquals(source,file.readText())
+        val project = KoreanBuild.projectFile(work,root,path).inputStream().use { KoreanProperties.decode(it,path) }
+        assertEquals("""{"dialogue":{"line":"{name}, \"준비됐어\"라고 말해."}}""",LanguageTable.render(source,project))
+    }
+
+    @Test fun anExplicitFileNameDoesNotMatchASuffixOrAnAbsentDirectory() = fixture { root,_ ->
+        for (path in listOf("en.json","main/locales/en.json","main/locales/old-en.json","other/locales/en.json")) {
+            File(root,path).apply { parentFile!!.mkdirs();writeText("""{"key":"Play"}""") }
+        }
+        fun paths(question: String) = KoreanBuild.scan(root,question) {}.tables.map { it.path }.toSet()
+        assertEquals(setOf("main/locales/old-en.json"),paths("old-en.json 한패 만들어줘."))
+        assertEquals(setOf("main/locales/en.json"),paths("./main/locales/en.json. 한패 만들어줘"))
+        assertEquals(setOf("en.json","main/locales/en.json","other/locales/en.json"),paths("en.json만 한패 만들어줘"))
+        assertTrue(paths("missing/locales/en.json 한패 만들어줘").isEmpty())
+        assertTrue(paths("en.jsonl 한패 만들어줘").isEmpty())
+    }
 }

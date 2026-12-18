@@ -29,22 +29,40 @@ internal object LanguageTable {
             while (pos < text.length && text[pos] in " \r\n\t") pos++
         }
         fun expect(c: Char) { whitespace(); require(text.getOrNull(pos) == c); pos++ }
-        fun quoted(): IntRange {
+        fun quoted(decodeEscapes: Boolean = false): Pair<String, IntRange> {
             expect('"')
             val start = pos
+            val value = StringBuilder()
             while (pos < text.length && text[pos] != '"') {
-                require(text[pos] != '\\' && !text[pos].isISOControl())
-                pos++
+                val c = text[pos++]
+                require(!c.isISOControl())
+                if (c != '\\') value.append(c)
+                else {
+                    require(decodeEscapes && pos < text.length)
+                    when (val escape = text[pos++]) {
+                        '"', '/' -> value.append(escape)
+                        'u' -> {
+                            require(pos + 4 <= text.length)
+                            val hex = text.substring(pos,pos+4)
+                            require(hex.all { it in '0'..'9' || it in 'a'..'f' || it in 'A'..'F' })
+                            value.append(hex.toInt(16).toChar())
+                            pos += 4
+                        }
+                        else -> error("지원하지 않는 JSON 이스케이프입니다.")
+                    }
+                }
             }
             require(pos < text.length)
-            return start until pos++
+            val decoded = value.toString()
+            require(wellFormedUnicode(decoded))
+            return decoded to (start until pos++)
         }
         fun obj(prefix: String, depth: Int) {
             require(depth <= 16)
             expect('{')
             val keys = hashSetOf<String>()
             while (true) {
-                val part = text.substring(quoted())
+                val (part) = quoted()
                 require(key.matches(part) && keys.add(part))
                 val id = prefix + part
                 require(id.length <= 256)
@@ -52,8 +70,8 @@ internal object LanguageTable {
                 whitespace()
                 if (text.getOrNull(pos) == '{') obj("$id.",depth+1)
                 else {
-                    val span = quoted()
-                    add(id,text.substring(span),span)
+                    val (value,span) = quoted(decodeEscapes = true)
+                    add(id,value,span)
                 }
                 whitespace()
                 if (text.getOrNull(pos) != ',') break
@@ -119,7 +137,8 @@ internal object LanguageTable {
         for (entry in entries.asReversed()) {
             val value = expected.getValue(entry.key)
             if (value == entry.source) continue
-            val encoded = if (ext in setOf("csv","tsv") &&
+            val encoded = if (ext == "json") value.replace("\"", "\\\"")
+                else if (ext in setOf("csv","tsv") &&
                 (text[entry.range.first] == '"' || '"' in value || (ext == "csv" && ',' in value)))
                 "\"" + value.replace("\"","\"\"") + "\"" else value
             output.replace(entry.range.first, entry.range.last + 1, encoded)
@@ -128,5 +147,16 @@ internal object LanguageTable {
         val rendered = output.toString()
         require(parse(project.path, rendered).map { it.key to it.source } == expected.toList())
         return rendered
+    }
+
+    private fun wellFormedUnicode(s: String): Boolean {
+        var i = 0
+        while (i < s.length) {
+            val c = s[i++]
+            if (c.isHighSurrogate()) {
+                if (i == s.length || !s[i++].isLowSurrogate()) return false
+            } else if (c.isLowSurrogate()) return false
+        }
+        return true
     }
 }

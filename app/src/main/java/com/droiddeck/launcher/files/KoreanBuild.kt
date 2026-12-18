@@ -10,6 +10,7 @@ internal object KoreanBuild {
     private val skip = Regex("""하지|만들지|말고|말아|취소|제거|오류|복원|삭제|방법|가능|설명|어떻게|알려|없는|하지마|안\s*해""")
     private val korean = Regex("""(?i)(^|[/_.-])(ko|kor|korean|koKR)([/_.-]|$)""")
     private val english = Regex("""(?i)(^|[/_.-])(en|eng|english|enUS)([/_.-]|$)""")
+    private val namedFile = Regex("""(?i)[^\s/]+\.(properties|json|xml|csv|tsv)""")
     fun requested(question: String) = request.containsMatchIn(question) &&
         action.containsMatchIn(question) && !skip.containsMatchIn(question)
 
@@ -21,10 +22,14 @@ internal object KoreanBuild {
     fun scan(root: File, question: String, check: () -> Unit): Scan {
         val result = FolderUsage.inspect(root,20000,check)
         val candidates = result.languages.filter(GameAgent::safe)
-        val specified = candidates.filter { question.contains(it,true) }.ifEmpty {
-            candidates.filter { question.contains(it.substringAfterLast('/'),true) }
+        fun mentions(name: String) = Regex(
+            "(?<![A-Za-z0-9_./-])(?:\\./)?" + Regex.escape(name) + "(?![A-Za-z0-9_/-]|\\.[A-Za-z0-9_])",
+            RegexOption.IGNORE_CASE
+        ).containsMatchIn(question)
+        val specified = candidates.filter { '/' in it && mentions(it) }.ifEmpty {
+            candidates.filter { mentions(it.substringAfterLast('/')) }
         }
-        val named = Regex("""(?i)[^\s/]+\.(properties|json|xml|csv|tsv)""").containsMatchIn(question)
+        val named = namedFile.containsMatchIn(question) || specified.isNotEmpty()
         val existing = mutableListOf<String>()
         val tables = mutableListOf<Table>()
         var rejected = 0
@@ -96,7 +101,6 @@ internal object KoreanBuild {
                 val v = hint ?: KoreanAiTranslator.translate(item.source,{ translate(item.source) }).text
                 KoreanProperties.validate(item.source,v)
                 require(v.any { it in '가'..'힣' })
-                if (ext == "json") require('"' !in v)
                 if (ext == "xml") require(v.none { it in "<>&" })
                 if (ext in setOf("csv","tsv")) require(v.first() !in "=+-@")
                 v

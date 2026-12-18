@@ -2,6 +2,7 @@ package com.droiddeck.launcher.files
 
 import org.junit.Assert.*
 import org.junit.Test
+import java.nio.file.Files
 
 class LanguageTableTest {
     @Test fun preserveFormat() {
@@ -15,5 +16,38 @@ class LanguageTableTest {
         }
         assertTrue(runCatching { LanguageTable.parse("a.json","""{"a":"1","a":"2"}""") }.isFailure)
         assertTrue(runCatching { LanguageTable.parse("a.xml","<!DOCTYPE foo><resources/>") }.isFailure)
+    }
+
+    @Test fun escapedJsonCanBePatchedAndRestoredWithoutTouchingOtherBytes() {
+        val path = "en.json"
+        val source = "\uFEFF" + """{ "menu": {"start": "Say \"Go\", {name} \uD83D\uDE00", "untouched": "A\/B \u00e9"} }""" + "\r\n"
+        val entries = LanguageTable.parse(path,source)
+        assertEquals("Say \"Go\", {name} 😀",entries[0].source)
+        assertEquals("A/B é",entries[1].source)
+        val value = """{name}, "시작"이라고 말하세요 😀"""
+        val project = KoreanProperties.Project(path,mapOf(entries[0].key to
+            KoreanProperties.Translation(KoreanProperties.digest(entries[0].source),value)))
+        val rendered = LanguageTable.render(source,project)
+        assertEquals(source.replace("""Say \"Go\", {name} \uD83D\uDE00""",
+            """{name}, \"시작\"이라고 말하세요 😀"""),rendered)
+        assertEquals(value,LanguageTable.parse(path,rendered)[0].source)
+        val dir = Files.createTempDirectory("json-patch").toFile()
+        try {
+            val file = dir.resolve(path).apply { writeText(source) }
+            val save = dir.resolve("save.dat").apply { writeText("player data") }
+            val backup = GamePatchStore.apply(dir,path,source.toByteArray(),rendered.toByteArray(),dir.resolve("backup"))
+            assertArrayEquals(rendered.toByteArray(),file.readBytes())
+            GamePatchStore.restore(dir,backup,path)
+            assertArrayEquals(source.toByteArray(),file.readBytes())
+            assertEquals("player data",save.readText())
+        } finally { dir.deleteRecursively() }
+    }
+
+    @Test fun escapedJsonStillRejectsUnsupportedValues() {
+        for (raw in listOf("""\n""","""\u000A""","""\u005c""","""\uD800""",
+            """\uDC00""","""\u+123""","""\u12""","""\x""")) {
+            assertTrue(raw,runCatching { LanguageTable.parse("en.json","""{"a":"Before $raw after"}""") }.isFailure)
+        }
+        assertTrue(runCatching { LanguageTable.parse("en.json","""{"\u0061":"One"}""") }.isFailure)
     }
 }
