@@ -24,22 +24,30 @@ import org.junit.rules.TemporaryFolder
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
+import org.robolectric.annotation.GraphicsMode
 import java.io.File
 
 @RunWith(RobolectricTestRunner::class)
 @Config(sdk = [34], application = Application::class, qualifiers = "w420dp-h860dp-port")
+@GraphicsMode(GraphicsMode.Mode.NATIVE)
 class KoreanPatchFlowTest {
     @get:Rule val compose = createRobolectricComposeRule()
     @get:Rule val temp = TemporaryFolder()
 
     private fun awaitText(text: String) {
-        println("Waiting for $text")
-        compose.waitUntil(10_000) { compose.onAllNodesWithText(text).fetchSemanticsNodes().isNotEmpty() }
+        compose.waitUntil(10_000) {
+            compose.mainClock.advanceTimeBy(80)
+            compose.onAllNodesWithText(text).fetchSemanticsNodes().isNotEmpty()
+        }
+        println("Verified: $text")
     }
 
     private fun tap(text: String) {
         awaitText(text)
-        compose.onNodeWithText(text).performScrollTo().assertIsEnabled().performClick()
+        compose.onNodeWithText(text).performScrollTo()
+        compose.mainClock.advanceTimeBy(160)
+        compose.onNodeWithText(text).assertIsDisplayed().assertIsEnabled().performClick()
+        compose.mainClock.advanceTimeBy(160)
     }
 
     @Test fun chatDraftToDocumentThenImportPreviewApplyReopenAndRestore() {
@@ -64,6 +72,7 @@ class KoreanPatchFlowTest {
             }
         }
         val root = mutableStateOf(author)
+        compose.mainClock.autoAdvance = false
         compose.setContent {
             CompositionLocalProvider(LocalActivityResultRegistryOwner provides picker) {
                 DroidDeckTheme {
@@ -75,7 +84,8 @@ class KoreanPatchFlowTest {
                 }
             }
         }
-        compose.onNode(hasSetTextAction()).performTextInput("한글 패치 만들어줘")
+        compose.mainClock.advanceTimeBy(320)
+        compose.onNode(hasSetTextAction()).performTextReplacement("한글 패치 만들어줘")
         tap("AI에게 보내기")
         awaitText("현재 버전에 맞는 번역 2 / 2 · 현재 1번째")
         tap("설치 미리보기")
@@ -85,7 +95,8 @@ class KoreanPatchFlowTest {
         awaitText("패치를 내보냈습니다.")
         assertTrue(document.length() > 0)
         assertArrayEquals(original.toByteArray(), author.resolve(path).readBytes())
-        compose.onNodeWithText("닫기").performClick()
+        compose.onNodeWithText("닫기").assertIsEnabled().performClick()
+        compose.mainClock.advanceTimeBy(320)
         compose.runOnIdle { root.value = player }
 
         val entry = "한글 패치 · 제작·가져오기·복원"
@@ -103,7 +114,8 @@ class KoreanPatchFlowTest {
         awaitText("패치를 적용했습니다. 게임에서 표시를 확인하세요.")
         assertArrayEquals(localized.toByteArray(), player.resolve(path).readBytes())
         assertArrayEquals(saveBytes, save.readBytes())
-        compose.onNodeWithText("닫기").performClick()
+        compose.onNodeWithText("닫기").assertIsEnabled().performClick()
+        compose.mainClock.advanceTimeBy(320)
         tap(entry)
         tap("패치 제거 · 원본 복원")
         awaitText("원본으로 복원했습니다.")
