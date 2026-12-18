@@ -2,11 +2,14 @@ package com.droiddeck.launcher.files
 
 /** Keep every byte outside the translated value spans, including BOM and CRLF. */
 internal object LanguageTable {
-    val formats = setOf("properties","json","csv","tsv","xml")
+    val formats = setOf("properties","json","csv","tsv","xml","ini")
     private val names = Regex("""(?i)(?:^|[/_.-])(?:i18n|l10n|lang(?:uages?)?|locales?|locali[sz]ations?|translations?|strings?|texts?|dialogues?|english|en|korean|ko)(?:[/_.-]|$)""")
     fun candidate(path: String) = path.substringAfterLast('.').lowercase() in formats &&
         (path.endsWith(".properties",true) || names.containsMatchIn(path))
     private val key = Regex("[A-Za-z0-9_.-]{1,256}")
+    private val iniSection = Regex("""[ \t]*\[([A-Za-z0-9_.-]{1,256})][ \t]*""")
+    private val iniRow = Regex("""[ \t]*([A-Za-z0-9_.-]{1,256})[ \t]*=[ \t]*(.*)""")
+    private val iniScalar = Regex("""(?i)(?:true|false|yes|no|on|off|null|[+-]?[0-9]+(?:\.[0-9]+)?)""")
     private val xml = Regex("""<string name="([A-Za-z0-9_.-]{1,256})">([^<>&\r\n]{1,4096})</string>""")
 
     fun parse(path: String, text: String): List<KoreanProperties.Entry> {
@@ -120,6 +123,42 @@ internal object LanguageTable {
                     pos = m.range.last + 1
                 }
                 require(text.substring(pos).trim() == "</resources>")
+            }
+            "ini" -> {
+                require(candidate(path)) { "언어 파일로 식별된 INI 파일만 지원합니다." }
+                var section = ""
+                val sections = hashSetOf<String>()
+                // Plain INI only: no quoted/multiline values or ambiguous inline comments.
+                // Comments, separators, BOM, newlines and spacing outside a string are untouched.
+                while (pos < text.length) {
+                    val end = text.indexOf('\n',pos).let { if (it < 0) text.length else it }
+                    val line = text.substring(pos,end).removeSuffix("\r")
+                    val first = line.trimStart(' ','\t').firstOrNull()
+                    if (first != null && first !in ";#") {
+                        if (first == '[') {
+                            section = requireNotNull(iniSection.matchEntire(line)).groupValues[1]
+                            require(sections.add(section.lowercase(java.util.Locale.ROOT)))
+                        } else {
+                            val m = requireNotNull(iniRow.matchEntire(line))
+                            val raw = requireNotNull(m.groups[2])
+                            val value = raw.value.trimEnd(' ','\t')
+                            val name = m.groupValues[1]
+                            val id = if (section.isEmpty()) name else "$section.$name"
+                            require(value.none { it == ';' || it == '#' } && !value.startsWith('"') && !value.startsWith('\''))
+                            if (value.isEmpty() || iniScalar.matches(value)) {
+                                require(key.matches(id) && seen.add(id.lowercase(java.util.Locale.ROOT)) && seen.size <= 2048)
+                            } else {
+                                // INI lookups may be case-insensitive, but retain the exact key for the patch.
+                                require(seen.add(id.lowercase(java.util.Locale.ROOT)))
+                                require(key.matches(id) && seen.size <= 2048)
+                                require(value.length in 1..4096 && value.trim() == value && value.none { it.isISOControl() || it == '\\' })
+                                val start = pos + raw.range.first
+                                rows.add(KoreanProperties.Entry(id,value,start until start + value.length))
+                            }
+                        }
+                    }
+                    pos = end+1
+                }
             }
             "csv","tsv" -> {
                 val sep = if (ext == "csv") ',' else '\t'
