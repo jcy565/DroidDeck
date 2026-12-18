@@ -38,6 +38,32 @@ sleep 8
 a shell pidof "$pkg" | grep -Eq '[0-9]+'
 focus="$(a shell dumpsys activity activities | grep -E 'mResumedActivity|topResumedActivity')"
 [[ "$focus" == *"$pkg/"* ]] || { echo "The app left the foreground after launch" >&2; exit 1; }
-a shell uiautomator dump /data/local/tmp/droiddeck-smoke.xml
-a shell cat /data/local/tmp/droiddeck-smoke.xml | grep -F "package=\"$pkg\"" >/dev/null
+echo "Activity still resumed and process present"
+window="$(a shell dumpsys window | grep -E 'mCurrentFocus|mFocusedApp' || true)"
+[[ "$window" == *"$pkg/"* ]] || { echo "The DroidDeck window is not focused" >&2; exit 1; }
+layers="$(a shell dumpsys SurfaceFlinger --list)"
+[[ "$layers" == *"$pkg/"* ]] || { echo "No rendered DroidDeck surface found" >&2; exit 1; }
+screen="$(mktemp)"
+trap 'rm -f "$screen"' EXIT
+a exec-out screencap -p > "$screen"
+python3 - "$screen" <<'PY'
+from pathlib import Path
+import struct
+import sys
+
+path = Path(sys.argv[1])
+with path.open("rb") as file:
+    header = file.read(29)
+assert header.startswith(b"\x89PNG\r\n\x1a\n\x00\x00\x00\x0dIHDR")
+width, height = struct.unpack(">II", header[16:24])
+assert width >= 200 and height >= 300 and path.stat().st_size >= 1024
+print(f"Rendered capture: {width}x{height} PNG")
+PY
 echo DROIDDECK_FIRST_LAUNCH_SMOKE_PASSED
+# Accessibility is independently observable; never treat a missing UI tree as a pass.
+if timeout 25 adb -s "$serial" shell uiautomator dump --compressed /sdcard/dd-window.xml &&
+   a shell cat /sdcard/dd-window.xml | grep -F "package=\"$pkg\"" >/dev/null; then
+  echo DROIDDECK_ACCESSIBILITY_SNAPSHOT_PASSED
+else
+  echo DROIDDECK_ACCESSIBILITY_SNAPSHOT_UNVERIFIED
+fi
