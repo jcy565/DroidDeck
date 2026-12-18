@@ -3,7 +3,11 @@ name: DroidDeck CI completion receipt
 on:
   push:
     branches: [dot-android-smoke-53ec3e5]
-    paths: ['.github/workflows/dot-ci-android-smoke-relay.yml']
+    paths:
+      - '.github/workflows/dot-ci-android-smoke-relay.yml'
+      - '.github/workflows/dot-first-android-launch.yml'
+      - '.github/workflows/dot-first-launch-guards.yml'
+      - 'tools/offline-ai/android-first-launch-smoke.sh'
 
 permissions: {}
 
