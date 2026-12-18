@@ -25,6 +25,7 @@ internal object KoreanDrafts {
         val ready: Map<String, KoreanProperties.Translation>,
         val changed: List<Int>,
         val untranslated: List<Int>,
+        val invalid: List<Int>,
         val removed: Set<String>,
         val characters: Int,
     )
@@ -33,6 +34,7 @@ internal object KoreanDrafts {
         val ready = linkedMapOf<String, KoreanProperties.Translation>()
         val changed = mutableListOf<Int>()
         val untranslated = mutableListOf<Int>()
+        val invalid = mutableListOf<Int>()
         val removed = project.rows.keys.toMutableSet()
         var characters = 0
         entries.forEachIndexed { index, entry ->
@@ -41,6 +43,7 @@ internal object KoreanDrafts {
             when {
                 row == null -> untranslated += index
                 row.fingerprint != KoreanProperties.digest(entry.source) -> changed += index
+                !runCatching { LanguageTable.validateReplacement(project.path, entry.source, row.value) }.isSuccess -> invalid += index
                 else -> {
                     ready[entry.key] = row
                     return@forEachIndexed
@@ -48,15 +51,14 @@ internal object KoreanDrafts {
             }
             characters += entry.source.length
         }
-        return Review(ready, changed, untranslated, removed, characters)
+        return Review(ready, changed, untranslated, invalid, removed, characters)
     }
 
     fun pending(entries: List<KoreanProperties.Entry>, project: KoreanProperties.Project, start: Int): List<Int> {
         if (entries.isEmpty()) return emptyList()
-        return entries.indices.asSequence().map { (it + start) % entries.size }.filter { index ->
-            val item = entries[index]
-            project.rows[item.key]?.fingerprint != KoreanProperties.digest(item.source)
-        }.take(10).toList()
+        val ready = review(entries, project).ready
+        return entries.indices.asSequence().map { (it + start) % entries.size }
+            .filter { entries[it].key !in ready }.take(10).toList()
     }
 
     fun suggest(source: String, project: KoreanProperties.Project): String? {
@@ -73,7 +75,7 @@ internal object KoreanDrafts {
         }
         if (candidate.none { it in '가'..'힣' }) return null
         return try {
-            KoreanProperties.validate(source, candidate)
+            LanguageTable.validateReplacement(project.path, source, candidate)
             candidate
         } catch (_: IllegalArgumentException) { null }
     }
