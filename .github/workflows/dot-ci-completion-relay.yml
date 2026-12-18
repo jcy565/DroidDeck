@@ -1,0 +1,64 @@
+name: DroidDeck CI completion receipt
+
+on:
+  push:
+    branches: [dot-ci-completion-relay]
+    paths: ['.github/workflows/dot-ci-completion-relay.yml']
+
+permissions: {}
+
+concurrency:
+  group: dot-ci-completion-relay
+  cancel-in-progress: false
+
+jobs:
+  relay:
+    if: github.repository == 'jcy565/DroidDeck'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 40
+    permissions:
+      actions: read
+      pull-requests: write
+    env:
+      GH_TOKEN: ${{ github.token }}
+      REPO: jcy565/DroidDeck
+      PR_NUMBER: '4'
+      CI_BRANCH: dot-apk-check-7170a8e
+      CI_SHA: c8f571f94193a02a6bd0bdae994de0ed53719fae
+      BUILD_RUN: '50274300945'
+      TEST_RUN: '50274300917'
+    steps:
+      - name: Post an authenticated receipt after both Android jobs finish
+        shell: bash
+        run: |
+          set -euo pipefail
+          gh api "repos/$REPO/pulls/$PR_NUMBER" |
+            jq -e --arg repo "$REPO" --arg branch "$CI_BRANCH" '
+              .state == "open" and .draft == true and .head.ref == "dot-ci-completion-relay"
+              and .head.repo.full_name == $repo and .base.repo.full_name == $repo
+              and .base.ref == $branch' >/dev/null
+          checked_state() {
+            local id="$1" workflow="$2"
+            gh api "repos/$REPO/actions/runs/$id" |
+              jq -er --arg id "$id" --arg sha "$CI_SHA" --arg branch "$CI_BRANCH" --arg path "$workflow" '
+                if (.id | tostring) != $id or .head_sha != $sha or .head_branch != $branch
+                    or .event != "push" or .path != $path then error("Unexpected workflow identity")
+                elif .status != "completed" then "pending"
+                elif (.conclusion | type) != "string" or .conclusion == "" then error("No conclusion")
+                else .conclusion end'
+          }
+          deadline=$((SECONDS + 2100))
+          until false; do
+            build="$(checked_state "$BUILD_RUN" .github/workflows/build.yml)"
+            tests="$(checked_state "$TEST_RUN" .github/workflows/unit-tests.yml)"
+            if [[ "$build" != pending && "$tests" != pending ]]; then break; fi
+            if (( SECONDS >= deadline )); then echo "Validation did not finish within relay deadline" >&2; exit 1; fi
+            sleep 30
+          done
+          printf -v body 'DROIDDECK_CI_COMPLETE_V1\ncommit=%s\nbuild=%s:%s\nunit_tests=%s:%s' "$CI_SHA" "$BUILD_RUN" "$build" "$TEST_RUN" "$tests"
+          if gh api --paginate --slurp "repos/$REPO/issues/$PR_NUMBER/comments" |
+              jq -e --arg body "$body" 'any(.[][]; .user.login == "github-actions[bot]" and .body == $body)' >/dev/null; then
+            echo "Identical receipt already posted"
+            exit 0
+          fi
+          gh api --method POST "repos/$REPO/issues/$PR_NUMBER/comments" -f body="$body" --jq '.html_url'
