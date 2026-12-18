@@ -1,0 +1,25 @@
+name: Offline upstream candidate tests
+on:
+  push:
+    branches: [ai-device-upgrade-preview28]
+    paths:
+      - tools/offline-ai/device-qa/upstream_fixture.py
+      - .github/workflows/upstream-fixture.yml
+permissions:
+  contents: read
+jobs:
+  fixture:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+          sparse-checkout: tools/offline-ai/device-qa
+      - uses: actions/checkout@v4
+        with:
+          ref: main
+          path: production
+          persist-credentials: false
+          sparse-checkout: .github/workflows
+      - name: Test pinned production shell with isolated remotes
+        run: python3 tools/offline-ai/device-qa/upstream_fixture.py production/.github/workflows/ai-upstream-watch.yml
