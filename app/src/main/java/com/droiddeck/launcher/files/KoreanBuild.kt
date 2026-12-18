@@ -52,7 +52,12 @@ internal object KoreanBuild {
         if (options.isEmpty()) return null
         val ids = options.mapIndexed { i,t -> "${i+1}=${t.path} (${t.count})" }.joinToString("\n")
         val response = infer("Validated language files. Select one source using propose_translation.\n$ids")
-        val call = runCatching { GameAgent.parse(response,options.size) }.getOrNull()
+        // The model may wrap a single object in a Markdown code fence. Never extract
+        // a JSON substring from prose or accept more than one object.
+        val body = response.trim().replace("\r\n","\n")
+        val raw = if (body.startsWith("```json\n") && body.endsWith("\n```"))
+            body.removePrefix("```json\n").removeSuffix("\n```") else body
+        val call = runCatching { GameAgent.parse(raw,options.size) }.getOrNull()
         if (call?.tool != "propose_translation") return null
         return options[call.id-1]
     }

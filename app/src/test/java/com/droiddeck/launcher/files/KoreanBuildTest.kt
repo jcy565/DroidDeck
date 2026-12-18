@@ -84,6 +84,18 @@ class KoreanBuildTest {
         assertTrue(KoreanBuild.scan(root,"없는파일.json 한패 제작") {}.tables.isEmpty())
     }
 
+    @Test fun acceptOnlyOneStrictTranslationCall() {
+        val scan = KoreanBuild.Scan(listOf(KoreanBuild.Table("en.json",3)),emptyList(),"")
+        val json = """{"tool":"propose_translation","id":1}"""
+        val fenced = "```json\n$json\n```"
+        assertEquals("en.json",KoreanBuild.select(scan) { fenced }?.path)
+        for (raw in listOf("run $fenced","$fenced trailing","$fenced\n$fenced","$json$json",
+            "```json\n$json\n$json\n```",fenced.replace(":1",":2"),fenced.replace(":1",":1,\"id\":1"),
+            fenced.replace("propose_translation","restore_transaction"))) {
+            assertNull(KoreanBuild.select(scan) { raw })
+        }
+    }
+
     @Test fun csvAndTsvHeadersAreNeverTranslated() {
         for ((path,src) in listOf("strings.csv" to "key,value\r\nhello,\"Hi, \"\"Sam\"\"\"\r\n",
             "lang/en.tsv" to "key\tvalue\nhello\tHi, Sam\n")) {
