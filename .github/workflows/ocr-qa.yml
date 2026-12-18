@@ -29,7 +29,7 @@ jobs:
           gradle-version: '8.9'
       - name: Compile isolated test APK using app renderer
         run: |
-          cp app/src/main/java/com/droiddeck/launcher/files/{KoreanProperties,PosterPatch,KoreanDrafts}.kt qa/src/main/java/
+          cp app/src/main/java/com/droiddeck/launcher/files/{GamePatchStore,KoreanProperties,PosterPatch,KoreanDrafts}.kt qa/src/main/java/
           gradle -p qa assembleDebug --no-daemon
       - name: Boot disposable Android 14 emulator
         run: |
