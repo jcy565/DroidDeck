@@ -23,19 +23,43 @@ a install "$apk" | tr -d '\r' | grep -Fx Success
 component="$(a shell cmd package resolve-activity --brief -a android.intent.action.MAIN \
   -c android.intent.category.LAUNCHER "$pkg" | tr -d '\r' | grep -E "^$pkg/" | tail -1)"
 [[ "$component" == "$pkg/"* ]]
+echo "Stage: confirm guest before launch"
+timeout 12 adb -s "$serial" shell pidof system_server
+evidence="$(mktemp -d)"
+adb -s "$serial" logcat -v brief -b crash -b main \
+  'AndroidRuntime:E' 'libc:F' 'ActivityManager:I' '*:S' > "$evidence/guest.log" 2>&1 &
+capture=$!
+checkpoint=launch
+finish() {
+  local status=$?
+  kill "$capture" 2>/dev/null || true
+  if (( status )); then
+    echo "First-launch check stopped at stage: $checkpoint" >&2
+    timeout 8 adb devices -l >&2 || true
+    tail -n 100 "$evidence/guest.log" >&2 || true
+  fi
+  rm -f "$evidence/guest.log" "$evidence/screen.png"
+  rmdir "$evidence"
+}
+trap finish EXIT
 a shell input keyevent 82
 launch="$(a shell am start -W -n "$component" | tr -d '\r')"
 printf '%s\n' "$launch"
 grep -Fxq "Status: ok" <<<"$launch"
+checkpoint=resume
+ echo "Stage: wait for resumed app"
 deadline=$((SECONDS + 120))
 while true; do
-  focus="$(a shell dumpsys activity activities | grep -E 'mResumedActivity|topResumedActivity' || true)"
+  current="$(timeout 12 adb -s "$serial" shell dumpsys -t 5 activity activities)"
+  focus="$(grep -E 'mResumedActivity|topResumedActivity' <<<"$current" || true)"
   if [[ "$focus" == *"$pkg/"* ]]; then break; fi
   if (( SECONDS >= deadline )); then echo "DroidDeck never became the resumed app" >&2; exit 1; fi
   sleep 3
 done
+checkpoint=process
+ echo "Stage: verify process survives initial render"
 sleep 8
-a shell pidof "$pkg" | grep -Eq '[0-9]+'
+timeout 12 adb -s "$serial" shell pidof "$pkg" | grep -Eq '[0-9]+'
 focus="$(a shell dumpsys activity activities | grep -E 'mResumedActivity|topResumedActivity')"
 [[ "$focus" == *"$pkg/"* ]] || { echo "The app left the foreground after launch" >&2; exit 1; }
 echo "Activity still resumed and process present"
@@ -43,8 +67,8 @@ window="$(a shell dumpsys window | grep -E 'mCurrentFocus|mFocusedApp' || true)"
 [[ "$window" == *"$pkg/"* ]] || { echo "The DroidDeck window is not focused" >&2; exit 1; }
 layers="$(a shell dumpsys SurfaceFlinger --list)"
 [[ "$layers" == *"$pkg/"* ]] || { echo "No rendered DroidDeck surface found" >&2; exit 1; }
-screen="$(mktemp)"
-trap 'rm -f "$screen"' EXIT
+checkpoint=screenshot
+screen="$evidence/screen.png"
 a exec-out screencap -p > "$screen"
 python3 - "$screen" <<'PY'
 from pathlib import Path
