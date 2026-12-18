@@ -10,7 +10,7 @@ internal object KoreanBuild {
     private val skip = Regex("""하지|만들지|말고|말아|취소|제거|오류|복원|삭제|방법|가능|설명|어떻게|알려|없는|하지마|안\s*해""")
     private val korean = Regex("""(?i)(^|[/_.-])(ko|kor|korean|koKR)([/_.-]|$)""")
     private val english = Regex("""(?i)(^|[/_.-])(en|eng|english|enUS)([/_.-]|$)""")
-    private val namedFile = Regex("""(?i)[^\s/]+\.(properties|json|xml|csv|tsv)""")
+    private val namedFile = Regex("""(?i)[^\s/]+\.(properties|json|xml|csv|tsv|ini)""")
     fun requested(question: String) = request.containsMatchIn(question) &&
         action.containsMatchIn(question) && !skip.containsMatchIn(question)
 
