@@ -47,6 +47,74 @@ class KoreanPatchFlowTest {
         compose.onNodeWithText(text).assertIsDisplayed().assertIsEnabled().performClick()
     }
 
+    private fun pickerFor(document: File) =
+        object : ActivityResultRegistryOwner {
+            override val activityResultRegistry = object : ActivityResultRegistry() {
+                override fun <I, O> onLaunch(requestCode: Int, contract: ActivityResultContract<I, O>, input: I,
+                                             options: ActivityOptionsCompat?) {
+                    if (input is String) assertEquals(document.name, input)
+                    dispatchResult(requestCode, Uri.fromFile(document))
+                }
+            }
+        }
+
+    @Test fun importedNanbeigeNoteDisappearsAfterManualCorrection() {
+        val original = "\uFEFF; Guess the number\r\n[Game]\r\ngreet = Welcome back, {name}!\r\nwin = You found the hidden number!\r\n"
+        val root = temp.newFolder("guess")
+        val table = root.resolve("locales/en.ini").apply { parentFile!!.mkdirs(); writeText(original) }
+        val raw = "다음을 발견했습니다! (Hidden number found!)"
+        val corrected = "숨겨진 숫자를 찾았습니다!"
+        val warning = "괄호 안에 영문 설명이 남았을 수 있습니다. 원문과 비교해 주세요."
+        val previewWarning = "괄호 안에 영문 설명이 있을 수 있습니다."
+        val fixture = requireNotNull(javaClass.getResourceAsStream("/korean/guess.ddko")).use { it.readBytes() }
+        val document = temp.newFile("translation.ddko").apply { writeBytes(fixture) }
+        val picker = pickerFor(document)
+        compose.setContent {
+            CompositionLocalProvider(LocalActivityResultRegistryOwner provides picker) {
+                DroidDeckTheme {
+                    Column(Modifier.verticalScroll(rememberScrollState())) {
+                        GameAiPanel("Guess the number", root, sessionRunning = false)
+                    }
+                }
+            }
+        }
+        tap("한글 패치 · 제작·가져오기·복원")
+        awaitText("현재 버전에 맞는 번역 0 / 2 · 현재 1번째")
+        tap("패치 가져오기")
+        awaitText("현재 원문과 일치하는 번역 2개를 가져왔습니다.")
+        compose.onNodeWithText(warning).assertDoesNotExist()
+        tap("영문 설명 확인 · 1개")
+        awaitText("You found the hidden number!")
+        awaitText(warning)
+        document.writeBytes(byteArrayOf())
+        tap("패치 내보내기")
+        awaitText("패치를 내보냈습니다.")
+        assertArrayEquals(fixture, document.readBytes())
+        tap("설치 미리보기")
+        awaitText("+ $raw")
+        awaitText(previewWarning)
+        compose.onNodeWithText("백업 후 설치").assertIsEnabled()
+        compose.onNode(hasSetTextAction()).performScrollTo().performTextReplacement(corrected)
+        compose.onNodeWithText(warning).assertDoesNotExist()
+        compose.onNodeWithText("백업 후 설치").assertDoesNotExist()
+        tap("번역 저장")
+        awaitText("번역을 저장했습니다.")
+        tap("이전 항목")
+        awaitText("현재 버전에 맞는 번역 2 / 2 · 현재 1번째")
+        compose.onNodeWithText("영문 설명 확인 · 1개").assertDoesNotExist()
+        tap("설치 미리보기")
+        awaitText("+ $corrected")
+        compose.onNodeWithText(previewWarning).assertDoesNotExist()
+        assertArrayEquals(original.toByteArray(), table.readBytes())
+        tap("백업 후 설치")
+        awaitText("패치를 적용했습니다. 게임에서 표시를 확인하세요.")
+        val localized = original.replace("Welcome back, {name}!", "환영합니다, {name}!").replace("You found the hidden number!", corrected)
+        assertArrayEquals(localized.toByteArray(), table.readBytes())
+        tap("패치 제거 · 원본 복원")
+        awaitText("원본으로 복원했습니다.")
+        assertArrayEquals(original.toByteArray(), table.readBytes())
+    }
+
     @Test fun chatDraftToDocumentThenImportPreviewApplyReopenAndRestore() {
         val original = "\uFEFF; Sample game\r\n[Menu]\r\nplay = Start game\r\nhello = Hello, {name}!\r\n"
         val localized = original.replace("Start game", "게임 시작").replace("Hello, {name}!", "안녕하세요, {name}!")
@@ -59,15 +127,7 @@ class KoreanPatchFlowTest {
         val saveBytes = byteArrayOf(0, -1, 3, 9, 13, 10)
         val save = player.resolve("saves/en.ini").apply { parentFile!!.mkdirs(); writeBytes(saveBytes) }
         val document = File(temp.root, "translation.ddko")
-        val picker = object : ActivityResultRegistryOwner {
-            override val activityResultRegistry = object : ActivityResultRegistry() {
-                override fun <I, O> onLaunch(requestCode: Int, contract: ActivityResultContract<I, O>, input: I,
-                                             options: ActivityOptionsCompat?) {
-                    if (input is String) assertEquals(document.name, input)
-                    dispatchResult(requestCode, Uri.fromFile(document))
-                }
-            }
-        }
+        val picker = pickerFor(document)
         val root = mutableStateOf(author)
         compose.setContent {
             CompositionLocalProvider(LocalActivityResultRegistryOwner provides picker) {

@@ -26,6 +26,7 @@ internal object KoreanDrafts {
         val changed: List<Int>,
         val untranslated: List<Int>,
         val invalid: List<Int>,
+        val englishNotes: List<Int>,
         val removed: Set<String>,
         val characters: Int,
     )
@@ -35,6 +36,7 @@ internal object KoreanDrafts {
         val changed = mutableListOf<Int>()
         val untranslated = mutableListOf<Int>()
         val invalid = mutableListOf<Int>()
+        val englishNotes = mutableListOf<Int>()
         val removed = project.rows.keys.toMutableSet()
         var characters = 0
         entries.forEachIndexed { index, entry ->
@@ -46,12 +48,31 @@ internal object KoreanDrafts {
                 !runCatching { LanguageTable.validateReplacement(project.path, entry.source, row.value) }.isSuccess -> invalid += index
                 else -> {
                     ready[entry.key] = row
+                    if (hasEnglishNote(entry.source, row.value)) englishNotes += index
                     return@forEachIndexed
                 }
             }
             characters += entry.source.length
         }
-        return Review(ready, changed, untranslated, invalid, removed, characters)
+        return Review(ready, changed, untranslated, invalid, englishNotes, removed, characters)
+    }
+
+    private val word = Regex("[A-Za-z]+")
+
+    // Only flag added prose. Short labels, shortcuts and title-cased names are common in games.
+    fun hasEnglishNote(source: String, value: String): Boolean {
+        val text = value.trimEnd { it.isWhitespace() || it in ".!?…。！？" }
+        val open = when (text.lastOrNull()) {
+            ')' -> text.lastIndexOf('(')
+            '）' -> text.lastIndexOf('（')
+            else -> return false
+        }
+        if (open <= 0 || text.take(open).none { it in '가'..'힣' }) return false
+        val note = text.substring(open + 1, text.lastIndex).trim()
+        if (note.any { it !in 'a'..'z' && it !in 'A'..'Z' && it !in " .,!?'’-…" }) return false
+        if (source.contains("($note)", ignoreCase = true) || source.contains("（$note）", ignoreCase = true)) return false
+        val words = word.findAll(note).map { it.value }.toList()
+        return words.size >= 3 && words.count { it.length >= 3 && it.first().isLowerCase() } >= 2
     }
 
     fun pending(entries: List<KoreanProperties.Entry>, project: KoreanProperties.Project, start: Int): List<Int> {

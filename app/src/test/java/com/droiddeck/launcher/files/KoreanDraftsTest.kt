@@ -6,6 +6,48 @@ import org.junit.Test
 class KoreanDraftsTest {
     private val empty = KoreanProperties.Project("strings.properties", emptyMap())
 
+    @Test fun addedEnglishProseIsAdvisoryAndSurvivesExport() {
+        val source = "You found the hidden number!"
+        val raw = "다음을 발견했습니다! (Hidden number found!)"
+        val entries = KoreanProperties.parse("win=$source")
+        val row = KoreanProperties.Translation(KoreanProperties.digest(source), raw)
+        val project = empty.copy(rows = mapOf("win" to row))
+        val review = KoreanDrafts.review(entries, project)
+        assertEquals(listOf(0), review.englishNotes)
+        assertEquals(project.rows, review.ready)
+        assertTrue(KoreanDrafts.pending(entries, project, 0).isEmpty())
+        val export = KoreanProperties.encode(project.copy(rows = review.ready))
+        assertEquals(project, KoreanProperties.decode(export.inputStream(), project.path))
+        assertTrue(KoreanDrafts.hasEnglishNote(source, "찾았습니다（Hidden number found）!"))
+        assertFalse(KoreanDrafts.hasEnglishNote(source, "숨겨진 숫자를 찾았습니다!"))
+    }
+
+    @Test fun namesKeysAndExistingParenthesesStayQuiet() {
+        for (label in listOf("Steam Deck", "New York City", "The Legend of Zelda", "Left Mouse Button",
+                "Ctrl + Shift + S", "F12", "UI_OPEN_MAIN_MENU", "quick save", "{name}")) {
+            assertFalse(label, KoreanDrafts.hasEnglishNote("Open", "열기 ($label)"))
+        }
+        assertFalse(KoreanDrafts.hasEnglishNote("Win (Hidden number found!)", "승리 (Hidden number found!)"))
+        assertFalse(KoreanDrafts.hasEnglishNote("Win", "Win (Hidden number found!)"))
+        assertFalse(KoreanDrafts.hasEnglishNote("Win", "승리 (Hidden number found!) 후 계속"))
+    }
+
+    @Test fun englishNoteCannotOverrideStaleOrInvalidRows() {
+        val path = "locales/en.ini"
+        val entries = LanguageTable.parse(path, "[Game]\na=Welcome {name}\nb=Win\nc=Next")
+        val raw = "다음을 발견했습니다! (Hidden number found!)"
+        val project = KoreanProperties.Project(path, mapOf(
+            "Game.a" to KoreanProperties.Translation(KoreanProperties.digest("Welcome {name}"), raw),
+            "Game.b" to KoreanProperties.Translation(KoreanProperties.digest("Win"), ";$raw"),
+            "Game.c" to KoreanProperties.Translation(KoreanProperties.digest("Old"), raw),
+        ))
+        val review = KoreanDrafts.review(entries, project)
+        assertEquals(listOf(0, 1), review.invalid)
+        assertEquals(listOf(2), review.changed)
+        assertTrue(review.ready.isEmpty())
+        assertTrue(review.englishNotes.isEmpty())
+    }
+
     @Test fun menuAndVariables() {
         assertEquals("게임 불러오기", KoreanDrafts.suggest("Load Game", empty))
         assertEquals("안녕하세요, {name}!", KoreanDrafts.suggest("Hello, {name}!", empty))

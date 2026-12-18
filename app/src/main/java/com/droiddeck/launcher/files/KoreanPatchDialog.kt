@@ -151,6 +151,15 @@ internal fun KoreanPatchDialog(root: File, path: String, onVerified: (Boolean) -
                 OutlinedTextField(draft, { draft = it.take(4096); preview = null }, enabled = !busy, label = { Text("한국어 번역") })
                 val saved = project.rows[entry.key]?.takeIf { it.fingerprint == KoreanProperties.digest(entry.source) }?.value.orEmpty()
                 val dirty = draft != saved
+                if (KoreanDrafts.hasEnglishNote(entry.source, draft)) {
+                    Text("괄호 안에 영문 설명이 남았을 수 있습니다. 원문과 비교해 주세요.", color = MaterialTheme.colorScheme.tertiary)
+                }
+                val notes = review.englishNotes
+                if (!dirty && notes.any { it != index }) {
+                    TextButton(enabled = !busy, onClick = {
+                        edit(notes.firstOrNull { it > index } ?: notes.first())
+                    }) { Text("영문 설명 확인 · ${notes.size}개") }
+                }
                 if (index in review.changed) {
                     Text("이전 버전 번역 · " + project.rows.getValue(entry.key).value)
                 }
@@ -253,7 +262,11 @@ internal fun KoreanPatchDialog(root: File, path: String, onVerified: (Boolean) -
                     changed.drop(page*5).take(5).forEach { item ->
                         Text(item.key)
                         Text("− " + item.source)
-                        Text("+ " + review.ready.getValue(item.key).value)
+                        val value = review.ready.getValue(item.key).value
+                        Text("+ " + value)
+                        if (KoreanDrafts.hasEnglishNote(item.source, value)) {
+                            Text("괄호 안에 영문 설명이 있을 수 있습니다.", color = MaterialTheme.colorScheme.tertiary)
+                        }
                     }
                     Row {
                         if (page > 0) TextButton(onClick = { page-- }) { Text("이전 변경") }
