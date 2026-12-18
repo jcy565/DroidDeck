@@ -25,7 +25,7 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import com.droiddeck.launcher.session.SessionState
 
 @Composable
-internal fun GameAiPanel(title: String, root: File, sessionRunning: Boolean, identity: String = title, general: Boolean = false, gameId: String? = null, prefix: File? = null) {
+internal fun GameAiPanel(title: String, root: File, sessionRunning: Boolean, identity: String = title, general: Boolean = false, gameId: String? = null, prefix: File? = null, steamId: Int? = null) {
     val context = LocalContext.current.applicationContext
     val scope = rememberCoroutineScope()
     val store = remember(root, identity) { ConversationStore(context, "$identity|${root.absolutePath}") }
@@ -53,6 +53,7 @@ internal fun GameAiPanel(title: String, root: File, sessionRunning: Boolean, ide
     var local by remember { mutableStateOf<String?>(null) }
     var cloud by remember { mutableStateOf<String?>(null) }
     var projects by remember(store) { mutableStateOf<List<KoreanBuild.Table>>(emptyList()) }
+    var resources by remember(store) { mutableStateOf<Pair<StudioTool,String>?>(null) }
     var studio by remember(store) { mutableStateOf<String?>(null) }
     var modStudio by remember { mutableStateOf<String?>(null) }
     var recovery by remember(root) { mutableStateOf<List<String>?>(null) }
@@ -176,7 +177,7 @@ internal fun GameAiPanel(title: String, root: File, sessionRunning: Boolean, ide
     LaunchedEffect(sessionRunning) {
         if (sessionRunning) {
             chatJob?.cancel(); limit = null; draft = null
-            local = null; cloud = null; studio = null; modStudio = null; recovery = null
+            local = null; cloud = null; resources = null; studio = null; modStudio = null; recovery = null
             routed = null; chooseTask = false; scan = 0
         }
     }
@@ -214,6 +215,7 @@ internal fun GameAiPanel(title: String, root: File, sessionRunning: Boolean, ide
             }
         }
         }
+        if (!general) TextButton(enabled = !busy && !sessionRunning, onClick = { resources=StudioTool.IMAGE to command }) { Text("이미지·압축 한패 / 모드 / 창작마당 / 복원") }
         TextButton(enabled = !busy, onClick = { brief = !brief }) {
             Text(if (brief) "일반 대화 · 한 문단" else "일반 대화 · 자세히")
         }
@@ -230,6 +232,7 @@ internal fun GameAiPanel(title: String, root: File, sessionRunning: Boolean, ide
             limit = null
             record("나", question)
             projects = emptyList()
+            if (!general) StudioTool.route(question)?.let { resources = it to question; return@Button }
             if (!general && KoreanBuild.requested(question)) {
                 makeKorean(question)
                 return@Button
@@ -446,6 +449,7 @@ internal fun GameAiPanel(title: String, root: File, sessionRunning: Boolean, ide
     recovery?.let { paths -> GameRecoveryDialog(root, paths, sessionRunning) { recovery = null } }
     local?.let { GamePatchDialog(root, it, initialCommand = prefill) { local = null } }
     cloud?.let { AiFileAdvisorDialog(File(root, it), root, initialQuestion = prefill.ifBlank { "오류 원인을 분석하고 안전한 해결 방법을 알려줘." }) { cloud = null } }
+    resources?.let { (tool,q) -> ContentStudio(root,steamId,tool,q,{ record("리소스 작업",it) }) { resources=null } }
     studio?.let { path ->
         KoreanPatchDialog(root, path, onVerified = { applied ->
             record(if (applied) "적용 완료 $taskId" else "복원 완료 $taskId", "$path · 파일 대조 완료 · 게임 내 표시는 미확인")

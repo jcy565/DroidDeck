@@ -415,6 +415,7 @@ android.sourceSets.main.jniLibs.srcDir(vkbridgeJniLibsDir)
 tasks.named('preBuild').configure { dependsOn(buildVkBridgeServer) }
 
 dependencies {
+    implementation "com.google.mlkit:text-recognition:16.0.1"
     implementation "com.android.tools.build:apksig:8.2.2"
     implementation project(':xr-core')
     implementation "org.opencv:opencv:${trackingPack.OPENCV_VERSION}"

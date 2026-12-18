@@ -61,7 +61,10 @@ internal object ModStudio {
             plan?.let { "ChatGPT 구독" to it }, free?.let { "외부 무료 AI" to it })
         for ((name, infer) in providers) {
             try {
-                val response = infer().trim()
+                val response = infer().trim().let { raw ->
+                    if ((raw.startsWith("```json\n") || raw.startsWith("```\n")) && raw.endsWith("\n```"))
+                        raw.substringAfter("\n").removeSuffix("\n```").trim() else raw
+                }
                 require(!response.contains(HybridAi.ESCALATE, ignoreCase = true))
                 return parse(path, original, response).copy(provider = name)
             } catch (e: CancellationException) { throw e }
