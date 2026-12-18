@@ -85,6 +85,16 @@ internal object HighQualityAiModel {
         val validator = File(dir, "${model.sha}.etag")
         val etag = validator.takeIf { it.isFile && it.length() in 3L..256L }?.readText()
             ?.takeIf { it.matches(Regex("""["][a-zA-Z0-9_.:-]+["]""")) }
+        // The download may have completed just before pause, process death or game start.
+        // Reuse completed bytes only after the same trusted SHA-256 check, before any HTTP.
+        if (recoverCompleteModelPart(part, model.size, model.sha, checkActive = { AiGameGate.check() })) {
+            AiGameGate.check()
+            check(part.renameTo(target(context, model))) { "모델 저장 실패" }
+            validator.delete()
+            val installed = target(context, model)
+            verified[model.sha] = installed.length() to installed.lastModified()
+            return@work
+        }
         val offset = if (etag != null && part.length() in 1L until model.size) part.length() else 0L
         check(dir.usableSpace - 128L * 1024 * 1024 >= model.size - offset) { "모델 저장 공간 부족" }
         check(!SessionState.running)
