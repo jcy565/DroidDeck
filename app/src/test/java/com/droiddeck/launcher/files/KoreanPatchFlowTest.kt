@@ -33,6 +33,7 @@ class KoreanPatchFlowTest {
     @get:Rule val temp = TemporaryFolder()
 
     private fun awaitText(text: String) {
+        println("Waiting for $text")
         compose.waitUntil(10_000) { compose.onAllNodesWithText(text).fetchSemanticsNodes().isNotEmpty() }
     }
 
