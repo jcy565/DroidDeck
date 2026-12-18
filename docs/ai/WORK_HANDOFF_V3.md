@@ -3,6 +3,7 @@
 대상: ChatGPT Work의 개발 에이전트 / 원작자 및 최종 승인권자: 사용자
 
 ## 최신 인계 · 2026-12-18 KST
+- **APK 수령 전 검사 도구 · CODED:** `tools/offline-ai/verify_bundle.py`는 APK를 설치하거나 서명하지 않고 다운로드 ZIP을 확인한다. `python3 tools/offline-ai/verify_bundle.py droiddeck-apk.zip --commit <검증 브랜치 전체 SHA> --run <빌드 실행 ID> --artifact-sha256 <GitHub artifact digest>`로 ZIP·APK 해시, 빌드 커밋/실행 번호, AI 패키지 및 공개 인증서 핀 기록을 대조한다. 실제 업데이트 후보에만 `--installed-code <현재 버전 코드>`를 추가해 같거나 낮은 버전을 거절한다. 합성 ZIP 검증과 기존 서명 회귀 테스트 합계 8건 통과. 진행 중인 CI의 실제 ZIP 및 Android 서명·설치는 별도 확인이 필요하다.
 - **Android 검증 시작:** 개발 커밋 `7170a8e`에서 소스·버전·서명 설정을 그대로 두고, 검증 워크플로 두 파일만 바꾼 격리 브랜치 `dot-apk-check-7170a8e`(`c8f571f`)를 만들었다. [APK 빌드](https://github.com/jcy565/DroidDeck/actions/runs/50274300945)와 [Android 단위 테스트](https://github.com/jcy565/DroidDeck/actions/runs/50274300917)가 시작됐고 결과는 아직 대기 중이다. 공개 저장소의 표준 GitHub 러너만 사용한다. 개인 서명·카탈로그·공지·릴리스 작업은 제거했고, 개발 브랜치의 워크플로는 건드리지 않았다. 생성되는 파일은 테스트키 검증용이다. 버전 코드를 새로 예약하지 않았으므로 실사용 업데이트로 제시하지 않는다.
 - **작업 운영:** Codex 사용 가능할 때는 Codex가 개발하고, 한도에 걸리면 Dot 클라우드에서 직접 이어간다. 추가 결제 없이 같은 작업 브랜치와 인계서를 사용한다. 동시에 같은 파일을 수정하지 않고, 작업 주체가 바뀔 때 최신 HEAD와 실제 테스트 결과를 확인한다. 정기적으로 개발을 다시 띄우는 방식은 사용하지 않는다.
 - **P1/P2 실모델 확인:** 클라우드 Linux에서 고정 Nanbeige4.3-3B Q6_K의 크기와 SHA-256을 확인하고, 앱 C++ 추론 소스와 지정된 llama.cpp 커밋으로 빌드했다. `chat_smoke.py`의 7개 사례가 통과했다. 빈 폴더 한국어 인사, 설정 읽기, 언어 표, 이미지/압축팩/모드 후보(번호 1/2/1), 한 줄 번역(`게임 시작: {name}`)이다. 최고 RSS 4,144,283,648 bytes, 리소스 선택 5.2~5.7초. Android 측정이 아니다.
