@@ -144,7 +144,7 @@ internal object LanguageTable {
                             val value = raw.value.trimEnd(' ','\t')
                             val name = m.groupValues[1]
                             val id = if (section.isEmpty()) name else "$section.$name"
-                            require(value.none { it == ';' || it == '#' } && !value.startsWith('"') && !value.startsWith('\''))
+                            require(plainIniValue(value))
                             if (value.isEmpty() || iniScalar.matches(value)) {
                                 require(key.matches(id) && seen.add(id.lowercase(java.util.Locale.ROOT)) && seen.size <= 2048)
                             } else {
@@ -191,6 +191,22 @@ internal object LanguageTable {
         return rows
     }
 
+    /** Validate the output before persisting a translation, not only at final installation. */
+    fun validateReplacement(path: String, source: String, value: String) {
+        KoreanProperties.validate(source, value)
+        val ext = path.substringAfterLast('.').lowercase()
+        when (ext) {
+            "xml" -> require(value.none { it in "<>&" }) { "XML 번역에 <, >, & 문자를 사용할 수 없습니다." }
+            "csv", "tsv" -> require(value.first() !in "=+-@") { "표의 번역은 수식 형태로 시작할 수 없습니다." }
+            "ini" -> require(plainIniValue(value) && !iniScalar.matches(value)) {
+                "INI 번역에 주석 기호, 앞쪽 따옴표 또는 설정 값만 넣을 수 없습니다."
+            }
+        }
+    }
+
+    private fun plainIniValue(value: String) =
+        value.none { it == ';' || it == '#' } && !value.startsWith('"') && !value.startsWith('\'')
+
     fun render(text: String, project: KoreanProperties.Project): String {
         val entries = parse(project.path, text)
         val output = StringBuilder(text)
@@ -199,8 +215,7 @@ internal object LanguageTable {
             val row = project.rows[entry.key]?.takeIf { it.fingerprint == KoreanProperties.digest(entry.source) }
             val replacement = row?.value ?: entry.source
             if (row != null) {
-                KoreanProperties.validate(entry.source, replacement)
-                if (ext in setOf("csv","tsv")) require(replacement.first() !in "=+-@")
+                validateReplacement(project.path, entry.source, replacement)
             }
             entry.key to replacement
         }
