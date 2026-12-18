@@ -15,7 +15,7 @@ case ",$abi," in
   *,arm64-v8a,*) ;;
   *) echo "Emulator does not advertise ARM64 support; APK was not installed" >&2; exit 3 ;;
 esac
-if a shell pm list packages "$pkg" | tr -d '\r' | grep -Fxq "package:$pkg"; then
+if a shell pm list packages "$pkg" | tr -d '\r' | grep -Fx "package:$pkg" >/dev/null; then
   echo "APK already present; use a fresh emulator rather than replacing an installation" >&2
   exit 2
 fi
@@ -39,5 +39,5 @@ a shell pidof "$pkg" | grep -Eq '[0-9]+'
 focus="$(a shell dumpsys activity activities | grep -E 'mResumedActivity|topResumedActivity')"
 [[ "$focus" == *"$pkg/"* ]] || { echo "The app left the foreground after launch" >&2; exit 1; }
 a shell uiautomator dump /data/local/tmp/droiddeck-smoke.xml
-a shell cat /data/local/tmp/droiddeck-smoke.xml | grep -Fq "package=\"$pkg\""
+a shell cat /data/local/tmp/droiddeck-smoke.xml | grep -F "package=\"$pkg\"" >/dev/null
 echo DROIDDECK_FIRST_LAUNCH_SMOKE_PASSED
