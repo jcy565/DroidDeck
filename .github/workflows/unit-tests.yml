@@ -5,23 +5,7 @@ run-name: ${{ github.event_name == 'pull_request' && format('unit tests for pr {
 # Build validation folds this workflow's result into the "Build APK" commit status, and Release APKs requires it.
 on:
   push:
-    branches: [ main, ai-simple-rebuild, ai-quality-apk-check ]
-    paths-ignore:
-      - '**/*.md'
-      - 'LICENSE'
-      - '.gitignore'
-      - 'docs/**'
-      - '.github/ISSUE_TEMPLATE/**'
-  pull_request:
-    branches: [ main, ai-simple-rebuild ]
-    types: [ opened, synchronize, reopened, ready_for_review ]
-    paths-ignore:
-      - '**/*.md'
-      - 'LICENSE'
-      - '.gitignore'
-      - 'docs/**'
-      - '.github/ISSUE_TEMPLATE/**'
-  workflow_dispatch:
+    branches: [dot-apk-check-7170a8e]
 
 permissions:
   contents: read
@@ -200,5 +184,5 @@ jobs:
             app/build/test-results/testReleaseUnitTest/
             app/build/reports/tests/testReleaseUnitTest/
           if-no-files-found: ignore
-          retention-days: 14
+          retention-days: 3
           overwrite: true

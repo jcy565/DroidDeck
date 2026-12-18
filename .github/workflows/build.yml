@@ -3,33 +3,11 @@ run-name: ${{ github.event_name == 'pull_request' && format('building pr {0} on 
 
 on:
   push:
-    branches: [ main, ai-simple-rebuild, ai-quality-apk-check ]
-    paths-ignore:
-      - '**/*.md'
-      - 'LICENSE'
-      - '.gitignore'
-      - 'docs/**'
-      - '.github/ISSUE_TEMPLATE/**'
-  pull_request:
-    branches: [ main, ai-simple-rebuild ]
-    types: [ opened, synchronize, reopened, ready_for_review ]
-    paths-ignore:
-      - '**/*.md'
-      - 'LICENSE'
-      - '.gitignore'
-      - 'docs/**'
-      - '.github/ISSUE_TEMPLATE/**'
-  workflow_dispatch:
-    inputs:
-      rebuild_preloads:
-        description: Rebuild preloads instead of reusing the approved binary snapshot
-        type: boolean
-        default: false
+    branches: [dot-apk-check-7170a8e]
 
 permissions:
   contents: read
   actions: read
-  pull-requests: write
 
 concurrency:
   group: build-${{ github.event.pull_request.number || (github.event_name == 'push' && github.ref_name) || github.run_id }}
@@ -139,7 +117,7 @@ jobs:
         with:
           name: xbox-arm64
           path: app/src/main/assets/linuxfs/usr/local/lib/droiddeck-xbox
-          retention-days: 14
+          retention-days: 3
           overwrite: true
       - uses: actions/upload-artifact@v4
         with:
@@ -148,21 +126,14 @@ jobs:
             app/build/xbox/xodus-droiddeck-source.tar.xz
             app/build/xbox/runtime/*-source.tar.xz
           if-no-files-found: error
-          retention-days: 14
+          retention-days: 3
           overwrite: true
-
-  components-runner:
-    needs: source
-    if: ${{ github.event_name != 'pull_request' || !github.event.pull_request.draft }}
-    uses: ./.github/workflows/pick-runner.yml
-    secrets:
-      RUNNER_STATUS_TOKEN: ${{ secrets.RUNNER_STATUS_TOKEN }}
 
   components:
     name: Prepare verified components
-    needs: [source, components-runner]
+    needs: [source]
     if: ${{ github.event_name != 'pull_request' || !github.event.pull_request.draft }}
-    runs-on: ${{ fromJSON(needs.components-runner.outputs.labels) }}
+    runs-on: ubuntu-24.04
     timeout-minutes: 40
     steps:
       - name: Reclaim files a cancelled container build left owned by root
@@ -364,21 +335,14 @@ jobs:
           path: app/build/prepared-components.tar.gz
           if-no-files-found: error
           compression-level: 0
-          retention-days: 14
+          retention-days: 3
           overwrite: true
 
-  build-runner:
-    needs: [components]
-    if: ${{ github.event_name != 'pull_request' || !github.event.pull_request.draft }}
-    uses: ./.github/workflows/pick-runner.yml
-    secrets:
-      RUNNER_STATUS_TOKEN: ${{ secrets.RUNNER_STATUS_TOKEN }}
-
   build:
-    needs: [source, components, xbox, build-runner]
+    needs: [source, components, xbox]
     name: Compile APK
     if: ${{ github.event_name != 'pull_request' || !github.event.pull_request.draft }}
-    runs-on: ${{ fromJSON(needs.build-runner.outputs.labels) }}
+    runs-on: ubuntu-24.04
     timeout-minutes: 45
     outputs:
       variants: ${{ steps.variants.outputs.list }}
@@ -749,7 +713,7 @@ jobs:
           name: ai-build-signer
           path: ai-build-signer.txt
           if-no-files-found: error
-          retention-days: 30
+          retention-days: 3
           overwrite: true
 
       - name: Check the store engines' library
@@ -817,7 +781,7 @@ jobs:
             app/build/outputs/apk/release/ai-build-signer.txt
             app/build/outputs/apk/release/build-info.json
           if-no-files-found: error
-          retention-days: 30
+          retention-days: 3
           compression-level: 0
           overwrite: true
 
@@ -826,7 +790,7 @@ jobs:
           name: droiddeck-packs
           path: app/build/packs/*.tar.zst
           if-no-files-found: error
-          retention-days: 30
+          retention-days: 3
           compression-level: 0
           overwrite: true
 
@@ -994,124 +958,3 @@ jobs:
           PYTHON_RESULT: ${{ needs.python-tests.result }}
           STORE_RESULT: ${{ needs.store-tests.result }}
         run: test "$BUILD_RESULT" = success && test "$PYTHON_RESULT" = success && test "$STORE_RESULT" = success
-
-  sign:
-    needs: [build, checks]
-    if: github.event_name != 'pull_request' && github.ref == 'refs/heads/main'
-    permissions:
-      contents: read
-      actions: read
-    uses: ./.github/workflows/sign.yml
-    with:
-      environment: signing-main
-      variants: ${{ needs.build.outputs.variants }}
-    secrets: inherit
-
-  scan:
-    needs: sign
-    if: github.event_name != 'pull_request' && github.ref == 'refs/heads/main'
-    permissions:
-      contents: read
-    uses: ./.github/workflows/scan.yml
-    with:
-      artifact: droiddeck-signed
-      variant: standard
-      fail_on_detection: true
-    secrets: inherit
-
-  packs:
-    needs: [build, checks]
-    if: github.event_name != 'pull_request' && github.ref == 'refs/heads/main'
-    permissions:
-      contents: read
-      actions: read
-    uses: ./.github/workflows/publish-packs.yml
-    secrets: inherit
-
-  announce:
-    needs: [build, sign, packs]
-    if: github.event_name != 'pull_request' && github.ref == 'refs/heads/main'
-    runs-on: ubuntu-24.04
-    timeout-minutes: 10
-    permissions:
-      contents: read
-      pull-requests: read
-    env:
-      CI_REPO: Droid-Deck/DroidDeck-CI
-      KEEP_DAYS: 14
-    steps:
-      - uses: actions/checkout@v4
-        with:
-          ref: ${{ github.sha }}
-          persist-credentials: false
-      - uses: actions/download-artifact@v4
-        with:
-          pattern: droiddeck-signed-*
-          merge-multiple: true
-          path: signed
-
-      - uses: actions/create-github-app-token@v2
-        id: ci-token
-        with:
-          app-id: ${{ vars.DROIDDECK_CI_APP_ID }}
-          private-key: ${{ secrets.DROIDDECK_CI_APP_KEY }}
-          owner: Droid-Deck
-          repositories: DroidDeck-CI
-
-      - name: Describe the change
-        env:
-          GH_TOKEN: ${{ github.token }}
-        run: bash tools/release/describe-build.sh
-
-      - name: Publish to DroidDeck-CI
-        id: publish
-        env:
-          GH_TOKEN: ${{ steps.ci-token.outputs.token }}
-        run: bash tools/release/publish-ci.sh
-
-      - name: Post the Preview build to Discord
-        env:
-          WEBHOOK: ${{ secrets.DISCORD_BUILDS_WEBHOOK }}
-          GH_TOKEN: ${{ github.token }}
-          RELEASE: ${{ steps.publish.outputs.release }}
-          APK: ${{ steps.publish.outputs.apk }}
-        run: bash tools/release/announce-preview.sh
-
-
-  catalog:
-    needs: announce
-    if: ${{ always() && github.event_name != 'pull_request' && github.ref == 'refs/heads/main' && needs.announce.result != 'skipped' }}
-    uses: ./.github/workflows/update-catalog.yml
-    secrets: inherit
-
-  retire-tests:
-    needs: catalog
-    if: ${{ always() && github.event_name != 'pull_request' && github.ref == 'refs/heads/main' && needs.catalog.result == 'success' }}
-    runs-on: ubuntu-24.04
-    timeout-minutes: 10
-    permissions:
-      contents: read
-      pull-requests: read
-    steps:
-      - uses: actions/checkout@v4
-        with:
-          ref: ${{ github.sha }}
-          persist-credentials: false
-      - uses: actions/create-github-app-token@v2
-        id: ci-token
-        with:
-          app-id: ${{ vars.DROIDDECK_CI_APP_ID }}
-          private-key: ${{ secrets.DROIDDECK_CI_APP_KEY }}
-          owner: Droid-Deck
-          repositories: DroidDeck-CI
-      - name: Delete the test builds this Preview build replaces
-        env:
-          SOURCE_GITHUB_TOKEN: ${{ github.token }}
-          CI_GITHUB_TOKEN: ${{ steps.ci-token.outputs.token }}
-        run: python3 tools/release/retire_test_builds.py
-
-  catalog-after-retire:
-    needs: retire-tests
-    if: ${{ always() && needs.retire-tests.result == 'success' }}
-    uses: ./.github/workflows/update-catalog.yml
-    secrets: inherit
