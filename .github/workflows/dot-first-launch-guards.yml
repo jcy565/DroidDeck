@@ -1,0 +1,26 @@
+name: Dot Android smoke guards
+on:
+  push:
+    branches: [dot-android-smoke-53ec3e5]
+
+permissions:
+  contents: read
+
+jobs:
+  guards:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - name: Test verifier and prevent smoke from targeting a physical device
+        run: |
+          set -euo pipefail
+          PYTHONDONTWRITEBYTECODE=1 python3 -m unittest discover -s tools/offline-ai -p 'test_*.py' -v
+          script=tools/offline-ai/android-first-launch-smoke.sh
+          bash -n "$script"
+          printf 'fixture\n' > "$RUNNER_TEMP/no-install.apk"
+          status=0
+          bash "$script" "$RUNNER_TEMP/no-install.apk" physical-device || status=$?
+          test "$status" -eq 2
