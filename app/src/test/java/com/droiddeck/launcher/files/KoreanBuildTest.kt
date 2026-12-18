@@ -190,6 +190,29 @@ class KoreanBuildTest {
         assertEquals("existing save",save.readText())
     }
 
+    @Test fun appliedKoreanTableIsRecoverableOnlyForMatchingGameAndContent() = fixture { root, work ->
+        val path = "locales/en.ini"
+        val original = "[Menu]\nplay=Start game".toByteArray()
+        val translated = "[Menu]\nplay=게임 시작".toByteArray()
+        val file = File(root, path).apply { parentFile!!.mkdirs(); writeBytes(original) }
+        val backup = GamePatchStore.apply(root, path, original, translated, work)
+        fun scan(dir: File) = KoreanBuild.scan(dir, "", work) {}
+        val applied = scan(root)
+        assertEquals(listOf(KoreanBuild.Table(path, 1, applied = true)), applied.tables)
+        assertTrue(applied.existing.isEmpty())
+        assertNull(KoreanBuild.select(applied) { error("Do not translate an installed patch") })
+        val other = work.resolve("other")
+        other.resolve(path).apply { parentFile!!.mkdirs(); writeBytes(translated) }
+        assertEquals(listOf(path), scan(other).existing)
+        file.appendText("\n; game update")
+        assertEquals(listOf(path), scan(root).existing)
+        assertTrue(runCatching { GamePatchStore.restore(root, backup, path) }.isFailure)
+        assertTrue(file.readText().endsWith("; game update"))
+        file.writeBytes(translated)
+        GamePatchStore.restore(root, backup, path)
+        assertEquals(listOf(KoreanBuild.Table(path, 1)), scan(root).tables)
+    }
+
     @Test fun iniRefusesAmbiguousKeysOrDialect() {
         val path = "locales/en.ini"
         for (text in listOf("[Menu]\nplay=Play\nPLAY=Go", "[Menu]\na=Play\n[menu]\na=Go",

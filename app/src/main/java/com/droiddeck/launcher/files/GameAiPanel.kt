@@ -90,7 +90,7 @@ internal fun GameAiPanel(title: String, root: File, sessionRunning: Boolean, ide
             GameCommandRouter.Task.DIAGNOSE, GameCommandRouter.Task.ANALYZE -> cloud = path
         }
     }
-    fun makeKorean(question: String, selected: KoreanBuild.Table? = null) {
+    fun makeKorean(question: String, selected: KoreanBuild.Table? = null, reviewOnly: Boolean = false) {
         if (busy || general || sessionRunning) return
         val task = java.util.UUID.randomUUID().toString().take(8)
         taskId = task
@@ -103,13 +103,20 @@ internal fun GameAiPanel(title: String, root: File, sessionRunning: Boolean, ide
                 val epoch = AiGameGate.epoch()
                 fun checkActive() { job.ensureActive(); AiGameGate.check(epoch) }
                 val scan = withContext(Dispatchers.IO) {
-                    AiGameGate.work { KoreanBuild.scan(root,question,::checkActive) }
+                    AiGameGate.work { KoreanBuild.scan(root, question, File(context.filesDir, "game-patch-backups"), ::checkActive) }
                 }
                 projects = scan.tables
                 record("분석 $task",scan.details)
                 if (projects.isEmpty()) {
                     record("도구 $task","편집 가능한 언어 표를 찾지 못했습니다. 압축·암호화 자산은 변경하지 않았습니다.")
                     journal.write(task,TaskState.FAILED)
+                    return@launch
+                }
+                if (reviewOnly || (selected == null && projects.any { it.applied })) {
+                    journal.write(task,TaskState.WAITING_APPROVAL)
+                    val only = projects.singleOrNull()
+                    if (only != null) studio = only.path
+                    else record("도구 $task","아래에서 제작하거나 복원할 언어 파일을 선택하세요.")
                     return@launch
                 }
                 if (selected == null && scan.existing.isNotEmpty()) {
@@ -119,7 +126,7 @@ internal fun GameAiPanel(title: String, root: File, sessionRunning: Boolean, ide
                 }
                 journal.write(task,TaskState.PLANNING)
                 progress = "한글 패치 원문 선택 중"
-                val picked = if (selected != null) projects.firstOrNull { it.path == selected.path } else
+                val picked = if (selected != null) projects.firstOrNull { it.path == selected.path && !it.applied } else if (projects.size == 1) null else
                     withContext(Dispatchers.IO) {
                         AiGameGate.work {
                             try {
@@ -218,6 +225,9 @@ internal fun GameAiPanel(title: String, root: File, sessionRunning: Boolean, ide
             }
         }
         }
+        if (!general) TextButton(enabled = !busy && !sessionRunning && draft == null && limit == null, onClick = {
+            makeKorean("", reviewOnly = true)
+        }) { Text("한글 패치 · 제작·가져오기·복원") }
         if (!general) TextButton(enabled = !busy && !sessionRunning, onClick = { resources=StudioTool.IMAGE to command }) { Text("이미지·압축 한패 / 모드 / 창작마당 / 복원") }
         TextButton(enabled = !busy, onClick = { brief = !brief }) {
             Text(if (brief) "일반 대화 · 한 문단" else "일반 대화 · 자세히")
@@ -340,13 +350,13 @@ internal fun GameAiPanel(title: String, root: File, sessionRunning: Boolean, ide
             }) { Text("중지") }
         }
         if (!busy && projects.isNotEmpty()) {
-            Text("한글 패치 원문 · ${projects.size}개 · 설치 전 검토 필요")
+            Text("한글 패치 · 언어 파일 ${projects.size}개")
             var page by remember(projects) { mutableIntStateOf(0) }
             projects.drop(page*4).take(4).forEach { table ->
                 Text("${table.path} · ${table.count}개")
                 Row {
-                    TextButton(enabled = !sessionRunning, onClick = { makeKorean("한글 패치 제작",table) }) { Text("제작·이어하기") }
-                    TextButton(enabled = !sessionRunning, onClick = { studio = table.path }) { Text("검토·복원") }
+                    if (!table.applied) TextButton(enabled = !sessionRunning, onClick = { makeKorean("한글 패치 제작",table) }) { Text("제작·이어하기") }
+                    TextButton(enabled = !sessionRunning, onClick = { studio = table.path }) { Text(if (table.applied) "적용됨 · 원본 복원 검토" else "검토·가져오기") }
                 }
             }
             Row {
@@ -498,6 +508,7 @@ internal fun GameAiPanel(title: String, root: File, sessionRunning: Boolean, ide
     }) { resources=null; undoTarget=null } }
     studio?.let { path ->
         KoreanPatchDialog(root, path, onVerified = { applied ->
+            projects = projects.map { if (it.path == path) it.copy(applied = applied) else it }
             record(if (applied) "적용 완료 $taskId" else "복원 완료 $taskId", "$path · 파일 대조 완료 · 게임 내 표시는 미확인")
         }) { studio = null }
     }

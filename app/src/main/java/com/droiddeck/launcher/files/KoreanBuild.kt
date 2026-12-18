@@ -17,9 +17,9 @@ internal object KoreanBuild {
     fun projectFile(dir: File, root: File, path: String) =
         File(dir,"ko-" + KoreanProperties.digest(root.absolutePath + "/" + path))
 
-    data class Table(val path: String, val count: Int)
+    data class Table(val path: String, val count: Int, val applied: Boolean = false)
     data class Scan(val tables: List<Table>, val existing: List<String>, val details: String)
-    fun scan(root: File, question: String, check: () -> Unit): Scan {
+    fun scan(root: File, question: String, backups: File? = null, check: () -> Unit): Scan {
         val result = FolderUsage.inspect(root,20000,check)
         val candidates = result.languages.filter(GameAgent::safe)
         fun mentions(name: String) = Regex(
@@ -40,7 +40,9 @@ internal object KoreanBuild {
                 val file = GamePatchStore.source(root,path)
                 require(file.length() in 1L..1048576L)
                 val rows = LanguageTable.parse(path,LocalGameAdvisor.decode(GamePatchStore.readTarget(file)))
-                if (korean.containsMatchIn(path) || rows.all { r -> r.source.any { it in '가'..'힣' } }) existing += path
+                if (backups != null && GamePatchStore.findMatchingBackup(root, path, backups) != null) {
+                    tables += Table(path, rows.size, applied = true)
+                } else if (korean.containsMatchIn(path) || rows.all { r -> r.source.any { it in '가'..'힣' } }) existing += path
                 else tables += Table(path,rows.size)
             } catch (e: CancellationException) { throw e }
             catch (_: Exception) { rejected++ }
@@ -53,7 +55,7 @@ internal object KoreanBuild {
     }
 
     fun select(scan: Scan, infer: (String) -> String): Table? {
-        val options = scan.tables.take(12)
+        val options = scan.tables.filterNot { it.applied }.take(12)
         if (options.isEmpty()) return null
         val ids = options.mapIndexed { i,t -> "${i+1}=${t.path} (${t.count})" }.joinToString("\n")
         val response = infer("Validated language files. Select one source using propose_translation.\n$ids")
