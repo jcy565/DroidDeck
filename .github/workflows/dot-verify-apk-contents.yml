@@ -1,0 +1,30 @@
+name: Dot Android artifact contents
+on:
+  push:
+    branches: [dot-apk-audit-53ec3e5]
+
+permissions:
+  actions: read
+  contents: read
+
+jobs:
+  audit:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - name: Verify downloaded APK bytes, Android manifest and signer
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          bundle="$RUNNER_TEMP/droiddeck-apk.zip"
+          gh api repos/jcy565/DroidDeck/actions/artifacts/17219359292/zip > "$bundle"
+          build_tools="$(find "$ANDROID_HOME/build-tools" -mindepth 1 -maxdepth 1 -type d | sort -V | tail -n 1)"
+          [[ -n "$build_tools" ]]
+          python3 tools/offline-ai/verify_bundle.py "$bundle" \
+            --commit 53ec3e5554dfb8be619a1e4b2f5daecbd29b7fe3 --run 50278779425 \
+            --artifact-sha256 f4b4f11111bb8323d851bb2f7a4ac0e250ba412152c98b76165d7bcebf1fedcc \
+            --android-build-tools "$build_tools"
