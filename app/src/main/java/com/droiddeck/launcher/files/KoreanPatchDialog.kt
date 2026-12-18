@@ -115,7 +115,7 @@ internal fun KoreanPatchDialog(root: File, path: String, onVerified: (Boolean) -
             for (e in entries) {
                 val row = incoming.rows[e.key] ?: continue
                 if (row.fingerprint != KoreanProperties.digest(e.source)) continue
-                KoreanProperties.validate(e.source, row.value)
+                LanguageTable.validateReplacement(path, e.source, row.value)
                 require(merged[e.key]?.let { it.fingerprint == row.fingerprint && it != row } != true) { "저장된 번역과 충돌합니다: ${e.key}" }
                 merged[e.key] = row
             }
@@ -151,7 +151,9 @@ internal fun KoreanPatchDialog(root: File, path: String, onVerified: (Boolean) -
                 if (index in review.changed) {
                     Text("이전 버전 번역 · " + project.rows.getValue(entry.key).value)
                 }
-                val pendingRows = review.changed + review.untranslated
+                if (index in review.invalid) Text("이전 번역이 파일 형식에 맞지 않아 설치에서 제외됩니다. 내용을 수정한 뒤 저장하세요.")
+                if (review.invalid.isNotEmpty()) Text("형식 오류 ${review.invalid.size}개는 설치와 내보내기에서 제외합니다.")
+                val pendingRows = review.changed + review.untranslated + review.invalid
                 if (pendingRows.isNotEmpty()) {
                     TextButton(enabled = !busy && !dirty, onClick = {
                         val position = pendingRows.indexOf(index)
@@ -159,7 +161,7 @@ internal fun KoreanPatchDialog(root: File, path: String, onVerified: (Boolean) -
                     }) { Text("다음 번역 대상") }
                 }
                 TextButton(enabled = !busy && dirty, onClick = { act {
-                    KoreanProperties.validate(entry.source, draft)
+                    LanguageTable.validateReplacement(path, entry.source, draft)
                     persist(project.copy(rows = project.rows + (entry.key to KoreanProperties.Translation(KoreanProperties.digest(entry.source), draft))))
                     message = "번역을 저장했습니다."
                 } }) { Text("번역 저장") }
@@ -195,6 +197,7 @@ internal fun KoreanPatchDialog(root: File, path: String, onVerified: (Boolean) -
                     val approvedFree = useFree && consent
                     consent = false
                     val translation = translate(entry, approvedPlan, approvedFree, key.trim())
+                    LanguageTable.validateReplacement(path, entry.source, translation.text)
                     draft = translation.text
                     preview = null
                     account = withContext(Dispatchers.IO) { runCatching { plan.account() }.getOrDefault(account) }
@@ -218,8 +221,10 @@ internal fun KoreanPatchDialog(root: File, path: String, onVerified: (Boolean) -
                         currentCoroutineContext().ensureActive()
                         message = "오프라인 번역 ${i + 1} / ${pending.size}"
                         val translated = try {
-                            KoreanDrafts.suggest(item.source, project)?.let { KoreanAiTranslator.Draft(it, "번역 메모리 · 용어집") }
+                            val candidate = KoreanDrafts.suggest(item.source, project)?.let { KoreanAiTranslator.Draft(it, "번역 메모리 · 용어집") }
                                 ?: translate(item, false, false, "")
+                            LanguageTable.validateReplacement(path, item.source, candidate.text)
+                            candidate
                         }
                         catch (e: CancellationException) { throw e }
                         catch (_: Exception) { failed++; continue }
@@ -233,9 +238,9 @@ internal fun KoreanPatchDialog(root: File, path: String, onVerified: (Boolean) -
                 TextButton(enabled = !busy && !dirty, onClick = { import.launch(arrayOf("*/*")) }) { Text("패치 가져오기") }
                 TextButton(enabled = !busy && !dirty && completed > 0, onClick = { export.launch("translation.ddko") }) { Text("패치 내보내기") }
                 TextButton(enabled = !busy && !dirty && completed > 0, onClick = { act {
-                    preview = LanguageTable.render(source, project)
+                    preview = LanguageTable.render(source, project.copy(rows = review.ready))
                     message = "원문이 일치하는 번역 ${completed}개를 적용합니다. 예시: " +
-                        entries.first { project.rows[it.key]?.fingerprint == KoreanProperties.digest(it.source) }.let { it.source + " → " + project.rows.getValue(it.key).value } +
+                        entries.first { it.key in review.ready }.let { it.source + " → " + review.ready.getValue(it.key).value } +
                         "\n게임 내 한글 폰트 표시는 미검증입니다."
                 } }) { Text("설치 미리보기") }
                 preview?.takeIf { it != source }?.let { proposed ->
