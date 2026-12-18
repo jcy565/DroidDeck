@@ -20,7 +20,7 @@ Kotlin 경로는 app/src/main/java/com/droiddeck/launcher 아래, 테스트는 a
 
 |항목|상태|증거와 남은 검증|
 |---|---|---|
-|4.1 패키지, 버전, 데이터|CODED|AI suffix와 기존 저장 경로 유지. 버전 25 예약. 설정·DB 마이그레이션 없음. 실제 v22 덮어쓰기와 데이터 비교 필요|
+|4.1 패키지, 버전, 데이터|CODED|AI suffix와 기존 저장 경로 유지. 버전 26 예약. 설정·DB 마이그레이션 없음. 실제 v22 덮어쓰기와 데이터 비교 필요|
 |4.2 개인 서명|CODED|기존 PKCS12 계정만 사용. SHA, 패키지, 버전, V2/V3, 단일 인증서 검사. Termux 실제 출력과 설치 UI 미검증|
 |4.3 공식 동기화|IN_PROGRESS|공식 릴리스 0.8.0085 태그 2934f5b96a007afd4184a5e9f746e4599c1a9ca9 포함 확인. 공식 main 당시 a2b00854ff50ecc0d4bc2398aebd0368a6090d52와 공통 기준 e922a4ad2d1b83b38f9a2c8c64b88ba2974ae474. main에 등록. 최초 예약 실행 성공. 실제 새 태그의 후보 생성·검사 미확인|
 |4.4 업데이트|IN_PROGRESS|인증서 서명 봉투, 앱별 캐시, 재전송 검사, 다운로드 크기·URL·해시·설치 직전 복사본 검사. 공개 게시와 실제 설치 미실행. Preview 전용 도구이며 stable 승격 불가|
@@ -28,7 +28,7 @@ Kotlin 경로는 app/src/main/java/com/droiddeck/launcher 아래, 테스트는 a
 |6 에이전트|IN_PROGRESS|앱이 부여한 숫자 ID만 허용. 최대 5회 추론 루프와 1회 형식 교정. 파일 도구, 세션 환경, 설정/모드 diff, 번역/복구 검토 화면. 게임별 단일 스칼라 변경 승인 대기를 저장하고 재개 시 파일을 재검증. 자동 재적용 금지. 여러 작업의 복원과 모든 후속 발화의 ID 연결 미완료. 경로 재검사와 NOFOLLOW_LINKS 사용. 상위 디렉터리 동시 교체에 대한 완전한 경합 방어 미검증|
 |7.1 분석|IN_PROGRESS|깊이 32, 방문 2만, 검색마다 상위 16개 갱신. ZIP/JAR 중앙 디렉터리 최대 256개, UnityFS/UnityRaw 및 Unreal 표식, 엔진 단서와 확장자 탐지. 암호화 또는 엔진 번들 추출·수정 미지원. Crying Suns 실제 설치 구조 및 한국어 자산 미확인|
 |7.2 최적화|IN_PROGRESS|SessionPrefs 실행 설정과 제한된 prefix DLL 존재 여부 조회. 게임 ID가 유효할 때 FPS 제한 변경과 한 단계 복원. 드라이버별 실측, 프레임 시간·온도 비교 미검증|
-|7.3 한글 패치|IN_PROGRESS|properties, 단순 문자열 JSON, 따옴표 없는 2열 CSV, resources/string XML 부분집합. DDKO1 키·원문 해시, 토큰·태그 검증, 기존 검수·저장·복원 경로. 복합 구조와 게임별 폰트·인코딩 보장 없음|
+|7.3 한글 패치|IN_PROGRESS|properties, 문자열 객체 JSON(중첩 16단계), 한 줄 2열 CSV·TSV(인용 필드 지원), resources/string XML 부분집합. 대화에서 선택·초안 제작·중단 후 재개·변경 목록 확인 지원. DDKO1 키·원문 해시, 토큰·태그 검증, 기존 검수·저장·복원 경로. 복합 구조와 게임별 폰트·인코딩 보장 없음|
 |7.4 모드|IN_PROGRESS|단일 대상 INI/CFG/JSON 스칼라 초안, 원본 다이제스트 검증, 백업·복원. 같은 파일에 최대 32개 순차 적용, 의존 관계·우선순위 기록 및 역순 복구. 파일 간 의존성, Steam 창작마당과 세이브 연동 미완료|
 |8 모델|IN_PROGRESS|공유 Nanbeige Q6_K 유지. 강한 ETag와 정확한 Content-Range가 일치할 때 이어받기. 미지원 서버는 처음부터 받음. 실제 중단·복구·발열·게임 시작 시 RSS 회수 검증 필요. 기존 CPU 4스레드, mmap, Q8_0/Q5_1 KV, 4096/2048/1024, 출력 384, 180초, 50ms 확인. 6GB는 목표치|
 |9 C–E|BLOCKED|S23+ 및 개인키 접근 없음. 별도 기기 확인 전 stable 금지. 원본 데이터 삭제·다운그레이드·새 개인키 생성 금지|
@@ -70,3 +70,14 @@ Kotlin 경로는 app/src/main/java/com/droiddeck/launcher 아래, 테스트는 a
 - [QA 분기](https://github.com/jcy565/DroidDeck/tree/ai-device-signing-qa/tools/offline-ai/device-qa)에서 독립 Android 시험을 추가했다. [첫 실행](https://github.com/jcy565/DroidDeck/actions/runs/50246092691)은 sdkmanager 경로가 없어 실패했다. PATH를 수정한 [다음 실행](https://github.com/jcy565/DroidDeck/actions/runs/50246170009)은 AVD 위치 불일치로 실패했다. AVD 디렉터리를 명시하고 시작 오류 감지를 추가했다.
 - CI_VERIFIED · [Android 14 가상 기기](https://github.com/jcy565/DroidDeck/actions/runs/50247047001/job/154973080538) · 496d5a460d48930bb179c37b190dfd06ac063c7f. 테스트 전용 앱에서 일회용 PKCS12 키를 Android Keystore로 가져와 비공개 키 인코딩을 내보낼 수 없는지 검사했다. 동일 DeviceApk.java로 시험용 버전 2를 V2/V3 서명했다. adb install -r을 실행한 뒤 버전 1에서 저장한 파일과 Keystore 인증서 지문을 확인했다. 시험 앱은 실사용자 데이터나 개인 인증서를 포함하지 않는다. 설치 확인 UI와 실제 세이브는 별도 검증이 필요하다.
 - CI_VERIFIED · [공개 다운로드와 실제 APK 기기 서명](https://github.com/jcy565/DroidDeck/actions/runs/50247357548/job/154974081769) · 19dc7663c0f563150c0d508b3ef2dbbbc3d161e8. 러너의 Python 시험에서 공개 GitHub API의 동일 SHA 검사 4개와 빌드 정보, nightly.link로 받은 원본 ZIP 다이제스트 및 내부 APK 해시를 확인했다. 실물 Preview 25 APK를 Android 14 에뮬레이터로 보내 시험 앱 업데이트 후에도 유지된 시험 키로 재서명했다. REAL_APK_OK 후 Android SDK apksigner로 V2와 V3를 재검증했다. 이 APK는 설치 또는 배포하지 않았다. 앱의 Kotlin 네트워크 코드와 생체 인증 UI를 포함한 기기 전체 흐름은 미검증이다.
+
+## Preview 26 · 대화에서 한글 패치 제작
+
+- P2, P3.3, P5 · [0f1857c](https://github.com/jcy565/DroidDeck/commit/0f1857c30da2db6f97469625fe4dee7c3cbc0766)과 [7c82ee5](https://github.com/jcy565/DroidDeck/commit/7c82ee5537efa129c4c06d28a75e6a48750fbcca). files/{FolderUsage,GameAgent,GameAiPanel,GameCommandRouter,KoreanBuild,KoreanPatchDialog,LanguageTable}, KoreanBuildTest, tools/offline-ai/{version-code,chat_smoke.py}.
+- 기존에는 propose_translation이 편집창만 열었다. 이제 명시적인 한국어 제작 요청을 별도로 감지한다. 설치 폴더 내 최대 2만 경로에서 엔진 표식과 언어 파일을 탐색하고, 수집한 후보 최대 256개 중 64개를 파싱한다. 기존 한국어 후보가 있으면 먼저 안내한다. 모델에는 상위 12개 파일 이름과 항목 수를 제시한다. 유일한 호환 파일만 있으면 모델 선택 실패 시 그 사실을 표시하고 해당 파일로 진행한다. 여러 파일에서 선택이 불명확하면 직접 선택을 요청한다.
+- 로컬 용어집·기존 번역 재사용과 내장 추론을 조합한다. 한 번에 파일 하나, 최대 2,048항목. 3회 연속 실패하면 중단한다. 항목마다 프로젝트를 저장한다. 빈 항목, 한국어가 포함된 행과 문자 없는 행은 자동 초안에서 제외될 수 있다. 변경 내용을 다섯 개씩 보여 주고 사용자가 승인해야 게임 파일을 변경한다.
+- [첫 모델 검사](https://github.com/jcy565/DroidDeck/actions/runs/50248527115)와 [첫 통합 시험](https://github.com/jcy565/DroidDeck/actions/runs/50248694121)에서 모델의 올바른 JSON이 Markdown 코드 블록 안에 있어 거절됐다. 단일 json 코드 블록의 바깥 표시만 제거하고 기존 도구 및 ID 검증을 적용했다. 추가 문장, 복수 명령, 중복 키, 범위 밖 ID 및 다른 도구 거부 시험을 추가했다.
+- CI_VERIFIED · [실모델 통합 시험](https://github.com/jcy565/DroidDeck/actions/runs/50249231613/job/154980266311) · [시험 코드](https://github.com/jcy565/DroidDeck/tree/254cb082f66d1589801316d3e822d8bb159c781e). 7c82ee5와 동일한 KoreanBuild.kt 및 모델 검사 스크립트의 blob SHA를 대조했다. Linux 호스트에서 실제 고정 모델, 네이티브 추론, 앱 프롬프트와 Kotlin 파일 처리 코드를 연결했다. 시험 파일 1개를 모델이 선택해 Start game {name}을 게임 시작 {name}으로 번역하고 2개 용어를 재사용했다. 프로그램으로 승인 단계를 진행해 파일을 적용하고 원본 바이트 일치와 시험용 세이브 파일 불변을 확인했다. Gradle 캐시 중복 저장 경고가 있었고 시험은 통과했다.
+- BLOCKED · 실기기 UI와 실제 게임에서의 표시, 폰트 및 게임별 인코딩은 미검증이다. 압축·암호화된 엔진 번들 재작성, 이미지 문자 교체, 임의 JSON 배열 및 혼합 데이터는 지원하지 않는다. 이 결과로 stable을 승격하지 않는다.
+- CI_VERIFIED · [단위 테스트 ZIP](https://github.com/jcy565/DroidDeck/actions/runs/50250719308/artifacts/17206474709) SHA-256 `58ffe90384bcda6f118b00a0b03f2c5cf007e9f5cd7f9e6e40dd1a43169ddf0f` 확인 및 XML 집계. 6,401건 중 6,400건 통과. 실패 0, 오류 0, Windows 전용 RockstarTest 1건 제외. 신규 KoreanBuildTest 5건 모두 통과.
+- CI_VERIFIED · [실모델](https://github.com/jcy565/DroidDeck/actions/runs/50250722866/job/154985163001) 호스트 인사 20.6초, 읽기 도구 선택 24.3초, 한글 패치 도구 선택 26.7초. 최대 RSS 4,126,236,672 bytes. [ARM64](https://github.com/jcy565/DroidDeck/actions/runs/50250719475), [빌드](https://github.com/jcy565/DroidDeck/actions/runs/50250719461/job/154987703245) 통과. DEVICE_APK_SIGN_PASS와 DEVICE_APK_TAMPER_REJECTED 확인. ZIP, APK 해시 및 CRC, 커밋, 코드 26, 패키지, 공개 핀, ARM64 라이브러리, 서명 도구 일치 확인. [릴리스 정보](RELEASE_NOTES.md).

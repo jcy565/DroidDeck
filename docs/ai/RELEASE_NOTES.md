@@ -1,14 +1,22 @@
-# DroidDeck AI 0.8.0085 · Preview 25
+# DroidDeck AI 0.8.0085 · Preview 26
 
 ## 배포 범위
 
-패키지 `com.droiddeck.launcher.ai` · 기존 설치 기준 22 · 예약 버전 25. 공식판과 별도 설치된다. CI APK는 AOSP 테스트키로 서명한 재서명 대기본이다. 개인 서명 APK, 개인 서명 SHA-256, 공개 카탈로그 및 실기기 합격 기록은 아직 없다.
+패키지 `com.droiddeck.launcher.ai` · 기존 설치 기준 22 · 예약 버전 26. 공식판과 별도 설치된다. CI APK는 AOSP 테스트키로 서명한 재서명 대기본이다. 개인 서명 APK, 개인 서명 SHA-256, 공개 카탈로그 및 실기기 합격 기록은 아직 없다.
 
 기존 인증서 SHA-256은 `cd12fbd645159467eb73cac63fee66fcca082cd5c0d2134f6a551bf01888d52a`이다. 앱은 이 인증서의 서명만 신뢰한다. 개인키를 서버에 올리거나 키를 교체하지 않는다. 앱과 모델의 카탈로그는 분리되어 있다.
 
-## 이번 변경
+## 한글 패치 만들기
 
-Android 11 이상에서 기존 개인키를 한 번 등록하면 다음 Preview부터 앱 안에서 다운로드, 서명 및 설치 요청을 진행할 수 있다. 이 기능이 없는 이전 설치본은 먼저 아래 절차로 업데이트한다. CI ZIP의 APK를 바로 설치하지 않는다.
+1. 설치한 게임 상세 화면에서 AI 탭을 열고 내장 모델을 설치·검증한 뒤 “이 게임 한글 패치 만들어줘”라고 입력한다. 게임 실행 중에는 제작하지 않는다.
+2. 엔진 단서와 언어 표를 확인한다. 모델이 원문을 고르면 초안을 만들기 시작한다. 한국어 파일이 있거나 선택이 불분명하면 목록에서 원문을 골라 **제작·이어하기**를 누른다. 제작은 파일별로 진행된다. 중단해도 저장한 초안은 남는다.
+3. **설치 미리보기**에서 원문과 변경 내용을 확인하고 잘못된 번역은 고친다. **백업 후 설치**를 누른 뒤 게임에서 실제 표시를 확인한다. 문제가 있으면 게임을 종료하고 같은 파일의 **검토·복원 → 패치 제거 · 원본 복원**을 사용한다. 적용 후 파일이 외부에서 바뀌면 복원이 차단된다.
+
+지원 범위는 UTF-8의 일부 properties, 중첩 문자열 JSON, 한 줄 2열 CSV·TSV, 단순 XML 언어 표다. 파일명이 언어 자료로 식별돼야 자동 탐색한다. 엔진 표식은 형식 추정을 돕는다. 번들 내부 재패킹과 이미지 한글화는 지원하지 않는다. [실제 모델과 시험 파일을 연결한 검증](https://github.com/jcy565/DroidDeck/actions/runs/50249231613)에서 파일 적용과 원복을 확인했다. 실제 게임 표시와 S23+는 미검증이다.
+
+## 업데이트 경로
+
+Preview 25에서 개인키 등록을 마쳤다면 앱의 **설정 → 업데이트 → Preview 확인**을 사용한다. 처음 설치하거나 기존 설치본에 기기 서명 기능이 없으면 아래 Termux 절차로 한 번 업데이트한다. CI ZIP의 APK를 바로 설치하지 않는다.
 
 ## 처음 한 번 덮어쓰기
 
@@ -21,7 +29,7 @@ Android 11 이상에서 기존 개인키를 한 번 등록하면 다음 Preview�
 
 ## 기기에 한 번 등록
 
-1. 게임을 완전히 종료하고 화면 잠금이 설정돼 있는지 확인한다. 개인 서명한 Preview 25의 **설정 → 업데이트 → 이 기기에서 업데이트 서명 → 기존 개인키 등록**을 누른다.
+1. 게임을 완전히 종료하고 화면 잠금이 설정돼 있는지 확인한다. 개인 서명한 Preview 26의 **설정 → 업데이트 → 이 기기에서 업데이트 서명 → 기존 개인키 등록**을 누른다.
 2. Android 파일 선택기에서 Termux 홈의 `DroidDeck-AI-release.p12`를 선택한다. 공유 Download, 클라우드, GitHub 또는 채팅에 키를 복사하지 않는다. 로컬 파일 제공자가 보이지 않으면 등록을 취소하고 기존 Termux 방식으로 유지한다.
 3. 등록 창에서 기존 P12 암호를 입력한다. 앱은 원본 파일과 암호를 영구 저장하지 않는다. Android Keystore의 앱 전용 서명키를 사용한다. 화면 잠금 삭제나 기기 교체에 대비해 Termux 원본을 안전하게 보관한다. **기기 등록 해제**는 앱 등록만 삭제한다.
 
@@ -52,12 +60,12 @@ Android 11 이상에서 기존 개인키를 한 번 등록하면 다음 Preview�
 
 ## 검증된 서명 대기 빌드
 
-- [AI 코드 78ab6464f2f198e4635b1629901d863654af3fa3](https://github.com/jcy565/DroidDeck/commit/78ab6464f2f198e4635b1629901d863654af3fa3), 공식 기반 e922a4ad2d1b83b38f9a2c8c64b88ba2974ae474, 공식 태그 0.8.0085
-- [빌드 50034990736](https://github.com/jcy565/DroidDeck/actions/runs/50034990736) · [APK ZIP 17106303770](https://github.com/jcy565/DroidDeck/actions/runs/50034990736/artifacts/17106303770) · [팩 17106184049](https://github.com/jcy565/DroidDeck/actions/runs/50034990736/artifacts/17106184049)
-- ZIP 117,725,708 bytes · SHA-256 `c57a64d46694086b07fb0c27aadee66eae14ab7bc5daac420c466ef0d038b0aa`
-- 재서명 전 APK 117,718,116 bytes · SHA-256 `6cbe856b818cc0a55f15a8031b585c6d384008fa164fc469bce27ec499d44b2a`
+- [AI 코드 7c82ee5537efa129c4c06d28a75e6a48750fbcca](https://github.com/jcy565/DroidDeck/commit/7c82ee5537efa129c4c06d28a75e6a48750fbcca), 공식 기반 e922a4ad2d1b83b38f9a2c8c64b88ba2974ae474, 공식 태그 0.8.0085
+- [빌드 50250719461](https://github.com/jcy565/DroidDeck/actions/runs/50250719461) · [APK ZIP 17205728978](https://github.com/jcy565/DroidDeck/actions/runs/50250719461/artifacts/17205728978) · [팩 17206033319](https://github.com/jcy565/DroidDeck/actions/runs/50250719461/artifacts/17206033319)
+- ZIP 117,750,284 bytes · SHA-256 `9095fe9dc1c04f508bf8afc9b3b3592fae1d5bbe06b1351c1114d99d864e3ee0`
+- 재서명 전 APK 117,742,692 bytes · SHA-256 `282ff5e87adcfae65fb54dbd381c2bb01c9be4cff16a80643f4e6431db0d37e5`
 - CI 테스트 인증서 SHA-256 `a40da80a59d170caa950cf15c18c454d47a39b26989d8b640ecd745ba71bf5dc`. 개인 서명 후 결과는 signed.sha256에서 확인한다.
-- [세부 시험 결과와 미검증 범위](IMPLEMENTATION_STATUS.md). CI 네 검사 통과. 단위 6,395건 통과, Windows 전용 1건 제외. CI 일회용 키 재서명과 변조 거부 통과. [Android 14 에뮬레이터 시험](https://github.com/jcy565/DroidDeck/actions/runs/50247357548)에서 실제 APK 재서명과 시험 앱의 데이터·키 보존 확인. 실제 게임 및 기기 업데이트는 미검증이다. S23+ 성능은 미측정이다.
+- [세부 시험 결과와 미검증 범위](IMPLEMENTATION_STATUS.md). CI 네 검사 통과. 단위 6,400건 통과, Windows 전용 1건 제외. CI 일회용 키 재서명과 변조 거부 통과. [Preview 25 Android 14 에뮬레이터 시험](https://github.com/jcy565/DroidDeck/actions/runs/50247357548)에서 실제 APK 재서명과 시험 앱의 데이터·키 보존 확인. 실제 게임 및 기기 업데이트는 미검증이다. S23+ 성능은 미측정이다.
 
 ## 최초 도구 받기
 
@@ -69,7 +77,7 @@ Android 11 이상에서 기존 개인키를 한 번 등록하면 다음 Preview�
   cd "$HOME"
   tmp=$(mktemp "$HOME/.dd-updater.XXXXXX")
   trap 'rm -f "$tmp"' EXIT
-  gh api 'repos/jcy565/DroidDeck/contents/tools/offline-ai/update-termux.sh?ref=78ab6464f2f198e4635b1629901d863654af3fa3' --jq .content | base64 -d > "$tmp"
+  gh api 'repos/jcy565/DroidDeck/contents/tools/offline-ai/update-termux.sh?ref=7c82ee5537efa129c4c06d28a75e6a48750fbcca' --jq .content | base64 -d > "$tmp"
   printf '%s  %s\n' fc6d38b2c9722c82d6bfadde10e09b59da88a2c628884be7832790bb893b23c9 "$tmp" | sha256sum -c -
   mv "$tmp" "$HOME/update-termux.sh"
   bash "$HOME/update-termux.sh"
