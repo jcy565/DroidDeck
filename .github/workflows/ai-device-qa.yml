@@ -1,0 +1,37 @@
+name: Android device signing regression
+on:
+  push:
+    branches: [ai-device-signing-qa]
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  emulator:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 22
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+          sparse-checkout: |
+            app/src/main/java/com/droiddeck/launcher/update
+            tools/offline-ai
+            keystore
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+      - name: Prepare isolated test APKs
+        run: |
+          sdkmanager "platforms;android-34" "build-tools;34.0.0"
+          bash tools/offline-ai/device-qa/build.sh
+      - name: Boot disposable Android 14 emulator
+        run: |
+          set -eu
+          sudo chown "$(id -un)" /dev/kvm
+          sdkmanager "emulator" "system-images;android-34;default;x86_64"
+          echo no | avdmanager create avd --name deviceqa --package "system-images;android-34;default;x86_64"
+          "$ANDROID_HOME/emulator/emulator" @deviceqa -no-window -no-snapshot -no-audio -no-boot-anim -gpu swiftshader_indirect > /tmp/emu.log 2>&1 &
+          timeout 300 bash -c 'until [[ $(adb shell getprop sys.boot_completed 2>/dev/null | tr -d "\r") == 1 ]]; do sleep 3; done' || { tail -60 /tmp/emu.log; exit 1; }
+      - name: Import, sign, update and check continuity
+        run: bash tools/offline-ai/device-qa/test.sh
