@@ -43,13 +43,6 @@ internal fun GameAiPanel(title: String, root: File, sessionRunning: Boolean, ide
         if (history.size > 60) history.removeAt(0)
         store.append(role, body)
     }
-    LaunchedEffect(store, history.size, history.lastOrNull()) {
-        // A scan can append multiple results before LazyColumn attaches the new rows.
-        if (history.isNotEmpty()) {
-            withFrameNanos { }
-            if (history.isNotEmpty()) list.scrollToItem(history.lastIndex)
-        }
-    }
     var chatJob by remember(root) { mutableStateOf<Job?>(null) }
     var busy by remember(root) { mutableStateOf(false) }
     var scan by remember { mutableIntStateOf(1) }
@@ -209,6 +202,20 @@ internal fun GameAiPanel(title: String, root: File, sessionRunning: Boolean, ide
             }
         } catch (e: CancellationException) { throw e }
         catch (_: Exception) { message = "설치 폴더를 읽을 수 없습니다. 게임 설치 상태와 저장소 권한을 확인하세요." }
+    }
+    studio?.let { path ->
+        KoreanPatchDialog(root, path, onVerified = { applied ->
+            projects = projects.map { if (it.path == path) it.copy(applied = applied) else it }
+            record(if (applied) "적용 완료 $taskId" else "복원 완료 $taskId", "$path · 파일 대조 완료 · 게임 내 표시는 미확인")
+        }) { studio = null }
+        return
+    }
+    LaunchedEffect(store, history.size, history.lastOrNull()) {
+        // A scan can append multiple results before LazyColumn attaches the new rows.
+        if (history.isNotEmpty()) {
+            withFrameNanos { }
+            if (history.isNotEmpty()) list.scrollToItem(history.lastIndex)
+        }
     }
     CompositionLocalProvider(LocalContentColor provides MaterialTheme.colorScheme.onSurface) {
     Column {
@@ -511,12 +518,6 @@ internal fun GameAiPanel(title: String, root: File, sessionRunning: Boolean, ide
             else java.util.UUID.randomUUID().toString().take(8)
         record(if (restored) "복원 완료 ${id.orEmpty()}" else "리소스 적용 $id","$folder\n$message")
     }) { resources=null; undoTarget=null } }
-    studio?.let { path ->
-        KoreanPatchDialog(root, path, onVerified = { applied ->
-            projects = projects.map { if (it.path == path) it.copy(applied = applied) else it }
-            record(if (applied) "적용 완료 $taskId" else "복원 완료 $taskId", "$path · 파일 대조 완료 · 게임 내 표시는 미확인")
-        }) { studio = null }
-    }
     modStudio?.let { ModStudioDialog(root, it, initialRequest = prefill) { modStudio = null } }
 }
 
