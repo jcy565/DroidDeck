@@ -199,4 +199,30 @@ class KoreanBuildTest {
         }
         assertTrue(runCatching { LanguageTable.parse("settings.ini","play=Play") }.isFailure)
     }
+
+    @Test fun badIniDraftDoesNotBlockGoodLinesOrGetInstalled() = fixture { root,work ->
+        val path = "locales/en.ini"
+        val original = "[Menu]\na=Open door\nb=Find {n}\nc=Visit town\n"
+        File(root,path).apply { parentFile!!.mkdirs(); writeText(original) }
+        val projectFile = KoreanBuild.projectFile(work,root,path)
+        val legacy = KoreanProperties.Project(path,mapOf(
+            "Menu.a" to KoreanProperties.Translation(KoreanProperties.digest("Open door"),"문 열기 ; 메모")
+        ))
+        KoreanProperties.save(projectFile,legacy)
+        val entries = LanguageTable.parse(path,original)
+        assertEquals(listOf(0),KoreanDrafts.review(entries,legacy).invalid)
+        assertTrue(KoreanDrafts.review(entries,legacy).ready.isEmpty())
+        val result = KoreanBuild.draft(root,work,path,{},{}) {
+            when(it) {
+                "Open door" -> "문 열기"
+                "Find {n}" -> "{n} 찾기 #메모"
+                "Visit town" -> "마을 방문"
+                else -> error("Unexpected text")
+            }
+        }
+        assertEquals(2,result.ready)
+        assertEquals(1,result.failed)
+        val project = projectFile.inputStream().use { KoreanProperties.decode(it,path) }
+        assertEquals("[Menu]\na=문 열기\nb=Find {n}\nc=마을 방문\n",LanguageTable.render(original,project))
+    }
 }
