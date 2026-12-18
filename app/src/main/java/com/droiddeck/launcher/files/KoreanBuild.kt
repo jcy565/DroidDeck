@@ -89,8 +89,7 @@ internal object KoreanBuild {
         var added = 0
         var reused = 0
         val empty = KoreanProperties.Project(path,emptyMap())
-        val ext = path.substringAfterLast('.').lowercase()
-        for (pos in review.untranslated + review.changed) {
+        for (pos in review.untranslated + review.changed + review.invalid) {
             check()
             val item = entries[pos]
             if (item.source.any { it in '가'..'힣' } || item.source.none { it.isLetter() }) continue
@@ -99,10 +98,8 @@ internal object KoreanBuild {
             trace("$path · 초안 ${review.ready.size + added} / ${entries.size} · ${item.key}")
             val value = try {
                 val v = hint ?: KoreanAiTranslator.translate(item.source,{ translate(item.source) }).text
-                KoreanProperties.validate(item.source,v)
+                LanguageTable.validateReplacement(path,item.source,v)
                 require(v.any { it in '가'..'힣' })
-                if (ext == "xml") require(v.none { it in "<>&" })
-                if (ext in setOf("csv","tsv")) require(v.first() !in "=+-@")
                 v
             } catch (e: CancellationException) { throw e }
             catch (_: Exception) {
@@ -123,7 +120,7 @@ internal object KoreanBuild {
             added++
         }
         check()
-        if (added > 0) LanguageTable.render(text,project)
+        if (added > 0) LanguageTable.render(text,project.copy(rows = KoreanDrafts.review(entries,project).ready))
         return Summary(path,entries.size,review.ready.size+added,added,failed,reused)
     }
 }
