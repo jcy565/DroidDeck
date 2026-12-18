@@ -3,13 +3,20 @@ import argparse
 import hashlib
 import json
 import re
+import shutil
+import subprocess
+from tempfile import TemporaryDirectory
 from pathlib import Path
 from zipfile import ZipFile
+
+from check_apk import check as check_engine
 
 
 PACKAGE = "com.droiddeck.launcher.ai"
 APK = "app-release.apk"
 ROOT = Path(__file__).resolve().parent
+# Public Android test certificate, not the personal Android update certificate.
+CI_CERT = "a40da80a59d170caa950cf15c18c454d47a39b26989d8b640ecd745ba71bf5dc"
 
 
 def unique_json(pairs):
@@ -74,6 +81,37 @@ def verify_contents(archive, expected_commit, expected_run, pin, installed_code)
     return info
 
 
+def verify_android(bundle, info, build_tools):
+    """Read the actual package, ARM64 engine and CI signature without installing or signing."""
+    build_tools = build_tools.resolve()
+    aapt, signer = build_tools / "aapt", build_tools / "apksigner"
+    if not aapt.is_file() or not signer.is_file():
+        raise ValueError("Build tools directory must contain aapt and apksigner")
+    with TemporaryDirectory(prefix="droiddeck-audit-") as work:
+        apk = Path(work) / APK
+        with ZipFile(bundle) as archive:
+            if archive.namelist().count(APK) != 1 or not 0 < archive.getinfo(APK).file_size <= 1024**3:
+                raise ValueError("Missing, duplicate or invalid-size APK")
+            with archive.open(APK) as src, apk.open("xb") as dst:
+                shutil.copyfileobj(src, dst)
+        with apk.open("rb") as stream:
+            if hashlib.file_digest(stream, "sha256").hexdigest() != info["sha256"]:
+                raise ValueError("APK changed after bundle verification")
+        check_engine(apk)
+        badging = subprocess.check_output([str(aapt), "dump", "badging", str(apk)], text=True, timeout=60)
+        packages = re.findall(r"(?m)^package: name='([^']+)' versionCode='([0-9]+)'(?: |$)", badging)
+        if packages != [(PACKAGE, str(info["versionCode"]))]:
+            raise ValueError("Actual Android package or version code differs from build-info")
+        # Reuse the manifest conflict checks and fail-closed signature parser used by the updater.
+        sign_script = ROOT / "sign-termux.sh"
+        subprocess.run(["bash", str(sign_script), "--check", str(apk), str(aapt)], check=True, timeout=60)
+        report = subprocess.check_output(
+            [str(signer), "verify", "--verbose", "--print-certs", str(apk)], text=True, timeout=60,
+        )
+        subprocess.run(["bash", str(sign_script), "--report", CI_CERT], input=report,
+                       text=True, check=True, timeout=10)
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("bundle", type=Path)
@@ -81,11 +119,16 @@ def main():
     parser.add_argument("--run", required=True)
     parser.add_argument("--artifact-sha256", required=True, help="Digest from the GitHub Actions artifact record")
     parser.add_argument("--installed-code", type=int)
+    parser.add_argument("--android-build-tools", type=Path, help="Also independently check the actual Android package and CI certificate")
     args = parser.parse_args()
     pin = (ROOT / "ai-build-signer.txt").read_text().strip()
     info = verify(args.bundle, args.commit, args.run, pin, args.installed_code, args.artifact_sha256)
     print(f"Verified CI candidate {info['commit']} · versionCode {info['versionCode']}")
-    print("APK signature and on-device update are separate checks.")
+    if args.android_build_tools is not None:
+        verify_android(args.bundle, info, args.android_build_tools)
+        print("APK Android package, ARM64 engine and public CI certificate verified. Device update not tested.")
+    else:
+        print("APK signature and on-device update are separate checks.")
 
 
 if __name__ == "__main__":
