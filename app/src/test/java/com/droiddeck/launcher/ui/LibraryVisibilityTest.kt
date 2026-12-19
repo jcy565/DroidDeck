@@ -27,6 +27,7 @@ import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
+import androidx.compose.ui.test.performScrollTo
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performKeyInput
 import androidx.compose.ui.test.pressKey
@@ -313,6 +314,7 @@ class LibraryVisibilityTest {
     @Test
     @Config(qualifiers = "w420dp-h860dp-port")
     fun installedGameDetailsOpenAiTabWithoutLoadingAModel() {
+        ctx.getSharedPreferences("ai_model_ui", 0).edit().putBoolean("automatic", false).commit()
         val directory = kotlin.io.path.createTempDirectory(ctx.cacheDir.toPath(), "ai-entry").toFile()
         val source = directory.resolve("strings.properties").apply { writeText("start=Start game\n") }
         val save = directory.resolve("slot1.sav").apply { writeText("unchanged") }
@@ -335,6 +337,23 @@ class LibraryVisibilityTest {
             compose.onNodeWithTag("tab-1").assertIsDisplayed().performClick()
             compose.onNodeWithTag("game-tab-ai").assertExists()
             compose.onNodeWithText("한패 만들기").assertExists()
+            compose.onNodeWithText("게임 최적화").assertExists()
+            compose.onNodeWithText("AI에게 원하는 작업을 말하세요").assertExists()
+            compose.onNodeWithText("복사").assertDoesNotExist()
+            compose.onNodeWithText("AI 모델 관리").assertDoesNotExist()
+            compose.onNodeWithText("AI 설정").performScrollTo().performClick()
+            compose.onNodeWithText("AI 모델 관리").assertExists()
+            compose.runOnIdle {
+                val dialog = org.robolectric.shadows.ShadowDialog.getLatestDialog() as androidx.activity.ComponentDialog
+                dialog.onBackPressedDispatcher.onBackPressed()
+            }
+            compose.onNodeWithText("AI 모델 관리").assertDoesNotExist()
+            compose.onNodeWithText("한패 만들기").performScrollTo().performClick()
+            compose.waitUntil(10_000) {
+                compose.onAllNodesWithText("현재 버전에 맞는 번역 0 / 1 · 현재 1번째").fetchSemanticsNodes().isNotEmpty()
+            }
+            compose.onNodeWithText("한글 패치 제작").assertExists()
+            compose.onNodeWithText("백업 후 설치").assertDoesNotExist()
             compose.waitForIdle()
             assertEquals("start=Start game\n", source.readText())
             assertEquals("unchanged", save.readText())

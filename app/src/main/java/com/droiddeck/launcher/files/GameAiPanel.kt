@@ -1,7 +1,6 @@
 package com.droiddeck.launcher.files
 
-import androidx.compose.foundation.background
-import androidx.compose.foundation.border
+import com.droiddeck.launcher.ui.tabPanel
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.ui.Modifier
@@ -295,10 +294,7 @@ internal fun GameAiPanel(title: String, root: File, sessionRunning: Boolean, ide
         }
     }
     CompositionLocalProvider(LocalContentColor provides MaterialTheme.colorScheme.onSurface) {
-    val shape = androidx.compose.foundation.shape.RoundedCornerShape(20.dp)
-    val frame = if (general) Modifier else Modifier.fillMaxWidth()
-        .background(MaterialTheme.colorScheme.surface, shape)
-        .border(1.dp, MaterialTheme.colorScheme.outlineVariant, shape).padding(16.dp)
+    val frame = if (general) Modifier else Modifier.fillMaxWidth().tabPanel()
     Column(frame, verticalArrangement = Arrangement.spacedBy(8.dp)) {
         if (general) Text(title, style = MaterialTheme.typography.titleMedium)
         else Row(Modifier.fillMaxWidth(), verticalAlignment = androidx.compose.ui.Alignment.CenterVertically) {
@@ -340,6 +336,7 @@ internal fun GameAiPanel(title: String, root: File, sessionRunning: Boolean, ide
                 optimize = false
             }
             AlertDialog(
+            containerColor = MaterialTheme.colorScheme.surface,
                 onDismissRequest = { optimize = false },
                 title = { Text("FPS 설정") },
                 text = {
@@ -395,7 +392,8 @@ internal fun GameAiPanel(title: String, root: File, sessionRunning: Boolean, ide
             Text("이 게임에 대해 무엇이든 물어보세요.", color = MaterialTheme.colorScheme.onSurfaceVariant)
         }
         items(conversation) { (role, body) ->
-            Surface(color = if (role == "나") MaterialTheme.colorScheme.secondaryContainer else MaterialTheme.colorScheme.surfaceVariant,
+            Surface(color = if (role == "나") MaterialTheme.colorScheme.surfaceVariant else MaterialTheme.colorScheme.surface,
+                contentColor = MaterialTheme.colorScheme.onSurface,
                 shape = MaterialTheme.shapes.medium, modifier = Modifier.fillMaxWidth()) {
                 Column(Modifier.padding(12.dp)) {
                     Text(role, style = MaterialTheme.typography.labelMedium)
@@ -530,7 +528,7 @@ internal fun GameAiPanel(title: String, root: File, sessionRunning: Boolean, ide
         }
         if (busy) {
             LinearProgressIndicator(Modifier.fillMaxWidth())
-            Text(progress)
+            Text(if (!general && !progress.startsWith("오프라인 초안") && progress.contains("/")) "작업 중…" else progress)
             if (chatJob?.isActive == true) TextButton(onClick = {
                 chatJob?.cancel()
                 OfflineAi.cancelForGame()
@@ -544,6 +542,7 @@ internal fun GameAiPanel(title: String, root: File, sessionRunning: Boolean, ide
             })
         }
         if (!busy && !sessionRunning && projects.isNotEmpty()) AlertDialog(
+            containerColor = MaterialTheme.colorScheme.surface,
             onDismissRequest = { projects = emptyList() },
             title = { Text("한글 패치 검토") },
             text = { Column(Modifier.verticalScroll(rememberScrollState())) {
@@ -698,6 +697,7 @@ internal fun GameAiPanel(title: String, root: File, sessionRunning: Boolean, ide
         }
         if (showAdvanced && general) settingsContent()
         else if (showAdvanced) AlertDialog(
+            containerColor = MaterialTheme.colorScheme.surface,
             onDismissRequest = { showAdvanced = false },
             title = { Text("AI 설정") },
             text = {
