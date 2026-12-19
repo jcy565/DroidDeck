@@ -1,0 +1,179 @@
+{
+  "model_sha256": "5d89fb9600b8ffa82a5291f13b5f1f7f6a3ff38d1c6158668621fbbff4bfca1c",
+  "runner_sha256": "583158cd7ef2a0de5fb03d91f6b72000be1ab28fd76aef85809fefe2159b8a10",
+  "prompts_only": false,
+  "cases": [
+    {
+      "key": "Dock.route",
+      "source": "Destination: Glass Harbor",
+      "reference": "목적지: 유리항",
+      "results": [
+        {
+          "variant": "base",
+          "status": "ok",
+          "returncode": 0,
+          "prompt_sha256": "7d615287a07cd76aad2e454905668b2ee7a4ae897a422a5211c7af829f8df62f",
+          "elapsed_ms": 5642,
+          "peak_rss": 4113969152,
+          "raw": "**번역 라인:**",
+          "raw_sha256": "ca75a8808b77804692853f65faf41e28a000887dc56d38eb73c889bfd9153f1e",
+          "indicators": {
+            "tokens_in_exact_order": true,
+            "one_nonempty_line": true,
+            "hangul": true,
+            "escalated": false,
+            "contains_markdown_bold": true
+          },
+          "diagnostic": []
+        },
+        {
+          "variant": "context",
+          "status": "ok",
+          "returncode": 0,
+          "prompt_sha256": "2556abe98ba45dbeb11b67926dd67f51a3047330474b0c1390b5779594a45973",
+          "elapsed_ms": 7653,
+          "peak_rss": 4117360640,
+          "raw": "**Destination:** 글래스 하버 (Glass Harbor)",
+          "raw_sha256": "a8cdc5115a633057d4d140c53423a075461c0bb022b93fbc82eb22211d655d33",
+          "indicators": {
+            "tokens_in_exact_order": true,
+            "one_nonempty_line": true,
+            "hangul": true,
+            "escalated": false,
+            "contains_markdown_bold": true
+          },
+          "diagnostic": []
+        }
+      ]
+    },
+    {
+      "key": "Port.retry",
+      "source": "Sail again (R)",
+      "reference": "다시 출항하기 (R)",
+      "results": [
+        {
+          "variant": "context",
+          "status": "ok",
+          "returncode": 0,
+          "prompt_sha256": "7f1d4ced44a908988b326b9a1bdefc8af01f2182b76e86bf4b922e000ee210a6",
+          "elapsed_ms": 6805,
+          "peak_rss": 4117606400,
+          "raw": "다시 불어라 (R)",
+          "raw_sha256": "01126f29d67bdf20e528ba62ba02ccf8c85c4931db979360c2edf17c0f7079e9",
+          "indicators": {
+            "tokens_in_exact_order": true,
+            "one_nonempty_line": true,
+            "hangul": true,
+            "escalated": false,
+            "contains_markdown_bold": false
+          },
+          "diagnostic": []
+        },
+        {
+          "variant": "base",
+          "status": "ok",
+          "returncode": 0,
+          "prompt_sha256": "08d69b183e107b8a925162ff12d5333e77ad4545fbc9f78a8519585efa3d24bd",
+          "elapsed_ms": 5593,
+          "peak_rss": 4114309120,
+          "raw": "다시 불어라 (R)",
+          "raw_sha256": "01126f29d67bdf20e528ba62ba02ccf8c85c4931db979360c2edf17c0f7079e9",
+          "indicators": {
+            "tokens_in_exact_order": true,
+            "one_nonempty_line": true,
+            "hangul": true,
+            "escalated": false,
+            "contains_markdown_bold": false
+          },
+          "diagnostic": []
+        }
+      ]
+    },
+    {
+      "key": "Deck.count",
+      "source": "Lamps lit: {lit}/{total}",
+      "reference": "켜진 등불: {lit}/{total}",
+      "results": [
+        {
+          "variant": "base",
+          "status": "ok",
+          "returncode": 0,
+          "prompt_sha256": "3d77fd8756c45f0a977ddd650ae76780cd725d62dfed69c2064279fd2bd06b51",
+          "elapsed_ms": 6456,
+          "peak_rss": 4114767872,
+          "raw": "점등된 조명: {lit}/{total}",
+          "raw_sha256": "7570faa94401bb5315f060d6bafee2ba5f13264da4ab6ec6486d9626bcfcb303",
+          "indicators": {
+            "tokens_in_exact_order": true,
+            "one_nonempty_line": true,
+            "hangul": true,
+            "escalated": false,
+            "contains_markdown_bold": false
+          },
+          "diagnostic": []
+        },
+        {
+          "variant": "context",
+          "status": "ok",
+          "returncode": 0,
+          "prompt_sha256": "a1e853253ac9fd2654d51c2224332eb7c36e2e6babf88198d046ba3b132cf703",
+          "elapsed_ms": 7295,
+          "peak_rss": 4117962752,
+          "raw": "점등된 조명: {lit}/{total}",
+          "raw_sha256": "7570faa94401bb5315f060d6bafee2ba5f13264da4ab6ec6486d9626bcfcb303",
+          "indicators": {
+            "tokens_in_exact_order": true,
+            "one_nonempty_line": true,
+            "hangul": true,
+            "escalated": false,
+            "contains_markdown_bold": false
+          },
+          "diagnostic": []
+        }
+      ]
+    },
+    {
+      "key": "Menu.save_slots",
+      "source": "Save slots in use: {used}/{total}",
+      "reference": "사용 중인 저장 슬롯: {used}/{total}",
+      "results": [
+        {
+          "variant": "context",
+          "status": "ok",
+          "returncode": 0,
+          "prompt_sha256": "1803666fc1d5723c3979361c5b58de37dd12c853e253b177bbaaa20de2e3eb15",
+          "elapsed_ms": 8456,
+          "peak_rss": 4118540288,
+          "raw": "사용 중인 슬롯: {used}/{total}",
+          "raw_sha256": "07af88c43543a1ca26a3b5621ae894a8b69a6acbf90e53e8ba57d331c12a9510",
+          "indicators": {
+            "tokens_in_exact_order": true,
+            "one_nonempty_line": true,
+            "hangul": true,
+            "escalated": false,
+            "contains_markdown_bold": false
+          },
+          "diagnostic": []
+        },
+        {
+          "variant": "base",
+          "status": "ok",
+          "returncode": 0,
+          "prompt_sha256": "ae14adf5afbd0fb847de0451b56bdad8aebb922e3731aa760e8195a7cc39bc16",
+          "elapsed_ms": 8157,
+          "peak_rss": 4115034112,
+          "raw": "사용 중인 슬롯 수: {used}/{total}",
+          "raw_sha256": "55f393d8446ab42a5c8324041c8ce0356086aeffa4ceca607978c6a124333fe3",
+          "indicators": {
+            "tokens_in_exact_order": true,
+            "one_nonempty_line": true,
+            "hangul": true,
+            "escalated": false,
+            "contains_markdown_bold": false
+          },
+          "diagnostic": []
+        }
+      ]
+    }
+  ]
+}
