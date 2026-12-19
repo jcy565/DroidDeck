@@ -176,4 +176,21 @@ class KoreanDraftsTest {
         assertEquals("게임 시작", memory.suggest("Start game"))
         assertNull(KoreanDrafts.Memory(empty.path).suggest(source))
     }
+
+    @Test fun referenceFillsMissingKeysWithoutOverwritingOrBreakingVariables() {
+        val path = "Demo/localizedText_en.json"
+        val reference = "Demo/localizedText_ko.json"
+        val original = """{"items":[{"key":"mine","value":"Talk"},{"key":"match","value":"Find {ref}"},{"key":"bad","value":"Count {count}"},{"key":"absent","value":"No match"}]}"""
+        val korean = """{"items":[{"key":"mine","value":"공식 대화"},{"key":"match","value":"{ref} 찾기"},{"key":"bad","value":"개수 세기"},{"key":"extra","value":"별도 항목"}]}"""
+        val saved = KoreanProperties.Translation(KoreanProperties.digest("Talk"), "직접 고친 번역")
+        val p = KoreanProperties.Project(path, mapOf("mine" to saved))
+        val next = KoreanDrafts.fillReference(original,p,reference,korean)
+        assertEquals(setOf("mine","match"), next.rows.keys)
+        assertEquals(saved, next.rows["mine"])
+        assertEquals("{ref} 찾기", next.rows.getValue("match").value)
+        assertEquals(next, KoreanDrafts.fillReference(original,next,reference,korean))
+        assertTrue(runCatching { KoreanDrafts.fillReference(original,p,"Other/localizedText_ko.json",korean) }.isFailure)
+        assertNull(LanguageTable.koreanCompanion("Demo/localizedText_ko.json"))
+        assertNull(LanguageTable.koreanCompanion("../localizedText_en.json"))
+    }
 }

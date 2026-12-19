@@ -31,6 +31,8 @@ internal fun KoreanPatchDialog(root: File, path: String, localKorean: (String) -
     var useFree by remember { mutableStateOf(false) }
     val projectFile = remember(root, path) { KoreanBuild.projectFile(ctx.filesDir,root,path) }
     val backups = File(ctx.filesDir, "game-patch-backups")
+    val referencePath = remember(path) { LanguageTable.koreanCompanion(path) }
+    var hasReference by remember(root, path) { mutableStateOf(false) }
     var project by remember { mutableStateOf(KoreanProperties.Project(path, emptyMap())) }
     var entries by remember { mutableStateOf(emptyList<KoreanProperties.Entry>()) }
     var source by remember { mutableStateOf("") }
@@ -83,6 +85,11 @@ internal fun KoreanPatchDialog(root: File, path: String, localKorean: (String) -
         entries = LanguageTable.parse(path, text)
         source = text
         backup = withContext(Dispatchers.IO) { GamePatchStore.findMatchingBackup(root, path, backups) }
+        hasReference = withContext(Dispatchers.IO) {
+            referencePath?.let {
+                runCatching { GamePatchStore.source(root, it).isFile }.getOrDefault(false)
+            } ?: false
+        }
         if (entries.isNotEmpty()) resumeReview(0)
     }
     suspend fun checkPreviewSource(expected: String) {
@@ -269,6 +276,28 @@ internal fun KoreanPatchDialog(root: File, path: String, localKorean: (String) -
                     resumeReview(index)
                     message = "오프라인 초안 ${success}개 저장 · 실패 ${failed}개. 설치 전에 번역 품질을 확인하세요."
                 } }) { Text("용어집과 내장 AI로 미번역 항목 최대 10개 초안 제작") }
+                if (hasReference && referencePath != null) {
+                    Text("기존 한국어 파일은 읽기만 하고 그대로 둡니다.")
+                    TextButton(enabled = !busy && !dirty, onClick = { act {
+                        val expected = source
+                        checkPreviewSource(expected)
+                        val existing = project
+                        val next = withContext(Dispatchers.IO) {
+                            val korean = LocalGameAdvisor.decode(
+                                GamePatchStore.readTarget(GamePatchStore.source(root, referencePath))
+                            )
+                            KoreanDrafts.fillReference(expected, existing, referencePath, korean)
+                        }
+                        checkPreviewSource(expected)
+                        val count = next.rows.size - existing.rows.size
+                        if (count > 0) {
+                            persist(next)
+                            resumeReview(index)
+                        }
+                        message = if (count == 0) "새로 채울 수 있는 번역이 없습니다. 기존 번역은 유지했습니다."
+                            else "기존 한국어에서 빈 초안 ${count}개를 채웠습니다. 게임에는 아직 적용하지 않았습니다."
+                    } }) { Text("기존 한국어로 빈 초안 채우기") }
+                }
                 TextButton(enabled = !busy && !dirty, onClick = { import.launch(arrayOf("*/*")) }) { Text("패치 가져오기") }
                 TextButton(enabled = !busy && !dirty && completed > 0, onClick = { export.launch("translation.ddko") }) { Text("패치 내보내기") }
                 TextButton(enabled = !busy && !dirty && completed > 0, onClick = { act {
