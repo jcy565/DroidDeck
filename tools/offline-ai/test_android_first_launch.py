@@ -17,7 +17,7 @@ case "$*" in
   'shell getprop ro.build.version.sdk') echo 35 ;;
   'shell getprop ro.product.cpu.abilist') echo 'x86_64,arm64-v8a' ;;
   'shell pm list packages com.droiddeck.launcher.ai') echo 'package:com.example.other' ;;
-  'install '*) echo 'Success' ;;
+  'install '*) touch "$STATE.installed"; echo 'Success' ;;
   'shell cmd package resolve-activity '*) echo 'com.droiddeck.launcher.ai/.MainActivity' ;;
   'shell pidof system_server') echo 42 ;;
   'shell input keyevent 82'|'shell uiautomator dump '*) true ;;
@@ -25,6 +25,10 @@ case "$*" in
   'shell dumpsys -t 5 activity activities'|'shell dumpsys activity activities') echo 'topResumedActivity=com.droiddeck.launcher.ai/.FrontEndActivity' ;;
   'shell ps -A -o PID,NAME')
     printf 'PID NAME\n'
+    if [[ ! -e "$STATE.installed" ]]; then
+      if [[ "$MODE" == baseline ]]; then echo 'fixture guest unavailable before install' >&2; exit 1; fi
+      echo '42 system_server'; exit
+    fi
     if [[ "$MODE" == retry ]] && [[ ! -e "$STATE" ]]; then touch "$STATE"; echo 'fixture transport failure' >&2; exit 1; fi
     if [[ "$MODE" == wrong ]]; then echo '123 com.droiddeck.launcher.ai:offline_ai'; else echo '123 com.droiddeck.launcher.ai'; fi ;;
   'shell dumpsys window') echo 'mCurrentFocus=com.droiddeck.launcher.ai/.FrontEndActivity' ;;
@@ -57,6 +61,12 @@ class AndroidFirstLaunchTest(unittest.TestCase):
         result = self.run_smoke("ok")
         self.assertEqual(0, result.returncode, result.stderr)
         self.assertIn("DROIDDECK_FIRST_LAUNCH_SMOKE_PASSED", result.stdout)
+
+    def test_broken_baseline_stops_before_install(self):
+        result = self.run_smoke("baseline")
+        self.assertNotEqual(0, result.returncode)
+        self.assertIn("no APK was installed", result.stderr)
+        self.assertNotIn("Success", result.stdout)
 
     def test_worker_process_cannot_stand_in_for_main(self):
         result = self.run_smoke("wrong")

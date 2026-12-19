@@ -19,6 +19,18 @@ if a shell pm list packages "$pkg" | tr -d '\r' | grep -Fx "package:$pkg" >/dev/
   echo "APK already present; use a fresh emulator rather than replacing an installation" >&2
   exit 2
 fi
+# Establish that the same ADB shell and guest process enumeration work
+# before this APK runs. A failure here belongs to the test environment.
+echo "Stage: baseline guest process snapshot before APK installation"
+baseline="$(timeout 12 adb -s "$serial" shell ps -A -o PID,NAME)" || {
+  echo "ADB shell process snapshot failed before installation; no APK was installed" >&2
+  exit 1
+}
+awk '$1 ~ /^[0-9]+$/ && $2 == "system_server" { found = 1 }
+  END { if (!found) exit 1 }' <<<"$baseline" || {
+  echo "Android system_server was not observable before installation" >&2
+  exit 1
+}
 a install "$apk" | tr -d '\r' | grep -Fx Success
 component="$(a shell cmd package resolve-activity --brief -a android.intent.action.MAIN \
   -c android.intent.category.LAUNCHER "$pkg" | tr -d '\r' | grep -E "^$pkg/" | tail -1)"
@@ -26,21 +38,16 @@ component="$(a shell cmd package resolve-activity --brief -a android.intent.acti
 echo "Stage: confirm guest before launch"
 timeout 12 adb -s "$serial" shell pidof system_server
 evidence="$(mktemp -d)"
-adb -s "$serial" logcat -v brief -b crash -b main \
-  'AndroidRuntime:E' 'libc:F' 'ActivityManager:I' '*:S' > "$evidence/guest.log" 2>&1 &
-capture=$!
 checkpoint=launch
 finish() {
   local status=$?
-  kill "$capture" 2>/dev/null || true
   if (( status )); then
     echo "First-launch check stopped at stage: $checkpoint" >&2
     timeout 8 adb devices -l >&2 || true
-    tail -n 100 "$evidence/guest.log" >&2 || true
     # The guest may still be alive after a single ADB shell transport failure.
     timeout 10 adb -s "$serial" logcat -d -b crash -t 80 >&2 || true
   fi
-  rm -f "$evidence/guest.log" "$evidence/screen.png" "$evidence/processes" "$evidence/ps-error"
+  rm -f "$evidence/screen.png" "$evidence/processes" "$evidence/ps-error"
   rmdir "$evidence"
 }
 trap finish EXIT

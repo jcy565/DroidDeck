@@ -2,7 +2,7 @@ name: DroidDeck CI completion receipt
 
 on:
   push:
-    branches: [dot-ddko-json-launch-check]
+    branches: [dot-ddko-json-launch-control]
     paths:
       - '.github/workflows/dot-ci-android-smoke-relay.yml'
       - '.github/workflows/dot-first-android-launch.yml'
@@ -28,7 +28,7 @@ jobs:
       REPO: jcy565/DroidDeck
       PR_NUMBER: '4'
       ANCHOR_BASE: dot-apk-check-7170a8e
-      CI_BRANCH: dot-ddko-json-launch-check
+      CI_BRANCH: dot-ddko-json-launch-control
       CI_SHA: ${{ github.sha }}
     steps:
       - name: Post an authenticated receipt after both Android jobs finish

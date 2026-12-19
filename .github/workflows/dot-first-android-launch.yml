@@ -1,7 +1,7 @@
 name: Dot first Android launch
 on:
   push:
-    branches: [dot-ddko-json-launch-check]
+    branches: [dot-ddko-json-launch-control]
 
 permissions:
   actions: read
