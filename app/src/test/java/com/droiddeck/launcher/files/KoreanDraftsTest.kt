@@ -149,4 +149,31 @@ class KoreanDraftsTest {
         val reopened = KoreanProperties.decode(export.inputStream(), saved.path)
         assertEquals(setOf("start"), reopened.rows.keys)
     }
+
+    @Test fun warningRowsStayExportableButDoNotSeedSuggestions() {
+        val source = "Destination: Glass Harbor"
+        val row = KoreanProperties.Translation(KoreanProperties.digest(source), "**번역 라인:**")
+        val project = empty.copy(rows = mapOf("route" to row))
+        assertEquals(project.rows, KoreanDrafts.review(KoreanProperties.parse("route=$source"), project).ready)
+        assertNull(KoreanDrafts.suggest(source, project))
+        val english = "You found the hidden number!"
+        val note = KoreanProperties.Translation(KoreanProperties.digest(english), "찾았습니다 (Hidden number found!)")
+        assertNull(KoreanDrafts.suggest(english, empty.copy(rows = mapOf("win" to note))))
+        val fixed = row.copy(value = "목적지: 유리항")
+        assertEquals(fixed.value, KoreanDrafts.suggest(source, project.copy(rows = project.rows + ("other" to fixed))))
+    }
+
+    @Test fun contradictoryMemoryStaysAmbiguousAndKeepsPlaceholdersSafe() {
+        val source = "Open map {name}"
+        val memory = KoreanDrafts.Memory(empty.path)
+        memory.remember(source, "지도 열기")
+        assertNull(memory.suggest(source))
+        memory.remember(source, "{name} 지도 열기")
+        assertEquals("{name} 지도 열기", memory.suggest(source))
+        memory.remember(source, "{name} 지도를 펴기")
+        memory.remember(source, "{name} 지도 열기")
+        assertNull(memory.suggest(source))
+        assertEquals("게임 시작", memory.suggest("Start game"))
+        assertNull(KoreanDrafts.Memory(empty.path).suggest(source))
+    }
 }

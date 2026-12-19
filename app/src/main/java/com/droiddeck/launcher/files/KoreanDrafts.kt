@@ -124,22 +124,48 @@ internal object KoreanDrafts {
             .filter { entries[it].key !in ready }.take(10).toList()
     }
 
+    /**
+     * Reuse only format-safe, unambiguous text without existing quality warnings.
+     * This is a hint for the same language table, not a change to review or export.
+     */
+    internal class Memory(private val path: String) {
+        private val saved = mutableMapOf<String, String?>()
+
+        fun remember(source: String, value: String) {
+            if (!reusable(path, source, value)) return
+            val hash = KoreanProperties.digest(source)
+            if (!saved.containsKey(hash)) saved[hash] = value
+            else if (saved[hash] != value) saved[hash] = null
+        }
+
+        fun suggest(source: String): String? {
+            val hash = KoreanProperties.digest(source)
+            if (saved.containsKey(hash)) return saved[hash]
+            val candidate = glossary[source.lowercase()] ?: when {
+                source.matches(Regex("""Hello, \{[a-zA-Z0-9_.]+\}!""")) ->
+                    "안녕하세요, " + source.substringAfter(", ")
+                source.matches(Regex("""Press (%s|\{[a-zA-Z0-9_.]+\}) to continue\.""")) ->
+                    "계속하려면 " + source.split(' ')[1] + " 키를 누르세요."
+                else -> return null
+            }
+            return candidate.takeIf { reusable(path, source, it) }
+        }
+    }
+
+    private fun reusable(path: String, source: String, candidate: String): Boolean {
+        if (candidate.none { it in '가'..'힣' } ||
+            hasEnglishNote(source, candidate) || hasTranslationHeading(source, candidate)) return false
+        return try {
+            LanguageTable.validateReplacement(path, source, candidate)
+            true
+        } catch (_: IllegalArgumentException) { false }
+    }
+
     fun suggest(source: String, project: KoreanProperties.Project): String? {
         val hash = KoreanProperties.digest(source)
-        val saved = project.rows.values.asSequence().filter { it.fingerprint == hash }
-            .map { it.value }.distinct().take(2).toList()
-        if (saved.size > 1) return null
-        val candidate = saved.singleOrNull() ?: glossary[source.lowercase()] ?: when {
-            source.matches(Regex("""Hello, \{[a-zA-Z0-9_.]+\}!""")) ->
-                "안녕하세요, " + source.substringAfter(", ")
-            source.matches(Regex("""Press (%s|\{[a-zA-Z0-9_.]+\}) to continue\.""")) ->
-                "계속하려면 " + source.split(' ')[1] + " 키를 누르세요."
-            else -> return null
-        }
-        if (candidate.none { it in '가'..'힣' }) return null
-        return try {
-            LanguageTable.validateReplacement(project.path, source, candidate)
-            candidate
-        } catch (_: IllegalArgumentException) { null }
+        val memory = Memory(project.path)
+        project.rows.values.asSequence().filter { it.fingerprint == hash }
+            .forEach { memory.remember(source, it.value) }
+        return memory.suggest(source)
     }
 }

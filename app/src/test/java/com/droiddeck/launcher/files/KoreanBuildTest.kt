@@ -248,4 +248,31 @@ class KoreanBuildTest {
         val project = projectFile.inputStream().use { KoreanProperties.decode(it,path) }
         assertEquals("[Menu]\na=문 열기\nb=Find {n}\nc=마을 방문\n",LanguageTable.render(original,project))
     }
+
+    @Test fun warnedDraftIsNotCopiedAndNewCorrectionCanBeReused() = fixture { root, work ->
+        val path = "locales/en.ini"
+        val source = "Destination: Glass Harbor"
+        val original = "\uFEFF[Dock]\r\nfirst=$source\r\nsecond=$source\r\nthird=$source\r\n"
+        val file = File(root, path).apply { parentFile!!.mkdirs(); writeText(original) }
+        val save = File(root, "saves/slot.dat").apply { parentFile!!.mkdirs(); writeBytes(byteArrayOf(0, 7, -1)) }
+        val projectFile = KoreanBuild.projectFile(work, root, path)
+        KoreanProperties.save(projectFile, KoreanProperties.Project(path, mapOf(
+            "Dock.first" to KoreanProperties.Translation(KoreanProperties.digest(source), "**번역 라인:**"),
+        )))
+        var calls = 0
+        val result = KoreanBuild.draft(root, work, path, {}, {}) {
+            assertEquals(source, it)
+            calls++
+            "목적지: 유리항"
+        }
+        assertEquals(1, calls)
+        assertEquals(3, result.ready)
+        assertEquals(1, result.reused)
+        val project = projectFile.inputStream().use { KoreanProperties.decode(it, path) }
+        assertEquals("**번역 라인:**", project.rows.getValue("Dock.first").value)
+        assertEquals("목적지: 유리항", project.rows.getValue("Dock.second").value)
+        assertEquals("목적지: 유리항", project.rows.getValue("Dock.third").value)
+        assertEquals(original, file.readText())
+        assertArrayEquals(byteArrayOf(0, 7, -1), save.readBytes())
+    }
 }
