@@ -72,6 +72,39 @@ class KoreanPatchFlowTest {
         compose.onNodeWithText("무료 OpenRouter 도움 허용").assertDoesNotExist()
     }
 
+    @Test fun gameTabKeepsConversationAndComposerAcrossSettingsBack() {
+        val root = temp.newFolder("settings-game")
+        val context = org.robolectric.RuntimeEnvironment.getApplication()
+        context.getSharedPreferences("ai_model_ui", 0).edit().putBoolean("automatic", false).commit()
+        val stored = ConversationStore(context, "Test|${root.absolutePath}")
+        stored.append("나", "첫 질문")
+        stored.append("도구 fixture", "debug fixture")
+        stored.append("DroidDeck AI · 답변", "첫 답변")
+        compose.setContent {
+            DroidDeckTheme {
+                Column(Modifier.verticalScroll(rememberScrollState())) {
+                    GameAiPanel("Test", root, false, gameId = "663003")
+                }
+            }
+        }
+        awaitText("첫 답변")
+        compose.onNodeWithText("한패 만들기").assertIsEnabled()
+        compose.onNodeWithText("게임 최적화").assertIsEnabled()
+        for (hidden in listOf("debug fixture", "AI 모델 관리", "복사", "고급 도구", "파일 작업 시작"))
+            compose.onNodeWithText(hidden).assertDoesNotExist()
+        compose.onNode(hasSetTextAction()).performTextReplacement("다음 질문")
+        tap("AI 설정")
+        awaitText("AI 모델 관리")
+        awaitText("작업 기록")
+        compose.runOnIdle {
+            val dialog = org.robolectric.shadows.ShadowDialog.getLatestDialog() as androidx.activity.ComponentDialog
+            dialog.onBackPressedDispatcher.onBackPressed()
+        }
+        awaitText("다음 질문")
+        compose.onNodeWithText("AI 모델 관리").assertDoesNotExist()
+        assertEquals(3, stored.load().size)
+    }
+
     @Test fun gameToolsOpenExistingPatchEditorAndReviewFpsBeforeWriting() {
         val root = temp.newFolder("game-tools")
         val language = root.resolve("strings.properties").apply { writeText("menu=Start game\n") }
