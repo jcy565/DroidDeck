@@ -20,6 +20,7 @@ import kotlinx.coroutines.withContext
 internal fun GitHubPreviewLoginPanel(enabled: Boolean, statusVersion: Int) {
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
+    var manage by remember { mutableStateOf(false) }
     var connected by remember { mutableStateOf(false) }
     var loading by remember { mutableStateOf(true) }
     var code by remember { mutableStateOf<GitHubPreviewLogin.Code?>(null) }
@@ -35,8 +36,8 @@ internal fun GitHubPreviewLoginPanel(enabled: Boolean, statusVersion: Int) {
         loading = false
     }
     if (connected) {
-        Text("GitHub 연결됨 · Preview 공개 정보 조회에만 사용")
-        TextButton(enabled = enabled && !loading, onClick = {
+        Text("GitHub 연결됨 · 공개 정보 조회 전용", style = MaterialTheme.typography.bodySmall)
+        if (manage) TextButton(enabled = enabled && !loading, onClick = {
             loading = true
             scope.launch {
                 try {
@@ -58,6 +59,7 @@ internal fun GitHubPreviewLoginPanel(enabled: Boolean, statusVersion: Int) {
             scope.launch {
                 try { code = withContext(Dispatchers.IO) { GitHubPreviewLogin.begin() } }
                 catch (failure: CancellationException) { throw failure }
+                catch (failure: GitHubPreviewLogin.Failure) { message = failure.notice }
                 catch (_: Exception) { message = "GitHub 연결을 시작하지 못했어요. 연결 없이도 Preview를 확인할 수 있어요." }
                 finally { loading = false }
             }
@@ -80,8 +82,9 @@ internal fun GitHubPreviewLoginPanel(enabled: Boolean, statusVersion: Int) {
                         connected = true
                         message = "GitHub에 연결했어요. Preview 확인을 누르세요."
                     } catch (failure: CancellationException) { throw failure }
-                    catch (_: Exception) { message = "연결을 마치지 못했어요. 필요하면 새 코드로 다시 연결하세요." }
-                    finally { job = null; code = null }
+                    catch (failure: GitHubPreviewLogin.Failure) { message = failure.notice }
+                    catch (_: Exception) { message = "GitHub 연결 상태를 확인하지 못했어요. Preview 화면을 다시 여세요." }
+                    finally { if (code === challenge) { job = null; code = null } }
                 }
             } else message = "브라우저를 열지 못했어요."
         }) { Text("github.com에서 직접 승인") }
@@ -92,7 +95,10 @@ internal fun GitHubPreviewLoginPanel(enabled: Boolean, statusVersion: Int) {
             message = "GitHub 연결을 취소했어요."
         }) { Text("GitHub 연결 취소") }
     }
-    if (code == null) TextButton(enabled = enabled, onClick = {
+    if (code == null) TextButton(enabled = enabled, onClick = { manage = !manage }) {
+        Text(if (manage) "GitHub 설정 접기" else "GitHub 설정", color = MaterialTheme.colorScheme.onSurface)
+    }
+    if (code == null && manage) TextButton(enabled = enabled, onClick = {
         if (!open(GitHubPreviewLogin.reviewAuthorization())) message = "GitHub 설정을 열지 못했어요."
     }) { Text("GitHub에서 연결 확인·권한 취소") }
     if (message.isNotBlank()) Text(message, color = MaterialTheme.colorScheme.onSurfaceVariant)

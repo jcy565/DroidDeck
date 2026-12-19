@@ -36,11 +36,42 @@ internal object AppEventLog {
         NO_MODEL("설치와 검증을 마친 내장 모델이 필요해요."),
         NO_DRAFT("사용할 수 있는 번역을 얻지 못했어요."),
         LIMIT("GitHub의 요청 한도에 도달했어요. 잠시 후 다시 확인하세요."),
+        WORKER_START("AI 프로세스를 시작하지 못했어요. 다른 앱을 닫고 다시 확인하세요."),
+        WORKER_TIMEOUT("AI 프로세스가 15초 내에 연결되지 않았어요. 잠시 후 다시 확인하세요."),
+        WORKER_LOST("AI 프로세스와 연결이 끊겼어요. 다른 앱을 닫고 다시 확인하세요."),
+        WORKER_STOP("AI 프로세스 종료를 확인하지 못했어요. 잠시 후 다시 확인하세요."),
+        NATIVE("내장 AI 실행 모듈을 불러오지 못했어요. 앱 업데이트를 확인하세요."),
+        INFERENCE("내장 AI 실행에 실패했어요. 다른 앱을 닫고 다시 확인하세요."),
+        MODEL_FILE("모델 파일 검증에 실패했어요. 모델 설치에서 다시 확인하세요."),
+        MODEL_OUTPUT("내장 AI가 유효한 답을 반환하지 않았어요. 모델 업데이트를 확인하세요."),
+        PEAK("최대 메모리 측정값을 확인할 수 없어요. 앱 업데이트를 확인하세요."),
+        BUDGET("추론 메모리가 6 GB 제한에 도달했어요. 호환 모델 업데이트를 확인하세요."),
+        SAMPLE_NAME("이름 변수가 있는 한국어 번역 시험에 실패했어요. 모델 업데이트를 확인하세요."),
+        SAMPLE_COUNT("숫자 변수가 있는 한국어 번역 시험에 실패했어요. 모델 업데이트를 확인하세요."),
+        SAMPLE_MOD("설정 변경 시험을 통과하지 못했어요. 모델 업데이트를 확인하세요."),
+        MODEL_SAVE("검증 결과를 저장할 수 없어요. 저장 공간을 확인하세요."),
+        MODEL_ACTIVATE("검증한 모델을 활성화하지 못했어요. 모델 목록을 다시 확인하세요."),
+        MODEL_HTTP("모델 서버의 응답을 확인할 수 없어요. 연결을 확인한 뒤 다시 시도하세요."),
+        MODEL_SPACE("모델을 저장할 공간이 부족해요. 여유 공간을 확보하세요."),
+        MODEL_SHORT("모델 전송이 끝나기 전에 끊겼어요. 설치에서 다시 확인하세요."),
         UNKNOWN("이 단계에서 작업을 마치지 못했어요.")
+    }
+
+    class ModelFailure(val reason: Hint) : IllegalStateException(reason.title)
+
+    inline fun <T> modelCheck(fallback: Hint, block: () -> T): T = try {
+        block()
+    } catch (cancel: java.util.concurrent.CancellationException) {
+        throw cancel
+    } catch (known: ModelFailure) {
+        throw known
+    } catch (error: Exception) {
+        throw ModelFailure(hint(error).takeUnless { it == Hint.UNKNOWN } ?: fallback)
     }
 
     fun hint(error: Throwable): Hint {
         val chain = generateSequence(error) { it.cause?.takeUnless { cause -> cause === it } }.take(5).toList()
+        chain.filterIsInstance<ModelFailure>().firstOrNull()?.let { return it.reason }
         return when {
             chain.any { it is PatternSyntaxException } -> Hint.PATTERN
             chain.any { it is IllegalFormatException } -> Hint.DISPLAY

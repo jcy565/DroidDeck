@@ -1,5 +1,6 @@
 package com.droiddeck.launcher.files
 
+import com.droiddeck.launcher.ui.tabPanel
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.ui.Modifier
@@ -65,6 +66,8 @@ internal fun GameAiPanel(title: String, root: File, sessionRunning: Boolean, ide
     var cloud by remember { mutableStateOf<String?>(null) }
     var projects by remember(store) { mutableStateOf<List<KoreanBuild.Table>>(emptyList()) }
     var resources by remember(store) { mutableStateOf<Pair<StudioTool,String>?>(null) }
+    var reviewQueue by remember(store) { mutableStateOf<List<String>>(emptyList()) }
+    var patchNotice by remember(store) { mutableStateOf("") }
     var studio by remember(store) { mutableStateOf<String?>(null) }
     var modStudio by remember { mutableStateOf<String?>(null) }
     var undoTarget by remember(store) { mutableStateOf<AgentFollowUp.Target?>(null) }
@@ -76,7 +79,8 @@ internal fun GameAiPanel(title: String, root: File, sessionRunning: Boolean, ide
     var optimize by remember(root) { mutableStateOf(false) }
     var showAdvanced by remember(root) { mutableStateOf(false) }
     var showModel by remember(root) { mutableStateOf(false) }
-    var modelReady by remember(context) { mutableStateOf(OfflineAi.available(context)) }
+    val transfer by ModelDownloads.state.collectAsState()
+    var modelReady by remember(context, transfer.revision) { mutableStateOf(OfflineAi.available(context)) }
     var selectedTask by remember(root) { mutableStateOf<GameCommandRouter.Task?>(null) }
     var chooseTask by remember(root) { mutableStateOf(false) }
     LaunchedEffect(store) {
@@ -104,12 +108,15 @@ internal fun GameAiPanel(title: String, root: File, sessionRunning: Boolean, ide
             GameCommandRouter.Task.DIAGNOSE, GameCommandRouter.Task.ANALYZE -> cloud = path
         }
     }
-    fun makeKorean(question: String, selected: KoreanBuild.Table? = null, reviewOnly: Boolean = false) {
+    fun makeKorean(question: String, selected: KoreanBuild.Table? = null, reviewOnly: Boolean = false, automatic: Boolean = false) {
         if (busy || general || sessionRunning) return
         val task = java.util.UUID.randomUUID().toString().take(8)
         taskId = task
         busy = true
-        progress = "게임 엔진과 언어 파일 확인 중"
+        patchNotice = ""
+        projects = emptyList()
+        reviewQueue = emptyList()
+        progress = "번역할 내용을 확인하고 있어요."
         journal.write(task,TaskState.SCANNING)
         chatJob = scope.launch {
             try {
@@ -121,7 +128,14 @@ internal fun GameAiPanel(title: String, root: File, sessionRunning: Boolean, ide
                 }
                 projects = scan.tables
                 record("분석 $task",scan.details)
+                if (automatic && scan.koreanTextFound && projects.none { it.applied }) {
+                    projects = emptyList()
+                    patchNotice = "한국어 문장을 찾았어요. 게임 언어 설정에서 한국어를 확인하세요."
+                    journal.write(task, TaskState.SUCCEEDED)
+                    return@launch
+                }
                 if (projects.isEmpty()) {
+                    patchNotice = "지원하는 언어 표를 찾지 못했어요. AI 설정에서 검사 기록을 확인하세요."
                     record("도구 $task","편집 가능한 언어 표를 찾지 못했습니다. 압축·암호화 자산은 변경하지 않았습니다.")
                     journal.write(task,TaskState.FAILED)
                     return@launch
@@ -129,8 +143,47 @@ internal fun GameAiPanel(title: String, root: File, sessionRunning: Boolean, ide
                 if (reviewOnly || (selected == null && projects.any { it.applied })) {
                     journal.write(task,TaskState.WAITING_APPROVAL)
                     val only = projects.singleOrNull()
-                    if (only != null) studio = only.path
+                    if (only != null) { projects = emptyList(); studio = only.path }
                     else record("도구 $task","아래에서 제작하거나 복원할 언어 파일을 선택하세요.")
+                    return@launch
+                }
+                if (automatic) {
+                    val batch = KoreanBuild.automaticSources(scan)
+                    if (batch.isEmpty()) {
+                        journal.write(task, TaskState.WAITING_APPROVAL)
+                        return@launch
+                    }
+                    projects = emptyList()
+                    if (!modelReady && localKorean == null) {
+                        journal.write(task, TaskState.WAITING_APPROVAL)
+                        if (batch.size == 1) studio = batch.single().path
+                        else patchNotice = "AI 설정에서 내장 모델을 설치한 뒤 다시 시도하세요."
+                        return@launch
+                    }
+                    journal.write(task, TaskState.PLANNING)
+                    val completed = mutableListOf<String>()
+                    for ((index, target) in batch.withIndex()) {
+                        checkActive()
+                        val summary = withContext(Dispatchers.IO) {
+                            AiGameGate.work {
+                                checkActive()
+                                require(GamePatchStore.findMatchingBackup(root, target.path,
+                                    File(context.filesDir, "game-patch-backups")) == null)
+                                KoreanBuild.draft(root, context.filesDir, target.path, ::checkActive,
+                                    { line ->
+                                        val count = line.substringAfterLast(" · 초안 ").substringBefore(" · ").takeIf { it.matches(Regex("[0-9]+ / [0-9]+")) }.orEmpty()
+                                        scope.launch { if (taskId == task && busy)
+                                            progress = "오프라인 초안 ${index + 1}/${batch.size} · $count" }
+                                    }, translateKorean)
+                            }
+                        }
+                        checkActive()
+                        record("한글 패치 $task", summary.describe())
+                        completed += summary.path
+                    }
+                    journal.write(task, TaskState.WAITING_APPROVAL)
+                    reviewQueue = completed.drop(1)
+                    studio = completed.first()
                     return@launch
                 }
                 if (selected == null && scan.existing.isNotEmpty()) {
@@ -176,12 +229,13 @@ internal fun GameAiPanel(title: String, root: File, sessionRunning: Boolean, ide
                             "이미 적용된 변경이 있습니다. 검토 화면에서 먼저 원본으로 복원하세요."
                         }
                         KoreanBuild.draft(root,context.filesDir,table.path,::checkActive,
-                            { line -> scope.launch { if (taskId == task && busy) progress = line } }, translateKorean)
+                            { line -> scope.launch { if (taskId == task && busy) progress = "오프라인 초안 제작 중" } }, translateKorean)
                     }
                 }
                 record("한글 패치 $task",summary.describe())
                 journal.write(task,if (summary.ready > 0) TaskState.WAITING_APPROVAL else TaskState.FAILED)
                 if (summary.ready == 0) record("도구 $task","검증을 통과한 번역이 없습니다. 모델 상태와 원문 형식을 확인하세요.")
+                projects = emptyList()
                 studio = summary.path
             } catch (e: CancellationException) {
                 journal.write(task,TaskState.CANCELED)
@@ -203,7 +257,7 @@ internal fun GameAiPanel(title: String, root: File, sessionRunning: Boolean, ide
     }
     LaunchedEffect(sessionRunning) {
         if (sessionRunning) {
-            chatJob?.cancel(); limit = null; draft = null
+            chatJob?.cancel(); limit = null; draft = null; projects = emptyList(); reviewQueue = emptyList()
             local = null; cloud = null; undoTarget = null; resources = null; studio = null; modStudio = null; recovery = null
             routed = null; chooseTask = false; optimize = false; scan = 0
         }
@@ -229,22 +283,30 @@ internal fun GameAiPanel(title: String, root: File, sessionRunning: Boolean, ide
         }) { studio = null }
         return
     }
-    LaunchedEffect(store, history.size, history.lastOrNull()) {
-        // A scan can append multiple results before LazyColumn attaches the new rows.
-        if (history.isNotEmpty()) {
+    val conversation = if (general) history.toList() else history.filter { (role, _) ->
+        role == "나" || role == "DroidDeck AI" || role == "AI" ||
+            role.startsWith("DroidDeck AI ·") || role == "AI 제안 · 미적용"
+    }
+    LaunchedEffect(store, conversation) {
+        if (conversation.isNotEmpty()) {
             withFrameNanos { }
-            if (history.isNotEmpty()) list.scrollToItem(history.lastIndex)
+            list.scrollToItem(conversation.lastIndex)
         }
     }
-    CompositionLocalProvider(LocalContentColor provides MaterialTheme.colorScheme.onSurface) {
-    Column {
-        Text(title, style = MaterialTheme.typography.titleMedium)
+    com.droiddeck.launcher.ui.ReadablePanel {
+    val frame = if (general) Modifier else Modifier.fillMaxWidth().tabPanel()
+    Column(frame, verticalArrangement = Arrangement.spacedBy(8.dp)) {
+        if (general) Text(title, style = MaterialTheme.typography.titleMedium)
+        else Row(Modifier.fillMaxWidth(), verticalAlignment = androidx.compose.ui.Alignment.CenterVertically) {
+            Text("DroidDeck AI", Modifier.weight(1f), style = MaterialTheme.typography.titleMedium)
+            SecondaryButton(text = "AI 설정", compact = true, onClick = { showAdvanced = true })
+        }
         val fpsKey = SessionPrefs.fpsLimitKey(SessionService.MODE_RUN, gameId)
         val canStart = !busy && !sessionRunning && draft == null && limit == null
         if (!general) {
             Spacer(Modifier.height(8.dp))
             Actions {
-                PrimaryButton(text = "한패 만들기", enabled = canStart, onClick = { makeKorean("", reviewOnly = true) })
+                PrimaryButton(text = "한패 만들기", enabled = canStart, onClick = { makeKorean("", automatic = true) })
                 SecondaryButton(text = "게임 최적화", enabled = canStart && fpsKey != null, onClick = { optimize = true })
             }
             val note = when {
@@ -274,6 +336,7 @@ internal fun GameAiPanel(title: String, root: File, sessionRunning: Boolean, ide
                 optimize = false
             }
             AlertDialog(
+            containerColor = MaterialTheme.colorScheme.surface,
                 onDismissRequest = { optimize = false },
                 title = { Text("FPS 설정") },
                 text = {
@@ -312,18 +375,31 @@ internal fun GameAiPanel(title: String, root: File, sessionRunning: Boolean, ide
             SecondaryButton(text = "취소", enabled = !busy, onClick = { journal.write(taskId,TaskState.CANCELED); record("취소 $taskId","FPS 제한"); limit = null })
             }
         }
+        if (general) {
         Text("AI 대화", style = MaterialTheme.typography.titleMedium)
         if (!modelReady || showModel) TextButton(onClick = { showModel = !showModel }) {
             Text(if (showModel) "모델 설정 닫기" else "AI 모델 설치")
         } else Text("내장 모델 준비됨", style = MaterialTheme.typography.bodySmall)
         if (showModel) AiModelPanel(sessionRunning || busy) { modelReady = it }
-        LazyColumn(Modifier.fillMaxWidth().heightIn(max = 260.dp), state = list) {
-        items(history) { (role, body) ->
-            Surface(color = MaterialTheme.colorScheme.surface, modifier = Modifier.fillMaxWidth()) {
-                Column {
+        } else if (!modelReady && localKorean == null) {
+            Text(if (transfer.busy) "AI 모델 준비 중 · AI 설정에서 진행 상황을 확인하세요."
+                 else "내장 모델이 필요해요. AI 설정에서 설치하세요.",
+                 style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+        }
+        LazyColumn(Modifier.fillMaxWidth().heightIn(min = if (general) 0.dp else 84.dp, max = 220.dp),
+            state = list, verticalArrangement = Arrangement.spacedBy(8.dp)) {
+        if (!general && conversation.isEmpty()) item {
+            Text("이 게임에 대해 무엇이든 물어보세요.", color = MaterialTheme.colorScheme.onSurfaceVariant)
+        }
+        items(conversation) { (role, body) ->
+            Surface(color = if (role == "나") MaterialTheme.colorScheme.surfaceVariant else MaterialTheme.colorScheme.surface,
+                contentColor = if (role == "나") com.droiddeck.launcher.ui.readablePanelText(MaterialTheme.colorScheme.surfaceVariant,
+                    MaterialTheme.colorScheme.onSurface) else MaterialTheme.colorScheme.onSurface,
+                shape = MaterialTheme.shapes.medium, modifier = Modifier.fillMaxWidth()) {
+                Column(Modifier.padding(12.dp)) {
                     Text(role, style = MaterialTheme.typography.labelMedium)
                     androidx.compose.foundation.text.selection.SelectionContainer { Text(body) }
-                    TextButton(onClick = {
+                    if (general) TextButton(onClick = {
                         context.getSystemService(android.content.ClipboardManager::class.java)
                             ?.setPrimaryClip(android.content.ClipData.newPlainText("DroidDeck", body))
                     }) { Text("복사") }
@@ -397,7 +473,7 @@ internal fun GameAiPanel(title: String, root: File, sessionRunning: Boolean, ide
                             val device = "${android.os.Build.MODEL} · Android ${android.os.Build.VERSION.SDK_INT}"
                             val result = GameAgent.run(if (general) null else root, "$identity $title $device\n$previous",
                                 { job.ensureActive(); AiGameGate.check() },
-                                { line -> journal.write(task,TaskState.PLANNING); scope.launch { progress = line; record("도구 $task", line) } },
+                                { line -> journal.write(task,TaskState.PLANNING); scope.launch { progress = if (general) line else "답변을 준비하고 있어요."; record("도구 $task", line) } },
                                 if (general) null else ({ RuntimeReview.inspect(context, gameId, prefix) }),
                                 { data -> OfflineAi.analyze(context, question, data, chat = true, answerOnly = true, brief = brief) },
                                 { data -> OfflineAi.analyze(context, question, data, chat = true) })
@@ -438,10 +514,19 @@ internal fun GameAiPanel(title: String, root: File, sessionRunning: Boolean, ide
                     val hint = if (!modelReady) AppEventLog.Hint.NO_MODEL else AppEventLog.hint(e)
                     AppEventLog.record(context, AppEventLog.Work.CHAT, AppEventLog.Step.REPLY, AppEventLog.Result.FAILED, hint)
                     record("오류 $task", hint.title + " 설정의 앱 로그에서 확인할 수 있어요.")
-                    showAdvanced = true
+                    if (general) showAdvanced = true
                 } finally { busy = false }
             }
         }) { Text("AI에게 보내기") }
+        if (!general && !busy) history.lastOrNull()?.let { (role, body) ->
+            if (role.startsWith("오류") || role.endsWith("보류") || role.startsWith("중지") || role.startsWith("적용 완료") || role.startsWith("복원 완료"))
+                Text(when {
+                    role.startsWith("적용 완료") -> "변경을 적용했어요."
+                    role.startsWith("복원 완료") -> "복원했어요."
+                    role.startsWith("오류") -> "작업을 완료하지 못했어요. AI 설정에서 기록을 확인하세요."
+                    else -> body
+                }, color = MaterialTheme.colorScheme.onSurfaceVariant)
+        }
         if (busy) {
             LinearProgressIndicator(Modifier.fillMaxWidth())
             Text(progress)
@@ -450,22 +535,34 @@ internal fun GameAiPanel(title: String, root: File, sessionRunning: Boolean, ide
                 OfflineAi.cancelForGame()
             }) { Text("중지") }
         }
-        if (!busy && projects.isNotEmpty()) {
+        if (!busy && !sessionRunning && patchNotice.isNotBlank()) Text(patchNotice)
+        if (!busy && !sessionRunning && reviewQueue.isNotEmpty()) {
+            SecondaryButton(text = "다음 초안 검토 · ${reviewQueue.size}개 남음", onClick = {
+                studio = reviewQueue.first()
+                reviewQueue = reviewQueue.drop(1)
+            })
+        }
+        if (!busy && !sessionRunning && projects.isNotEmpty()) AlertDialog(
+            containerColor = MaterialTheme.colorScheme.surface,
+            onDismissRequest = { projects = emptyList() },
+            title = { Text("한글 패치 검토") },
+            text = { Column(Modifier.verticalScroll(rememberScrollState())) {
             Text("한글 패치 · 언어 파일 ${projects.size}개")
             var page by remember(projects) { mutableIntStateOf(0) }
             projects.drop(page*4).take(4).forEach { table ->
                 Text("${table.path} · ${table.count}개")
                 Row {
                     if (!table.applied) TextButton(enabled = !sessionRunning, onClick = { makeKorean("한글 패치 제작",table) }) { Text("제작·이어하기") }
-                    TextButton(enabled = !sessionRunning, onClick = { studio = table.path }) { Text(if (table.applied) "적용됨 · 원본 복원 검토" else "검토·가져오기") }
+                    TextButton(enabled = !sessionRunning, onClick = { studio = table.path; projects = emptyList() }) { Text(if (table.applied) "적용됨 · 원본 복원 검토" else "검토·가져오기") }
                 }
             }
             Row {
                 if (page > 0) TextButton(onClick = { page-- }) { Text("이전") }
                 if ((page+1)*4 < projects.size) TextButton(onClick = { page++ }) { Text("다음") }
-                TextButton(onClick = { projects = emptyList() }) { Text("목록 닫기") }
             }
-        }
+        } },
+            confirmButton = { TextButton(onClick = { projects = emptyList() }) { Text("닫기") } }
+        )
         draft?.let { plan ->
             Text("승인 대기 · ${plan.path} · 원본 백업 후 설정 변경")
             Text("요청 · " + planRequest)
@@ -506,12 +603,18 @@ internal fun GameAiPanel(title: String, root: File, sessionRunning: Boolean, ide
             }) { Text("모드 프로젝트로 저장") }
             TextButton(enabled = !busy, onClick = { journal.write(taskId,TaskState.CANCELED); record("취소 $taskId",plan.path); draft = null }) { Text("제안 취소") }
         }
-        TextButton(onClick = { showAdvanced = !showAdvanced }) { Text(if (showAdvanced) "고급 도구 접기" else "고급 도구") }
-        if (showAdvanced) {
+        if (general) TextButton(onClick = { showAdvanced = !showAdvanced }) { Text(if (showAdvanced) "고급 도구 접기" else "고급 도구") }
+        @Composable fun settingsContent() {
+        if (!general) {
+            AiModelPanel(sessionRunning || busy) { modelReady = it }
+            TextButton(enabled = canStart, onClick = { showAdvanced = false; makeKorean("", reviewOnly = true) }) {
+                Text("기존 한패 검토 · 가져오기")
+            }
+        }
         TextButton(enabled = !busy, onClick = { brief = !brief }) {
             Text(if (brief) "일반 대화 · 한 문단" else "일반 대화 · 자세히")
         }
-        if (modelReady && !showModel) AiModelPanel(sessionRunning || busy) { modelReady = it }
+        if (general && modelReady && !showModel) AiModelPanel(sessionRunning || busy) { modelReady = it }
         if (!general) TextButton(enabled = !busy && !sessionRunning, onClick = { resources=StudioTool.IMAGE to command }) {
             Text("이미지·압축 한패 / 모드 / 창작마당 / 복원")
         }
@@ -526,12 +629,11 @@ internal fun GameAiPanel(title: String, root: File, sessionRunning: Boolean, ide
                 if (days == 0) journal.clear()
             }) { Text(if (days == 0) "저장 안 함" else "$days 일 보관") }
         }
-        }
-        if (showAdvanced && !general && !busy) {
+        if (!general && !busy) {
         TextButton(enabled = !sessionRunning && !busy, onClick = { chooseTask = true }) {
             Text(selectedTask?.let { GameCommandRouter.label(it) } ?: "작업 자동 선택")
         }
-        if (chooseTask) AlertDialog(onDismissRequest = { chooseTask = false }, title = { Text("작업 선택") }, text = {
+        if (chooseTask) AlertDialog(containerColor = MaterialTheme.colorScheme.surface, onDismissRequest = { chooseTask = false }, title = { Text("작업 선택") }, text = {
             Column {
                 TextButton(onClick = { selectedTask = null; routed = null; chooseTask = false }) { Text("자동 선택") }
                 GameCommandRouter.Task.values().forEach { task ->
@@ -585,6 +687,26 @@ internal fun GameAiPanel(title: String, root: File, sessionRunning: Boolean, ide
             TextButton(enabled = !sessionRunning, onClick = { scan++ }) { Text("다시 검색") }
         }
     }
+        if (!general) {
+            Text("작업 기록", style = MaterialTheme.typography.titleSmall)
+            history.asReversed().forEach { (role, body) ->
+                androidx.compose.foundation.text.selection.SelectionContainer {
+                    Text("$role · $body", style = MaterialTheme.typography.bodySmall)
+                }
+            }
+        }
+        }
+        if (showAdvanced && general) settingsContent()
+        else if (showAdvanced) AlertDialog(
+            containerColor = MaterialTheme.colorScheme.surface,
+            onDismissRequest = { showAdvanced = false },
+            title = { Text("AI 설정") },
+            text = {
+                Column(Modifier.fillMaxWidth().verticalScroll(rememberScrollState()),
+                    verticalArrangement = Arrangement.spacedBy(10.dp)) { settingsContent() }
+            },
+            confirmButton = { SecondaryButton(text = "닫기", onClick = { showAdvanced = false }) }
+        )
     }
     }
     recovery?.let { paths -> GameRecoveryDialog(root, paths, sessionRunning, undoTarget?.copy, { path ->

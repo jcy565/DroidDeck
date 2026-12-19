@@ -1,5 +1,7 @@
 package com.droiddeck.launcher.files
 
+import com.droiddeck.launcher.session.AppEventLog.Hint
+import com.droiddeck.launcher.session.AppEventLog.ModelFailure
 import android.content.Context
 import java.io.File
 import java.io.FileOutputStream
@@ -59,32 +61,38 @@ internal object HighQualityAiModel {
     }
 
     @Synchronized
-    fun download(context: Context, model: AiModelCatalog.Model = AiModelCatalog.selected(context), progress: (Int) -> Unit = {}) = AiGameGate.work {
+    fun download(context: Context, model: AiModelCatalog.Model = AiModelCatalog.selected(context), progress: (Int) -> Unit = {}) =
+        transfer(context, model, {}, progress)
+
+    @Synchronized
+    fun transfer(context: Context, model: AiModelCatalog.Model, checkpoint: () -> Unit, progress: (Int) -> Unit) = AiGameGate.work {
+        checkpoint()
         if (verifiedFile(context, model) != null) return@work
         val dir = directory(context)
-        check(dir.isDirectory || dir.mkdirs())
+        if (!dir.isDirectory && !dir.mkdirs()) throw ModelFailure(Hint.TRANSFER)
         val part = File(dir, "${model.sha}.part")
         val validator = File(dir, "${model.sha}.etag")
         val etag = validator.takeIf { it.isFile && it.length() in 3L..256L }?.readText()
             ?.takeIf { it.matches(Regex("""["][a-zA-Z0-9_.:-]+["]""")) }
         // The download may have completed just before pause, process death or game start.
         // Reuse completed bytes only after the same trusted SHA-256 check, before any HTTP.
-        if (recoverCompleteModelPart(part, model.size, model.sha, checkActive = { AiGameGate.check() })) {
-            AiGameGate.check()
-            check(part.renameTo(target(context, model))) { "모델 저장 실패" }
+        if (recoverCompleteModelPart(part, model.size, model.sha, checkActive = { AiGameGate.check(); checkpoint() })) {
+            AiGameGate.check(); checkpoint()
+            if (!part.renameTo(target(context, model))) throw ModelFailure(Hint.TRANSFER)
             validator.delete()
             val installed = target(context, model)
             verified[model.sha] = installed.length() to installed.lastModified()
             return@work
         }
         val offset = if (etag != null && part.length() in 1L until model.size) part.length() else 0L
-        check(dir.usableSpace - 128L * 1024 * 1024 >= model.size - offset) { "모델 저장 공간 부족" }
+        if (dir.usableSpace - 128L * 1024 * 1024 < model.size - offset) throw ModelFailure(Hint.MODEL_SPACE)
         check(!SessionState.running)
         run {
             var url = URL(model.url)
             var connection: HttpURLConnection? = null
             try {
                 for (i in 0..5) {
+                    checkpoint()
                     check(url.protocol == "https" && url.userInfo == null && url.port in listOf(-1, 443) && (url.host == "huggingface.co" || url.host.endsWith(".huggingface.co") || url.host.endsWith(".hf.co")))
                     val c = AiGameGate.track(url.openConnection() as HttpURLConnection)
                     connection = c
@@ -103,66 +111,78 @@ internal object HighQualityAiModel {
                         connection = null
                         continue
                     }
+                    checkpoint()
                     val received = c.getHeaderField("ETag")
                     val resume = status == 206 && offset > 0 && etag == received &&
                         c.getHeaderField("Content-Range") == "bytes $offset-${model.size - 1}/${model.size}"
                     if (!resume && status != 200) {
                         if (status == 206 || status == 416) validator.delete()
-                        error("모델 다운로드 HTTP $status · 재시도하세요.")
+                        throw ModelFailure(Hint.MODEL_HTTP)
                     }
                     if (!resume) {
-                        check(dir.usableSpace + part.length() >= model.size + 134217728L) { "모델 저장 공간 부족" }
+                        if (dir.usableSpace + part.length() < model.size + 134217728L) throw ModelFailure(Hint.MODEL_SPACE)
                         validator.delete()
                         FileOutputStream(part).use { it.fd.sync() }
                         if (received != null && received.length <= 256) validator.writeText(received)
                     }
-                    val md = MessageDigest.getInstance("SHA-256")
-                    var count = 0L
-                    if (resume) part.inputStream().use { old ->
-                        val buffer = ByteArray(1048576)
-                        while (true) {
-                            AiGameGate.check()
-                            val n = old.read(buffer)
-                            if (n < 0) break
-                            md.update(buffer, 0, n)
-                            count += n
-                        }
-                        require(count == offset)
-                    }
-                    c.inputStream.buffered().use { input ->
-                        FileOutputStream(part, resume).use { output ->
-                            val buf = ByteArray(1024 * 1024)
-                            var last = -1
-                            while (true) {
-                                AiGameGate.check()
-                                check(!Thread.currentThread().isInterrupted) { "다운로드 중단" }
-                                val n = input.read(buf)
-                                if (n < 0) break
-                                check(n.toLong() <= model.size - count)
-                                count += n
-                                md.update(buf, 0, n)
-                                output.write(buf, 0, n)
-                                val pct = (count.toDouble() / model.size * 100).toInt()
-                                if (pct != last) { progress(pct); last = pct }
-                            }
-                            output.fd.sync()
-                        }
-                    }
-                    check(count == model.size) { "다운로드 중단 · 다시 시도하세요." }
-                    if (hex(md.digest()) != model.sha) {
+                    val valid = receivePart(part, if (resume) offset else 0L, model.size, model.sha,
+                        { c.inputStream }, { AiGameGate.check(); checkpoint() }, progress)
+                    if (!valid) {
                         validator.delete()
                         part.delete()
-                        error("모델 SHA-256 불일치")
+                        throw ModelFailure(Hint.MODEL_FILE)
                     }
-                    AiGameGate.check()
-                    check(part.renameTo(target(context, model))) { "모델 저장 실패" }
+                    AiGameGate.check(); checkpoint()
+                    if (!part.renameTo(target(context, model))) throw ModelFailure(Hint.TRANSFER)
                     validator.delete()
                     val installed = target(context, model)
                     verified[model.sha] = installed.length() to installed.lastModified()
                     return@work
                 }
-                error("모델 다운로드 리디렉션 제한 초과")
+                throw ModelFailure(Hint.MODEL_HTTP)
             } finally { connection?.let { try { it.disconnect() } finally { AiGameGate.release(it) } } }
         }
+    }
+
+    internal fun receivePart(part: File, offset: Long, size: Long, sha: String,
+                             source: () -> java.io.InputStream, checkpoint: () -> Unit,
+                             progress: (Int) -> Unit): Boolean {
+        val resume = offset > 0
+        val md = MessageDigest.getInstance("SHA-256")
+        var count = 0L
+        if (resume) progress((offset.toDouble() / size * 100).toInt())
+        if (resume) part.inputStream().use { old ->
+            val buffer = ByteArray(1048576)
+            while (true) {
+                checkpoint()
+                val n = old.read(buffer)
+                if (n < 0) break
+                md.update(buffer, 0, n)
+                count += n
+            }
+            require(count == offset)
+        }
+        source().buffered().use { input ->
+            FileOutputStream(part, resume).use { output ->
+                val buf = ByteArray(1024 * 1024)
+                var last = -1
+                while (true) {
+                    checkpoint()
+                    check(!Thread.currentThread().isInterrupted) { "다운로드 중단" }
+                    val n = input.read(buf)
+                    checkpoint()
+                    if (n < 0) break
+                    check(n.toLong() <= size - count)
+                    count += n
+                    md.update(buf, 0, n)
+                    output.write(buf, 0, n)
+                    val pct = (count.toDouble() / size * 100).toInt()
+                    if (pct != last) { progress(pct); last = pct }
+                }
+                output.fd.sync()
+            }
+        }
+        if (count != size) throw ModelFailure(Hint.MODEL_SHORT)
+        return hex(md.digest()) == sha
     }
 }

@@ -1,5 +1,7 @@
 package com.droiddeck.launcher.update
 
+import com.droiddeck.launcher.update.GitHubPreviewLogin.Stage
+import com.droiddeck.launcher.update.GitHubPreviewLogin.Reason
 import kotlinx.coroutines.runBlocking
 import org.json.JSONObject
 import org.junit.Assert.*
@@ -56,5 +58,80 @@ class GitHubPreviewLoginTest {
         assertTrue(runCatching {
             GitHubPreviewLogin.poll(code, { now }, { now += it }) { error("should not poll") }
         }.isFailure)
+    }
+
+    private fun failure(stage: Stage, reason: Reason, action: () -> Unit) {
+        val result = runCatching(action).exceptionOrNull() as GitHubPreviewLogin.Failure
+        assertEquals(stage, result.stage)
+        assertEquals(reason, result.reason)
+        assertNull(result.cause)
+        assertFalse(result.notice.contains("PRIVATE_FIXTURE"))
+    }
+
+    @Test fun providerErrorsAreTypedAndNeverEchoed() {
+        for ((error, reason) in mapOf("access_denied" to Reason.DENIED, "expired_token" to Reason.EXPIRED,
+            "incorrect_device_code" to Reason.INVALID_CODE, "device_flow_disabled" to Reason.CONFIG,
+            "incorrect_client_credentials" to Reason.CONFIG, "unsupported_grant_type" to Reason.CONFIG,
+            "PRIVATE_FIXTURE" to Reason.RESPONSE)) {
+            for (status in listOf(200, 400)) failure(Stage.POLL, reason) {
+                runBlocking {
+                    GitHubPreviewLogin.poll(GitHubPreviewLogin.readCode(fixture, 0), { 0L }, {}) {
+                        GitHubPreviewLogin.response(Stage.POLL, status,
+                            """{"error":"$error","error_description":"PRIVATE_FIXTURE"}""")
+                    }
+                }
+            }
+        }
+        failure(Stage.POLL, Reason.RESPONSE) { GitHubPreviewLogin.response(Stage.POLL, 400, allowed.toString()) }
+        failure(Stage.POLL, Reason.RESPONSE) { GitHubPreviewLogin.response(Stage.POLL, 200, "PRIVATE_FIXTURE") }
+        failure(Stage.POLL, Reason.LIMIT) { GitHubPreviewLogin.response(Stage.POLL, 429, "") }
+        failure(Stage.POLL, Reason.SERVICE) { GitHubPreviewLogin.response(Stage.POLL, 302, allowed.toString()) }
+        failure(Stage.START, Reason.CONFIG) {
+            GitHubPreviewLogin.response(Stage.START, 400, """{"error":"device_flow_disabled"}""")
+        }
+    }
+
+    @Test fun transientTimeoutBacksOffAndPendingRemainsPollable() = runBlocking {
+        var now = 0L
+        val calls = mutableListOf<Long>()
+        val result = GitHubPreviewLogin.poll(GitHubPreviewLogin.readCode(fixture, now), { now }, { now += it }) {
+            calls.add(now)
+            when (calls.size) {
+                1 -> throw java.net.SocketTimeoutException("PRIVATE_FIXTURE")
+                2 -> GitHubPreviewLogin.response(Stage.POLL, 400, """{"error":"authorization_pending"}""")
+                else -> GitHubPreviewLogin.response(Stage.POLL, 200, allowed.toString())
+            }
+        }
+        assertEquals(listOf(5000L, 15000L, 25000L), calls)
+        assertEquals(allowed.getString("access_token"), result.token)
+    }
+
+    @Test fun missingScopeIsNotProofOfPublicOnlyAccess() {
+        fun body() = JSONObject(allowed.toString())
+        failure(Stage.TOKEN, Reason.SCOPE_UNKNOWN) { GitHubPreviewLogin.readToken(body().apply { remove("scope") }, 0) }
+        failure(Stage.TOKEN, Reason.SCOPE_UNKNOWN) { GitHubPreviewLogin.readToken(body().put("scope", JSONObject.NULL), 0) }
+        failure(Stage.TOKEN, Reason.SCOPE_EXTRA) { GitHubPreviewLogin.readToken(body().put("scope", "repo"), 0) }
+        failure(Stage.TOKEN, Reason.FORMAT) { GitHubPreviewLogin.readToken(body().put("access_token", "PRIVATE_FIXTURE"), 0) }
+        failure(Stage.TOKEN, Reason.EXPIRY) { GitHubPreviewLogin.readToken(body().put("expires_in", 1.5), 0) }
+        val expiring = body().put("refresh_token", "PRIVATE_FIXTURE").put("refresh_token_expires_in", 15897600)
+        failure(Stage.TOKEN, Reason.EXPIRY) { GitHubPreviewLogin.readToken(expiring, 0) }
+        assertEquals(28810L, GitHubPreviewLogin.readToken(expiring.put("expires_in", 28800), 10).expiresAt)
+        assertEquals(Long.MAX_VALUE, GitHubPreviewLogin.readToken(body(), 0).expiresAt)
+    }
+
+    @Test fun storageTransportAndCancellationAreDistinct() {
+        failure(Stage.KEYSTORE, Reason.KEY) {
+            GitHubPreviewLogin.guarded(Stage.KEYSTORE, Reason.KEY) { throw java.security.KeyStoreException("PRIVATE_FIXTURE") }
+        }
+        failure(Stage.STORAGE, Reason.WRITE) {
+            GitHubPreviewLogin.guarded(Stage.STORAGE, Reason.WRITE) { throw java.io.IOException("PRIVATE_FIXTURE") }
+        }
+        failure(Stage.POLL, Reason.TLS) {
+            GitHubPreviewLogin.guarded(Stage.POLL, Reason.RESPONSE) { throw javax.net.ssl.SSLException("PRIVATE_FIXTURE") }
+        }
+        val cancel = kotlinx.coroutines.CancellationException("cancel")
+        assertSame(cancel, runCatching {
+            GitHubPreviewLogin.guarded(Stage.POLL, Reason.RESPONSE) { throw cancel }
+        }.exceptionOrNull())
     }
 }
