@@ -18,7 +18,7 @@ jobs:
     name: Pin source tree
     if: ${{ github.event_name != 'pull_request' || !github.event.pull_request.draft }}
     runs-on: ubuntu-24.04
-    timeout-minutes: 5
+    timeout-minutes: 15
     outputs:
       base-sha: ${{ steps.merge.outputs.base-sha || steps.trusted.outputs.base-sha }}
       tree-sha: ${{ steps.source.outputs.tree-sha }}

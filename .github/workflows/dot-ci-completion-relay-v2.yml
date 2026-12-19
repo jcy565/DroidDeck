@@ -14,7 +14,7 @@ jobs:
   relay:
     if: github.repository == 'jcy565/DroidDeck'
     runs-on: ubuntu-24.04
-    timeout-minutes: 40
+    timeout-minutes: 55
     permissions:
       actions: read
       pull-requests: write
@@ -54,7 +54,7 @@ jobs:
                 elif (.conclusion | type) != "string" or .conclusion == "" then error("No conclusion")
                 else .conclusion end'
           }
-          deadline=$((SECONDS + 2100))
+          deadline=$((SECONDS + 3000))
           while true; do
             BUILD_RUN="$(find_run dot-isolated-build.yml)"
             TEST_RUN="$(find_run dot-isolated-unit-tests.yml)"
