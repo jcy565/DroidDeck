@@ -105,6 +105,54 @@ class KoreanPatchFlowTest {
         assertEquals(3, stored.load().size)
     }
 
+    @Test fun oneTapBuildsOfflineDraftAndWaitsForReview() {
+        val root = temp.newFolder("single-source")
+        val source = root.resolve("strings.properties").apply { writeText("menu=Start game\n") }
+        val save = root.resolve("slot.sav").apply { writeText("keep") }
+        compose.setContent {
+            DroidDeckTheme {
+                Column(Modifier.verticalScroll(rememberScrollState())) {
+                    GameAiPanel("Draft", root, false, localKorean = { "게임 시작" })
+                }
+            }
+        }
+        tap("한패 만들기")
+        awaitText("현재 버전에 맞는 번역 1 / 1 · 현재 1번째")
+        compose.onNodeWithText("백업 후 설치").assertDoesNotExist()
+        tap("설치 미리보기")
+        awaitText("+ 게임 시작")
+        assertEquals("menu=Start game\n", source.readText())
+        assertEquals("keep", save.readText())
+    }
+
+    @Test fun nativeKoreanTextIsPreferredWithoutDraftOrWrites() {
+        val root = temp.newFolder("native-korean")
+        val ko = root.resolve("ko.properties").apply { writeText("menu=게임 시작\n") }
+        val en = root.resolve("en.properties").apply { writeText("menu=Start game\n") }
+        val calls = java.util.concurrent.atomic.AtomicInteger()
+        compose.setContent {
+            DroidDeckTheme {
+                Column(Modifier.verticalScroll(rememberScrollState())) {
+                    GameAiPanel("Native", root, false, localKorean = { calls.incrementAndGet(); "번역" })
+                }
+            }
+        }
+        tap("한패 만들기")
+        awaitText("한국어 문장을 찾았어요. 게임 언어 설정에서 한국어를 확인하세요.")
+        assertEquals(0, calls.get())
+        assertEquals("menu=게임 시작\n", ko.readText())
+        assertEquals("menu=Start game\n", en.readText())
+    }
+
+    @Test fun automaticBatchRequiresOneBoundedLocaleDirectory() {
+        val entries = listOf("en/menu.properties", "en/story.properties").map { KoreanBuild.Table(it, 2) }
+        val scan = KoreanBuild.Scan(entries, emptyList(), "")
+        assertEquals(entries, KoreanBuild.automaticSources(scan))
+        assertTrue(KoreanBuild.automaticSources(scan.copy(incomplete = true)).isEmpty())
+        assertTrue(KoreanBuild.automaticSources(scan.copy(tables = entries + KoreanBuild.Table("other/en.ini", 3))).isEmpty())
+        assertTrue(KoreanBuild.automaticSources(scan.copy(existing = listOf("ko.ini"))).isEmpty())
+    }
+
     @Test fun gameToolsOpenExistingPatchEditorAndReviewFpsBeforeWriting() {
         val root = temp.newFolder("game-tools")
         val language = root.resolve("strings.properties").apply { writeText("menu=Start game\n") }
@@ -288,7 +336,8 @@ class KoreanPatchFlowTest {
             if (calls.size < 3) throw java.util.concurrent.TimeoutException("decode timeout")
             translated
         }
-        tap(menu)
+        tap("AI 설정")
+        tap("기존 한패 검토 · 가져오기")
         awaitText("현재 버전에 맞는 번역 0 / 12 · 현재 1번째")
         tap("패치 가져오기")
         awaitText("현재 원문과 일치하는 번역 11개를 가져왔습니다.")
@@ -305,7 +354,8 @@ class KoreanPatchFlowTest {
             val dialog = org.robolectric.shadows.ShadowDialog.getLatestDialog() as androidx.activity.ComponentDialog
             dialog.onBackPressedDispatcher.onBackPressed()
         }
-        tap(menu)
+        tap("AI 설정")
+        tap("기존 한패 검토 · 가져오기")
         assertMissingChoice()
         assertTrue(calls.isEmpty())
         tap("이 항목 AI 번역")
@@ -315,7 +365,8 @@ class KoreanPatchFlowTest {
         assertArrayEquals(KoreanProperties.encode(manual), saved.readBytes())
         verifyFiles(root)
         compose.onNodeWithText("닫기").assertIsEnabled().performClick()
-        tap(menu)
+        tap("AI 설정")
+        tap("기존 한패 검토 · 가져오기")
         assertMissingChoice()
         assertEquals(listOf(choice), calls)
         tap(batch)
@@ -337,7 +388,8 @@ class KoreanPatchFlowTest {
             KoreanProperties.Translation(KoreanProperties.digest(choice), translated)))
         assertArrayEquals(KoreanProperties.encode(expected), saved.readBytes())
         compose.onNodeWithText("닫기").assertIsEnabled().performClick()
-        tap(menu)
+        tap("AI 설정")
+        tap("기존 한패 검토 · 가져오기")
         awaitText("현재 버전에 맞는 번역 12 / 12 · 현재 1번째")
         compose.onNodeWithText(batch).assertIsNotEnabled()
         tap("패치 내보내기")

@@ -21,6 +21,8 @@ internal object KoreanBuild {
     data class Scan(
         val tables: List<Table>, val existing: List<String>, val details: String,
         val requiresSelection: Boolean = false,
+        val koreanTextFound: Boolean = false,
+        val incomplete: Boolean = false,
     )
     fun scan(root: File, question: String, backups: File? = null, check: () -> Unit): Scan {
         val result = FolderUsage.inspect(root,20000,check)
@@ -36,6 +38,7 @@ internal object KoreanBuild {
         val existing = mutableListOf<String>()
         val tables = mutableListOf<Table>()
         var rejected = 0
+        var koreanTextFound = false
         val files = (if (named) specified else candidates).sortedByDescending { english.containsMatchIn(it) }
         for (path in files.take(64)) {
             check()
@@ -45,7 +48,11 @@ internal object KoreanBuild {
                 val rows = LanguageTable.parse(path,LocalGameAdvisor.decode(GamePatchStore.readTarget(file)))
                 if (backups != null && GamePatchStore.findMatchingBackup(root, path, backups) != null) {
                     tables += Table(path, rows.size, applied = true)
-                } else if (korean.containsMatchIn(path) || rows.all { r -> r.source.any { it in '가'..'힣' } }) existing += path
+                } else if (korean.containsMatchIn(path) || rows.all { r -> r.source.any { it in '가'..'힣' } }) {
+                    existing += path
+                    if (rows.isNotEmpty() && rows.all { r -> r.source.any { it in '가'..'힣' } })
+                        koreanTextFound = true
+                }
                 else tables += Table(path,rows.size)
             } catch (e: CancellationException) { throw e }
             catch (_: Exception) { rejected++ }
@@ -56,7 +63,22 @@ internal object KoreanBuild {
             (if (existing.isEmpty()) "" else "\n한국어 후보 · ${existing.take(3).joinToString()} · 게임 내 언어 설정을 먼저 확인하세요.")
         // Do not guess between paths with the same explicitly requested filename,
         // even if only one could be parsed. The caller can show the valid options.
-        return Scan(tables, existing, detail, requiresSelection = named && specified.size > 1)
+        return Scan(tables, existing, detail, requiresSelection = named && specified.size > 1,
+            koreanTextFound = koreanTextFound, incomplete = result.partial || files.size > 64)
+    }
+
+    // A bounded group of English tables from the same locale directory. Never merge projects.
+    fun automaticSources(scan: Scan): List<Table> {
+        if (scan.requiresSelection || scan.incomplete || scan.existing.isNotEmpty() ||
+            scan.tables.any { it.applied }) return emptyList()
+        val sources = scan.tables.filter { english.containsMatchIn(it.path) }
+        if (sources.size == 1) return sources
+        if (scan.tables.size == 1) return scan.tables
+        if (sources.size !in 2..8 || sources.sumOf { it.count } > 512) return emptyList()
+        val directory = sources.first().path.substringBeforeLast('/', "")
+        if (directory.substringAfterLast('/').lowercase() !in setOf("en", "english", "enus") ||
+            sources.any { it.path.substringBeforeLast('/', "") != directory }) return emptyList()
+        return sources.sortedBy { it.path }
     }
 
     fun select(scan: Scan, infer: (String) -> String): Table? {
