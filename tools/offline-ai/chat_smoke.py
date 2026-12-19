@@ -12,9 +12,14 @@ def system_prompt(answer_only):
     line = next(line for line in code.splitlines() if selector in line)
     return json.loads(line.split("return ",1)[1].strip().removesuffix(" +"))
 
-def infer(question, data, answer_only=False, resource_selection=False, translation_line=False):
+def infer(question, data, answer_only=False, resource_selection=False, translation_line=False, modification=False):
     separator = "\n--- Context ---\n"
-    if resource_selection:
+    if modification:
+        code = Path("app/src/main/java/com/droiddeck/launcher/files/ModStudio.kt").read_text()
+        line = next(line for line in code.splitlines() if "const val INSTRUCTIONS = " in line)
+        system = "<|im_start|>system\n" + json.loads(line.split(" = ",1)[1]) + "<|im_end|>\n"
+        separator = "\n--- Game data ---\n"
+    elif resource_selection:
         code = Path("app/src/main/java/com/droiddeck/launcher/files/ResourceSelection.kt").read_text()
         line = next(line for line in code.splitlines() if "const val SYSTEM = " in line)
         system = "<|im_start|>system\n" + json.loads(line.split(" = ",1)[1]) + "<|im_end|>\n"
@@ -71,3 +76,12 @@ if __name__ == '__main__':
     if ("\n" in translated or "\r" in translated or translated.count("{name}") != 1
             or not re.search("[가-힣]", translated) or "NEED_EXTERNAL_AI" in translated):
         raise ValueError("Translation must be one Korean line with the original placeholder exactly once")
+
+    print("Device count and configuration fixtures", flush=True)
+    count = infer("", "Save failed. Try again in %d seconds.", translation_line=True)
+    edit = infer("Set price to 200 and do not change health.", "[game]\nprice=100\nhealth=50\n", modification=True)
+    if ("\n" in count or "\r" in count or count.count("%d") != 1 or not re.search("[가-힣]", count)
+            or "NEED_EXTERNAL_AI" in count.upper()):
+        raise ValueError("Device numeric translation fixture failed")
+    if json.loads(edit) != {"section": "game", "updates": {"price": "200"}}:
+        raise ValueError("Device price-only fixture did not match the requested schema")
