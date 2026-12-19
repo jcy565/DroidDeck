@@ -84,19 +84,20 @@ internal object KoreanBuild {
         var project = if (file.exists()) file.inputStream().use { KoreanProperties.decode(it,path) }
             else KoreanProperties.Project(path,emptyMap())
         val review = KoreanDrafts.review(entries,project)
-        val memory = review.ready.values.groupBy { it.fingerprint }
-            .mapValues { (_,v) -> v.map { it.value }.distinct().singleOrNull() }.toMutableMap()
+        val memory = KoreanDrafts.Memory(path)
+        for (entry in entries) {
+            review.ready[entry.key]?.let { memory.remember(entry.source, it.value) }
+        }
         var failed = 0
         var consecutive = 0
         var added = 0
         var reused = 0
-        val empty = KoreanProperties.Project(path,emptyMap())
         for (pos in review.untranslated + review.changed + review.invalid) {
             check()
             val item = entries[pos]
             if (item.source.any { it in '가'..'힣' } || item.source.none { it.isLetter() }) continue
             val hash = KoreanProperties.digest(item.source)
-            val hint = memory[hash] ?: KoreanDrafts.suggest(item.source,empty)
+            val hint = memory.suggest(item.source)
             trace("$path · 초안 ${review.ready.size + added} / ${entries.size} · ${item.key}")
             val value = try {
                 val v = hint ?: KoreanAiTranslator.translate(item.source,{ translate(item.source) }).text
@@ -116,7 +117,7 @@ internal object KoreanBuild {
             val next = project.copy(rows = project.rows + (item.key to KoreanProperties.Translation(hash,value)))
             KoreanProperties.save(file,next)
             project = next
-            memory[hash] = value
+            memory.remember(item.source, value)
             consecutive = 0
             if (hint != null) reused++
             added++
