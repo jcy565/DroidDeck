@@ -72,6 +72,58 @@ class KoreanPatchFlowTest {
         compose.onNodeWithText("무료 OpenRouter 도움 허용").assertDoesNotExist()
     }
 
+    @Test fun gameToolsOpenExistingPatchEditorAndReviewFpsBeforeWriting() {
+        val root = temp.newFolder("game-tools")
+        val language = root.resolve("strings.properties").apply { writeText("menu=Start game\n") }
+        val save = root.resolve("slot1.sav").apply { writeText("save data") }
+        val context = org.robolectric.RuntimeEnvironment.getApplication()
+        val gameId = "663001"
+        val fpsKey = com.droiddeck.launcher.session.SessionPrefs.fpsLimitKey(
+            com.droiddeck.launcher.session.SessionService.MODE_RUN, gameId
+        )
+        fun fps() = com.droiddeck.launcher.session.SessionPrefs.savedFpsLimit(context, fpsKey)
+        compose.setContent {
+            DroidDeckTheme {
+                Column(Modifier.verticalScroll(rememberScrollState())) {
+                    GameAiPanel("Game tools", root, sessionRunning = false, gameId = gameId)
+                }
+            }
+        }
+        tap("한패 만들기")
+        awaitText("한글 패치 제작")
+        compose.onNodeWithText("닫기").performClick()
+        assertEquals(0, fps())
+        tap("게임 최적화")
+        awaitText("FPS 설정")
+        tap("30 FPS")
+        awaitText("제한 변경 승인")
+        assertEquals(0, fps())
+        tap("제한 변경 승인")
+        compose.waitUntil(10_000) { fps() == 30 }
+        tap("게임 최적화")
+        tap("이전 제한 검토")
+        tap("이전 제한 복원 승인")
+        compose.waitUntil(10_000) { fps() == 0 }
+        assertEquals("menu=Start game\n", language.readText())
+        assertEquals("save data", save.readText())
+    }
+
+    @Test fun gameToolsAreSafelyDisabledDuringGameplay() {
+        val root = temp.newFolder("running-game-tools")
+        compose.setContent {
+            DroidDeckTheme {
+                Column(Modifier.verticalScroll(rememberScrollState())) {
+                    GameAiPanel("Running game", root, sessionRunning = true, gameId = "663002")
+                }
+            }
+        }
+        compose.onNodeWithText("한패 만들기").assertIsNotEnabled()
+        compose.onNodeWithText("게임 최적화").assertIsNotEnabled()
+        awaitText("게임을 종료하면 한패와 최적화를 사용할 수 있어요.")
+        compose.onNodeWithText("FPS 설정").assertDoesNotExist()
+        compose.onNodeWithText("한글 패치 제작").assertDoesNotExist()
+    }
+
     private fun pickerFor(document: File) =
         object : ActivityResultRegistryOwner {
             override val activityResultRegistry = object : ActivityResultRegistry() {
