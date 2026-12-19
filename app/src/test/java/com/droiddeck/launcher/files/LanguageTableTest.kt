@@ -86,4 +86,35 @@ class LanguageTableTest {
             assertTrue(source,runCatching { LanguageTable.parse(path,source) }.isFailure)
         }
     }
+
+    @Test fun namedJsonKeyValueRecordsKeepKeysPaddingAndFormatting() {
+        val path = "Demo/StreamingAssets/localizedText_en.json"
+        val original = "\uFEFF{\r\n  \"items\": [{\"key\":\"menu.launch\",\"value\":\"  Begin {name}  \"}, {\"value\":\"Done\",\"key\":\"menu.done\"}]\r\n}\r\n"
+        assertTrue(LanguageTable.candidate(path))
+        assertTrue(LanguageTable.candidate("Demo/localizedText_ko-KR.json"))
+        val rows = LanguageTable.parse(path, original)
+        assertEquals(listOf("menu.launch", "menu.done"), rows.map { it.key })
+        assertEquals("Begin {name}", rows.first().source)
+        val patch = KoreanProperties.Project(path, mapOf(
+            rows.first().key to KoreanProperties.Translation(KoreanProperties.digest(rows.first().source), "{name} 시작"),
+        ))
+        assertEquals(original.replace("Begin {name}", "{name} 시작"), LanguageTable.render(original, patch))
+    }
+
+    @Test fun namedJsonRecordsRejectExtraFieldsDuplicatesAndOtherContainers() {
+        val path = "localizedText_en.json"
+        fun reject(name: String, text: String) {
+            assertTrue(runCatching { LanguageTable.parse(name, text) }.isFailure)
+        }
+        val good = """{"items":[{"key":"menu.play","value":"Start"}]}"""
+        reject("other_en.json", good)
+        reject(path, """{"records":[{"key":"menu.play","value":"Start"}]}""")
+        reject(path, """{"items":[{"key":"menu.play","value":"Start","scope":"unknown"}]}""")
+        reject(path, """{"items":[{"key":"menu.play","value":"Start"},{"key":"menu.play","value":"Again"}]}""")
+        reject(path, """{"items":[{"key":"menu.play","key":"menu.exit"}]}""")
+        reject(path, """{"items":[{"key":"menu.play","value":"Start"}],"environment":"prod"}""")
+        reject(path, """{"items":[{"key":"menu.play","value":"\u0020Start"}]}""")
+        assertEquals("Start", LanguageTable.parse(path, good).single().source)
+        assertEquals("Start", LanguageTable.parse(path, """{"items":["Start"]}""").single().source)
+    }
 }

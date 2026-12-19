@@ -4,8 +4,11 @@ package com.droiddeck.launcher.files
 internal object LanguageTable {
     val formats = setOf("properties","json","csv","tsv","xml","ini")
     private val names = Regex("""(?i)(?:^|[/_.-])(?:i18n|l10n|lang(?:uages?)?|locales?|locali[sz]ations?|translations?|strings?|texts?|dialogues?|english|en|korean|ko)(?:[/_.-]|$)""")
+    // Locale-keyed Unity-style JSON exported as a list of stable key/value records.
+    private val namedRecords = Regex("""localizedText_[A-Za-z]{2,3}(?:[-_][A-Za-z0-9]{2,8})?\.json""", RegexOption.IGNORE_CASE)
+    private fun recordFile(path: String) = namedRecords.matches(path.substringAfterLast('/'))
     fun candidate(path: String) = path.substringAfterLast('.').lowercase() in formats &&
-        (path.endsWith(".properties",true) || names.containsMatchIn(path))
+        (path.endsWith(".properties",true) || names.containsMatchIn(path) || recordFile(path))
     private val key = Regex("[A-Za-z0-9_.-]{1,256}")
     private val iniSection = Regex("""[ \t]*\[([A-Za-z0-9_.-]{1,256})][ \t]*""")
     private val iniRow = Regex("""[ \t]*([A-Za-z0-9_.-]{1,256})[ \t]*=[ \t]*(.*)""")
@@ -78,6 +81,45 @@ internal object LanguageTable {
             }
             expect(']')
         }
+        fun keyValueRecords() {
+            expect('[')
+            whitespace()
+            if (text.getOrNull(pos) == ']') {
+                pos++
+                return
+            }
+            while (true) {
+                expect('{')
+                val fields = mutableMapOf<String, Pair<String, IntRange>>()
+                repeat(2) { index ->
+                    val (tag) = quoted()
+                    require((tag == "key" || tag == "value") && tag !in fields)
+                    expect(':')
+                    fields[tag] = quoted(decodeEscapes = tag == "value")
+                    if (index == 0) expect(',')
+                }
+                expect('}')
+                val id = fields.getValue("key").first
+                val (value, span) = fields.getValue("value")
+                val core = value.trim(' ')
+                if (core.isEmpty()) {
+                    add(id, "", span, allowEmpty = true)
+                } else {
+                    // Padding in the actual game is meaningful. Patch the core only,
+                    // and reject escaped padding where decoded offsets would not align.
+                    val left = value.indexOfFirst { it != ' ' }
+                    val right = value.length - 1 - value.indexOfLast { it != ' ' }
+                    val raw = text.substring(span.first, span.last + 1)
+                    require(raw.startsWith(" ".repeat(left)) && raw.endsWith(" ".repeat(right)))
+                    add(id, core, (span.first + left)..(span.last - right))
+                }
+                whitespace()
+                if (text.getOrNull(pos) != ',') break
+                pos++
+            }
+            expect(']')
+        }
+        var recordTable = false
         fun obj(prefix: String, depth: Int) {
             require(depth <= 16)
             expect('{')
@@ -96,7 +138,14 @@ internal object LanguageTable {
                 whitespace()
                 when (text.getOrNull(pos)) {
                     '{' -> obj("$id.",depth+1)
-                    '[' -> strings("$id.")
+                    '[' -> {
+                        var next = pos + 1
+                        while (text.getOrNull(next)?.let { it in " \r\n\t" } == true) next++
+                        if (depth == 0 && part == "items" && recordFile(path) && text.getOrNull(next) == '{') {
+                            keyValueRecords()
+                            recordTable = true
+                        } else strings("$id.")
+                    }
                     else -> {
                         val (value,span) = quoted(decodeEscapes = true)
                         add(id,value,span,allowEmpty = true)
@@ -107,6 +156,7 @@ internal object LanguageTable {
                 pos++
             }
             expect('}')
+            if (depth == 0 && recordTable) require(keys == setOf("items"))
         }
         when (ext) {
             "json" -> {
