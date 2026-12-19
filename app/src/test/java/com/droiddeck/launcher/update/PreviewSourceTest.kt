@@ -33,6 +33,15 @@ class PreviewSourceTest {
         for (code in 26..27) assertTrue(runCatching { PreviewSource.validate(info,offer,"hash","pin",code) }.isFailure)
     }
 
+    @Test fun honorsGithubRateLimitHeadersWithoutTreatingEvery403AsThrottling() {
+        assertEquals(240L, PreviewSource.backoff(403, "0", "1240", null, 1000L))
+        assertEquals(300L, PreviewSource.backoff(429, "0", "1240", "300", 1000L))
+        assertEquals(60L, PreviewSource.backoff(429, null, null, null, 1000L))
+        assertEquals(60L, PreviewSource.backoff(403, "0", "900", null, 1000L))
+        assertNull(PreviewSource.backoff(403, "12", "1240", null, 1000L))
+        assertNull(PreviewSource.backoff(500, "0", "1240", "300", 1000L))
+    }
+
     @Test fun restrictsRedirects() {
         assertTrue(PreviewSource.allowed(URL("https://nightly.link/x")))
         assertTrue(PreviewSource.allowed(URL("https://example.blob.core.windows.net/x")))

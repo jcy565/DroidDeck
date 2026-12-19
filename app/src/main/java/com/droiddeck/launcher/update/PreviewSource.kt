@@ -17,6 +17,19 @@ internal object PreviewSource {
     const val branch = "ai-quality-apk-check"
     private const val api = "https://api.github.com/repos/$repo/"
     private const val limit = 536870912L
+    @Volatile private var retryAtElapsedMs = 0L
+
+    class RateLimited(val waitSeconds: Long) : java.io.IOException("GitHub Preview rate limit")
+
+    internal fun backoff(status: Int, remaining: String?, reset: String?, retryAfter: String?, nowSeconds: Long): Long? {
+        if (status != 403 && status != 429) return null
+        val after = retryAfter?.trim()?.toLongOrNull()?.takeIf { it > 0 }
+        val exhausted = remaining?.trim() == "0"
+        if (status == 403 && !exhausted && after == null) return null
+        val resetIn = if (exhausted) reset?.trim()?.toLongOrNull()?.takeIf { it > nowSeconds }
+            ?.let { (it - nowSeconds).coerceAtMost(86_400L) } else null
+        return maxOf(after?.coerceAtMost(86_400L) ?: 0L, resetIn ?: 0L).takeIf { it > 0L } ?: 60L
+    }
     data class Offer(val sha: String, val run: Long, val suite: Long, val artifact: Long,
                      val code: Int, val size: Long, val digest: String)
     data class Ready(val input: File, val offer: Offer, val hash: String)
@@ -41,10 +54,17 @@ internal object PreviewSource {
                 c.useCaches = false
                 c.setRequestProperty("User-Agent","DroidDeck-AI")
                 c.setRequestProperty("Accept-Encoding","identity")
-                if (c.responseCode in listOf(301,302,303,307,308) && !json) {
+                val status = c.responseCode
+                if (json) backoff(status, c.getHeaderField("X-RateLimit-Remaining"),
+                    c.getHeaderField("X-RateLimit-Reset"), c.getHeaderField("Retry-After"),
+                    System.currentTimeMillis() / 1000L)?.let { wait ->
+                    retryAtElapsedMs = android.os.SystemClock.elapsedRealtime() + wait * 1000L
+                    throw RateLimited(wait)
+                }
+                if (status in listOf(301,302,303,307,308) && !json) {
                     url = URL(url,requireNotNull(c.getHeaderField("Location")))
                 } else {
-                    check(c.responseCode == 200) { "HTTP ${c.responseCode}" }
+                    check(status == 200) { "HTTP $status" }
                     return c.inputStream.use(read)
                 }
             } finally {
@@ -78,7 +98,10 @@ internal object PreviewSource {
         }
     }
 
+    @Synchronized
     fun latest(): Offer? = AiGameGate.work {
+        val remainingMs = retryAtElapsedMs - android.os.SystemClock.elapsedRealtime()
+        if (remainingMs > 0L) throw RateLimited((remainingMs + 999L) / 1000L)
         fun run(name: String, sha: String? = null): JSONObject {
             val filter = if (sha == null) "" else "&head_sha=$sha"
             val rows = json("actions/workflows/$name/runs?branch=$branch&event=push&per_page=1$filter")

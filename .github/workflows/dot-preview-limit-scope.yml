@@ -1,0 +1,20 @@
+name: Dot Preview rate limit scope check
+on:
+  push:
+    branches: [dot-preview-rate-limit-check]
+permissions:
+  contents: read
+jobs:
+  scope:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 8
+          persist-credentials: false
+      - name: Check whitespace and preserve the canonical workflow source
+        run: |
+          set -euo pipefail
+          git fetch --no-tags --depth=1 origin ccd45f89fce10f270929b2575b01576356e3ee30
+          git diff --check ccd45f89fce10f270929b2575b01576356e3ee30 HEAD
+          git diff --exit-code ccd45f89fce10f270929b2575b01576356e3ee30 HEAD -- .github/workflows/build.yml .github/workflows/unit-tests.yml
