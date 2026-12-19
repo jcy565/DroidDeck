@@ -290,6 +290,97 @@ class KoreanPatchFlowTest {
         assertArrayEquals(ferryTable(1), root.resolve("locales/en.ini").readBytes())
     }
 
+    private val partialSummary = "전체 12개 중 11개가 바뀌고 1개는 원문으로 남습니다."
+    private val reviewRetained = "원문으로 남는 항목 검토"
+
+    @Test fun nightFerryPartialPreviewReturnsToChoiceThenInstallsOnlyElevenRows() {
+        val document = temp.newFile("translation.ddko").apply { writeBytes(ferryResource("interrupted.ddko")) }
+        val root = openFerry(document, 11)
+        assertMissingChoice()
+        tap("이전 항목")
+        tap("설치 미리보기")
+        awaitText("+ **번역 라인:**")
+        awaitText("번역 안내 문구만 남았을 수 있습니다.")
+        awaitText(partialSummary)
+        awaitText("미번역 1개")
+        tap("다음 변경")
+        tap("다음 변경")
+        awaitText("실제 변경 11개 · 3쪽")
+        compose.onNodeWithText(partialSummary).performScrollTo().assertIsDisplayed()
+        tap(reviewRetained)
+        assertMissingChoice()
+        compose.onNodeWithText("백업 후 설치").assertDoesNotExist()
+        compose.onNodeWithText(partialSummary).assertDoesNotExist()
+        tap("설치 미리보기")
+        awaitText(partialSummary)
+        compose.onNode(hasSetTextAction()).performScrollTo().performTextReplacement("등불 켜기")
+        compose.onNodeWithText(partialSummary).assertDoesNotExist()
+        compose.onNodeWithText("백업 후 설치").assertDoesNotExist()
+        compose.onNodeWithText("설치 미리보기").assertIsNotEnabled()
+        tap("편집 취소")
+        document.writeBytes(byteArrayOf())
+        tap("패치 내보내기")
+        awaitText("패치를 내보냈습니다.")
+        assertArrayEquals(ferryResource("interrupted.ddko"), document.readBytes())
+        tap("설치 미리보기")
+        awaitText(partialSummary)
+        verifyFiles(root)
+        tap("백업 후 설치")
+        awaitText("패치를 적용했습니다. 게임에서 표시를 확인하세요.")
+        val applied = root.resolve("locales/en.ini").readBytes().decodeToString()
+        assertEquals("f3f9e8a34900980bc461a3d31bbe7b7b2ed2de2f063f97d96aa79a451ecd3e7d", KoreanProperties.digest(applied))
+        assertTrue(applied.contains("choice = $choice\r\n"))
+        verifyFiles(root, LanguageTable.render(ferryTable(1).decodeToString(), interrupted()).toByteArray())
+        tap("패치 제거 · 원본 복원")
+        awaitText("원본으로 복원했습니다.")
+        verifyFiles(root)
+    }
+
+    @Test fun changedFileInvalidatesPartialCountsBeforePreviewAndBeforeWrite() {
+        val document = temp.newFile("translation.ddko").apply { writeBytes(ferryResource("interrupted.ddko")) }
+        val root = openFerry(document, 11)
+        val file = root.resolve("locales/en.ini")
+        val updated = ferryTable(1).decodeToString().replace("Night Ferry", "Morning Ferry")
+        val changed = "게임 언어 파일이 바뀌었습니다. 원문을 확인한 뒤 다시 미리보세요."
+        file.writeText(updated)
+        tap("설치 미리보기")
+        awaitText(changed)
+        compose.onNodeWithText("백업 후 설치").assertDoesNotExist()
+        verifyFiles(root, updated.toByteArray())
+        tap("설치 미리보기")
+        val summary = "전체 12개 중 10개가 바뀌고 2개는 원문으로 남습니다."
+        awaitText(summary)
+        awaitText("미번역 1개 · 원문 변경 1개")
+        file.writeBytes(ferryTable(1))
+        tap("백업 후 설치")
+        awaitText(changed)
+        compose.onNodeWithText(summary).assertDoesNotExist()
+        compose.onNodeWithText("백업 후 설치").assertDoesNotExist()
+        assertMissingChoice()
+        tap("설치 미리보기")
+        awaitText(partialSummary)
+        verifyFiles(root)
+    }
+
+    @Test fun previewSeparatesInvalidAndStaleRowsFromIdenticalSavedText() {
+        val root = showFerry(temp.newFile("translation.ddko"))
+        val project = interrupted()
+        val rows = project.rows.toMutableMap()
+        rows["Dock.title"] = rows.getValue("Dock.title").copy(value = "Night Ferry")
+        rows["Deck.greet"] = rows.getValue("Deck.greet").copy(value = "이름 누락")
+        rows["Port.retry"] = rows.getValue("Port.retry").copy(fingerprint = KoreanProperties.digest("Old"))
+        KoreanProperties.save(projectFile(root), project.copy(rows = rows))
+        tap(menu)
+        awaitText("현재 버전에 맞는 번역 9 / 12 · 현재 1번째")
+        tap("설치 미리보기")
+        awaitText("전체 12개 중 8개가 바뀌고 4개는 원문으로 남습니다.")
+        awaitText("미번역 1개 · 원문 변경 1개 · 형식 오류 1개 · 원문과 같은 번역 1개")
+        compose.onNodeWithText("백업 후 설치").assertIsEnabled()
+        tap(reviewRetained)
+        awaitText("Deck.choice")
+        verifyFiles(root)
+    }
+
     @Test fun ferryReferencePreviewAcrossThreePagesThenApplyAndRestore() {
         val document = temp.newFile("translation.ddko").apply { writeBytes(ferryResource("reference.ddko")) }
         val root = openFerry(document, 12)
@@ -300,6 +391,9 @@ class KoreanPatchFlowTest {
         }
         tap("설치 미리보기")
         awaitText("+ {name}, 늦었잖아.")
+        awaitText("실제 변경 12개 · 1쪽")
+        compose.onNodeWithText(reviewRetained).assertDoesNotExist()
+        compose.onNodeWithText("원문으로 남습니다.", substring = true).assertDoesNotExist()
         tap("다음 변경")
         awaitText("+ 켜진 등불: {lit}/{total}")
         awaitText("+ 등불 켜기 (Left Mouse Button)")
