@@ -38,6 +38,8 @@ internal object PreviewSource {
         }
     }
 
+    class AuthorizationExpired : java.io.IOException("GitHub Preview authorization expired")
+
     class RateLimited(val waitSeconds: Long) : java.io.IOException("GitHub Preview rate limit")
 
     internal fun backoff(status: Int, remaining: String?, reset: String?, retryAfter: String?, nowSeconds: Long): Long? {
@@ -80,6 +82,7 @@ internal object PreviewSource {
                 c.setRequestProperty("Accept-Encoding","identity")
                 if (json && token != null) c.setRequestProperty("Authorization", "Bearer $token")
                 val status = c.responseCode
+                if (json && token != null && status == 401) throw AuthorizationExpired()
                 if (json) backoff(status, c.getHeaderField("X-RateLimit-Remaining"),
                     c.getHeaderField("X-RateLimit-Reset"), c.getHeaderField("Retry-After"),
                     System.currentTimeMillis() / 1000L)?.let { wait ->
@@ -127,7 +130,13 @@ internal object PreviewSource {
     fun latest(context: Context, fresh: Boolean = false): Offer? = AiGameGate.work {
         val token = GitHubPreviewLogin.token(context)
         val auth = if (token == null) 0 else 1
-        checks[auth].get(fresh) { lookup(token, auth) }
+        try {
+            checks[auth].get(fresh) { lookup(token, auth) }
+        } catch (expired: AuthorizationExpired) {
+            if (token != null) GitHubPreviewLogin.forgetRejected(context, token)
+            clearAuthorizationCache()
+            throw expired
+        }
     }
 
     @Synchronized fun clearAuthorizationCache() {

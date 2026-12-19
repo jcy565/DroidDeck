@@ -20,13 +20,22 @@ class GitHubPreviewLoginTest {
         assertEquals("TEST-0001", GitHubPreviewLogin.readCode(fixture, 1000).user)
         val invalid = JSONObject(fixture.toString()).put("verification_uri", "https://github.com.example.org/login/device")
         assertTrue(runCatching { GitHubPreviewLogin.readCode(invalid, 1000) }.isFailure)
-        assertTrue(runCatching { GitHubPreviewLogin.readToken(JSONObject(allowed.toString()).put("scope", "repo")) }.isFailure)
+        assertTrue(runCatching { GitHubPreviewLogin.readToken(JSONObject(allowed.toString()).put("scope", "repo"), 100) }.isFailure)
         assertTrue(PreviewSource.apiAuthenticationAllowed(URL("https://api.github.com/repos/jcy565/DroidDeck/actions/runs")))
         for (url in listOf("https://nightly.link/x", "https://api.github.com/repos/other/DroidDeck/actions/runs",
                 "https://user@api.github.com/repos/jcy565/DroidDeck/actions/runs",
                 "https://api.github.com.example.org/repos/jcy565/DroidDeck/actions/runs")) {
             assertFalse(PreviewSource.apiAuthenticationAllowed(URL(url)))
         }
+    }
+
+    @Test fun expiresAccessWithoutPersistingRefreshCredentials() {
+        val body = JSONObject(allowed.toString()).put("expires_in", 3600).put("refresh_token", "ignored")
+        val issued = GitHubPreviewLogin.readToken(body, 1000)
+        assertEquals(4600L, issued.expiresAt)
+        val encryptedPayload = "${issued.expiresAt}\n${issued.token}"
+        assertEquals(issued.token, GitHubPreviewLogin.decoded(encryptedPayload, 4599))
+        assertNull(GitHubPreviewLogin.decoded(encryptedPayload, 4600))
     }
 
     @Test fun respectsPollIntervalsAndExpiry() = runBlocking {
@@ -42,7 +51,7 @@ class GitHubPreviewLoginTest {
             }
         }
         assertEquals(listOf(5000L, 10000L, 20000L), calls)
-        assertEquals(allowed.getString("access_token"), response)
+        assertEquals(allowed.getString("access_token"), response.token)
         now = 28000L
         assertTrue(runCatching {
             GitHubPreviewLogin.poll(code, { now }, { now += it }) { error("should not poll") }

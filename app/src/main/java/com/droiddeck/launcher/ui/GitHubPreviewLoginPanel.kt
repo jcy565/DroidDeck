@@ -17,7 +17,7 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 
 @Composable
-internal fun GitHubPreviewLoginPanel(enabled: Boolean) {
+internal fun GitHubPreviewLoginPanel(enabled: Boolean, statusVersion: Int) {
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
     var connected by remember { mutableStateOf(false) }
@@ -30,7 +30,7 @@ internal fun GitHubPreviewLoginPanel(enabled: Boolean) {
         context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(url)).addCategory(Intent.CATEGORY_BROWSABLE))
     }.isSuccess
 
-    LaunchedEffect(Unit) {
+    LaunchedEffect(statusVersion) {
         connected = withContext(Dispatchers.IO) { GitHubPreviewLogin.token(context) != null }
         loading = false
     }
@@ -72,9 +72,9 @@ internal fun GitHubPreviewLoginPanel(enabled: Boolean) {
                 job = scope.launch {
                     try {
                         withContext(Dispatchers.IO) {
-                            val accessToken = GitHubPreviewLogin.finish(challenge)
+                            val credential = GitHubPreviewLogin.finish(challenge)
                             ensureActive()
-                            GitHubPreviewLogin.save(context, accessToken)
+                            GitHubPreviewLogin.save(context, credential)
                             PreviewSource.clearAuthorizationCache()
                         }
                         connected = true

@@ -146,7 +146,10 @@ android {
     ndkVersion project.findProperty('ndkVersion') ?: providers.fileContents(rootProject.layout.projectDirectory.file('tools/ci/toolchains.env'))
         .asText.get().readLines().find { it.startsWith('CI_ANDROID_NDK_VERSION=') }.split('=', 2)[1].trim()
 
-    def previewGitHubClientId = (System.getenv('DROIDDECK_PREVIEW_GITHUB_CLIENT_ID') ?: '').trim()
+    def previewSourceBranch = (providers.environmentVariable('GITHUB_REF_TYPE').getOrNull() == 'branch' &&
+        providers.environmentVariable('GITHUB_EVENT_NAME').getOrNull() == 'push') ?
+        providers.environmentVariable('GITHUB_REF_NAME').getOrElse(buildBranch) : buildBranch
+    def previewGitHubClientId = (previewSourceBranch in ['ai-quality-apk-check', 'dot-preview-github-v32-check'] ? 'Ov23li24KjIhIZlKy3eI' : '')
     if (previewGitHubClientId && !(previewGitHubClientId ==~ /[A-Za-z0-9]{12,64}/)) {
         throw new GradleException('Invalid public Preview GitHub OAuth client ID')
     }

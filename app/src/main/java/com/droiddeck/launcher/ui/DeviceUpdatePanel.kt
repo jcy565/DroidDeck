@@ -57,6 +57,7 @@ internal fun DeviceUpdatePanel(u: UpdatesState, actions: UpdatesActions, running
     var busy by remember { mutableStateOf(false) }
     var checking by remember { mutableStateOf(false) }
     var message by remember { mutableStateOf("") }
+    var connectionStatusVersion by remember { mutableIntStateOf(0) }
     var candidate by remember { mutableStateOf<PreviewSource.Offer?>(null) }
     var dialog by remember { mutableStateOf<AlertDialog?>(null) }
     DisposableEffect(Unit) { onDispose { dialog?.dismiss() } }
@@ -70,6 +71,9 @@ internal fun DeviceUpdatePanel(u: UpdatesState, actions: UpdatesActions, running
             try {
                 candidate = withContext(Dispatchers.IO) { PreviewSource.latest(context) }
                 message = if (candidate == null) "더 높은 버전의 Preview가 없습니다." else ""
+            } catch (_: PreviewSource.AuthorizationExpired) {
+                connectionStatusVersion++
+                message = "GitHub 연결이 만료됐어요. 다시 연결하거나 Preview를 로그인 없이 확인하세요."
             } catch (limited: PreviewSource.RateLimited) {
                 withContext(Dispatchers.IO) {
                     AppEventLog.record(context, AppEventLog.Work.UPDATE, AppEventLog.Step.LOOKUP, AppEventLog.Result.WAIT, AppEventLog.Hint.LIMIT)
@@ -118,7 +122,7 @@ internal fun DeviceUpdatePanel(u: UpdatesState, actions: UpdatesActions, running
             Button(enabled=enabled,onClick={ keyPicker.launch(arrayOf("*/*")) }) { Text("기존 개인키 등록") }
         } else {
             Text("개인키 등록됨 · Android Keystore",color=MaterialTheme.colorScheme.primary)
-            if (GitHubPreviewLogin.available) GitHubPreviewLoginPanel(enabled)
+            if (GitHubPreviewLogin.available) GitHubPreviewLoginPanel(enabled, connectionStatusVersion)
 
             Button(enabled=enabled,onClick={ refresh() }) {
                 Text(if (checking) "Preview 확인 중" else "Preview 확인")
