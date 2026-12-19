@@ -313,7 +313,9 @@ class LibraryVisibilityTest {
 
     @Test
     @Config(qualifiers = "w420dp-h860dp-port")
+    @org.robolectric.annotation.GraphicsMode(org.robolectric.annotation.GraphicsMode.Mode.NATIVE)
     fun installedGameDetailsOpenAiTabWithoutLoadingAModel() {
+        lateinit var fixtureView: android.view.View
         ctx.getSharedPreferences("ai_model_ui", 0).edit().putBoolean("automatic", false).commit()
         val directory = kotlin.io.path.createTempDirectory(ctx.cacheDir.toPath(), "ai-entry").toFile()
         val source = directory.resolve("strings.properties").apply { writeText("start=Start game\n") }
@@ -324,6 +326,7 @@ class LibraryVisibilityTest {
         val buttons = actions()
         try {
             compose.setContent {
+                fixtureView = androidx.compose.ui.platform.LocalView.current
                 DroidDeckTheme {
                     CompositionLocalProvider(LocalFrontFocus provides FrontFocus()) {
                         FocusGlideHost { Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState())) {
@@ -341,7 +344,9 @@ class LibraryVisibilityTest {
             compose.onNodeWithText("AI에게 원하는 작업을 말하세요").assertExists()
             compose.onNodeWithText("복사").assertDoesNotExist()
             compose.onNodeWithText("AI 모델 관리").assertDoesNotExist()
-            compose.onNodeWithText("AI 설정").performScrollTo().performClick()
+            compose.onNodeWithText("AI 설정").performScrollTo()
+            compose.runOnIdle { checkFixturePixels(fixtureView) }
+            compose.onNodeWithText("AI 설정").performClick()
             compose.onNodeWithText("AI 모델 관리").assertExists()
             compose.runOnIdle {
                 val dialog = org.robolectric.shadows.ShadowDialog.getLatestDialog() as androidx.activity.ComponentDialog

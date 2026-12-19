@@ -229,7 +229,7 @@ internal fun GameAiPanel(title: String, root: File, sessionRunning: Boolean, ide
                             "이미 적용된 변경이 있습니다. 검토 화면에서 먼저 원본으로 복원하세요."
                         }
                         KoreanBuild.draft(root,context.filesDir,table.path,::checkActive,
-                            { line -> scope.launch { if (taskId == task && busy) progress = line } }, translateKorean)
+                            { line -> scope.launch { if (taskId == task && busy) progress = "오프라인 초안 제작 중" } }, translateKorean)
                     }
                 }
                 record("한글 패치 $task",summary.describe())
@@ -293,7 +293,7 @@ internal fun GameAiPanel(title: String, root: File, sessionRunning: Boolean, ide
             list.scrollToItem(conversation.lastIndex)
         }
     }
-    CompositionLocalProvider(LocalContentColor provides MaterialTheme.colorScheme.onSurface) {
+    com.droiddeck.launcher.ui.ReadablePanel {
     val frame = if (general) Modifier else Modifier.fillMaxWidth().tabPanel()
     Column(frame, verticalArrangement = Arrangement.spacedBy(8.dp)) {
         if (general) Text(title, style = MaterialTheme.typography.titleMedium)
@@ -393,7 +393,8 @@ internal fun GameAiPanel(title: String, root: File, sessionRunning: Boolean, ide
         }
         items(conversation) { (role, body) ->
             Surface(color = if (role == "나") MaterialTheme.colorScheme.surfaceVariant else MaterialTheme.colorScheme.surface,
-                contentColor = MaterialTheme.colorScheme.onSurface,
+                contentColor = if (role == "나") com.droiddeck.launcher.ui.readablePanelText(MaterialTheme.colorScheme.surfaceVariant,
+                    MaterialTheme.colorScheme.onSurface) else MaterialTheme.colorScheme.onSurface,
                 shape = MaterialTheme.shapes.medium, modifier = Modifier.fillMaxWidth()) {
                 Column(Modifier.padding(12.dp)) {
                     Text(role, style = MaterialTheme.typography.labelMedium)
@@ -472,7 +473,7 @@ internal fun GameAiPanel(title: String, root: File, sessionRunning: Boolean, ide
                             val device = "${android.os.Build.MODEL} · Android ${android.os.Build.VERSION.SDK_INT}"
                             val result = GameAgent.run(if (general) null else root, "$identity $title $device\n$previous",
                                 { job.ensureActive(); AiGameGate.check() },
-                                { line -> journal.write(task,TaskState.PLANNING); scope.launch { progress = line; record("도구 $task", line) } },
+                                { line -> journal.write(task,TaskState.PLANNING); scope.launch { progress = if (general) line else "답변을 준비하고 있어요."; record("도구 $task", line) } },
                                 if (general) null else ({ RuntimeReview.inspect(context, gameId, prefix) }),
                                 { data -> OfflineAi.analyze(context, question, data, chat = true, answerOnly = true, brief = brief) },
                                 { data -> OfflineAi.analyze(context, question, data, chat = true) })
@@ -528,7 +529,7 @@ internal fun GameAiPanel(title: String, root: File, sessionRunning: Boolean, ide
         }
         if (busy) {
             LinearProgressIndicator(Modifier.fillMaxWidth())
-            Text(if (!general && !progress.startsWith("오프라인 초안") && progress.contains("/")) "작업 중…" else progress)
+            Text(progress)
             if (chatJob?.isActive == true) TextButton(onClick = {
                 chatJob?.cancel()
                 OfflineAi.cancelForGame()
@@ -632,7 +633,7 @@ internal fun GameAiPanel(title: String, root: File, sessionRunning: Boolean, ide
         TextButton(enabled = !sessionRunning && !busy, onClick = { chooseTask = true }) {
             Text(selectedTask?.let { GameCommandRouter.label(it) } ?: "작업 자동 선택")
         }
-        if (chooseTask) AlertDialog(onDismissRequest = { chooseTask = false }, title = { Text("작업 선택") }, text = {
+        if (chooseTask) AlertDialog(containerColor = MaterialTheme.colorScheme.surface, onDismissRequest = { chooseTask = false }, title = { Text("작업 선택") }, text = {
             Column {
                 TextButton(onClick = { selectedTask = null; routed = null; chooseTask = false }) { Text("자동 선택") }
                 GameCommandRouter.Task.values().forEach { task ->

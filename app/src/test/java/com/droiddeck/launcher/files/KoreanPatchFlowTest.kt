@@ -240,6 +240,8 @@ class KoreanPatchFlowTest {
     }.toByteArray()
 
     private fun showFerry(document: File, localKorean: ((String) -> String)? = null): File {
+        org.robolectric.RuntimeEnvironment.getApplication().getSharedPreferences("ai_model_ui", 0)
+            .edit().putBoolean("automatic", false).commit()
         val root = temp.newFolder("ferry")
         root.resolve("locales/en.ini").apply { parentFile!!.mkdirs(); writeBytes(ferryTable(1)) }
         root.resolve("saves/slot1").apply { parentFile!!.mkdirs(); writeText("Mina\n7\n") }
