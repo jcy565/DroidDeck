@@ -123,42 +123,9 @@ internal object HighQualityAiModel {
                         FileOutputStream(part).use { it.fd.sync() }
                         if (received != null && received.length <= 256) validator.writeText(received)
                     }
-                    val md = MessageDigest.getInstance("SHA-256")
-                    var count = 0L
-                    if (resume) progress((offset.toDouble() / model.size * 100).toInt())
-                    if (resume) part.inputStream().use { old ->
-                        val buffer = ByteArray(1048576)
-                        while (true) {
-                            AiGameGate.check(); checkpoint()
-                            val n = old.read(buffer)
-                            if (n < 0) break
-                            md.update(buffer, 0, n)
-                            count += n
-                        }
-                        require(count == offset)
-                    }
-                    c.inputStream.buffered().use { input ->
-                        FileOutputStream(part, resume).use { output ->
-                            val buf = ByteArray(1024 * 1024)
-                            var last = -1
-                            while (true) {
-                                AiGameGate.check(); checkpoint()
-                                check(!Thread.currentThread().isInterrupted) { "다운로드 중단" }
-                                val n = input.read(buf)
-                                checkpoint()
-                                if (n < 0) break
-                                check(n.toLong() <= model.size - count)
-                                count += n
-                                md.update(buf, 0, n)
-                                output.write(buf, 0, n)
-                                val pct = (count.toDouble() / model.size * 100).toInt()
-                                if (pct != last) { progress(pct); last = pct }
-                            }
-                            output.fd.sync()
-                        }
-                    }
-                    check(count == model.size) { "다운로드 중단 · 다시 시도하세요." }
-                    if (hex(md.digest()) != model.sha) {
+                    val valid = receivePart(part, if (resume) offset else 0L, model.size, model.sha,
+                        { c.inputStream }, { AiGameGate.check(); checkpoint() }, progress)
+                    if (!valid) {
                         validator.delete()
                         part.delete()
                         error("모델 SHA-256 불일치")
@@ -173,5 +140,47 @@ internal object HighQualityAiModel {
                 error("모델 다운로드 리디렉션 제한 초과")
             } finally { connection?.let { try { it.disconnect() } finally { AiGameGate.release(it) } } }
         }
+    }
+
+    internal fun receivePart(part: File, offset: Long, size: Long, sha: String,
+                             source: () -> java.io.InputStream, checkpoint: () -> Unit,
+                             progress: (Int) -> Unit): Boolean {
+        val resume = offset > 0
+        val md = MessageDigest.getInstance("SHA-256")
+        var count = 0L
+        if (resume) progress((offset.toDouble() / size * 100).toInt())
+        if (resume) part.inputStream().use { old ->
+            val buffer = ByteArray(1048576)
+            while (true) {
+                checkpoint()
+                val n = old.read(buffer)
+                if (n < 0) break
+                md.update(buffer, 0, n)
+                count += n
+            }
+            require(count == offset)
+        }
+        source().buffered().use { input ->
+            FileOutputStream(part, resume).use { output ->
+                val buf = ByteArray(1024 * 1024)
+                var last = -1
+                while (true) {
+                    checkpoint()
+                    check(!Thread.currentThread().isInterrupted) { "다운로드 중단" }
+                    val n = input.read(buf)
+                    checkpoint()
+                    if (n < 0) break
+                    check(n.toLong() <= size - count)
+                    count += n
+                    md.update(buf, 0, n)
+                    output.write(buf, 0, n)
+                    val pct = (count.toDouble() / size * 100).toInt()
+                    if (pct != last) { progress(pct); last = pct }
+                }
+                output.fd.sync()
+            }
+        }
+        check(count == size) { "다운로드 중단 · 다시 시도하세요." }
+        return hex(md.digest()) == sha
     }
 }

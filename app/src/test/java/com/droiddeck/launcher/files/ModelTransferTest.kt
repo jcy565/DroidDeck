@@ -48,6 +48,35 @@ class ModelTransferTest {
         assertEquals(2, started)
     }
 
+    @Test fun pauseInsideRealByteLoopThenResumeHashesThePrefixToo() = runBlocking {
+        val owner = ModelTransfer(this)
+        val bytes = ByteArray(2 * 1024 * 1024) { (it % 251).toByte() }
+        val sha = digestOf(bytes)
+        val size = bytes.size.toLong()
+        val part = temp.newFile("model.part")
+        val first = requireNotNull(owner.start(false) {
+            val context = currentCoroutineContext()
+            HighQualityAiModel.receivePart(part, 0, size, sha, { bytes.inputStream() }, { context.ensureActive() }) {
+                status("$it%", progress = true)
+                pause()
+            }
+        })
+        first.join()
+        assertTrue(first.isCancelled)
+        assertEquals("50%", owner.state.value.progress)
+        val offset = part.length()
+        assertEquals(size / 2, offset)
+        val progress = mutableListOf<Int>()
+        val suffix = { bytes.inputStream(offset.toInt(), (size - offset).toInt()) }
+        requireNotNull(owner.start(false) {
+            assertTrue(HighQualityAiModel.receivePart(part, offset, size, sha, suffix, {}, { progress.add(it) }))
+        }).join()
+        assertEquals(listOf(50, 100), progress)
+        assertArrayEquals(bytes, part.readBytes())
+        part.writeBytes(ByteArray(offset.toInt()))
+        assertFalse(HighQualityAiModel.receivePart(part, offset, size, sha, suffix, {}, {}))
+    }
+
     private fun digestOf(bytes: ByteArray) = java.security.MessageDigest.getInstance("SHA-256")
         .digest(bytes).joinToString("") { "%02x".format(it.toInt() and 255) }
 }
