@@ -91,7 +91,13 @@ class KoreanPatchFlowTest {
         }
         tap("한패 만들기")
         awaitText("한글 패치 제작")
-        compose.onNodeWithText("닫기").performClick()
+        awaitText("현재 버전에 맞는 번역 0 / 1 · 현재 1번째")
+        compose.waitUntil(10_000) {
+            compose.onAllNodes(hasText("닫기") and isEnabled()).fetchSemanticsNodes().size == 1
+        }
+        compose.onNodeWithText("닫기").assertIsEnabled().performClick()
+        awaitText("게임 최적화")
+        compose.onNodeWithText("한글 패치 제작").assertDoesNotExist()
         assertEquals(0, fps())
         tap("게임 최적화")
         awaitText("FPS 설정")
