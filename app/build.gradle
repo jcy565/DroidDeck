@@ -149,7 +149,7 @@ android {
     def previewSourceBranch = (providers.environmentVariable('GITHUB_REF_TYPE').getOrNull() == 'branch' &&
         providers.environmentVariable('GITHUB_EVENT_NAME').getOrNull() == 'push') ?
         providers.environmentVariable('GITHUB_REF_NAME').getOrElse(buildBranch) : buildBranch
-    def previewGitHubClientId = (previewSourceBranch in ['ai-quality-apk-check', 'dot-preview-github-v32-check'] ? 'Ov23li24KjIhIZlKy3eI' : '')
+    def previewGitHubClientId = (previewSourceBranch in ['ai-quality-apk-check', 'dot-preview-github-v32-check', 'dot-preview-game-tools-v33-check'] ? 'Ov23li24KjIhIZlKy3eI' : '')
     if (previewGitHubClientId && !(previewGitHubClientId ==~ /[A-Za-z0-9]{12,64}/)) {
         throw new GradleException('Invalid public Preview GitHub OAuth client ID')
     }

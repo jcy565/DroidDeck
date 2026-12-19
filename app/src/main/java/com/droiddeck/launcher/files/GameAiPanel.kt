@@ -24,6 +24,14 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.runtime.saveable.rememberSaveable
 import com.droiddeck.launcher.session.SessionState
 import com.droiddeck.launcher.session.AppEventLog
+import com.droiddeck.launcher.session.SessionPrefs
+import com.droiddeck.launcher.session.SessionService
+import com.droiddeck.launcher.ui.Actions
+import com.droiddeck.launcher.ui.PrimaryButton
+import com.droiddeck.launcher.ui.SecondaryButton
+import androidx.compose.ui.semantics.LiveRegionMode
+import androidx.compose.ui.semantics.liveRegion
+import androidx.compose.ui.semantics.semantics
 
 @Composable
 internal fun GameAiPanel(title: String, root: File, sessionRunning: Boolean, identity: String = title, general: Boolean = false, gameId: String? = null, prefix: File? = null, steamId: Int? = null,
@@ -65,6 +73,7 @@ internal fun GameAiPanel(title: String, root: File, sessionRunning: Boolean, ide
     var command by rememberSaveable(identity) { mutableStateOf("") }
     var routed by remember(root) { mutableStateOf<GameCommandRouter.Route?>(null) }
     var prefill by remember(root) { mutableStateOf("") }
+    var optimize by remember(root) { mutableStateOf(false) }
     var showAdvanced by remember(root) { mutableStateOf(false) }
     var showModel by remember(root) { mutableStateOf(false) }
     var modelReady by remember(context) { mutableStateOf(OfflineAi.available(context)) }
@@ -196,7 +205,7 @@ internal fun GameAiPanel(title: String, root: File, sessionRunning: Boolean, ide
         if (sessionRunning) {
             chatJob?.cancel(); limit = null; draft = null
             local = null; cloud = null; undoTarget = null; resources = null; studio = null; modStudio = null; recovery = null
-            routed = null; chooseTask = false; scan = 0
+            routed = null; chooseTask = false; optimize = false; scan = 0
         }
     }
     LaunchedEffect(root, scan, sessionRunning) {
@@ -230,11 +239,79 @@ internal fun GameAiPanel(title: String, root: File, sessionRunning: Boolean, ide
     CompositionLocalProvider(LocalContentColor provides MaterialTheme.colorScheme.onSurface) {
     Column {
         Text(title, style = MaterialTheme.typography.titleMedium)
-        if (sessionRunning) Text("게임 세션을 종료하면 AI를 사용할 수 있어요.")
-        if (!general) Button(
-            enabled = !busy && !sessionRunning && draft == null && limit == null,
-            onClick = { makeKorean("", reviewOnly = true) },
-        ) { Text("한패 만들기") }
+        val fpsKey = SessionPrefs.fpsLimitKey(SessionService.MODE_RUN, gameId)
+        val canStart = !busy && !sessionRunning && draft == null && limit == null
+        if (!general) {
+            Spacer(Modifier.height(8.dp))
+            Actions {
+                PrimaryButton(text = "한패 만들기", enabled = canStart, onClick = { makeKorean("", reviewOnly = true) })
+                SecondaryButton(text = "게임 최적화", enabled = canStart && fpsKey != null, onClick = { optimize = true })
+            }
+            val note = when {
+                sessionRunning -> "게임을 종료하면 한패와 최적화를 사용할 수 있어요."
+                busy -> "작업이 끝나면 다른 도구를 사용할 수 있어요."
+                draft != null || limit != null -> "변경안을 먼저 확인하거나 취소하세요."
+                fpsKey == null -> "게임 정보를 확인할 수 없어 FPS 설정을 바꿀 수 없어요."
+                else -> null
+            }
+            if (note != null) Text(note, Modifier.semantics { liveRegion = LiveRegionMode.Polite },
+                color = MaterialTheme.colorScheme.onSurfaceVariant, style = MaterialTheme.typography.bodySmall)
+            Spacer(Modifier.height(12.dp))
+        } else if (sessionRunning) Text("게임 세션을 종료하면 AI를 사용할 수 있어요.")
+        if (optimize && canStart && fpsKey != null) {
+            val current = SessionPrefs.savedFpsLimit(context, fpsKey)
+            val restorePlan = remember(current, gameId) { runCatching { RuntimeReview.preview(context, gameId, null) }.getOrNull() }
+            fun reviewTarget(fps: Int?) {
+                val plan = runCatching { RuntimeReview.preview(context, gameId, fps) }.getOrNull()
+                if (plan == null) {
+                    record("최적화 보류", "게임 설정이 바뀌었어요. 다시 확인하세요.")
+                } else {
+                    val id = java.util.UUID.randomUUID().toString().take(8)
+                    taskId = id
+                    limit = plan
+                    journal.write(id, TaskState.WAITING_APPROVAL)
+                }
+                optimize = false
+            }
+            AlertDialog(
+                onDismissRequest = { optimize = false },
+                title = { Text("FPS 설정") },
+                text = {
+                    Column(Modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                        Text("이 게임의 FPS 제한을 조정해요. 다른 설정과 게임 파일은 바뀌지 않아요.")
+                        Text("현재: " + if (current == 0) "제한 없음" else "$current FPS")
+                        Actions {
+                            for (fps in listOf(30, 40, 45, 60, 90, 120)) {
+                                SecondaryButton(text = "$fps FPS", compact = true, enabled = fps != current,
+                                    onClick = { reviewTarget(fps) })
+                            }
+                        }
+                        if (restorePlan != null) SecondaryButton(text = "이전 제한 검토", onClick = { reviewTarget(null) })
+                    }
+                },
+                confirmButton = { SecondaryButton(text = "닫기", onClick = { optimize = false }) },
+            )
+        }
+        limit?.let { plan ->
+            Text("게임 FPS 제한 · ${plan.before} → ${plan.after} (0은 제한 해제)")
+            Actions {
+            PrimaryButton(text = if (plan.restoring) "이전 제한 복원 승인" else "제한 변경 승인", enabled = !sessionRunning && !busy, onClick = {
+                busy = true
+                progress = "게임 설정 확인 중"
+                record("적용 중 $taskId","FPS 제한 변경")
+                scope.launch {
+                    try {
+                        journal.write(taskId,TaskState.APPLYING)
+                        withContext(Dispatchers.IO) { RuntimeReview.apply(context, gameId, plan) }
+                        journal.write(taskId,if (plan.restoring) TaskState.ROLLED_BACK else TaskState.SUCCEEDED)
+                        record(if (plan.restoring) "복원 완료 $taskId" else "적용 완료 $taskId", "FPS 제한 ${plan.before} → ${plan.after}")
+                    } catch (e: Exception) { journal.write(taskId,TaskState.FAILED); record("오류", e.message ?: "설정 변경 실패") }
+                    finally { limit = null; busy = false }
+                }
+            })
+            SecondaryButton(text = "취소", enabled = !busy, onClick = { journal.write(taskId,TaskState.CANCELED); record("취소 $taskId","FPS 제한"); limit = null })
+            }
+        }
         Text("AI 대화", style = MaterialTheme.typography.titleMedium)
         if (!modelReady || showModel) TextButton(onClick = { showModel = !showModel }) {
             Text(if (showModel) "모델 설정 닫기" else "AI 모델 설치")
@@ -388,24 +465,6 @@ internal fun GameAiPanel(title: String, root: File, sessionRunning: Boolean, ide
                 if ((page+1)*4 < projects.size) TextButton(onClick = { page++ }) { Text("다음") }
                 TextButton(onClick = { projects = emptyList() }) { Text("목록 닫기") }
             }
-        }
-        limit?.let { plan ->
-            Text("게임 FPS 제한 · ${plan.before} → ${plan.after} (0은 제한 해제)")
-            Button(enabled = !sessionRunning && !busy, onClick = {
-                busy = true
-                progress = "게임 설정 확인 중"
-                record("적용 중 $taskId","FPS 제한 변경")
-                scope.launch {
-                    try {
-                        journal.write(taskId,TaskState.APPLYING)
-                        withContext(Dispatchers.IO) { RuntimeReview.apply(context, gameId, plan) }
-                        journal.write(taskId,if (plan.restoring) TaskState.ROLLED_BACK else TaskState.SUCCEEDED)
-                        record(if (plan.restoring) "복원 완료 $taskId" else "적용 완료 $taskId", "FPS 제한 ${plan.before} → ${plan.after}")
-                    } catch (e: Exception) { journal.write(taskId,TaskState.FAILED); record("오류", e.message ?: "설정 변경 실패") }
-                    finally { limit = null; busy = false }
-                }
-            }) { Text(if (plan.restoring) "이전 제한 복원 승인" else "제한 변경 승인") }
-            TextButton(enabled = !busy, onClick = { journal.write(taskId,TaskState.CANCELED); record("취소 $taskId","FPS 제한"); limit = null }) { Text("취소") }
         }
         draft?.let { plan ->
             Text("승인 대기 · ${plan.path} · 원본 백업 후 설정 변경")
