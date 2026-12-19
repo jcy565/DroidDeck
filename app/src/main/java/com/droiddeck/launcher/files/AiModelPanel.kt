@@ -7,10 +7,16 @@ import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.platform.LocalContext
 import kotlinx.coroutines.*
+import kotlinx.coroutines.flow.MutableStateFlow
+import java.util.Locale
 import com.droiddeck.launcher.session.SessionState
 
+internal fun aiModelProgressText(percent: Int, bytes: Long, speed: Double): String =
+    "$percent% · ${(100 - percent) * bytes / 104857600L} MiB 남음 · " +
+        String.format(Locale.ROOT, "%.1f MiB/s", speed)
+
 @Composable
-internal fun AiModelPanel(sessionRunning: Boolean) {
+internal fun AiModelPanel(sessionRunning: Boolean, onReadyChanged: (Boolean) -> Unit = {}) {
     val ctx = LocalContext.current.applicationContext
     val prefs = remember { ctx.getSharedPreferences("ai_model_ui", Context.MODE_PRIVATE) }
     val scope = rememberCoroutineScope()
@@ -20,6 +26,9 @@ internal fun AiModelPanel(sessionRunning: Boolean) {
     var busy by remember { mutableStateOf(false) }
     var downloadJob by remember { mutableStateOf<Job?>(null) }
     var message by remember { mutableStateOf("") }
+    val transfer = remember { MutableStateFlow<String?>(null) }
+    val progress by transfer.collectAsState()
+    LaunchedEffect(installed) { onReadyChanged(installed) }
     suspend fun update(checkOnly: Boolean) {
         if (busy || SessionState.running) return
         val epoch = AiGameGate.epoch()
@@ -63,10 +72,11 @@ internal fun AiModelPanel(sessionRunning: Boolean) {
                     if (initial < 0) initial = pct
                     val seconds = (System.nanoTime() - started).coerceAtLeast(1L) / 1e9
                     val speed = (pct - initial) * candidate.size / 100.0 / seconds / 1048576
-                    message = "$pct% · ${(100 - pct) * candidate.size / 104857600L} MiB 남음 · %.1f MiB/s".format(speed)
+                    transfer.value = aiModelProgressText(pct, candidate.size, speed)
                 }
                 owner.ensureActive()
                 AiGameGate.check(epoch)
+                transfer.value = "다운로드 완료 · 모델 검증 중"
                 val peakRss = OfflineAi.testCandidate(ctx, candidate)
                 AiGameGate.check(epoch)
                 synchronized(SessionState.startLock) {
@@ -82,7 +92,7 @@ internal fun AiModelPanel(sessionRunning: Boolean) {
             message = "모델 시험 완료 · 최대 관측 RSS %.2f GB · 게임 실행 시 추론 중지".format(peak / 1_000_000_000.0)
         } catch (e: CancellationException) { message = "AI 모델 작업이 중단되었습니다."; throw e }
         catch (e: Exception) { message = e.message ?: "모델 설치 또는 시험 실패. 메모리와 연결 상태를 확인하세요." }
-        finally { busy = false }
+        finally { transfer.value = null; busy = false }
     }
     LaunchedEffect(automatic, sessionRunning) {
         if (automatic && !sessionRunning) { downloadJob = launch { update(true) } }
@@ -99,6 +109,7 @@ internal fun AiModelPanel(sessionRunning: Boolean) {
             Text("고성능 모델 설치 / 업데이트 확인")
         }
         if (busy) { LinearProgressIndicator(); TextButton(onClick = { downloadJob?.cancel() }) { Text("일시중지") } }
-        if (message.isNotBlank()) Text(message)
+        val status = progress ?: message
+        if (status.isNotBlank()) Text(status)
     }
 }

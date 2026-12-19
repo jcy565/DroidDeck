@@ -47,6 +47,23 @@ class KoreanPatchFlowTest {
         compose.onNodeWithText(text).assertIsDisplayed().assertIsEnabled().performClick()
     }
 
+    @Test fun patchStartsWithLocalDraftActionAndKeepsExternalSettingsCollapsed() {
+        val root = temp.newFolder("simple-ui")
+        root.resolve("strings.properties").writeText("menu=Start game\n")
+        compose.setContent {
+            DroidDeckTheme {
+                KoreanPatchDialog(root, "strings.properties", { "게임 시작" }, close = {})
+            }
+        }
+        awaitText("AI 초안 만들기 · 최대 10개")
+        compose.onNodeWithText("Continue with ChatGPT").assertDoesNotExist()
+        compose.onNodeWithText("무료 OpenRouter 도움 허용").assertDoesNotExist()
+        tap("외부 AI 설정")
+        awaitText("무료 OpenRouter 도움 허용")
+        tap("외부 AI 설정 접기")
+        compose.onNodeWithText("무료 OpenRouter 도움 허용").assertDoesNotExist()
+    }
+
     private fun pickerFor(document: File) =
         object : ActivityResultRegistryOwner {
             override val activityResultRegistry = object : ActivityResultRegistry() {
@@ -95,7 +112,7 @@ class KoreanPatchFlowTest {
 
     private fun openFerry(document: File, count: Int): File {
         val root = showFerry(document)
-        tap("한글 패치 · 제작·가져오기·복원")
+        tap("한패 만들기")
         awaitText("현재 버전에 맞는 번역 0 / 12 · 현재 1번째")
         tap("패치 가져오기")
         awaitText("현재 원문과 일치하는 번역 ${count}개를 가져왔습니다.")
@@ -104,8 +121,8 @@ class KoreanPatchFlowTest {
 
     private val choice = "Light a lamp (Left Mouse Button)"
     private val recovery = "미번역 항목이 1개 남았습니다. 직접 입력하거나 ‘이 항목 AI 번역’을 누르세요."
-    private val menu = "한글 패치 · 제작·가져오기·복원"
-    private val batch = "용어집과 내장 AI로 미번역 항목 최대 10개 초안 제작"
+    private val menu = "한패 만들기"
+    private val batch = "AI 초안 만들기 · 최대 10개"
 
     private fun assertMissingChoice() {
         awaitText("현재 버전에 맞는 번역 11 / 12 · 현재 7번째")
@@ -204,7 +221,7 @@ class KoreanPatchFlowTest {
         assertMissingChoice()
         assertEquals(listOf(choice), calls)
         tap(batch)
-        awaitText("오프라인 초안 0개 저장 · 실패 1개. 설치 전에 번역 품질을 확인하세요.")
+        awaitText("저장된 초안이 없어요. ‘이 항목 AI 번역’으로 한 줄을 시험하거나 직접 입력하세요.")
         assertMissingChoice()
         assertEquals(listOf(choice, choice), calls)
         assertArrayEquals(KoreanProperties.encode(manual), saved.readBytes())
@@ -463,7 +480,7 @@ class KoreanPatchFlowTest {
                 }
             }
         }
-        tap("한글 패치 · 제작·가져오기·복원")
+        tap("한패 만들기")
         awaitText("현재 버전에 맞는 번역 0 / 2 · 현재 1번째")
         tap("패치 가져오기")
         awaitText("현재 원문과 일치하는 번역 2개를 가져왔습니다.")
@@ -538,7 +555,7 @@ class KoreanPatchFlowTest {
         compose.onNodeWithText("닫기").assertIsEnabled().performClick()
         compose.runOnIdle { root.value = player }
 
-        val entry = "한글 패치 · 제작·가져오기·복원"
+        val entry = "한패 만들기"
         tap(entry)
         awaitText("현재 버전에 맞는 번역 0 / 2 · 현재 1번째")
         tap("패치 가져오기")

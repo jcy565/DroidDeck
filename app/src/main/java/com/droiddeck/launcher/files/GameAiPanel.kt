@@ -65,6 +65,8 @@ internal fun GameAiPanel(title: String, root: File, sessionRunning: Boolean, ide
     var routed by remember(root) { mutableStateOf<GameCommandRouter.Route?>(null) }
     var prefill by remember(root) { mutableStateOf("") }
     var showAdvanced by remember(root) { mutableStateOf(false) }
+    var showModel by remember(root) { mutableStateOf(false) }
+    var modelReady by remember(context) { mutableStateOf(OfflineAi.available(context)) }
     var selectedTask by remember(root) { mutableStateOf<GameCommandRouter.Task?>(null) }
     var chooseTask by remember(root) { mutableStateOf(false) }
     LaunchedEffect(store) {
@@ -211,7 +213,7 @@ internal fun GameAiPanel(title: String, root: File, sessionRunning: Boolean, ide
         catch (_: Exception) { message = "설치 폴더를 읽을 수 없습니다. 게임 설치 상태와 저장소 권한을 확인하세요." }
     }
     studio?.let { path ->
-        KoreanPatchDialog(root, path, translateKorean, onVerified = { applied ->
+        KoreanPatchDialog(root, path, translateKorean, localReady = { modelReady || localKorean != null }, onVerified = { applied ->
             projects = projects.map { if (it.path == path) it.copy(applied = applied) else it }
             record(if (applied) "적용 완료 $taskId" else "복원 완료 $taskId", "$path · 파일 대조 완료 · 게임 내 표시는 미확인")
         }) { studio = null }
@@ -227,9 +229,16 @@ internal fun GameAiPanel(title: String, root: File, sessionRunning: Boolean, ide
     CompositionLocalProvider(LocalContentColor provides MaterialTheme.colorScheme.onSurface) {
     Column {
         Text(title, style = MaterialTheme.typography.titleMedium)
-        Text(if (sessionRunning) "DroidDeck 게임 세션 실행 중" else "DroidDeck 게임 세션 중지됨")
-        Text("내장 AI 대화 · 파일이 없어도 질문할 수 있습니다.")
-        Text(AiModelCatalog.selected(context).name + if (OfflineAi.available(context)) " · 준비됨" else " · 모델 관리에서 설치 및 검증")
+        if (sessionRunning) Text("게임 세션을 종료하면 AI를 사용할 수 있어요.")
+        if (!general) Button(
+            enabled = !busy && !sessionRunning && draft == null && limit == null,
+            onClick = { makeKorean("", reviewOnly = true) },
+        ) { Text("한패 만들기") }
+        Text("AI 대화", style = MaterialTheme.typography.titleMedium)
+        if (!modelReady || showModel) TextButton(onClick = { showModel = !showModel }) {
+            Text(if (showModel) "모델 설정 닫기" else "AI 모델 설치")
+        } else Text("내장 모델 준비됨", style = MaterialTheme.typography.bodySmall)
+        if (showModel) AiModelPanel(sessionRunning || busy) { modelReady = it }
         LazyColumn(Modifier.fillMaxWidth().heightIn(max = 260.dp), state = list) {
         items(history) { (role, body) ->
             Surface(color = MaterialTheme.colorScheme.surface, modifier = Modifier.fillMaxWidth()) {
@@ -243,13 +252,6 @@ internal fun GameAiPanel(title: String, root: File, sessionRunning: Boolean, ide
                 }
             }
         }
-        }
-        if (!general) TextButton(enabled = !busy && !sessionRunning && draft == null && limit == null, onClick = {
-            makeKorean("", reviewOnly = true)
-        }) { Text("한글 패치 · 제작·가져오기·복원") }
-        if (!general) TextButton(enabled = !busy && !sessionRunning, onClick = { resources=StudioTool.IMAGE to command }) { Text("이미지·압축 한패 / 모드 / 창작마당 / 복원") }
-        TextButton(enabled = !busy, onClick = { brief = !brief }) {
-            Text(if (brief) "일반 대화 · 한 문단" else "일반 대화 · 자세히")
         }
         OutlinedTextField(command, { command = it.take(1000); routed = null },
             label = { Text("AI에게 원하는 작업을 말하세요") },
@@ -442,6 +444,15 @@ internal fun GameAiPanel(title: String, root: File, sessionRunning: Boolean, ide
             }) { Text("모드 프로젝트로 저장") }
             TextButton(enabled = !busy, onClick = { journal.write(taskId,TaskState.CANCELED); record("취소 $taskId",plan.path); draft = null }) { Text("제안 취소") }
         }
+        TextButton(onClick = { showAdvanced = !showAdvanced }) { Text(if (showAdvanced) "고급 도구 접기" else "고급 도구") }
+        if (showAdvanced) {
+        TextButton(enabled = !busy, onClick = { brief = !brief }) {
+            Text(if (brief) "일반 대화 · 한 문단" else "일반 대화 · 자세히")
+        }
+        if (modelReady && !showModel) AiModelPanel(sessionRunning || busy) { modelReady = it }
+        if (!general) TextButton(enabled = !busy && !sessionRunning, onClick = { resources=StudioTool.IMAGE to command }) {
+            Text("이미지·압축 한패 / 모드 / 창작마당 / 복원")
+        }
         Row {
             TextButton(enabled = !busy, onClick = { history.clear(); journal.clear(); store.clear(); limit = null; draft = null; command = "" }) { Text("새 대화 · 삭제") }
             TextButton(enabled = !busy && history.any { it.first == "나" }, onClick = {
@@ -453,8 +464,7 @@ internal fun GameAiPanel(title: String, root: File, sessionRunning: Boolean, ide
                 if (days == 0) journal.clear()
             }) { Text(if (days == 0) "저장 안 함" else "$days 일 보관") }
         }
-        TextButton(onClick = { showAdvanced = !showAdvanced }) { Text(if (showAdvanced) "접기" else "모델 관리 · 고급 도구") }
-        if (showAdvanced) AiModelPanel(sessionRunning || busy)
+        }
         if (showAdvanced && !general && !busy) {
         TextButton(enabled = !sessionRunning && !busy, onClick = { chooseTask = true }) {
             Text(selectedTask?.let { GameCommandRouter.label(it) } ?: "작업 자동 선택")

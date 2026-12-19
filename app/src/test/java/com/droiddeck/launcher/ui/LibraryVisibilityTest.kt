@@ -334,7 +334,7 @@ class LibraryVisibilityTest {
             compose.onNodeWithTag("game-tab-about").assertExists()
             compose.onNodeWithTag("tab-1").assertIsDisplayed().performClick()
             compose.onNodeWithTag("game-tab-ai").assertExists()
-            compose.onNodeWithText("한글 패치 · 제작·가져오기·복원").assertExists()
+            compose.onNodeWithText("한패 만들기").assertExists()
             compose.waitForIdle()
             assertEquals("start=Start game\n", source.readText())
             assertEquals("unchanged", save.readText())

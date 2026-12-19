@@ -21,12 +21,15 @@ import java.io.File
 
 @Composable
 internal fun KoreanPatchDialog(root: File, path: String, localKorean: (String) -> String,
+                               localReady: () -> Boolean = { true },
                                onVerified: (Boolean) -> Unit = {}, close: () -> Unit) {
     val ctx = LocalContext.current
     val scope = rememberCoroutineScope()
     val store = remember { AiCredentials(ctx.applicationContext) }
     val plan = remember { ChatGptPlanAi(ctx.applicationContext) }
     var account by remember { mutableStateOf(ChatGptPlanAi.Account("", false, false)) }
+    var showDetails by remember(root, path) { mutableStateOf(false) }
+    var showExternal by remember(root, path) { mutableStateOf(false) }
     var usePlan by remember { mutableStateOf(false) }
     var useFree by remember { mutableStateOf(false) }
     val projectFile = remember(root, path) { KoreanBuild.projectFile(ctx.filesDir,root,path) }
@@ -153,7 +156,11 @@ internal fun KoreanPatchDialog(root: File, path: String, localKorean: (String) -
     val scroll = rememberScrollState()
     PatchReviewWindow(busy, close) {
         Column(Modifier.fillMaxWidth().verticalScroll(scroll)) {
-            Text(path)
+            Text(path.substringAfterLast('/'), style = MaterialTheme.typography.titleMedium)
+            TextButton(onClick = { showDetails = !showDetails }) {
+                Text(if (showDetails) "파일 세부 정보 접기" else "파일 세부 정보")
+            }
+            if (showDetails) Text(path, style = MaterialTheme.typography.bodySmall)
             if (busy) LinearProgressIndicator()
             if (batching) {
                 Text(message)
@@ -164,11 +171,74 @@ internal fun KoreanPatchDialog(root: File, path: String, localKorean: (String) -
             if (entry != null && backup == null) {
                 val completed = review.ready.size
                 Text("현재 버전에 맞는 번역 $completed / ${entries.size} · 현재 ${index + 1}번째")
-                Text("원문 변경 ${review.changed.size}개 · 신규 또는 미번역 ${review.untranslated.size}개 · 남은 분량 ${review.characters}자")
+                if (showDetails) Text("원문 변경 ${review.changed.size}개 · 신규 또는 미번역 ${review.untranslated.size}개 · 남은 분량 ${review.characters}자")
                 if (review.removed.isNotEmpty()) {
                     Text("현재 파일에서 사라진 항목 ${review.removed.size}개는 프로젝트에 보관하고 패치에서 제외합니다.")
                 }
-                Text(entry.key)
+                if (!localReady()) Text("내장 모델을 설치하면 AI가 번역해요. 직접 입력하거나 기존 번역도 가져올 수 있어요.")
+                Button(enabled = !busy && !dirty && completed < entries.size, onClick = { act {
+                    // Batch processing is strictly offline. External transfer requires per-item approval.
+                    val epoch = AiGameGate.epoch()
+                    AiGameGate.check(epoch)
+                    val pending = KoreanDrafts.pending(entries, project, nextBatch)
+                    batching = true
+                    stopBatch = false
+                    preview = null
+                    var success = 0
+                    var failed = 0
+                    for ((i, position) in pending.withIndex()) {
+                        if (stopBatch) break
+                        AiGameGate.check(epoch)
+                        val item = entries[position]
+                        nextBatch = (position + 1) % entries.size
+                        currentCoroutineContext().ensureActive()
+                        message = "오프라인 번역 ${i + 1} / ${pending.size}"
+                        val translated = try {
+                            val candidate = KoreanDrafts.suggest(item.source, project)?.let { KoreanAiTranslator.Draft(it, "번역 메모리 · 용어집") }
+                                ?: if (localReady()) translate(item, false, false, "") else error("내장 모델 준비 필요")
+                            LanguageTable.validateReplacement(path, item.source, candidate.text)
+                            candidate
+                        }
+                        catch (e: CancellationException) { throw e }
+                        catch (_: Exception) { failed++; continue }
+                        AiGameGate.check(epoch)
+                        persist(project.copy(rows = project.rows + (item.key to KoreanProperties.Translation(KoreanProperties.digest(item.source), translated.text))))
+                        success++
+                    }
+                    resumeReview(index)
+                    message = when {
+                        failed > 0 && !localReady() ->
+                            "초안 ${success}개 저장 · 나머지는 내장 모델이 필요해요. AI 탭에서 모델을 설치하거나 직접 입력하세요."
+                        failed > 0 && success == 0 ->
+                            "저장된 초안이 없어요. ‘이 항목 AI 번역’으로 한 줄을 시험하거나 직접 입력하세요."
+                        else -> "오프라인 초안 ${success}개 저장 · 실패 ${failed}개. 설치 전에 번역 품질을 확인하세요."
+                    }
+                } }) { Text("AI 초안 만들기 · 최대 10개") }
+                if (hasReference && referencePath != null) {
+                    Text("기존 한국어 파일은 읽기만 하고 그대로 둡니다.")
+                    TextButton(enabled = !busy && !dirty, onClick = { act {
+                        val expected = source
+                        checkPreviewSource(expected)
+                        val existing = project
+                        val next = withContext(Dispatchers.IO) {
+                            val korean = LocalGameAdvisor.decode(
+                                GamePatchStore.readTarget(GamePatchStore.source(root, referencePath))
+                            )
+                            KoreanDrafts.fillReference(expected, existing, referencePath, korean)
+                        }
+                        checkPreviewSource(expected)
+                        val count = next.rows.size - existing.rows.size
+                        if (count > 0) {
+                            persist(next)
+                            resumeReview(index)
+                        }
+                        message = if (count == 0) "새로 채울 수 있는 번역이 없습니다. 기존 번역은 유지했습니다."
+                            else "기존 한국어에서 빈 초안 ${count}개를 채웠습니다. 게임에는 아직 적용하지 않았습니다."
+                    } }) { Text("기존 한국어로 빈 초안 채우기") }
+                }
+                HorizontalDivider(Modifier.padding(vertical = 8.dp))
+                Text("번역 확인·편집", style = MaterialTheme.typography.titleSmall)
+                if (showDetails) Text(entry.key, style = MaterialTheme.typography.bodySmall)
                 Text(entry.source)
                 OutlinedTextField(draft, { draft = it.take(4096); preview = null }, enabled = !busy, label = { Text("한국어 번역") })
                 val saved = project.rows[entry.key]?.takeIf { it.fingerprint == KoreanProperties.digest(entry.source) }?.value.orEmpty()
@@ -216,6 +286,12 @@ internal fun KoreanPatchDialog(root: File, path: String, localKorean: (String) -
                         message = "기존 번역 또는 용어집에서 찾은 초안입니다. 확인 후 저장하세요."
                     }) { Text("오프라인 추천 · $suggestion") }
                 }
+                TextButton(onClick = {
+                    showExternal = !showExternal
+                    consent = false
+                    if (!showExternal) { usePlan = false; useFree = false }
+                }) { Text(if (showExternal) "외부 AI 설정 접기" else "외부 AI 설정") }
+                if (showExternal) {
                 Text("내장 AI로 먼저 번역 · 필요시 ChatGPT 구독 또는 무료 모델 이용")
                 Text(if (account.connected && !account.paused) "ChatGPT 구독 연결됨" else "ChatGPT 구독 미연결 또는 사용 중지")
                 if (!account.connected) TextButton(enabled = !busy, onClick = { act {
@@ -231,6 +307,7 @@ internal fun KoreanPatchDialog(root: File, path: String, localKorean: (String) -
                     Text("현재 표시된 원문 한 항목을 허용한 외부 AI로 전송하는 데 동의")
                     Checkbox(consent, { consent = it }, enabled = !busy)
                 }
+                }
                 TextButton(enabled = !busy && !dirty, onClick = { act {
                     val approvedPlan = usePlan && consent
                     val approvedFree = useFree && consent
@@ -242,60 +319,6 @@ internal fun KoreanPatchDialog(root: File, path: String, localKorean: (String) -
                     account = withContext(Dispatchers.IO) { runCatching { plan.account() }.getOrDefault(account) }
                     message = translation.provider + " 초안 · 번역문을 확인한 뒤 저장하세요."
                 } }) { Text("이 항목 AI 번역") }
-                TextButton(enabled = !busy && !dirty && completed < entries.size, onClick = { act {
-                    // Batch processing is strictly offline. External transfer requires per-item approval.
-                    val epoch = AiGameGate.epoch()
-                    AiGameGate.check(epoch)
-                    val pending = KoreanDrafts.pending(entries, project, nextBatch)
-                    batching = true
-                    stopBatch = false
-                    preview = null
-                    var success = 0
-                    var failed = 0
-                    for ((i, position) in pending.withIndex()) {
-                        if (stopBatch) break
-                        AiGameGate.check(epoch)
-                        val item = entries[position]
-                        nextBatch = (position + 1) % entries.size
-                        currentCoroutineContext().ensureActive()
-                        message = "오프라인 번역 ${i + 1} / ${pending.size}"
-                        val translated = try {
-                            val candidate = KoreanDrafts.suggest(item.source, project)?.let { KoreanAiTranslator.Draft(it, "번역 메모리 · 용어집") }
-                                ?: translate(item, false, false, "")
-                            LanguageTable.validateReplacement(path, item.source, candidate.text)
-                            candidate
-                        }
-                        catch (e: CancellationException) { throw e }
-                        catch (_: Exception) { failed++; continue }
-                        AiGameGate.check(epoch)
-                        persist(project.copy(rows = project.rows + (item.key to KoreanProperties.Translation(KoreanProperties.digest(item.source), translated.text))))
-                        success++
-                    }
-                    resumeReview(index)
-                    message = "오프라인 초안 ${success}개 저장 · 실패 ${failed}개. 설치 전에 번역 품질을 확인하세요."
-                } }) { Text("용어집과 내장 AI로 미번역 항목 최대 10개 초안 제작") }
-                if (hasReference && referencePath != null) {
-                    Text("기존 한국어 파일은 읽기만 하고 그대로 둡니다.")
-                    TextButton(enabled = !busy && !dirty, onClick = { act {
-                        val expected = source
-                        checkPreviewSource(expected)
-                        val existing = project
-                        val next = withContext(Dispatchers.IO) {
-                            val korean = LocalGameAdvisor.decode(
-                                GamePatchStore.readTarget(GamePatchStore.source(root, referencePath))
-                            )
-                            KoreanDrafts.fillReference(expected, existing, referencePath, korean)
-                        }
-                        checkPreviewSource(expected)
-                        val count = next.rows.size - existing.rows.size
-                        if (count > 0) {
-                            persist(next)
-                            resumeReview(index)
-                        }
-                        message = if (count == 0) "새로 채울 수 있는 번역이 없습니다. 기존 번역은 유지했습니다."
-                            else "기존 한국어에서 빈 초안 ${count}개를 채웠습니다. 게임에는 아직 적용하지 않았습니다."
-                    } }) { Text("기존 한국어로 빈 초안 채우기") }
-                }
                 TextButton(enabled = !busy && !dirty, onClick = { import.launch(arrayOf("*/*")) }) { Text("패치 가져오기") }
                 TextButton(enabled = !busy && !dirty && completed > 0, onClick = { export.launch("translation.ddko") }) { Text("패치 내보내기") }
                 TextButton(enabled = !busy && !dirty && completed > 0, onClick = { act {
