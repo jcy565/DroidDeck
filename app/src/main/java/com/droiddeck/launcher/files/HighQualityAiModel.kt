@@ -13,7 +13,6 @@ internal object HighQualityAiModel {
     private fun directory(context: Context) = File(context.noBackupFilesDir, "offline-ai")
     private fun target(context: Context, model: AiModelCatalog.Model) = File(directory(context), "${model.sha}.gguf")
     private const val TEST_PREFS = "ai_model_tests_worker_rss_v4"
-    private val modelName = Regex("[0-9a-f]{64}\\.gguf")
     private val verified = mutableMapOf<String, Pair<Long, Long>>()
 
     fun installed(context: Context, model: AiModelCatalog.Model = AiModelCatalog.selected(context)): Boolean =
@@ -28,25 +27,8 @@ internal object HighQualityAiModel {
     }
     fun measuredPeak(context: Context, model: AiModelCatalog.Model): Long =
         context.getSharedPreferences(TEST_PREFS, Context.MODE_PRIVATE).getLong(model.sha, 0L)
-    // Only app-managed content-addressed GGUF files are eligible for removal.
-    // Caller must serialize this with inference and model activation.
-    @Synchronized
-    fun pruneInactive(context: Context, keep: AiModelCatalog.Model): Boolean {
-        check(AiModelCatalog.selected(context) == keep && tested(context, keep))
-        val dir = directory(context).canonicalFile
-        var success = true
-        for (file in dir.listFiles().orEmpty()) {
-            AiGameGate.check()
-            if (file.name == "${keep.sha}.gguf" || !modelName.matches(file.name) ||
-                !file.isFile || file.canonicalFile.parentFile != dir) continue
-            if (file.delete()) {
-                val sha = file.name.removeSuffix(".gguf")
-                verified.remove(sha)
-                context.getSharedPreferences(TEST_PREFS, Context.MODE_PRIVATE).edit().remove(sha).apply()
-            } else success = false
-        }
-        return success
-    }
+    internal fun readyFile(context: Context, model: AiModelCatalog.Model): File? =
+        if (tested(context, model)) verifiedFile(context, model) else null
 
     private fun hex(digest: ByteArray) = digest.joinToString("") { "%02x".format(it.toInt() and 255) }
 
