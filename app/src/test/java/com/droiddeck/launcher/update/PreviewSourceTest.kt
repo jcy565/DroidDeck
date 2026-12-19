@@ -42,6 +42,22 @@ class PreviewSourceTest {
         assertNull(PreviewSource.backoff(500, "0", "1240", "300", 1000L))
     }
 
+    @Test fun coalescesSuccessfulChecksAndNeverUsesDisplayCacheForInstall() {
+        var now = 1000L
+        var count = 0
+        val cache = PreviewSource.CheckCache<String> { now }
+        assertNull(cache.get(false) { count++; null })
+        assertNull(cache.get(false) { count++; "unexpected" })
+        assertEquals(1, count)
+        now += 120_000
+        assertEquals("verified", cache.get(false) { count++; "verified" })
+        assertEquals("verified", cache.get(false) { count++; "unexpected" })
+        assertEquals(2, count)
+        assertTrue(runCatching { cache.get(true) { count++; error("unavailable") } }.isFailure)
+        assertEquals("revalidated", cache.get(false) { count++; "revalidated" })
+        assertEquals(4, count)
+    }
+
     @Test fun restrictsRedirects() {
         assertTrue(PreviewSource.allowed(URL("https://nightly.link/x")))
         assertTrue(PreviewSource.allowed(URL("https://example.blob.core.windows.net/x")))

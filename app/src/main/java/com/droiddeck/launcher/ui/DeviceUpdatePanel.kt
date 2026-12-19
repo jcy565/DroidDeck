@@ -18,7 +18,6 @@ import androidx.compose.ui.unit.dp
 import com.droiddeck.launcher.update.DeviceKey
 import com.droiddeck.launcher.session.AppEventLog
 import com.droiddeck.launcher.update.PreviewSource
-import com.droiddeck.launcher.update.UpdateWatch
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
@@ -55,6 +54,7 @@ internal fun DeviceUpdatePanel(u: UpdatesState, actions: UpdatesActions, running
     val scope = rememberCoroutineScope()
     var registered by remember { mutableStateOf(false) }
     var busy by remember { mutableStateOf(false) }
+    var checking by remember { mutableStateOf(false) }
     var message by remember { mutableStateOf("") }
     var candidate by remember { mutableStateOf<PreviewSource.Offer?>(null) }
     var dialog by remember { mutableStateOf<AlertDialog?>(null) }
@@ -62,6 +62,7 @@ internal fun DeviceUpdatePanel(u: UpdatesState, actions: UpdatesActions, running
     fun refresh() {
         if (busy) return
         busy = true
+        checking = true
         candidate = null
         message = "GitHub의 Preview 검사 결과를 확인하고 있어요."
         scope.launch {
@@ -69,20 +70,23 @@ internal fun DeviceUpdatePanel(u: UpdatesState, actions: UpdatesActions, running
                 candidate = withContext(Dispatchers.IO) { PreviewSource.latest() }
                 message = if (candidate == null) "더 높은 버전의 Preview가 없습니다." else ""
             } catch (limited: PreviewSource.RateLimited) {
-                AppEventLog.record(context, AppEventLog.Work.UPDATE, AppEventLog.Step.LOOKUP, AppEventLog.Result.WAIT, AppEventLog.Hint.LIMIT)
+                withContext(Dispatchers.IO) {
+                    AppEventLog.record(context, AppEventLog.Work.UPDATE, AppEventLog.Step.LOOKUP, AppEventLog.Result.WAIT, AppEventLog.Hint.LIMIT)
+                }
                 val minutes = (limited.waitSeconds + 59L) / 60L
                 message = "GitHub 조회 한도에 도달했어요. 약 ${minutes}분 뒤 다시 확인하세요. 개인키는 다시 등록하지 않아도 돼요."
             } catch (cancelled: kotlinx.coroutines.CancellationException) {
                 throw cancelled
             } catch (failure: Exception) {
-                AppEventLog.record(context, AppEventLog.Work.UPDATE, AppEventLog.Step.LOOKUP, AppEventLog.Result.FAILED, AppEventLog.hint(failure))
+                withContext(Dispatchers.IO) {
+                    AppEventLog.record(context, AppEventLog.Work.UPDATE, AppEventLog.Step.LOOKUP, AppEventLog.Result.FAILED, AppEventLog.hint(failure))
+                }
                 message = "Preview 확인 실패 · 설정의 앱 로그에서 확인할 수 있어요."
-            } finally { busy = false }
+            } finally { checking = false; busy = false }
         }
     }
     LaunchedEffect(Unit) {
         registered = withContext(Dispatchers.IO) { runCatching { DeviceKey.present() }.getOrDefault(false) }
-        if (registered && !running && UpdateWatch.automatic(context)) refresh()
     }
     val keyPicker = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri: Uri? ->
         if (uri != null) dialog = passwordDialog(context) { password ->
@@ -113,7 +117,9 @@ internal fun DeviceUpdatePanel(u: UpdatesState, actions: UpdatesActions, running
             Button(enabled=enabled,onClick={ keyPicker.launch(arrayOf("*/*")) }) { Text("기존 개인키 등록") }
         } else {
             Text("개인키 등록됨 · Android Keystore",color=MaterialTheme.colorScheme.primary)
-            Button(enabled=enabled,onClick={ refresh() }) { Text("Preview 확인") }
+            Button(enabled=enabled,onClick={ refresh() }) {
+                Text(if (checking) "Preview 확인 중" else "Preview 확인")
+            }
             candidate?.let { offer ->
                 Text("Preview ${offer.code} · ${offer.size / 1048576} MiB · ${offer.sha.take(10)}")
                 Text("네 검사 통과 · 공개 ZIP은 nightly.link를 통해 받습니다. GitHub의 SHA-256과 대조한 후 기기 인증을 요청합니다.")
@@ -142,7 +148,7 @@ internal fun DeviceUpdatePanel(u: UpdatesState, actions: UpdatesActions, running
             }) { Text("기기 등록 해제") }
         }
         if (busy) LinearProgressIndicator(Modifier.fillMaxWidth())
-        if (message.isNotBlank()) Text(message)
+        if (message.isNotBlank()) Text(message, color = MaterialTheme.colorScheme.onSurfaceVariant)
         u.stage?.let { Text(it + if (u.percent >= 0) " ${u.percent}%" else "") }
     }
 }

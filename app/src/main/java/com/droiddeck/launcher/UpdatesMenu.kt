@@ -141,7 +141,7 @@ internal class UpdatesMenu(private val activity: Activity, private val ui: Handl
         percent = -1
         Thread({
             runCatching {
-                val offer = requireNotNull(PreviewSource.latest())
+                val offer = requireNotNull(PreviewSource.latest(fresh = true))
                 require(offer.artifact == artifact)
                 PreviewSource.prepare(activity, offer, uri) { pct ->
                     check(!closed)
