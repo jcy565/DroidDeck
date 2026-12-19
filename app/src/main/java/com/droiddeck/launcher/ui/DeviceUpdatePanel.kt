@@ -54,9 +54,9 @@ internal fun PreviewOverview(version: Int, registered: Boolean, enabled: Boolean
                              refresh: () -> Unit, login: @Composable () -> Unit) {
     Surface(shape = MaterialTheme.shapes.large, color = MaterialTheme.colorScheme.surface,
         contentColor = MaterialTheme.colorScheme.onSurface,
-        border = androidx.compose.foundation.BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant)) {
+        border = androidx.compose.foundation.BorderStroke(1.dp, LocalPalette.current.line)) {
         Column(Modifier.fillMaxWidth().padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
-            Text("설치된 Preview · $version", style = MaterialTheme.typography.titleMedium)
+            Text("설치된 버전 · $version", style = MaterialTheme.typography.titleMedium)
             if (registered) {
                 Text("개인키 등록됨 · Android Keystore", style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant)
@@ -135,7 +135,7 @@ internal fun DeviceUpdatePanel(u: UpdatesState, actions: UpdatesActions, running
         if (uri != null && offer != null) actions.onLocalPreview(offer.artifact,uri)
     }
     val enabled = !running && !busy && u.stage == null
-    CompositionLocalProvider(LocalContentColor provides MaterialTheme.colorScheme.onSurface) {
+    ReadablePanel {
     Column(Modifier.fillMaxWidth().padding(vertical=12.dp),verticalArrangement=Arrangement.spacedBy(6.dp)) {
         PreviewOverview(com.droiddeck.launcher.BuildConfig.VERSION_CODE, registered, enabled, checking, ::refresh) {
             if (GitHubPreviewLogin.available) GitHubPreviewLoginPanel(enabled, connectionStatusVersion)

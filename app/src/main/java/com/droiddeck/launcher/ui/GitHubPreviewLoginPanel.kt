@@ -20,6 +20,7 @@ import kotlinx.coroutines.withContext
 internal fun GitHubPreviewLoginPanel(enabled: Boolean, statusVersion: Int) {
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
+    var manage by remember { mutableStateOf(false) }
     var connected by remember { mutableStateOf(false) }
     var loading by remember { mutableStateOf(true) }
     var code by remember { mutableStateOf<GitHubPreviewLogin.Code?>(null) }
@@ -35,8 +36,8 @@ internal fun GitHubPreviewLoginPanel(enabled: Boolean, statusVersion: Int) {
         loading = false
     }
     if (connected) {
-        Text("GitHub 연결됨 · Preview 공개 정보 조회에만 사용")
-        TextButton(enabled = enabled && !loading, onClick = {
+        Text("GitHub 연결됨 · 공개 정보 조회 전용", style = MaterialTheme.typography.bodySmall)
+        if (manage) TextButton(enabled = enabled && !loading, onClick = {
             loading = true
             scope.launch {
                 try {
@@ -94,7 +95,10 @@ internal fun GitHubPreviewLoginPanel(enabled: Boolean, statusVersion: Int) {
             message = "GitHub 연결을 취소했어요."
         }) { Text("GitHub 연결 취소") }
     }
-    if (code == null) TextButton(enabled = enabled, onClick = {
+    if (code == null) TextButton(enabled = enabled, onClick = { manage = !manage }) {
+        Text(if (manage) "GitHub 설정 접기" else "GitHub 설정", color = MaterialTheme.colorScheme.onSurface)
+    }
+    if (code == null && manage) TextButton(enabled = enabled, onClick = {
         if (!open(GitHubPreviewLogin.reviewAuthorization())) message = "GitHub 설정을 열지 못했어요."
     }) { Text("GitHub에서 연결 확인·권한 취소") }
     if (message.isNotBlank()) Text(message, color = MaterialTheme.colorScheme.onSurfaceVariant)
