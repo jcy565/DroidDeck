@@ -37,8 +37,10 @@ finish() {
     echo "First-launch check stopped at stage: $checkpoint" >&2
     timeout 8 adb devices -l >&2 || true
     tail -n 100 "$evidence/guest.log" >&2 || true
+    # The guest may still be alive after a single ADB shell transport failure.
+    timeout 10 adb -s "$serial" logcat -d -b crash -t 80 >&2 || true
   fi
-  rm -f "$evidence/guest.log" "$evidence/screen.png"
+  rm -f "$evidence/guest.log" "$evidence/screen.png" "$evidence/processes" "$evidence/ps-error"
   rmdir "$evidence"
 }
 trap finish EXIT
@@ -47,7 +49,7 @@ launch="$(a shell am start -W -n "$component" | tr -d '\r')"
 printf '%s\n' "$launch"
 grep -Fxq "Status: ok" <<<"$launch"
 checkpoint=resume
- echo "Stage: wait for resumed app"
+echo "Stage: wait for resumed app"
 deadline=$((SECONDS + 120))
 while true; do
   current="$(timeout 12 adb -s "$serial" shell dumpsys -t 5 activity activities)"
@@ -57,9 +59,20 @@ while true; do
   sleep 3
 done
 checkpoint=process
- echo "Stage: verify process survives initial render"
+echo "Stage: verify process survives initial render"
 sleep 8
-timeout 12 adb -s "$serial" shell pidof "$pkg" | grep -Eq '[0-9]+'
+# Distinguish absence from an ADB timeout or remote transport failure.
+# Require an exact process name and a numeric PID, not a substring match.
+if ! timeout 12 adb -s "$serial" shell ps -A -o PID,NAME > "$evidence/processes" 2> "$evidence/ps-error"; then
+  test "$(timeout 8 adb -s "$serial" get-state)" = device || {
+    echo "ADB lost the emulator before the process check" >&2; exit 1;
+  }
+  cat "$evidence/ps-error" >&2
+  echo "ADB is connected; retrying the failed process snapshot once" >&2
+  timeout 12 adb -s "$serial" shell ps -A -o PID,NAME > "$evidence/processes"
+fi
+awk -v expected="$pkg" '$1 ~ /^[0-9]+$/ && $2 == expected { print "DroidDeck PID: " $1; found = 1 }
+  END { if (!found) { print "DroidDeck main process not present" > "/dev/stderr"; exit 1 } }' "$evidence/processes"
 focus="$(a shell dumpsys activity activities | grep -E 'mResumedActivity|topResumedActivity')"
 [[ "$focus" == *"$pkg/"* ]] || { echo "The app left the foreground after launch" >&2; exit 1; }
 echo "Activity still resumed and process present"

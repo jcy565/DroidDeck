@@ -1,7 +1,7 @@
 name: Dot first Android launch
 on:
   push:
-    branches: [dot-android-smoke-53ec3e5]
+    branches: [dot-ddko-json-launch-check]
 
 permissions:
   actions: read
@@ -22,10 +22,10 @@ jobs:
           set -euo pipefail
           bundle="$RUNNER_TEMP/droiddeck-audited.zip"
           apk="$RUNNER_TEMP/droiddeck-audited.apk"
-          gh api repos/jcy565/DroidDeck/actions/artifacts/17219359292/zip > "$bundle"
+          gh api repos/jcy565/DroidDeck/actions/artifacts/17288236776/zip > "$bundle"
           python3 tools/offline-ai/verify_bundle.py "$bundle" \
-            --commit 53ec3e5554dfb8be619a1e4b2f5daecbd29b7fe3 --run 50278779425 \
-            --artifact-sha256 f4b4f11111bb8323d851bb2f7a4ac0e250ba412152c98b76165d7bcebf1fedcc
+            --commit fefa547d812b483ec85fb8e3f9799f4f4076e5a2 --run 50433717337 \
+            --artifact-sha256 29127e013086dd61630d4a5f7a202cf1a4a5701a3b65177b7387dfedd68f949f
           unzip -p "$bundle" app-release.apk > "$apk"
           test -c /dev/kvm || { echo "Standard runner does not expose /dev/kvm" >&2; exit 3; }
           sudo chown "$(id -u)" /dev/kvm

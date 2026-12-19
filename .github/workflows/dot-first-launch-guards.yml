@@ -1,7 +1,7 @@
 name: Dot Android smoke guards
 on:
   push:
-    branches: [dot-android-smoke-53ec3e5]
+    branches: [dot-ddko-json-launch-check]
 
 permissions:
   contents: read
