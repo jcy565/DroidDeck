@@ -60,6 +60,38 @@ internal object KoreanDrafts {
         return Review(ready, changed, untranslated, invalid, englishNotes, translationHeadings, removed, characters)
     }
 
+    data class Preview(
+        val source: String,
+        val rendered: String,
+        val review: Review,
+        val changes: List<KoreanProperties.Entry>,
+        val identical: List<Int>,
+    ) {
+        val retained = review.untranslated.size + review.changed.size + review.invalid.size + identical.size
+        val firstRetained = review.untranslated.firstOrNull() ?: review.changed.firstOrNull()
+            ?: review.invalid.firstOrNull() ?: identical.firstOrNull()
+        val reasons = listOfNotNull(
+            review.untranslated.size.takeIf { it > 0 }?.let { "미번역 ${it}개" },
+            review.changed.size.takeIf { it > 0 }?.let { "원문 변경 ${it}개" },
+            review.invalid.size.takeIf { it > 0 }?.let { "형식 오류 ${it}개" },
+            identical.size.takeIf { it > 0 }?.let { "원문과 같은 번역 ${it}개" },
+        ).joinToString(" · ")
+    }
+
+    fun preview(source: String, project: KoreanProperties.Project): Preview {
+        val entries = LanguageTable.parse(project.path, source)
+        val review = review(entries, project)
+        val rendered = LanguageTable.render(source, project.copy(rows = review.ready))
+        // render verifies every parsed output value against the selected replacement.
+        val changes = mutableListOf<KoreanProperties.Entry>()
+        val identical = mutableListOf<Int>()
+        entries.forEachIndexed { index, entry ->
+            val value = review.ready[entry.key]?.value ?: return@forEachIndexed
+            if (value == entry.source) identical += index else changes += entry
+        }
+        return Preview(source, rendered, review, changes, identical)
+    }
+
     // A line-only response can end at the model's Markdown heading, before the translation.
     private val translationHeading = Regex("""\*\*\s*번역\s*라인\s*[:：]\s*\*\*""")
 

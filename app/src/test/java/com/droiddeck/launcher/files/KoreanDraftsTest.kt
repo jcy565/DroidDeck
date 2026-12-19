@@ -70,6 +70,40 @@ class KoreanDraftsTest {
         ))).translationHeadings.isEmpty())
     }
 
+    @Test fun previewAccountsForEveryCurrentEntryAndKeepsOnlyRealChanges() {
+        val source = "a=Start\nb=Save {name}\nc=Map\nd=Menu\ne=Next"
+        fun row(text: String, value: String) = KoreanProperties.Translation(KoreanProperties.digest(text), value)
+        val project = empty.copy(rows = mapOf(
+            "a" to row("Start", "시작"),
+            "b" to row("Save {name}", "저장"),
+            "c" to row("Old", "지도"),
+            "d" to row("Menu", "Menu"),
+            "deleted" to row("Delete", "삭제"),
+        ))
+        val preview = KoreanDrafts.preview(source, project)
+        assertEquals(source.replace("Start", "시작"), preview.rendered)
+        assertEquals(listOf("a"), preview.changes.map { it.key })
+        assertEquals(listOf(1), preview.review.invalid)
+        assertEquals(listOf(2), preview.review.changed)
+        assertEquals(listOf(3), preview.identical)
+        assertEquals(listOf(4), preview.review.untranslated)
+        assertEquals(4, preview.retained)
+        assertEquals(4, preview.firstRetained)
+        assertEquals(setOf("a", "d"), preview.review.ready.keys)
+        assertEquals(setOf("deleted"), preview.review.removed)
+    }
+
+    @Test fun identicalValidTranslationIsNeitherPendingNorAWrite() {
+        val source = "title=Night Ferry"
+        val row = KoreanProperties.Translation(KoreanProperties.digest("Night Ferry"), "Night Ferry")
+        val preview = KoreanDrafts.preview(source, empty.copy(rows = mapOf("title" to row)))
+        assertEquals(source, preview.rendered)
+        assertTrue(preview.changes.isEmpty())
+        assertTrue(preview.review.untranslated.isEmpty())
+        assertEquals("원문과 같은 번역 1개", preview.reasons)
+        assertEquals(0, preview.firstRetained)
+    }
+
     @Test fun menuAndVariables() {
         assertEquals("게임 불러오기", KoreanDrafts.suggest("Load Game", empty))
         assertEquals("안녕하세요, {name}!", KoreanDrafts.suggest("Hello, {name}!", empty))

@@ -39,7 +39,7 @@ internal fun KoreanPatchDialog(root: File, path: String, localKorean: (String) -
     var key by remember { mutableStateOf("") }
     var consent by remember { mutableStateOf(false) }
     var message by remember { mutableStateOf("") }
-    var preview by remember { mutableStateOf<String?>(null) }
+    var preview by remember { mutableStateOf<KoreanDrafts.Preview?>(null) }
     var backup by remember { mutableStateOf<File?>(null) }
     var batching by remember { mutableStateOf(false) }
     var stopBatch by remember { mutableStateOf(false) }
@@ -74,12 +74,23 @@ internal fun KoreanPatchDialog(root: File, path: String, localKorean: (String) -
         preview = null
     }
     fun stopped() = check(!SessionState.running && SessionState.phase in setOf(SessionPhase.IDLE, SessionPhase.FAILED)) { "게임 세션을 종료하세요." }
-    suspend fun refresh() {
-        val text = withContext(Dispatchers.IO) { LocalGameAdvisor.decode(GamePatchStore.readTarget(GamePatchStore.source(root, path))) }
-        source = text
+    suspend fun readSource() = withContext(Dispatchers.IO) {
+        LocalGameAdvisor.decode(GamePatchStore.readTarget(GamePatchStore.source(root, path)))
+    }
+    suspend fun refresh(current: String? = null) {
+        preview = null
+        val text = current ?: readSource()
         entries = LanguageTable.parse(path, text)
+        source = text
         backup = withContext(Dispatchers.IO) { GamePatchStore.findMatchingBackup(root, path, backups) }
         if (entries.isNotEmpty()) resumeReview(0)
+    }
+    suspend fun checkPreviewSource(expected: String) {
+        val current = readSource()
+        if (current != expected) {
+            refresh(current)
+            error("게임 언어 파일이 바뀌었습니다. 원문을 확인한 뒤 다시 미리보세요.")
+        }
     }
     LaunchedEffect(root, path) {
         try {
@@ -134,8 +145,9 @@ internal fun KoreanPatchDialog(root: File, path: String, localKorean: (String) -
             message = "현재 원문과 일치하는 번역 ${changed}개를 가져왔습니다."
         }
     }
+    val scroll = rememberScrollState()
     PatchReviewWindow(busy, close) {
-        Column(Modifier.fillMaxWidth().verticalScroll(rememberScrollState())) {
+        Column(Modifier.fillMaxWidth().verticalScroll(scroll)) {
             Text(path)
             if (busy) LinearProgressIndicator()
             if (batching) {
@@ -260,19 +272,21 @@ internal fun KoreanPatchDialog(root: File, path: String, localKorean: (String) -
                 TextButton(enabled = !busy && !dirty, onClick = { import.launch(arrayOf("*/*")) }) { Text("패치 가져오기") }
                 TextButton(enabled = !busy && !dirty && completed > 0, onClick = { export.launch("translation.ddko") }) { Text("패치 내보내기") }
                 TextButton(enabled = !busy && !dirty && completed > 0, onClick = { act {
-                    preview = LanguageTable.render(source, project.copy(rows = review.ready))
-                    message = "원문이 일치하는 번역 ${completed}개를 적용합니다. 예시: " +
-                        entries.first { it.key in review.ready }.let { it.source + " → " + review.ready.getValue(it.key).value } +
-                        "\n게임 내 한글 폰트 표시는 미검증입니다."
+                    preview = null
+                    message = ""
+                    val original = source
+                    val savedProject = project
+                    checkPreviewSource(original)
+                    preview = withContext(Dispatchers.Default) { KoreanDrafts.preview(original, savedProject) }
                 } }) { Text("설치 미리보기") }
-                preview?.takeIf { it != source }?.let { proposed ->
+                preview?.takeUnless { dirty }?.let { proposed ->
                     var page by remember(proposed) { mutableIntStateOf(0) }
-                    val changed = remember(proposed) { entries.filter { it.key in review.ready && review.ready[it.key]?.value != it.source } }
-                    Text("실제 변경 ${changed.size}개 · ${page+1}쪽")
+                    val changed = proposed.changes
+                    if (changed.isNotEmpty()) Text("실제 변경 ${changed.size}개 · ${page+1}쪽")
                     changed.drop(page*5).take(5).forEach { item ->
                         Text(item.key)
                         Text("− " + item.source)
-                        val value = review.ready.getValue(item.key).value
+                        val value = proposed.review.ready.getValue(item.key).value
                         Text("+ " + value)
                         if (KoreanDrafts.hasEnglishNote(item.source, value)) {
                             Text("괄호 안에 영문 설명이 있을 수 있습니다.", color = MaterialTheme.colorScheme.tertiary)
@@ -285,12 +299,29 @@ internal fun KoreanPatchDialog(root: File, path: String, localKorean: (String) -
                         if (page > 0) TextButton(onClick = { page-- }) { Text("이전 변경") }
                         if ((page+1)*5 < changed.size) TextButton(onClick = { page++ }) { Text("다음 변경") }
                     }
-                    TextButton(enabled = !busy && !dirty, onClick = { act {
-                        withContext(Dispatchers.IO) { synchronized(SessionState.startLock) { stopped(); GamePatchStore.apply(root, path, source.toByteArray(), proposed.toByteArray(), backups) } }
-                        onVerified(true)
-                        refresh()
-                        message = "패치를 적용했습니다. 게임에서 표시를 확인하세요."
-                    } }) { Text("백업 후 설치") }
+                    proposed.firstRetained?.let { position ->
+                        val total = changed.size + proposed.retained
+                        Text("전체 ${total}개 중 ${changed.size}개가 바뀌고 ${proposed.retained}개는 원문으로 남습니다.")
+                        Text(proposed.reasons)
+                        TextButton(enabled = !busy, onClick = {
+                            edit(position)
+                            scope.launch { scroll.scrollTo(0) }
+                        }) { Text("원문으로 남는 항목 검토") }
+                    }
+                    if (proposed.rendered != proposed.source) {
+                        TextButton(enabled = !busy && !dirty, onClick = { act {
+                            preview = null
+                            checkPreviewSource(proposed.source)
+                            withContext(Dispatchers.IO) { synchronized(SessionState.startLock) {
+                                stopped()
+                                GamePatchStore.apply(root, path, proposed.source.toByteArray(), proposed.rendered.toByteArray(), backups)
+                            } }
+                            onVerified(true)
+                            refresh()
+                            message = "패치를 적용했습니다. 게임에서 표시를 확인하세요."
+                        } }) { Text("백업 후 설치") }
+                        Text("게임 내 한글 폰트 표시는 미검증입니다.")
+                    }
                 }
             }
             backup?.let { saved ->
