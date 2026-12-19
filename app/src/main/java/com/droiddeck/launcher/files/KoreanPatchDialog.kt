@@ -20,7 +20,8 @@ import kotlinx.coroutines.*
 import java.io.File
 
 @Composable
-internal fun KoreanPatchDialog(root: File, path: String, onVerified: (Boolean) -> Unit = {}, close: () -> Unit) {
+internal fun KoreanPatchDialog(root: File, path: String, localKorean: (String) -> String,
+                               onVerified: (Boolean) -> Unit = {}, close: () -> Unit) {
     val ctx = LocalContext.current
     val scope = rememberCoroutineScope()
     val store = remember { AiCredentials(ctx.applicationContext) }
@@ -45,12 +46,17 @@ internal fun KoreanPatchDialog(root: File, path: String, onVerified: (Boolean) -
     var nextBatch by remember { mutableIntStateOf(0) }
     var busy by remember { mutableStateOf(true) }
     val entry = entries.getOrNull(index)
+    val review by remember { derivedStateOf { KoreanDrafts.review(entries, project) } }
     fun edit(i: Int) {
         index = i
         val current = entries[i]
         draft = project.rows[current.key]?.takeIf { it.fingerprint == KoreanProperties.digest(current.source) }?.value.orEmpty()
         consent = false
         preview = null
+    }
+    fun resumeReview(fallback: Int) {
+        val missing = review.untranslated.singleOrNull()
+        edit(if (missing != null && review.ready.size == entries.lastIndex) missing else fallback)
     }
     fun act(block: suspend () -> Unit) {
         if (busy) return
@@ -73,7 +79,7 @@ internal fun KoreanPatchDialog(root: File, path: String, onVerified: (Boolean) -
         source = text
         entries = LanguageTable.parse(path, text)
         backup = withContext(Dispatchers.IO) { GamePatchStore.findMatchingBackup(root, path, backups) }
-        if (entries.isNotEmpty()) edit(0)
+        if (entries.isNotEmpty()) resumeReview(0)
     }
     LaunchedEffect(root, path) {
         try {
@@ -90,7 +96,7 @@ internal fun KoreanPatchDialog(root: File, path: String, onVerified: (Boolean) -
     suspend fun translate(e: KoreanProperties.Entry, approvedPlan: Boolean, approvedFree: Boolean, freeKey: String): KoreanAiTranslator.Draft =
         withContext(Dispatchers.IO) {
             KoreanAiTranslator.translate(e.source,
-                local = { OfflineAi.analyze(ctx.applicationContext, KoreanAiTranslator.QUESTION, e.source, translation = true) },
+                local = { localKorean(e.source) },
                 plan = if (approvedPlan && runCatching { plan.account().let { it.connected && !it.paused } }.getOrDefault(false)) ({
                     plan.analyze(KoreanAiTranslator.QUESTION, e.source, translation = true)
                 }) else null,
@@ -124,7 +130,7 @@ internal fun KoreanPatchDialog(root: File, path: String, onVerified: (Boolean) -
             }
             val changed = merged.count { (k,v) -> project.rows[k] != v }
             persist(project.copy(rows = merged))
-            edit(index)
+            resumeReview(index)
             message = "현재 원문과 일치하는 번역 ${changed}개를 가져왔습니다."
         }
     }
@@ -139,7 +145,6 @@ internal fun KoreanPatchDialog(root: File, path: String, onVerified: (Boolean) -
                 }
             }
             if (entry != null && backup == null) {
-                val review = remember(project, entries) { KoreanDrafts.review(entries, project) }
                 val completed = review.ready.size
                 Text("현재 버전에 맞는 번역 $completed / ${entries.size} · 현재 ${index + 1}번째")
                 Text("원문 변경 ${review.changed.size}개 · 신규 또는 미번역 ${review.untranslated.size}개 · 남은 분량 ${review.characters}자")
@@ -167,7 +172,11 @@ internal fun KoreanPatchDialog(root: File, path: String, onVerified: (Boolean) -
                 if (index in review.invalid) Text("이전 번역이 파일 형식에 맞지 않아 설치에서 제외됩니다. 내용을 수정한 뒤 저장하세요.")
                 if (review.invalid.isNotEmpty()) Text("형식 오류 ${review.invalid.size}개는 설치와 내보내기에서 제외합니다.")
                 val pendingRows = review.changed + review.untranslated + review.invalid
-                if (pendingRows.isNotEmpty()) {
+                if (pendingRows.singleOrNull() == index) {
+                    if (!dirty && index in review.untranslated) {
+                        Text("미번역 항목이 1개 남았습니다. 직접 입력하거나 ‘이 항목 AI 번역’을 누르세요.")
+                    }
+                } else if (pendingRows.isNotEmpty()) {
                     TextButton(enabled = !busy && !dirty, onClick = {
                         val position = pendingRows.indexOf(index)
                         edit(pendingRows[(position + 1) % pendingRows.size])
@@ -245,7 +254,7 @@ internal fun KoreanPatchDialog(root: File, path: String, onVerified: (Boolean) -
                         persist(project.copy(rows = project.rows + (item.key to KoreanProperties.Translation(KoreanProperties.digest(item.source), translated.text))))
                         success++
                     }
-                    edit(index)
+                    resumeReview(index)
                     message = "오프라인 초안 ${success}개 저장 · 실패 ${failed}개. 설치 전에 번역 품질을 확인하세요."
                 } }) { Text("용어집과 내장 AI로 미번역 항목 최대 10개 초안 제작") }
                 TextButton(enabled = !busy && !dirty, onClick = { import.launch(arrayOf("*/*")) }) { Text("패치 가져오기") }

@@ -25,8 +25,12 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import com.droiddeck.launcher.session.SessionState
 
 @Composable
-internal fun GameAiPanel(title: String, root: File, sessionRunning: Boolean, identity: String = title, general: Boolean = false, gameId: String? = null, prefix: File? = null, steamId: Int? = null) {
+internal fun GameAiPanel(title: String, root: File, sessionRunning: Boolean, identity: String = title, general: Boolean = false, gameId: String? = null, prefix: File? = null, steamId: Int? = null,
+                         localKorean: ((String) -> String)? = null) {
     val context = LocalContext.current.applicationContext
+    val translateKorean = localKorean ?: { source: String ->
+        OfflineAi.analyze(context, KoreanAiTranslator.QUESTION, source, translation = true)
+    }
     val scope = rememberCoroutineScope()
     val store = remember(root, identity) { ConversationStore(context, "$identity|${root.absolutePath}") }
     val journal = remember(store) { AgentJournal(context, "$identity|${root.absolutePath}") }
@@ -155,9 +159,7 @@ internal fun GameAiPanel(title: String, root: File, sessionRunning: Boolean, ide
                             "이미 적용된 변경이 있습니다. 검토 화면에서 먼저 원본으로 복원하세요."
                         }
                         KoreanBuild.draft(root,context.filesDir,table.path,::checkActive,
-                            { line -> scope.launch { if (taskId == task && busy) progress = line } }) { source ->
-                            OfflineAi.analyze(context,KoreanAiTranslator.QUESTION,source,translation = true)
-                        }
+                            { line -> scope.launch { if (taskId == task && busy) progress = line } }, translateKorean)
                     }
                 }
                 record("한글 패치 $task",summary.describe())
@@ -204,7 +206,7 @@ internal fun GameAiPanel(title: String, root: File, sessionRunning: Boolean, ide
         catch (_: Exception) { message = "설치 폴더를 읽을 수 없습니다. 게임 설치 상태와 저장소 권한을 확인하세요." }
     }
     studio?.let { path ->
-        KoreanPatchDialog(root, path, onVerified = { applied ->
+        KoreanPatchDialog(root, path, translateKorean, onVerified = { applied ->
             projects = projects.map { if (it.path == path) it.copy(applied = applied) else it }
             record(if (applied) "적용 완료 $taskId" else "복원 완료 $taskId", "$path · 파일 대조 완료 · 게임 내 표시는 미확인")
         }) { studio = null }
