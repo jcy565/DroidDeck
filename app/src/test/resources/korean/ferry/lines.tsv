@@ -1,0 +1,13 @@
+key	english	korean
+Dock.title	Night Ferry	밤 나룻배
+Dock.route	Destination: Glass Harbor	목적지: 유리항
+Dock.board	Board the ferry (Enter)	배에 타기 (Enter)
+Deck.greet	You're late, {name}.	{name}, 늦었잖아.
+Deck.warning	Don't light the red lamp.	빨간 등불은 켜지 마.
+Deck.count	Lamps lit: {lit}/{total}	켜진 등불: {lit}/{total}
+Deck.choice	Light a lamp (Left Mouse Button)	등불 켜기 (Left Mouse Button)
+Deck.hint	Press %s to switch colors.	%s 키로 색을 바꾸세요.
+Port.arrive	We made it through the fog!	안개를 무사히 빠져나왔어!
+Port.reward	Earned %d coins	동전 %d개 획득
+Port.fail	The ferry ran aground!	배가 좌초됐습니다!
+Port.retry	Sail again (R)	다시 출항하기 (R)

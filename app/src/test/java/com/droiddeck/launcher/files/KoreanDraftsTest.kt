@@ -48,6 +48,28 @@ class KoreanDraftsTest {
         assertTrue(review.englishNotes.isEmpty())
     }
 
+    @Test fun standaloneNanbeigeHeadingStaysEditableAndExportable() {
+        val source = "Destination: Glass Harbor"
+        val raw = "**번역 라인:**"
+        val entries = KoreanProperties.parse("route=$source")
+        val row = KoreanProperties.Translation(KoreanProperties.digest(source), raw)
+        val project = empty.copy(rows = mapOf("route" to row))
+        val review = KoreanDrafts.review(entries, project)
+        assertEquals(listOf(0), review.translationHeadings)
+        assertTrue(review.englishNotes.isEmpty())
+        assertTrue(KoreanDrafts.pending(entries, project, 0).isEmpty())
+        val export = KoreanProperties.encode(project.copy(rows = review.ready))
+        assertEquals(project, KoreanProperties.decode(export.inputStream(), empty.path))
+        assertFalse(KoreanDrafts.hasTranslationHeading(source, "목적지: 유리항"))
+        assertFalse(KoreanDrafts.hasTranslationHeading(source, "**번역 라인:** 유리항"))
+        assertFalse(KoreanDrafts.hasTranslationHeading(source, "**목적지:**"))
+        assertFalse(KoreanDrafts.hasTranslationHeading("**Translation line:**", raw))
+        assertFalse(KoreanDrafts.hasTranslationHeading(raw, raw))
+        assertTrue(KoreanDrafts.review(entries, project.copy(rows = mapOf(
+            "route" to row.copy(fingerprint = KoreanProperties.digest("Old"))
+        ))).translationHeadings.isEmpty())
+    }
+
     @Test fun menuAndVariables() {
         assertEquals("게임 불러오기", KoreanDrafts.suggest("Load Game", empty))
         assertEquals("안녕하세요, {name}!", KoreanDrafts.suggest("Hello, {name}!", empty))
