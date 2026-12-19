@@ -58,6 +58,102 @@ class KoreanPatchFlowTest {
             }
         }
 
+    private fun ferryResource(name: String) =
+        requireNotNull(javaClass.getResourceAsStream("/korean/ferry/$name")).use { it.readBytes() }
+
+    private fun ferryTable(column: Int) = buildString {
+        append("\uFEFF; Night Ferry\r\n")
+        var section = ""
+        for (line in ferryResource("lines.tsv").decodeToString().lineSequence().drop(1).filter { it.isNotEmpty() }) {
+            val fields = line.split('\t')
+            val (group, key) = fields.first().split('.')
+            if (section != group) {
+                section = group
+                append("[$section]\r\n")
+            }
+            append("$key = ${fields[column]}\r\n")
+        }
+    }.toByteArray()
+
+    private fun openFerry(document: File, count: Int): File {
+        val root = temp.newFolder("ferry")
+        root.resolve("locales/en.ini").apply { parentFile!!.mkdirs(); writeBytes(ferryTable(1)) }
+        root.resolve("saves/slot1").apply { parentFile!!.mkdirs(); writeText("Mina\n7\n") }
+        root.resolve("controls.cfg").writeText("Tab\r\n")
+        val picker = pickerFor(document)
+        compose.setContent {
+            CompositionLocalProvider(LocalActivityResultRegistryOwner provides picker) {
+                DroidDeckTheme {
+                    Column(Modifier.verticalScroll(rememberScrollState())) {
+                        GameAiPanel("Night Ferry", root, sessionRunning = false)
+                    }
+                }
+            }
+        }
+        tap("한글 패치 · 제작·가져오기·복원")
+        awaitText("현재 버전에 맞는 번역 0 / 12 · 현재 1번째")
+        tap("패치 가져오기")
+        awaitText("현재 원문과 일치하는 번역 ${count}개를 가져왔습니다.")
+        return root
+    }
+
+    @Test fun ferryDockHeadingCanBeSharedAndCorrectedWithoutChangingOtherRows() {
+        val document = temp.newFile("translation.ddko").apply { writeBytes(ferryResource("dock.ddko")) }
+        val root = openFerry(document, 3)
+        val warning = "번역 안내 문구만 남았을 수 있습니다. 원문과 비교해 주세요."
+        val preview = "번역 안내 문구만 남았을 수 있습니다."
+        tap("번역문 누락 확인 · 1개")
+        awaitText("Destination: Glass Harbor")
+        awaitText(warning)
+        document.writeBytes(byteArrayOf())
+        tap("패치 내보내기")
+        awaitText("패치를 내보냈습니다.")
+        assertArrayEquals(ferryResource("dock.ddko"), document.readBytes())
+        tap("설치 미리보기")
+        awaitText("+ **번역 라인:**")
+        awaitText(preview)
+        compose.onNodeWithText("백업 후 설치").assertIsEnabled()
+        compose.onNode(hasSetTextAction()).performScrollTo().performTextReplacement("목적지: 유리항")
+        compose.onNodeWithText(warning).assertDoesNotExist()
+        tap("번역 저장")
+        awaitText("번역을 저장했습니다.")
+        tap("이전 항목")
+        awaitText("현재 버전에 맞는 번역 3 / 12 · 현재 1번째")
+        compose.onNodeWithText("번역문 누락 확인 · 1개").assertDoesNotExist()
+        tap("설치 미리보기")
+        awaitText("+ 밤철선")
+        awaitText("+ 목적지: 유리항")
+        awaitText("+ **번호 짜고 (Enter)**")
+        compose.onNodeWithText(preview).assertDoesNotExist()
+        assertArrayEquals(ferryTable(1), root.resolve("locales/en.ini").readBytes())
+    }
+
+    @Test fun ferryReferencePreviewAcrossThreePagesThenApplyAndRestore() {
+        val document = temp.newFile("translation.ddko").apply { writeBytes(ferryResource("reference.ddko")) }
+        val root = openFerry(document, 12)
+        fun verify(column: Int) {
+            assertArrayEquals(ferryTable(column), root.resolve("locales/en.ini").readBytes())
+            assertArrayEquals("Mina\n7\n".toByteArray(), root.resolve("saves/slot1").readBytes())
+            assertArrayEquals("Tab\r\n".toByteArray(), root.resolve("controls.cfg").readBytes())
+        }
+        tap("설치 미리보기")
+        awaitText("+ {name}, 늦었잖아.")
+        tap("다음 변경")
+        awaitText("+ 켜진 등불: {lit}/{total}")
+        awaitText("+ 등불 켜기 (Left Mouse Button)")
+        awaitText("+ %s 키로 색을 바꾸세요.")
+        awaitText("+ 동전 %d개 획득")
+        tap("다음 변경")
+        awaitText("+ 다시 출항하기 (R)")
+        verify(1)
+        tap("백업 후 설치")
+        awaitText("패치를 적용했습니다. 게임에서 표시를 확인하세요.")
+        verify(2)
+        tap("패치 제거 · 원본 복원")
+        awaitText("원본으로 복원했습니다.")
+        verify(1)
+    }
+
     @Test fun importedNanbeigeNoteDisappearsAfterManualCorrection() {
         val original = "\uFEFF; Guess the number\r\n[Game]\r\ngreet = Welcome back, {name}!\r\nwin = You found the hidden number!\r\n"
         val root = temp.newFolder("guess")

@@ -27,6 +27,7 @@ internal object KoreanDrafts {
         val untranslated: List<Int>,
         val invalid: List<Int>,
         val englishNotes: List<Int>,
+        val translationHeadings: List<Int>,
         val removed: Set<String>,
         val characters: Int,
     )
@@ -37,6 +38,7 @@ internal object KoreanDrafts {
         val untranslated = mutableListOf<Int>()
         val invalid = mutableListOf<Int>()
         val englishNotes = mutableListOf<Int>()
+        val translationHeadings = mutableListOf<Int>()
         val removed = project.rows.keys.toMutableSet()
         var characters = 0
         entries.forEachIndexed { index, entry ->
@@ -49,13 +51,21 @@ internal object KoreanDrafts {
                 else -> {
                     ready[entry.key] = row
                     if (hasEnglishNote(entry.source, row.value)) englishNotes += index
+                    if (hasTranslationHeading(entry.source, row.value)) translationHeadings += index
                     return@forEachIndexed
                 }
             }
             characters += entry.source.length
         }
-        return Review(ready, changed, untranslated, invalid, englishNotes, removed, characters)
+        return Review(ready, changed, untranslated, invalid, englishNotes, translationHeadings, removed, characters)
     }
+
+    // A line-only response can end at the model's Markdown heading, before the translation.
+    private val translationHeading = Regex("""\*\*\s*번역\s*라인\s*[:：]\s*\*\*""")
+
+    fun hasTranslationHeading(source: String, value: String): Boolean =
+        translationHeading.matches(value) && !translationHeading.matches(source) &&
+            !source.trim('*', ' ', ':', '：').equals("Translation line", ignoreCase = true)
 
     private val word = Regex("[A-Za-z]+")
 

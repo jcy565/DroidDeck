@@ -1,0 +1,100 @@
+{
+  "ini_sha256": "fe55e5b0420f93fc7c3d2ffe452c76edde53e7c4df2441fe087bd57abcac9348",
+  "accepted_sha256": "c0fbcd2f407e63036d8e30e12ae6f30b03b4fdbb05b882a91e0ccefa39af9c17",
+  "results": [
+    {
+      "key": "Dock.title",
+      "raw": "밤철선",
+      "prompt_sha256": "98adcd7e9ee2fee114a5983719d1d7ead5c825ab57630b1c89024a59aef3c0cd",
+      "raw_sha256": "642abe492cde3b1e088ae39839e502c8149be5ffd9029f5e21bfc6f120e2d493",
+      "elapsed_ms": 70041,
+      "peak_bytes": 4169916416
+    },
+    {
+      "key": "Dock.route",
+      "raw": "**번역 라인:**",
+      "prompt_sha256": "7d615287a07cd76aad2e454905668b2ee7a4ae897a422a5211c7af829f8df62f",
+      "raw_sha256": "ca75a8808b77804692853f65faf41e28a000887dc56d38eb73c889bfd9153f1e",
+      "elapsed_ms": 73383,
+      "peak_bytes": 4180525056
+    },
+    {
+      "key": "Dock.board",
+      "raw": "**번호 짜고 (Enter)**",
+      "prompt_sha256": "fe476253f0dc9bdf7dfe5a148395cb73b41bf8e3d63251dc9acb01b5d08730de",
+      "raw_sha256": "8683d3ca63448ab80888f1954de7d5e7373c97f2e2cfbbf0b9295114065b5821",
+      "elapsed_ms": 114038,
+      "peak_bytes": 4183801856
+    },
+    {
+      "key": "Deck.greet",
+      "raw": "늦었구나, {name}.",
+      "prompt_sha256": "6b4a9a167ad6aa38ee9a94fa6fffc6b0b5edef763659bd56daf78bc4bfe3015e",
+      "raw_sha256": "342ad105c39214d2e1bf3991f4d5f90fbe53169da6b304bee2aad7852b242f23",
+      "elapsed_ms": 94348,
+      "peak_bytes": 4187725824
+    },
+    {
+      "key": "Deck.warning",
+      "raw": "붉은 등불를 켤 것을 피하세요.",
+      "prompt_sha256": "3356ff19dada8cfd0faa6f6d36750c8615d1db35526a7f8850850a90c3a794ea",
+      "raw_sha256": "4ea1ee5777afb0bda4613abe2b2ea4a6e55eb426c127461fe7e9d11471aa8e78",
+      "elapsed_ms": 178082,
+      "peak_bytes": 4187258880
+    },
+    {
+      "key": "Deck.count",
+      "raw": "점등된 조명: {lit}/{total}",
+      "prompt_sha256": "3d77fd8756c45f0a977ddd650ae76780cd725d62dfed69c2064279fd2bd06b51",
+      "raw_sha256": "7570faa94401bb5315f060d6bafee2ba5f13264da4ab6ec6486d9626bcfcb303",
+      "elapsed_ms": 106045,
+      "peak_bytes": 4188844032
+    },
+    {
+      "key": "Deck.choice",
+      "raw": null,
+      "prompt_sha256": "bf9df58839f1b08eb1bcae257bca71df0b59485f6ab238abbd31bd54149b7cc0",
+      "status": "no_response"
+    },
+    {
+      "key": "Deck.hint",
+      "raw": "%s 를 눌러 색상을 바꾸세요.",
+      "prompt_sha256": "785bc05973bec27c33ff2abdfaab5472c987d5f920fea98977d93d4340c46c0a",
+      "raw_sha256": "8e12462de7d3c9ab755b2535a4ae033b41969961e87c779eb30a53a8a8f1d12a",
+      "elapsed_ms": 178197,
+      "peak_bytes": 4194648064
+    },
+    {
+      "key": "Port.arrive",
+      "raw": "밤녓게 통과했다! ✨",
+      "prompt_sha256": "75ff5da7789c7e5990fdd5921ad607b9f2488fd13fd2e1c9dffc78bd6e1b04a3",
+      "raw_sha256": "08f4db873d7a48b3e5283454ac7e0503f3d9c9753de5235c2f84119a8c53d1b5",
+      "elapsed_ms": 134032,
+      "peak_bytes": 4199325696
+    },
+    {
+      "key": "Port.reward",
+      "raw": "이득한 %d 동전",
+      "prompt_sha256": "f72d7023fae4b6a95784aa89a7ebc7ebfe45f05f49eb4d35852b2b85fbeae24b",
+      "raw_sha256": "5947bb8eb945dc68c30bcb3d8d1783b7bc1512339628e212dcc182d0a9bb48b8",
+      "elapsed_ms": 94254,
+      "peak_bytes": 4201115648
+    },
+    {
+      "key": "Port.fail",
+      "raw": "호수선이 끝속으로 돌아붙었다!",
+      "prompt_sha256": "fc63253e63d60219ff73ec5dbe3d8e4e657986e08f6c79172a5a45c0861043f1",
+      "raw_sha256": "a0c11d0fd9f2023a4c2e0a34afccd1cec540e59dfe8fd9584f23433de54bc2db",
+      "elapsed_ms": 179583,
+      "peak_bytes": 4203307008
+    },
+    {
+      "key": "Port.retry",
+      "raw": "다시 불어라 (R)",
+      "prompt_sha256": "08d69b183e107b8a925162ff12d5333e77ad4545fbc9f78a8519585efa3d24bd",
+      "raw_sha256": "01126f29d67bdf20e528ba62ba02ccf8c85c4931db979360c2edf17c0f7079e9",
+      "elapsed_ms": 86895,
+      "peak_bytes": 4205350912
+    }
+  ]
+}
