@@ -1,0 +1,20 @@
+name: Dot AI tab entry scope check
+on:
+  push:
+    branches: [dot-ai-tab-entry-check]
+permissions:
+  contents: read
+jobs:
+  scope:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 8
+          persist-credentials: false
+      - name: Check whitespace and preserve the canonical workflow source
+        run: |
+          set -euo pipefail
+          git fetch --no-tags --depth=1 origin 8063964139ed2b3a0f3c501e1382140dce655692
+          git diff --check 8063964139ed2b3a0f3c501e1382140dce655692 HEAD
+          git diff --exit-code 8063964139ed2b3a0f3c501e1382140dce655692 HEAD -- .github/workflows/build.yml .github/workflows/unit-tests.yml
