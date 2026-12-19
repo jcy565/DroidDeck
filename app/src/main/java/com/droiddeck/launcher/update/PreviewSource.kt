@@ -17,7 +17,28 @@ internal object PreviewSource {
     const val branch = "ai-quality-apk-check"
     private const val api = "https://api.github.com/repos/$repo/"
     private const val limit = 536870912L
-    @Volatile private var retryAtElapsedMs = 0L
+    private val retryAtElapsedMs = LongArray(2)
+    private val checks = listOf(CheckCache<Offer>(), CheckCache<Offer>())
+
+    // A preview is display-only here; starting an install always checks GitHub again.
+    internal class CheckCache<T>(
+        private val elapsed: () -> Long = android.os.SystemClock::elapsedRealtime,
+    ) {
+        private data class Snapshot<T>(val value: T?, val checkedAt: Long)
+        private var snapshot: Snapshot<T>? = null
+
+        @Synchronized fun clear() { snapshot = null }
+
+        @Synchronized
+        fun get(fresh: Boolean, load: () -> T?): T? {
+            val cached = snapshot
+            if (!fresh && cached != null && elapsed() - cached.checkedAt < 120_000L) return cached.value
+            snapshot = null
+            return load().also { snapshot = Snapshot(it, elapsed()) }
+        }
+    }
+
+    class AuthorizationExpired : java.io.IOException("GitHub Preview authorization expired")
 
     class RateLimited(val waitSeconds: Long) : java.io.IOException("GitHub Preview rate limit")
 
@@ -42,23 +63,30 @@ internal object PreviewSource {
              host.endsWith(".blob.core.windows.net") || host.endsWith(".actions.githubusercontent.com"))
     }
 
-    private fun <T> request(source: String, json: Boolean, read: (InputStream) -> T): T {
+    internal fun apiAuthenticationAllowed(url: URL): Boolean =
+        url.protocol == "https" && url.host == "api.github.com" &&
+            url.port in listOf(-1, 443) && url.userInfo == null &&
+            url.path.startsWith("/repos/$repo/")
+
+    private fun <T> request(source: String, json: Boolean, token: String? = null, read: (InputStream) -> T): T {
         var url = URL(source)
         repeat(5) {
-            check(if (json) url.toString().startsWith(api) else allowed(url))
+            check(if (json) apiAuthenticationAllowed(url) else allowed(url))
             val c = AiGameGate.track(url.openConnection() as HttpURLConnection)
             try {
                 c.instanceFollowRedirects = false
-                c.connectTimeout = 15000
-                c.readTimeout = 45000
+                c.connectTimeout = if (json) 5_000 else 15_000
+                c.readTimeout = if (json) 8_000 else 45_000
                 c.useCaches = false
                 c.setRequestProperty("User-Agent","DroidDeck-AI")
                 c.setRequestProperty("Accept-Encoding","identity")
+                if (json && token != null) c.setRequestProperty("Authorization", "Bearer $token")
                 val status = c.responseCode
+                if (json && token != null && status == 401) throw AuthorizationExpired()
                 if (json) backoff(status, c.getHeaderField("X-RateLimit-Remaining"),
                     c.getHeaderField("X-RateLimit-Reset"), c.getHeaderField("Retry-After"),
                     System.currentTimeMillis() / 1000L)?.let { wait ->
-                    retryAtElapsedMs = android.os.SystemClock.elapsedRealtime() + wait * 1000L
+                    retryAtElapsedMs[if (token == null) 0 else 1] = android.os.SystemClock.elapsedRealtime() + wait * 1000L
                     throw RateLimited(wait)
                 }
                 if (status in listOf(301,302,303,307,308) && !json) {
@@ -75,7 +103,7 @@ internal object PreviewSource {
         error("다운로드 경로 확인 실패")
     }
 
-    private fun json(path: String) = request(api + path,true) { input ->
+    private fun json(path: String, token: String?) = request(api + path,true,token) { input ->
         val bytes = ByteArray(524289)
         var n = 0
         while (n < bytes.size) {
@@ -99,33 +127,50 @@ internal object PreviewSource {
     }
 
     @Synchronized
-    fun latest(): Offer? = AiGameGate.work {
-        val remainingMs = retryAtElapsedMs - android.os.SystemClock.elapsedRealtime()
+    fun latest(context: Context, fresh: Boolean = false): Offer? = AiGameGate.work {
+        val token = GitHubPreviewLogin.token(context)
+        val auth = if (token == null) 0 else 1
+        try {
+            checks[auth].get(fresh) { lookup(token, auth) }
+        } catch (expired: AuthorizationExpired) {
+            if (token != null) GitHubPreviewLogin.forgetRejected(context, token)
+            clearAuthorizationCache()
+            throw expired
+        }
+    }
+
+    @Synchronized fun clearAuthorizationCache() {
+        checks[1].clear()
+        retryAtElapsedMs[1] = 0
+    }
+
+    private fun lookup(token: String?, auth: Int): Offer? {
+        val remainingMs = retryAtElapsedMs[auth] - android.os.SystemClock.elapsedRealtime()
         if (remainingMs > 0L) throw RateLimited((remainingMs + 999L) / 1000L)
         fun run(name: String, sha: String? = null): JSONObject {
             val filter = if (sha == null) "" else "&head_sha=$sha"
-            val rows = json("actions/workflows/$name/runs?branch=$branch&event=push&per_page=1$filter")
+            val rows = json("actions/workflows/$name/runs?branch=$branch&event=push&per_page=1$filter",token)
                 .getJSONArray("workflow_runs")
             check(rows.length() == 1) { "$name 검사 결과 없음" }
             return rows.getJSONObject(0).also { checkRun(it,name,sha) }
         }
         val build = run("build.yml")
         val sha = build.getString("head_sha")
-        val encoded = json("contents/tools/offline-ai/version-code?ref=$sha").getString("content")
+        val encoded = json("contents/tools/offline-ai/version-code?ref=$sha",token).getString("content")
         val code = String(java.util.Base64.getMimeDecoder().decode(encoded),Charsets.UTF_8).trim().toInt()
         require(code in 23..2100000000)
-        if (code <= BuildConfig.VERSION_CODE) return@work null
-        val comparison = json("compare/$sha...$branch?per_page=1")
+        if (code <= BuildConfig.VERSION_CODE) return null
+        val comparison = json("compare/$sha...$branch?per_page=1",token)
         require(comparison.getString("status") in setOf("ahead","identical"))
         for (name in listOf("unit-tests.yml","ai-native-check.yml","ai-model-smoke.yml")) run(name,sha)
         val id = build.getLong("id")
-        val items = json("actions/runs/$id/artifacts").getJSONArray("artifacts")
+        val items = json("actions/runs/$id/artifacts",token).getJSONArray("artifacts")
         val artifact = (0 until items.length()).map { items.getJSONObject(it) }.single {
             it.getString("name") == "droiddeck-apk" && !it.getBoolean("expired")
         }
         val digest = artifact.getString("digest")
         require(digest.matches(Regex("sha256:[a-f0-9]{64}")))
-        Offer(sha,id,build.getLong("check_suite_id"),artifact.getLong("id"),code,
+        return Offer(sha,id,build.getLong("check_suite_id"),artifact.getLong("id"),code,
             artifact.getLong("size_in_bytes"),digest.substringAfter(':')).also {
             require(it.size in 1..limit && it.run > 0 && it.suite > 0 && it.artifact > 0)
         }
