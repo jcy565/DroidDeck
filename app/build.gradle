@@ -146,7 +146,13 @@ android {
     ndkVersion project.findProperty('ndkVersion') ?: providers.fileContents(rootProject.layout.projectDirectory.file('tools/ci/toolchains.env'))
         .asText.get().readLines().find { it.startsWith('CI_ANDROID_NDK_VERSION=') }.split('=', 2)[1].trim()
 
+    def previewGitHubClientId = (System.getenv('DROIDDECK_PREVIEW_GITHUB_CLIENT_ID') ?: '').trim()
+    if (previewGitHubClientId && !(previewGitHubClientId ==~ /[A-Za-z0-9]{12,64}/)) {
+        throw new GradleException('Invalid public Preview GitHub OAuth client ID')
+    }
+
     defaultConfig {
+        buildConfigField "String", "PREVIEW_GITHUB_CLIENT_ID", "\"${previewGitHubClientId}\""
         applicationId "com.droiddeck.launcher"
         minSdkVersion 26
         targetSdkVersion 34

@@ -16,6 +16,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.dp
 import com.droiddeck.launcher.update.DeviceKey
+import com.droiddeck.launcher.update.GitHubPreviewLogin
 import com.droiddeck.launcher.session.AppEventLog
 import com.droiddeck.launcher.update.PreviewSource
 import kotlinx.coroutines.Dispatchers
@@ -67,7 +68,7 @@ internal fun DeviceUpdatePanel(u: UpdatesState, actions: UpdatesActions, running
         message = "GitHub의 Preview 검사 결과를 확인하고 있어요."
         scope.launch {
             try {
-                candidate = withContext(Dispatchers.IO) { PreviewSource.latest() }
+                candidate = withContext(Dispatchers.IO) { PreviewSource.latest(context) }
                 message = if (candidate == null) "더 높은 버전의 Preview가 없습니다." else ""
             } catch (limited: PreviewSource.RateLimited) {
                 withContext(Dispatchers.IO) {
@@ -117,6 +118,8 @@ internal fun DeviceUpdatePanel(u: UpdatesState, actions: UpdatesActions, running
             Button(enabled=enabled,onClick={ keyPicker.launch(arrayOf("*/*")) }) { Text("기존 개인키 등록") }
         } else {
             Text("개인키 등록됨 · Android Keystore",color=MaterialTheme.colorScheme.primary)
+            if (GitHubPreviewLogin.available) GitHubPreviewLoginPanel(enabled)
+
             Button(enabled=enabled,onClick={ refresh() }) {
                 Text(if (checking) "Preview 확인 중" else "Preview 확인")
             }

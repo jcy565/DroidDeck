@@ -67,7 +67,7 @@ class UpdateWatch : JobService() {
         internal fun check(context: Context) {
             if (!automatic(context) || com.droiddeck.launcher.session.SessionState.running) return
             if (AppUpdates.installed().updatable && runCatching { DeviceKey.present() }.getOrDefault(false)) {
-                runCatching { PreviewSource.latest() }.getOrNull()?.let { candidate ->
+                runCatching { PreviewSource.latest(context) }.getOrNull()?.let { candidate ->
                     val token = candidate.digest
                     if (prefs(context).getString("local_seen",null) != token &&
                         postText(context,"DroidDeck AI Preview ${candidate.code} · 기기 서명 가능")) {
