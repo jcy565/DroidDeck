@@ -1,5 +1,7 @@
 package com.droiddeck.launcher.files
 
+import com.droiddeck.launcher.session.AppEventLog.Hint
+import com.droiddeck.launcher.session.AppEventLog.ModelFailure
 import android.content.Context
 import java.io.File
 import java.io.FileOutputStream
@@ -67,7 +69,7 @@ internal object HighQualityAiModel {
         checkpoint()
         if (verifiedFile(context, model) != null) return@work
         val dir = directory(context)
-        check(dir.isDirectory || dir.mkdirs())
+        if (!dir.isDirectory && !dir.mkdirs()) throw ModelFailure(Hint.TRANSFER)
         val part = File(dir, "${model.sha}.part")
         val validator = File(dir, "${model.sha}.etag")
         val etag = validator.takeIf { it.isFile && it.length() in 3L..256L }?.readText()
@@ -76,14 +78,14 @@ internal object HighQualityAiModel {
         // Reuse completed bytes only after the same trusted SHA-256 check, before any HTTP.
         if (recoverCompleteModelPart(part, model.size, model.sha, checkActive = { AiGameGate.check(); checkpoint() })) {
             AiGameGate.check(); checkpoint()
-            check(part.renameTo(target(context, model))) { "모델 저장 실패" }
+            if (!part.renameTo(target(context, model))) throw ModelFailure(Hint.TRANSFER)
             validator.delete()
             val installed = target(context, model)
             verified[model.sha] = installed.length() to installed.lastModified()
             return@work
         }
         val offset = if (etag != null && part.length() in 1L until model.size) part.length() else 0L
-        check(dir.usableSpace - 128L * 1024 * 1024 >= model.size - offset) { "모델 저장 공간 부족" }
+        if (dir.usableSpace - 128L * 1024 * 1024 < model.size - offset) throw ModelFailure(Hint.MODEL_SPACE)
         check(!SessionState.running)
         run {
             var url = URL(model.url)
@@ -115,10 +117,10 @@ internal object HighQualityAiModel {
                         c.getHeaderField("Content-Range") == "bytes $offset-${model.size - 1}/${model.size}"
                     if (!resume && status != 200) {
                         if (status == 206 || status == 416) validator.delete()
-                        error("모델 다운로드 HTTP $status · 재시도하세요.")
+                        throw ModelFailure(Hint.MODEL_HTTP)
                     }
                     if (!resume) {
-                        check(dir.usableSpace + part.length() >= model.size + 134217728L) { "모델 저장 공간 부족" }
+                        if (dir.usableSpace + part.length() < model.size + 134217728L) throw ModelFailure(Hint.MODEL_SPACE)
                         validator.delete()
                         FileOutputStream(part).use { it.fd.sync() }
                         if (received != null && received.length <= 256) validator.writeText(received)
@@ -128,16 +130,16 @@ internal object HighQualityAiModel {
                     if (!valid) {
                         validator.delete()
                         part.delete()
-                        error("모델 SHA-256 불일치")
+                        throw ModelFailure(Hint.MODEL_FILE)
                     }
                     AiGameGate.check(); checkpoint()
-                    check(part.renameTo(target(context, model))) { "모델 저장 실패" }
+                    if (!part.renameTo(target(context, model))) throw ModelFailure(Hint.TRANSFER)
                     validator.delete()
                     val installed = target(context, model)
                     verified[model.sha] = installed.length() to installed.lastModified()
                     return@work
                 }
-                error("모델 다운로드 리디렉션 제한 초과")
+                throw ModelFailure(Hint.MODEL_HTTP)
             } finally { connection?.let { try { it.disconnect() } finally { AiGameGate.release(it) } } }
         }
     }
@@ -180,7 +182,7 @@ internal object HighQualityAiModel {
                 output.fd.sync()
             }
         }
-        check(count == size) { "다운로드 중단 · 다시 시도하세요." }
+        if (count != size) throw ModelFailure(Hint.MODEL_SHORT)
         return hex(md.digest()) == sha
     }
 }

@@ -1,5 +1,8 @@
 package com.droiddeck.launcher.files
 
+import com.droiddeck.launcher.session.AppEventLog.Hint
+import com.droiddeck.launcher.session.AppEventLog.ModelFailure
+import com.droiddeck.launcher.session.AppEventLog.modelCheck
 import android.content.Context
 import android.app.ActivityManager
 import com.droiddeck.launcher.session.SessionState
@@ -47,6 +50,14 @@ internal object OfflineAi {
             clean(excerpt.take(2200)) + "<|im_end|>\n<|im_start|>assistant\n"
     }
 
+    internal fun checkedReply(reply: AiWorkerClient.Result): String {
+        if (reply.peakRss >= RAM_BUDGET_BYTES) throw ModelFailure(Hint.BUDGET)
+        if (reply.error == "AI native library unavailable") throw ModelFailure(Hint.NATIVE)
+        if (reply.error != null || reply.output == null) throw ModelFailure(Hint.INFERENCE)
+        if (reply.peakRss <= 0L) throw ModelFailure(Hint.PEAK)
+        return reply.output.toString(Charsets.UTF_8).trim()
+    }
+
     private fun generateWithinBudget(context: Context, path: File, input: String, allowReducedContext: Boolean, nanbeigeCache: Boolean): String {
         fun bounded(size: Int): ByteArray {
             val delimiter = "\n--- Context ---\n"
@@ -67,10 +78,7 @@ internal object OfflineAi {
                 measuredPeak = 0L
                 val reply = AiWorkerClient.generate(context, path, bounded(size), size, nanbeigeCache)
                 measuredPeak = reply.peakRss
-                check(reply.error == null) { reply.error.orEmpty() }
-                val result = requireNotNull(reply.output).toString(Charsets.UTF_8).trim()
-                check(measuredPeak in 1 until RAM_BUDGET_BYTES) { "추론 메모리 사용량이 허용 범위를 초과했습니다." }
-                return result
+                return checkedReply(reply)
             } catch (e: IllegalStateException) {
                 if (SessionState.running) throw CancellationException("게임 실행 중 AI 중지")
                 if (measuredPeak < RAM_BUDGET_BYTES) throw e
@@ -86,7 +94,7 @@ internal object OfflineAi {
         val manager = context.getSystemService(Context.ACTIVITY_SERVICE) as ActivityManager
         val memory = ActivityManager.MemoryInfo().also { manager.getMemoryInfo(it) }
         if (SessionState.running) throw CancellationException("게임 실행 중 AI 중지")
-        check(!memory.lowMemory && memory.availMem >= 1024L * 1024 * 1024) { "여유 메모리가 부족합니다." }
+        if (memory.lowMemory || memory.availMem < 1024L * 1024 * 1024) throw ModelFailure(Hint.MEMORY)
         val done = CountDownLatch(1)
         synchronized(SessionState.startLock) {
             if (SessionState.running) throw CancellationException("게임 실행 중 AI 중지")
@@ -94,9 +102,9 @@ internal object OfflineAi {
         }
         try {
             val profile = testModel ?: AiModelCatalog.selected(context)
-            check(if (testModel != null) HighQualityAiModel.installed(context, profile)
-                else HighQualityAiModel.tested(context, profile)) { "AI 모델을 먼저 설치하고 검증하세요." }
-            val high = requireNotNull(HighQualityAiModel.verifiedFile(context, profile))
+            if (testModel != null && !HighQualityAiModel.installed(context, profile)) throw ModelFailure(Hint.MODEL_FILE)
+            if (testModel == null) check(HighQualityAiModel.tested(context, profile)) { "AI 모델을 먼저 설치하고 검증하세요." }
+            val high = HighQualityAiModel.verifiedFile(context, profile) ?: throw ModelFailure(Hint.MODEL_FILE)
             val input = prompt(question, excerpt, translation, mod, chat, answerOnly, resourceSelection).let { original ->
                 val formatted = if (brief && chat && answerOnly) original.replaceFirst(
                     "<|im_start|>system\n", "<|im_start|>system\n한 문단으로 답하세요.\n") else original
@@ -105,6 +113,8 @@ internal object OfflineAi {
             val result = generateWithinBudget(context, high, input, allowReducedContext = testModel == null,
                 nanbeigeCache = profile.template == "nanbeige43")
             if (SessionState.running) throw CancellationException("게임 실행으로 AI 중지")
+            if (testModel != null && (result.isBlank() || result.contains(HybridAi.ESCALATE, ignoreCase = true)))
+                throw ModelFailure(Hint.MODEL_OUTPUT)
             check(result.isNotBlank() && !result.contains(HybridAi.ESCALATE, ignoreCase = true)) {
                 "AI가 유효한 응답을 생성하지 못했습니다."
             }
@@ -124,26 +134,45 @@ internal object OfflineAi {
     }
 
     @Synchronized
-    fun testCandidate(context: Context, model: AiModelCatalog.Model): Long {
+    fun testCandidate(context: Context, model: AiModelCatalog.Model, checkpoint: () -> Unit = {}): Long {
         val epoch = AiGameGate.epoch()
         AiGameGate.check(epoch)
+        return verifySamples({ checkpoint(); AiGameGate.check(epoch) }) { question, source, translation ->
+            val output = modelCheck(Hint.INFERENCE) {
+                analyze(context, question, source, translation = translation, mod = !translation, testModel = model)
+            }
+            output to measuredPeak
+        }
+    }
+
+    internal fun verifySamples(gate: () -> Unit, generate: (String, String, Boolean) -> Pair<String, Long>): Long {
         var peak = 0L
-        fun record() { AiGameGate.check(epoch); peak = maxOf(peak, measuredPeak) }
+        fun record(value: Long) {
+            gate()
+            if (value <= 0) throw ModelFailure(Hint.PEAK)
+            if (value >= RAM_BUDGET_BYTES) throw ModelFailure(Hint.BUDGET)
+            peak = maxOf(peak, value)
+        }
         for (source in listOf("Start game {name}", "Save failed. Try again in %d seconds.")) {
-            AiGameGate.check(epoch)
-            val draft = analyze(context, "Translate to Korean", source, translation = true, testModel = model)
-            KoreanProperties.validate(source, draft)
-            check(draft.any { it in '가'..'힣' }) { "새 모델의 한국어 동작 확인 실패" }
-            check(!draft.contains(HybridAi.ESCALATE, ignoreCase = true))
-            record()
+            gate()
+            val (draft, rss) = generate("Translate to Korean", source, true)
+            modelCheck(if ("{name}" in source) Hint.SAMPLE_NAME else Hint.SAMPLE_COUNT) {
+                KoreanProperties.validate(source, draft)
+                check(draft.any { it in '가'..'힣' })
+                check(!draft.contains(HybridAi.ESCALATE, ignoreCase = true))
+            }
+            record(rss)
         }
         val original = "[game]\nprice=100\nhealth=50\n"
-        AiGameGate.check(epoch)
-        val proposal = analyze(context, "Set price to 200 and do not change health.", original, mod = true, testModel = model)
-        val preview = ModStudio.parse("test.ini", original, proposal).preview
-        check(preview.changes.size == 1 && preview.changes.single().before == "100" &&
-            preview.changes.single().after == "200") { "새 모델의 모드 제작 시험 실패" }
-        record()
-        return peak.also { AiGameGate.check(epoch); check(it in 1 until RAM_BUDGET_BYTES) }
+        gate()
+        val (proposal, rss) = generate("Set price to 200 and do not change health.", original, false)
+        modelCheck(Hint.SAMPLE_MOD) {
+            val preview = ModStudio.parse("test.ini", original, proposal).preview
+            check(preview.changes.size == 1 && preview.changes.single().before == "100" &&
+                preview.changes.single().after == "200")
+        }
+        record(rss)
+        gate()
+        return peak
     }
 }

@@ -127,14 +127,18 @@ internal object ModelDownloads {
                 AiGameGate.check(epoch)
                 step = AppEventLog.Step.VERIFY
                 status("다운로드 완료 · 모델 검증 중", progress = true)
-                val peakRss = OfflineAi.testCandidate(ctx, candidate)
+                val peakRss = OfflineAi.testCandidate(ctx, candidate) { owner.ensureActive() }
                 owner.ensureActive()
                 AiGameGate.check(epoch)
                 synchronized(SessionState.startLock) {
                     AiGameGate.check(epoch)
                     owner.ensureActive()
-                    HighQualityAiModel.markTested(ctx, candidate, peakRss)
-                    if (envelope != null) AiModelCatalog.activate(ctx, envelope, candidate)
+                    AppEventLog.modelCheck(AppEventLog.Hint.MODEL_SAVE) {
+                        HighQualityAiModel.markTested(ctx, candidate, peakRss)
+                    }
+                    if (envelope != null) AppEventLog.modelCheck(AppEventLog.Hint.MODEL_ACTIVATE) {
+                        AiModelCatalog.activate(ctx, envelope, candidate)
+                    }
                 }
                 AiGameGate.check(epoch)
             }
@@ -168,7 +172,11 @@ internal fun AiModelPanel(sessionRunning: Boolean, onReadyChanged: (Boolean) -> 
     }
     Column {
         Text("AI 모델 관리", style = MaterialTheme.typography.titleMedium)
-        Text(selected.name + if (installed) " · 검증 완료" else " · 설치 필요")
+        Text(selected.name + when {
+            installed -> " · 검증 완료"
+            HighQualityAiModel.installed(ctx, selected) -> " · 파일 있음 · 기기 검증 필요"
+            else -> " · 설치 필요"
+        })
         Text("모든 내장 AI 작업에 동일한 모델을 사용합니다.")
         Text("저장 공간은 기기 여유 용량 기준 · 추론 프로세스 RSS 목표 6 GB 미만")
         Text("AI 업데이트는 이전 모델 파일을 자동 삭제하지 않습니다.")

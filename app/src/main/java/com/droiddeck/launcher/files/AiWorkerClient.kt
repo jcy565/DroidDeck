@@ -1,5 +1,8 @@
 package com.droiddeck.launcher.files
 
+import com.droiddeck.launcher.session.AppEventLog.Hint
+import com.droiddeck.launcher.session.AppEventLog.ModelFailure
+import com.droiddeck.launcher.session.AppEventLog.modelCheck
 import android.content.ComponentName
 import android.content.Context
 import android.content.Intent
@@ -63,7 +66,7 @@ internal object AiWorkerClient {
     @Synchronized
     fun generate(context: Context, path: File, prompt: ByteArray, contextSize: Int, quantized: Boolean): Result {
         check(Looper.myLooper() != Looper.getMainLooper()) { "AI inference must run off the main thread" }
-        check(active?.stopped(0) != false) { "Previous AI process has not stopped" }
+        if (active?.stopped(0) == false) throw ModelFailure(Hint.WORKER_STOP)
         val app = context.applicationContext
         val worker = Worker()
         synchronized(SessionState.startLock) {
@@ -72,10 +75,11 @@ internal object AiWorkerClient {
         }
         var bound = false
         try {
-            bound = app.bindService(Intent(app, AiInferenceService::class.java), worker, Context.BIND_AUTO_CREATE)
-            check(bound && worker.ready.await(15, TimeUnit.SECONDS)) { "AI process connection timed out" }
+            bound = modelCheck(Hint.WORKER_START) { app.bindService(Intent(app, AiInferenceService::class.java), worker, Context.BIND_AUTO_CREATE) }
+            if (!bound) throw ModelFailure(Hint.WORKER_START)
+            if (!worker.ready.await(15, TimeUnit.SECONDS)) throw ModelFailure(Hint.WORKER_TIMEOUT)
             if (worker.cancelled || SessionState.running) throw CancellationException("게임 실행으로 AI 중지")
-            val binder = requireNotNull(worker.endpoint) { "AI process unavailable" }
+            val binder = worker.endpoint ?: throw ModelFailure(Hint.WORKER_LOST)
             val request = Parcel.obtain()
             val response = Parcel.obtain()
             try {
@@ -84,7 +88,7 @@ internal object AiWorkerClient {
                 request.writeByteArray(prompt)
                 request.writeInt(contextSize)
                 request.writeInt(if (quantized) 1 else 0)
-                check(binder.transact(AiWorkerProtocol.GENERATE, request, response, 0))
+                if (!binder.transact(AiWorkerProtocol.GENERATE, request, response, 0)) throw ModelFailure(Hint.WORKER_LOST)
                 response.readException()
                 val peak = response.readLong()
                 val error = response.readString()
@@ -94,13 +98,14 @@ internal object AiWorkerClient {
             } finally { request.recycle(); response.recycle() }
         } catch (e: Exception) {
             if (worker.cancelled || SessionState.running) throw CancellationException("게임 실행으로 AI 중지")
+            if (e is android.os.DeadObjectException) throw ModelFailure(Hint.WORKER_LOST)
             throw e
         } finally {
             worker.stopAsync()
             try { if (bound) app.unbindService(worker) }
             finally {
                 if (worker.stopped(5_000)) active = null
-                else throw IllegalStateException("AI process termination not confirmed")
+                else throw ModelFailure(Hint.WORKER_STOP)
             }
         }
     }
