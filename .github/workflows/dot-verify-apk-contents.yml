@@ -1,0 +1,70 @@
+name: Dot Android artifact contents
+on:
+  push:
+    branches: [dot-apk-audit-1dc02a0]
+
+permissions:
+  actions: read
+  contents: read
+
+jobs:
+  audit:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - name: Verify downloaded APK bytes, Android manifest and signer
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          bundle="$RUNNER_TEMP/droiddeck-apk.zip"
+          gh api repos/jcy565/DroidDeck/actions/artifacts/17281934311/zip > "$bundle"
+          build_tools="$(find "$ANDROID_HOME/build-tools" -mindepth 1 -maxdepth 1 -type d | sort -V | tail -n 1)"
+          [[ -n "$build_tools" ]]
+          python3 tools/offline-ai/verify_bundle.py "$bundle" \
+            --commit 1dc02a01afba28dd1745a7c3af377ff4e4b05069 --run 50419492871 \
+            --artifact-sha256 0fec35a0021df623dff5131fd9ac3c5d002c9405844a12c0c15b5d94f25bbd6c \
+            --android-build-tools "$build_tools"
+
+  unit-report:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - name: Identify failing test from pinned diagnostic archive
+        env:
+          GH_TOKEN: ${{ github.token }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          bundle="$RUNNER_TEMP/unit-test-results.zip"
+          gh api repos/jcy565/DroidDeck/actions/artifacts/17280907840/zip > "$bundle"
+          printf '%s  %s\n' ea7d855ab54a3e1697237fdf65476ae2349233da7d6692012a85b9358b50e937 "$bundle" | sha256sum -c -
+          python3 - "$bundle" <<'PY'
+          import json, re, sys, zipfile
+          import xml.etree.ElementTree as ET
+          count = 0
+          with zipfile.ZipFile(sys.argv[1]) as archive:
+              entries = archive.infolist()
+              assert len(entries) < 10000
+              for item in entries:
+                  if item.file_size > 8 * 1024 * 1024:
+                      continue
+                  if item.filename.endswith("unit-tests.log"):
+                      with archive.open(item) as stream:
+                          lines = stream.read().decode("utf-8", "replace").splitlines()
+                      relevant = [line[:500] for line in lines if re.search(r"failed|outofmemory|exception|unable to|error:", line, re.I)]
+                      print(json.dumps({"log_diagnostics": relevant[-22:]}))
+                  if not item.filename.split("/")[-1].startswith("TEST-") or not item.filename.endswith(".xml"):
+                      continue
+                  data = archive.read(item)
+                  if b"<!DOCTYPE" in data.upper() or b"<!ENTITY" in data.upper():
+                      continue
+                  for case in ET.fromstring(data).iter("testcase"):
+                      for failure in (*case.findall("failure"), *case.findall("error")):
+                          count += 1
+                          print(json.dumps({"test": case.get("name", "")[:200], "class": case.get("classname", "")[:200], "message": failure.get("message", "")[:500]}))
+              print(json.dumps({"failed_testcases_in_xml": count}))
+          PY
