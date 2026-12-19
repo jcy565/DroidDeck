@@ -1,0 +1,75 @@
+name: DroidDeck CI completion receipt
+
+on:
+  push:
+    branches: [dot-ddko-records-rpm]
+
+permissions: {}
+
+concurrency:
+  group: dot-ci-completion-relay-v2
+  cancel-in-progress: false
+
+jobs:
+  relay:
+    if: github.repository == 'jcy565/DroidDeck'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 55
+    permissions:
+      actions: read
+      pull-requests: write
+    env:
+      GH_TOKEN: ${{ github.token }}
+      REPO: jcy565/DroidDeck
+      PR_NUMBER: '4'
+      ANCHOR_BASE: dot-apk-check-7170a8e
+      CI_BRANCH: dot-ddko-records-rpm
+      CI_SHA: ${{ github.sha }}
+    steps:
+      - name: Post an authenticated receipt after both Android jobs finish
+        shell: bash
+        run: |
+          set -euo pipefail
+          gh api "repos/$REPO/pulls/$PR_NUMBER" |
+            jq -e --arg repo "$REPO" --arg branch "$ANCHOR_BASE" '
+              .state == "open" and .draft == true and .head.ref == "dot-ci-completion-relay"
+              and .head.repo.full_name == $repo and .base.repo.full_name == $repo
+              and  .base.ref == $branch' >/dev/null
+          find_run() {
+            local file="$1"
+            gh api "repos/$REPO/actions/workflows/$file/runs?event=push&branch=$CI_BRANCH&head_sha=$CI_SHA&per_page=10" |
+              jq -er --arg sha "$CI_SHA" --arg branch "$CI_BRANCH" '
+                [.workflow_runs[] | select(.head_sha == $sha and .head_branch == $branch and .event == "push")] |
+                if length == 0 then "pending"
+                elif length == 1 then (.[0].id | tostring)
+                else error("More than one run on the expected commit") end'
+          }
+          checked_state() {
+            local id="$1" workflow="$2"
+            gh api "repos/$REPO/actions/runs/$id" |
+              jq -er --arg id "$id" --arg sha "$CI_SHA" --arg branch "$CI_BRANCH" --arg path "$workflow" '
+                if (.id | tostring) != $id or .head_sha != $sha or .head_branch != $branch
+                    or .event != "push" or .path != $path then error("Unexpected workflow identity")
+                elif .status != "completed" then "pending"
+                elif (.conclusion | type) != "string" or .conclusion == "" then error("No conclusion")
+                else .conclusion end'
+          }
+          deadline=$((SECONDS + 3000))
+          while true; do
+            BUILD_RUN="$(find_run dot-isolated-build.yml)"
+            TEST_RUN="$(find_run dot-isolated-unit-tests.yml)"
+            if [[ "$BUILD_RUN" != pending && "$TEST_RUN" != pending ]]; then
+              build="$(checked_state "$BUILD_RUN" .github/workflows/dot-isolated-build.yml)"
+              tests="$(checked_state "$TEST_RUN" .github/workflows/dot-isolated-unit-tests.yml)"
+              if [[ "$build" != pending && "$tests" != pending ]]; then break; fi
+            fi
+            if (( SECONDS >= deadline )); then echo "Validation did not finish within relay deadline" >&2; exit 1; fi
+            sleep 30
+          done
+          printf -v body 'DROIDDECK_CI_COMPLETE_V1\ncommit=%s\nbuild=%s:%s\nunit_tests=%s:%s' "$CI_SHA" "$BUILD_RUN" "$build" "$TEST_RUN" "$tests"
+          if gh api --paginate --slurp "repos/$REPO/issues/$PR_NUMBER/comments" |
+              jq -e --arg body "$body" 'any(.[][]; .user.login == "github-actions[bot]" and .body == $body)' >/dev/null; then
+            echo "Identical receipt already posted"
+            exit 0
+          fi
+          gh api --method POST "repos/$REPO/issues/$PR_NUMBER/comments" -f body="$body" --jq '.html_url'
