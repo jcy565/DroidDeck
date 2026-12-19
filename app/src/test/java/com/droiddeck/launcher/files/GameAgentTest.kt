@@ -15,6 +15,16 @@ class GameAgentTest {
             assertFalse(GameAgent.safe(path))
     }
 
+    @Test fun searchCommandKeepsTheStrictJsonBoundary() {
+        assertEquals(GameAgent.Call("search_files", 0, "한글 patch"),
+            GameAgent.parse("""{"tool":"search_files","query":"한글 Patch"}""", 0))
+        for (raw in listOf("""{"tool":"search_files","query":"한글 Patch","extra":1}""",
+            """{"tool":"search_files","query":"../escape"}""",
+            """{"tool":"search_files","query":"테스트"} trailing""")) {
+            assertTrue(runCatching { GameAgent.parse(raw, 0) }.isFailure)
+        }
+    }
+
     @Test fun emptyInventoryDoesNotAdvertiseFileTools() {
         val root = Files.createTempDirectory("empty").toFile()
         try {

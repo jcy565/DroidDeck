@@ -1,0 +1,8 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="setup_app_error_log">최근 앱 오류</string>
+    <string name="setup_app_error_empty">기록된 앱 오류가 없습니다.</string>
+    <string name="setup_app_error_hint">AI 탭 등 게임 세션 밖에서 발생한 앱 오류입니다. 이 기기에만 저장됩니다.</string>
+    <string name="setup_app_error_open">보기</string>
+    <string name="setup_app_error_copy">요약 복사</string>
+</resources>

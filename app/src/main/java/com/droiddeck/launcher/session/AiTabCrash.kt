@@ -11,8 +11,9 @@ internal object AiTabCrash {
 
     fun setActive(value: Boolean) { active = value }
 
-    internal fun summary(error: Throwable): String = buildString {
-        append("DroidDeck AI 탭 · versionCode ").append(BuildConfig.VERSION_CODE).append('\n')
+    internal fun summary(error: Throwable, aiTab: Boolean = true): String = buildString {
+        append(if (aiTab) "DroidDeck AI 탭" else "DroidDeck 앱 오류 (세션 외)")
+            .append(" · versionCode ").append(BuildConfig.VERSION_CODE).append('\n')
         var cause: Throwable? = error
         repeat(3) {
             val current = cause ?: return@repeat
@@ -30,12 +31,13 @@ internal object AiTabCrash {
 
     private fun file(context: Context) = AtomicFile(File(context.noBackupFilesDir, "ai-tab-crash-summary.txt"))
 
-    fun record(context: Context, error: Throwable) {
-        if (!active) return
+    fun record(context: Context, error: Throwable, outsideSession: Boolean) {
+        val aiTab = active
+        if (!aiTab && !outsideSession) return
         val target = file(context)
         val stream = target.startWrite()
         try {
-            stream.write(summary(error).toByteArray(Charsets.UTF_8))
+            stream.write(summary(error, aiTab).toByteArray(Charsets.UTF_8))
             target.finishWrite(stream)
         } catch (failure: Throwable) {
             target.failWrite(stream)

@@ -16,5 +16,8 @@ class AiTabCrashTest {
         assertTrue(summary.contains("java.lang.IllegalArgumentException"))
         assertTrue(summary.contains("GameDetailKt.GameDetail:312"))
         assertFalse(summary.contains("PRIVATE"))
+        val outside = AiTabCrash.summary(error, aiTab = false)
+        assertTrue(outside.contains("세션 외"))
+        assertFalse(outside.contains("PRIVATE"))
     }
 }
