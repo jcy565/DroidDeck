@@ -33,25 +33,27 @@ internal fun AiModelPanel(sessionRunning: Boolean) {
                 catch (_: Exception) { AiModelCatalog.selected(ctx) to null }
             }
             AiGameGate.check(epoch)
-            val ram = OfflineAi.availableRam(ctx)
             val candidate = offered
             val envelope = offeredEnvelope
-            if (ram < 1024L * 1024 * 1024) {
-                message = "고성능 AI 설치 시험에 필요한 메모리가 부족합니다. 다른 앱을 닫은 뒤 다시 시도하세요."; return
-            }
-            if (envelope == null && HighQualityAiModel.tested(ctx, candidate)) {
-                val cleaned = withContext(Dispatchers.IO) {
+            if (envelope == null) {
+                val intact = withContext(Dispatchers.IO) {
                     AiGameGate.check(epoch)
-                    OfflineAi.pruneInactiveModels(ctx)
+                    HighQualityAiModel.readyFile(ctx, candidate) != null
                 }
-                message = if (cleaned) "${candidate.name} 사용 가능" else "이전 모델 파일 정리 실패"; return
+                installed = intact
+                if (intact) {
+                    message = "${candidate.name} 사용 가능"; return
+                }
+            }
+            if (OfflineAi.availableRam(ctx) < 1024L * 1024 * 1024) {
+                message = "고성능 AI 설치 시험에 필요한 메모리가 부족합니다. 다른 앱을 닫은 뒤 다시 시도하세요."; return
             }
             val cm = ctx.getSystemService(Context.CONNECTIVITY_SERVICE) as ConnectivityManager
             if (checkOnly && (cm.activeNetwork == null || cm.isActiveNetworkMetered)) {
                 message = "자동 다운로드는 비종량제 연결에서만 진행합니다."; return
             }
             message = "${candidate.name} 다운로드 및 검증 중"
-            val cleaned = withContext(Dispatchers.IO) {
+            withContext(Dispatchers.IO) {
                 AiGameGate.check(epoch)
                 val owner = currentCoroutineContext()
                 val started = System.nanoTime()
@@ -73,12 +75,11 @@ internal fun AiModelPanel(sessionRunning: Boolean) {
                     if (envelope != null) AiModelCatalog.activate(ctx, envelope, candidate)
                 }
                 AiGameGate.check(epoch)
-                OfflineAi.pruneInactiveModels(ctx)
             }
             selected = AiModelCatalog.selected(ctx)
             installed = HighQualityAiModel.tested(ctx, selected)
             val peak = HighQualityAiModel.measuredPeak(ctx, candidate)
-            message = "모델 시험 완료 · 최대 관측 RSS %.2f GB · 게임 실행 시 추론 중지".format(peak / 1_000_000_000.0) + if (cleaned) "" else " · 이전 모델 정리 실패"
+            message = "모델 시험 완료 · 최대 관측 RSS %.2f GB · 게임 실행 시 추론 중지".format(peak / 1_000_000_000.0)
         } catch (e: CancellationException) { message = "AI 모델 작업이 중단되었습니다."; throw e }
         catch (e: Exception) { message = e.message ?: "모델 설치 또는 시험 실패. 메모리와 연결 상태를 확인하세요." }
         finally { busy = false }
@@ -91,6 +92,7 @@ internal fun AiModelPanel(sessionRunning: Boolean) {
         Text(selected.name + if (installed) " · 검증 완료" else " · 설치 필요")
         Text("모든 내장 AI 작업에 동일한 모델을 사용합니다.")
         Text("저장 공간은 기기 여유 용량 기준 · 추론 프로세스 RSS 목표 6 GB 미만")
+        Text("AI 업데이트는 이전 모델 파일을 자동 삭제하지 않습니다.")
         Text("고성능 모델 자동 설치 및 업데이트 (비종량제 인터넷에서 AI 화면을 열 때)")
         Switch(automatic, { automatic = it; prefs.edit().putBoolean("automatic", it).apply() }, enabled = !busy && !sessionRunning)
         TextButton(enabled = !busy && !sessionRunning, onClick = { downloadJob = scope.launch { update(false) } }) {

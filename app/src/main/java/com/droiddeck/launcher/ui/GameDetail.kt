@@ -222,6 +222,10 @@ internal fun GameDetail(
     }
     var picked by remember(key) { mutableStateOf<GameTab?>(null) }
     val tab = picked?.takeIf { it in tabs } ?: tabs.firstOrNull()
+    DisposableEffect(tab) {
+        if (tab == GameTab.AI) com.droiddeck.launcher.session.AiTabCrash.setActive(true)
+        onDispose { if (tab == GameTab.AI) com.droiddeck.launcher.session.AiTabCrash.setActive(false) }
+    }
     val tabFocus = remember(key) { GameTab.entries.associateWith { FocusRequester() } }
     var inPanel by remember(key) { mutableStateOf(false) }
     var inPage by remember(key) { mutableStateOf(false) }
@@ -247,6 +251,7 @@ internal fun GameDetail(
         if (tabs.size < 2) return
         val at = tabs.indexOf(tab).coerceAtLeast(0)
         val next = tabs[(at + step + tabs.size) % tabs.size]
+        if (next == GameTab.AI) com.droiddeck.launcher.session.AiTabCrash.setActive(true)
         picked = next
         steppedTo = next
     }
@@ -332,7 +337,11 @@ internal fun GameDetail(
                         }
                     }
                     GameTabBar(
-                        labels, tabs.indexOf(tab), { picked = tabs[it] }, Modifier.onFocusChanged { onStrip = it.hasFocus },
+                        labels, tabs.indexOf(tab), { index ->
+                            val next = tabs[index]
+                            if (next == GameTab.AI) com.droiddeck.launcher.session.AiTabCrash.setActive(true)
+                            picked = next
+                        }, Modifier.onFocusChanged { onStrip = it.hasFocus },
                         focusRequesters = tabs.map { tabFocus.getValue(it) }, bumpers = tabs.size > 1, compact = stacked,
                     )
                     Box(Modifier.fillMaxWidth().onFocusChanged { if (inPanel && !it.hasFocus) dropped++; inPanel = it.hasFocus }.testTag("game-tab-${tab.name.lowercase()}")) {

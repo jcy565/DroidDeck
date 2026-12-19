@@ -2,13 +2,16 @@ package com.droiddeck.launcher.files
 
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
-import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.window.DialogProperties
+import com.droiddeck.launcher.ui.GlideDialog
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.input.PasswordVisualTransformation
 import com.droiddeck.launcher.session.SessionPhase
@@ -17,7 +20,8 @@ import kotlinx.coroutines.*
 import java.io.File
 
 @Composable
-internal fun KoreanPatchDialog(root: File, path: String, onVerified: (Boolean) -> Unit = {}, close: () -> Unit) {
+internal fun KoreanPatchDialog(root: File, path: String, localKorean: (String) -> String,
+                               onVerified: (Boolean) -> Unit = {}, close: () -> Unit) {
     val ctx = LocalContext.current
     val scope = rememberCoroutineScope()
     val store = remember { AiCredentials(ctx.applicationContext) }
@@ -27,6 +31,8 @@ internal fun KoreanPatchDialog(root: File, path: String, onVerified: (Boolean) -
     var useFree by remember { mutableStateOf(false) }
     val projectFile = remember(root, path) { KoreanBuild.projectFile(ctx.filesDir,root,path) }
     val backups = File(ctx.filesDir, "game-patch-backups")
+    val referencePath = remember(path) { LanguageTable.koreanCompanion(path) }
+    var hasReference by remember(root, path) { mutableStateOf(false) }
     var project by remember { mutableStateOf(KoreanProperties.Project(path, emptyMap())) }
     var entries by remember { mutableStateOf(emptyList<KoreanProperties.Entry>()) }
     var source by remember { mutableStateOf("") }
@@ -35,13 +41,14 @@ internal fun KoreanPatchDialog(root: File, path: String, onVerified: (Boolean) -
     var key by remember { mutableStateOf("") }
     var consent by remember { mutableStateOf(false) }
     var message by remember { mutableStateOf("") }
-    var preview by remember { mutableStateOf<String?>(null) }
+    var preview by remember { mutableStateOf<KoreanDrafts.Preview?>(null) }
     var backup by remember { mutableStateOf<File?>(null) }
     var batching by remember { mutableStateOf(false) }
     var stopBatch by remember { mutableStateOf(false) }
     var nextBatch by remember { mutableIntStateOf(0) }
     var busy by remember { mutableStateOf(true) }
     val entry = entries.getOrNull(index)
+    val review by remember { derivedStateOf { KoreanDrafts.review(entries, project) } }
     fun edit(i: Int) {
         index = i
         val current = entries[i]
@@ -49,10 +56,15 @@ internal fun KoreanPatchDialog(root: File, path: String, onVerified: (Boolean) -
         consent = false
         preview = null
     }
+    fun resumeReview(fallback: Int) {
+        val missing = review.untranslated.singleOrNull()
+        edit(if (missing != null && review.ready.size == entries.lastIndex) missing else fallback)
+    }
     fun act(block: suspend () -> Unit) {
         if (busy) return
         busy = true
-        scope.launch {
+        // Return to Android's main thread after file I/O before changing dialog state.
+        scope.launch(Dispatchers.Main.immediate) {
             try { block() }
             catch (e: CancellationException) { throw e }
             catch (e: Exception) { message = e.localizedMessage ?: "작업에 실패했습니다." }
@@ -65,29 +77,47 @@ internal fun KoreanPatchDialog(root: File, path: String, onVerified: (Boolean) -
         preview = null
     }
     fun stopped() = check(!SessionState.running && SessionState.phase in setOf(SessionPhase.IDLE, SessionPhase.FAILED)) { "게임 세션을 종료하세요." }
-    suspend fun refresh() {
-        val text = withContext(Dispatchers.IO) { LocalGameAdvisor.decode(GamePatchStore.readTarget(GamePatchStore.source(root, path))) }
-        source = text
+    suspend fun readSource() = withContext(Dispatchers.IO) {
+        LocalGameAdvisor.decode(GamePatchStore.readTarget(GamePatchStore.source(root, path)))
+    }
+    suspend fun refresh(current: String? = null) {
+        preview = null
+        val text = current ?: readSource()
         entries = LanguageTable.parse(path, text)
+        source = text
         backup = withContext(Dispatchers.IO) { GamePatchStore.findMatchingBackup(root, path, backups) }
-        if (entries.isNotEmpty()) edit(0)
+        hasReference = withContext(Dispatchers.IO) {
+            referencePath?.let {
+                runCatching { GamePatchStore.source(root, it).isFile }.getOrDefault(false)
+            } ?: false
+        }
+        if (entries.isNotEmpty()) resumeReview(0)
+    }
+    suspend fun checkPreviewSource(expected: String) {
+        val current = readSource()
+        if (current != expected) {
+            refresh(current)
+            error("게임 언어 파일이 바뀌었습니다. 원문을 확인한 뒤 다시 미리보세요.")
+        }
     }
     LaunchedEffect(root, path) {
-        try {
-            project = withContext(Dispatchers.IO) {
-                if (projectFile.exists()) projectFile.inputStream().use { KoreanProperties.decode(it, path) } else project
-            }
-            key = withContext(Dispatchers.IO) { runCatching { store.load() }.getOrDefault("") }
-            account = withContext(Dispatchers.IO) { runCatching { plan.account() }.getOrDefault(ChatGptPlanAi.Account("", false, false)) }
-            refresh()
-        } catch (e: CancellationException) { throw e }
-        catch (e: Exception) { message = e.localizedMessage ?: "프로젝트를 열 수 없습니다." }
-        finally { busy = false }
+        withContext(Dispatchers.Main.immediate) {
+            try {
+                project = withContext(Dispatchers.IO) {
+                    if (projectFile.exists()) projectFile.inputStream().use { KoreanProperties.decode(it, path) } else project
+                }
+                key = withContext(Dispatchers.IO) { runCatching { store.load() }.getOrDefault("") }
+                account = withContext(Dispatchers.IO) { runCatching { plan.account() }.getOrDefault(ChatGptPlanAi.Account("", false, false)) }
+                refresh()
+            } catch (e: CancellationException) { throw e }
+            catch (e: Exception) { message = e.localizedMessage ?: "프로젝트를 열 수 없습니다." }
+            finally { busy = false }
+        }
     }
     suspend fun translate(e: KoreanProperties.Entry, approvedPlan: Boolean, approvedFree: Boolean, freeKey: String): KoreanAiTranslator.Draft =
         withContext(Dispatchers.IO) {
             KoreanAiTranslator.translate(e.source,
-                local = { OfflineAi.analyze(ctx.applicationContext, KoreanAiTranslator.QUESTION, e.source, translation = true) },
+                local = { localKorean(e.source) },
                 plan = if (approvedPlan && runCatching { plan.account().let { it.connected && !it.paused } }.getOrDefault(false)) ({
                     plan.analyze(KoreanAiTranslator.QUESTION, e.source, translation = true)
                 }) else null,
@@ -111,22 +141,18 @@ internal fun KoreanPatchDialog(root: File, path: String, onVerified: (Boolean) -
             val incoming = withContext(Dispatchers.IO) {
                 requireNotNull(ctx.contentResolver.openInputStream(uri)).use { KoreanProperties.decode(it, path) }
             }
-            val merged = project.rows.toMutableMap()
-            for (e in entries) {
-                val row = incoming.rows[e.key] ?: continue
-                if (row.fingerprint != KoreanProperties.digest(e.source)) continue
-                KoreanProperties.validate(e.source, row.value)
-                require(merged[e.key]?.let { it.fingerprint == row.fingerprint && it != row } != true) { "저장된 번역과 충돌합니다: ${e.key}" }
-                merged[e.key] = row
+            checkPreviewSource(source)
+            val result = KoreanDrafts.mergeImport(entries, project, incoming)
+            if (result.added > 0) {
+                persist(result.project)
+                if (entries.isNotEmpty()) resumeReview(index)
             }
-            val changed = merged.count { (k,v) -> project.rows[k] != v }
-            persist(project.copy(rows = merged))
-            edit(index)
-            message = "현재 원문과 일치하는 번역 ${changed}개를 가져왔습니다."
+            message = result.describe()
         }
     }
-    OutlinedAlertDialog(onDismissRequest = { if (!busy) close() }, title = { Text("한글 패치 제작") }, text = {
-        Column(Modifier.verticalScroll(rememberScrollState())) {
+    val scroll = rememberScrollState()
+    PatchReviewWindow(busy, close) {
+        Column(Modifier.fillMaxWidth().verticalScroll(scroll)) {
             Text(path)
             if (busy) LinearProgressIndicator()
             if (batching) {
@@ -136,7 +162,6 @@ internal fun KoreanPatchDialog(root: File, path: String, onVerified: (Boolean) -
                 }
             }
             if (entry != null && backup == null) {
-                val review = remember(project, entries) { KoreanDrafts.review(entries, project) }
                 val completed = review.ready.size
                 Text("현재 버전에 맞는 번역 $completed / ${entries.size} · 현재 ${index + 1}번째")
                 Text("원문 변경 ${review.changed.size}개 · 신규 또는 미번역 ${review.untranslated.size}개 · 남은 분량 ${review.characters}자")
@@ -148,18 +173,34 @@ internal fun KoreanPatchDialog(root: File, path: String, onVerified: (Boolean) -
                 OutlinedTextField(draft, { draft = it.take(4096); preview = null }, enabled = !busy, label = { Text("한국어 번역") })
                 val saved = project.rows[entry.key]?.takeIf { it.fingerprint == KoreanProperties.digest(entry.source) }?.value.orEmpty()
                 val dirty = draft != saved
+                if (KoreanDrafts.hasEnglishNote(entry.source, draft)) {
+                    Text("괄호 안에 영문 설명이 남았을 수 있습니다. 원문과 비교해 주세요.", color = MaterialTheme.colorScheme.tertiary)
+                }
+                if (KoreanDrafts.hasTranslationHeading(entry.source, draft)) {
+                    Text("번역 안내 문구만 남았을 수 있습니다. 원문과 비교해 주세요.", color = MaterialTheme.colorScheme.tertiary)
+                }
+                if (!dirty) {
+                    ReviewJump("영문 설명 확인", review.englishNotes, index, !busy, ::edit)
+                    ReviewJump("번역문 누락 확인", review.translationHeadings, index, !busy, ::edit)
+                }
                 if (index in review.changed) {
                     Text("이전 버전 번역 · " + project.rows.getValue(entry.key).value)
                 }
-                val pendingRows = review.changed + review.untranslated
-                if (pendingRows.isNotEmpty()) {
+                if (index in review.invalid) Text("이전 번역이 파일 형식에 맞지 않아 설치에서 제외됩니다. 내용을 수정한 뒤 저장하세요.")
+                if (review.invalid.isNotEmpty()) Text("형식 오류 ${review.invalid.size}개는 설치와 내보내기에서 제외합니다.")
+                val pendingRows = review.changed + review.untranslated + review.invalid
+                if (pendingRows.singleOrNull() == index) {
+                    if (!dirty && index in review.untranslated) {
+                        Text("미번역 항목이 1개 남았습니다. 직접 입력하거나 ‘이 항목 AI 번역’을 누르세요.")
+                    }
+                } else if (pendingRows.isNotEmpty()) {
                     TextButton(enabled = !busy && !dirty, onClick = {
                         val position = pendingRows.indexOf(index)
                         edit(pendingRows[(position + 1) % pendingRows.size])
                     }) { Text("다음 번역 대상") }
                 }
                 TextButton(enabled = !busy && dirty, onClick = { act {
-                    KoreanProperties.validate(entry.source, draft)
+                    LanguageTable.validateReplacement(path, entry.source, draft)
                     persist(project.copy(rows = project.rows + (entry.key to KoreanProperties.Translation(KoreanProperties.digest(entry.source), draft))))
                     message = "번역을 저장했습니다."
                 } }) { Text("번역 저장") }
@@ -195,6 +236,7 @@ internal fun KoreanPatchDialog(root: File, path: String, onVerified: (Boolean) -
                     val approvedFree = useFree && consent
                     consent = false
                     val translation = translate(entry, approvedPlan, approvedFree, key.trim())
+                    LanguageTable.validateReplacement(path, entry.source, translation.text)
                     draft = translation.text
                     preview = null
                     account = withContext(Dispatchers.IO) { runCatching { plan.account() }.getOrDefault(account) }
@@ -218,8 +260,10 @@ internal fun KoreanPatchDialog(root: File, path: String, onVerified: (Boolean) -
                         currentCoroutineContext().ensureActive()
                         message = "오프라인 번역 ${i + 1} / ${pending.size}"
                         val translated = try {
-                            KoreanDrafts.suggest(item.source, project)?.let { KoreanAiTranslator.Draft(it, "번역 메모리 · 용어집") }
+                            val candidate = KoreanDrafts.suggest(item.source, project)?.let { KoreanAiTranslator.Draft(it, "번역 메모리 · 용어집") }
                                 ?: translate(item, false, false, "")
+                            LanguageTable.validateReplacement(path, item.source, candidate.text)
+                            candidate
                         }
                         catch (e: CancellationException) { throw e }
                         catch (_: Exception) { failed++; continue }
@@ -227,36 +271,84 @@ internal fun KoreanPatchDialog(root: File, path: String, onVerified: (Boolean) -
                         persist(project.copy(rows = project.rows + (item.key to KoreanProperties.Translation(KoreanProperties.digest(item.source), translated.text))))
                         success++
                     }
-                    edit(index)
+                    resumeReview(index)
                     message = "오프라인 초안 ${success}개 저장 · 실패 ${failed}개. 설치 전에 번역 품질을 확인하세요."
                 } }) { Text("용어집과 내장 AI로 미번역 항목 최대 10개 초안 제작") }
+                if (hasReference && referencePath != null) {
+                    Text("기존 한국어 파일은 읽기만 하고 그대로 둡니다.")
+                    TextButton(enabled = !busy && !dirty, onClick = { act {
+                        val expected = source
+                        checkPreviewSource(expected)
+                        val existing = project
+                        val next = withContext(Dispatchers.IO) {
+                            val korean = LocalGameAdvisor.decode(
+                                GamePatchStore.readTarget(GamePatchStore.source(root, referencePath))
+                            )
+                            KoreanDrafts.fillReference(expected, existing, referencePath, korean)
+                        }
+                        checkPreviewSource(expected)
+                        val count = next.rows.size - existing.rows.size
+                        if (count > 0) {
+                            persist(next)
+                            resumeReview(index)
+                        }
+                        message = if (count == 0) "새로 채울 수 있는 번역이 없습니다. 기존 번역은 유지했습니다."
+                            else "기존 한국어에서 빈 초안 ${count}개를 채웠습니다. 게임에는 아직 적용하지 않았습니다."
+                    } }) { Text("기존 한국어로 빈 초안 채우기") }
+                }
                 TextButton(enabled = !busy && !dirty, onClick = { import.launch(arrayOf("*/*")) }) { Text("패치 가져오기") }
                 TextButton(enabled = !busy && !dirty && completed > 0, onClick = { export.launch("translation.ddko") }) { Text("패치 내보내기") }
                 TextButton(enabled = !busy && !dirty && completed > 0, onClick = { act {
-                    preview = LanguageTable.render(source, project)
-                    message = "원문이 일치하는 번역 ${completed}개를 적용합니다. 예시: " +
-                        entries.first { project.rows[it.key]?.fingerprint == KoreanProperties.digest(it.source) }.let { it.source + " → " + project.rows.getValue(it.key).value } +
-                        "\n게임 내 한글 폰트 표시는 미검증입니다."
+                    preview = null
+                    message = ""
+                    val original = source
+                    val savedProject = project
+                    checkPreviewSource(original)
+                    preview = withContext(Dispatchers.Default) { KoreanDrafts.preview(original, savedProject) }
                 } }) { Text("설치 미리보기") }
-                preview?.takeIf { it != source }?.let { proposed ->
+                preview?.takeUnless { dirty }?.let { proposed ->
                     var page by remember(proposed) { mutableIntStateOf(0) }
-                    val changed = remember(proposed) { entries.filter { it.key in review.ready && review.ready[it.key]?.value != it.source } }
-                    Text("실제 변경 ${changed.size}개 · ${page+1}쪽")
+                    val changed = proposed.changes
+                    if (changed.isNotEmpty()) Text("실제 변경 ${changed.size}개 · ${page+1}쪽")
                     changed.drop(page*5).take(5).forEach { item ->
                         Text(item.key)
                         Text("− " + item.source)
-                        Text("+ " + review.ready.getValue(item.key).value)
+                        val value = proposed.review.ready.getValue(item.key).value
+                        Text("+ " + value)
+                        if (KoreanDrafts.hasEnglishNote(item.source, value)) {
+                            Text("괄호 안에 영문 설명이 있을 수 있습니다.", color = MaterialTheme.colorScheme.tertiary)
+                        }
+                        if (KoreanDrafts.hasTranslationHeading(item.source, value)) {
+                            Text("번역 안내 문구만 남았을 수 있습니다.", color = MaterialTheme.colorScheme.tertiary)
+                        }
                     }
                     Row {
                         if (page > 0) TextButton(onClick = { page-- }) { Text("이전 변경") }
                         if ((page+1)*5 < changed.size) TextButton(onClick = { page++ }) { Text("다음 변경") }
                     }
-                    TextButton(enabled = !busy && !dirty, onClick = { act {
-                        withContext(Dispatchers.IO) { synchronized(SessionState.startLock) { stopped(); GamePatchStore.apply(root, path, source.toByteArray(), proposed.toByteArray(), backups) } }
-                        onVerified(true)
-                        refresh()
-                        message = "패치를 적용했습니다. 게임에서 표시를 확인하세요."
-                    } }) { Text("백업 후 설치") }
+                    proposed.firstRetained?.let { position ->
+                        val total = changed.size + proposed.retained
+                        Text("전체 ${total}개 중 ${changed.size}개가 바뀌고 ${proposed.retained}개는 원문으로 남습니다.")
+                        Text(proposed.reasons)
+                        TextButton(enabled = !busy, onClick = {
+                            edit(position)
+                            scope.launch { scroll.scrollTo(0) }
+                        }) { Text("원문으로 남는 항목 검토") }
+                    }
+                    if (proposed.rendered != proposed.source) {
+                        TextButton(enabled = !busy && !dirty, onClick = { act {
+                            preview = null
+                            checkPreviewSource(proposed.source)
+                            withContext(Dispatchers.IO) { synchronized(SessionState.startLock) {
+                                stopped()
+                                GamePatchStore.apply(root, path, proposed.source.toByteArray(), proposed.rendered.toByteArray(), backups)
+                            } }
+                            onVerified(true)
+                            refresh()
+                            message = "패치를 적용했습니다. 게임에서 표시를 확인하세요."
+                        } }) { Text("백업 후 설치") }
+                        Text("게임 내 한글 폰트 표시는 미검증입니다.")
+                    }
                 }
             }
             backup?.let { saved ->
@@ -269,5 +361,32 @@ internal fun KoreanPatchDialog(root: File, path: String, onVerified: (Boolean) -
             }
             if (!batching) Text(message)
         }
-    }, confirmButton = { TextButton(onClick = close, enabled = !busy) { Text("닫기") } })
+    }
+}
+
+@Composable
+private fun PatchReviewWindow(busy: Boolean, close: () -> Unit, content: @Composable () -> Unit) {
+    GlideDialog(
+        onDismissRequest = { if (!busy) close() },
+        properties = DialogProperties(usePlatformDefaultWidth = false)
+    ) {
+        Surface(Modifier.fillMaxSize()) {
+            Column(Modifier.safeDrawingPadding().imePadding().padding(horizontal = 16.dp)) {
+                Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                    Text("한글 패치 제작", Modifier.weight(1f), style = MaterialTheme.typography.titleLarge)
+                    TextButton(onClick = close, enabled = !busy) { Text("닫기") }
+                }
+                Box(Modifier.weight(1f)) { content() }
+            }
+        }
+    }
+}
+
+@Composable
+private fun ReviewJump(label: String, rows: List<Int>, index: Int, enabled: Boolean, edit: (Int) -> Unit) {
+    if (rows.any { it != index }) {
+        TextButton(enabled = enabled, onClick = { edit(rows.firstOrNull { it > index } ?: rows.first()) }) {
+            Text("$label · ${rows.size}개")
+        }
+    }
 }

@@ -1,0 +1,100 @@
+<!doctype html>
+<html lang="en">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Night Ferry</title>
+<style>
+*{box-sizing:border-box}
+body{margin:0;display:grid;place-items:center;min-height:100vh;background:#060f1e;color:#fff3db;
+ font:18px/1.5 system-ui,"Noto Sans CJK KR",sans-serif;text-align:center}
+main{width:min(100%,620px);border:1px solid #31576a;border-radius:24px;overflow:hidden;
+ background:#0b2033;box-shadow:0 22px 60px #0006}
+svg{display:block;width:100%;background:linear-gradient(#151c43,#76567a 60%,#dda078)}
+section{padding:20px 14px 26px}
+h1,p{margin:0 0 10px}
+h1{font-size:clamp(24px,5vw,32px)}
+button{padding:12px 22px;margin:6px 0 0;border:0;border-radius:14px;background:#f9ca87;
+ font:inherit;font-weight:700;color:#142336;cursor:pointer;max-width:100%}
+button:focus-visible{outline:3px solid #e8fdff;outline-offset:4px}
+#switch{background:transparent;color:#b2e1eb;font-size:16px}
+#lamp{fill:#ff564b;filter:drop-shadow(0 0 10px currentColor);color:#ff564b}
+#lamp.cool{fill:#75fff1;color:#75fff1}
+#lit{font-variant-numeric:tabular-nums;color:#97dfda}
+</style>
+<main>
+<svg viewBox="0 0 600 238" aria-hidden="true">
+  <circle cx="453" cy="74" r="43" fill="#ffe5a5"/>
+  <path fill="#342f56" d="M0 95L88 135 178 104 258 150 386 102 495 144 600 64V180H0Z"/>
+  <path fill="#1e2c48" d="M0 120L81 131 185 169 356 132 461 156 600 108V201H0Z"/>
+  <path fill="#112d45" d="M0 169H600V238H0Z"/>
+  <path stroke="#527383" stroke-width="3" stroke-linecap="round" d="M5 201h85m20 14h117m182-29h88m-48 31h138M126 182h66m164 40h50"/>
+  <path fill="#f4c994" d="M220 149h143v21H220zM252 126h77v24h-77z"/>
+  <path fill="#18324a" d="M235 155h17v10h-17zm32 0h17v10h-17zm32 0h17v10h-17zm32 0h17v10h-17z"/>
+  <path stroke="#122136" stroke-width="6" d="M247 127h88m-45 0V75"/>
+  <path fill="#091929" d="M188 169h218l-38 31H221Z"/>
+  <path stroke="#ff9f71" stroke-width="5" d="M202 182h184"/>
+  <circle id="lamp" cx="290" cy="75" r="16"/>
+  <path fill="#fff" d="M286 65h8v20h-8z"/>
+  <g fill="#ffe1a6"><circle cx="80" cy="80" r="2"/><circle cx="155" cy="40" r="2"/><circle cx="546" cy="44" r="2"/></g>
+</svg>
+<section id="dock"><h1 id="title"></h1><p id="route"></p><button id="board"></button></section>
+<section id="deck" hidden><h1 id="greet"></h1><p id="warning"></p><p id="lit"></p>
+<button id="light"></button><br><button id="switch"></button></section>
+<section id="port" hidden><h1 id="result"></h1><p id="reward"></p><button id="retry"></button></section>
+</main>
+<script>
+const {lines, name: sailor, coins, key} = /*DATA*/;
+const el = id => document.getElementById(id);
+const put = (id, text) => { el(id).textContent = text; };
+let scene, lit, cool;
+function show(id) {
+  scene = id;
+  for (const panel of document.querySelectorAll("section")) panel.hidden = panel.id !== id;
+}
+function count() {
+  put("lit", lines["Deck.count"].replace("{lit}", lit).replace("{total}", 2));
+}
+function restart() {
+  lit = 0;
+  cool = false;
+  el("lamp").classList.remove("cool");
+  count();
+  show("dock");
+}
+function toggle() {
+  cool = !cool;
+  el("lamp").classList.toggle("cool", cool);
+}
+function light() {
+  if (cool && ++lit < 2) {
+    toggle();
+    count();
+    return;
+  }
+  put("result", lines[cool ? "Port.arrive" : "Port.fail"]);
+  put("reward", cool ? lines["Port.reward"].replace("%d", coins) : "");
+  show("port");
+}
+put("title", lines["Dock.title"]);
+put("route", lines["Dock.route"]);
+put("board", lines["Dock.board"]);
+put("greet", lines["Deck.greet"].replace("{name}", sailor));
+put("warning", lines["Deck.warning"]);
+put("light", lines["Deck.choice"]);
+put("switch", lines["Deck.hint"].replace("%s", key));
+put("retry", lines["Port.retry"]);
+el("board").onclick = () => show("deck");
+el("switch").onclick = toggle;
+el("light").onclick = light;
+el("retry").onclick = restart;
+document.addEventListener("keydown", event => {
+  if (event.repeat) return;
+  if (scene === "deck" && event.key === key) toggle();
+  else if (scene === "dock" && event.key === "Enter") show("deck");
+  else if (scene === "port" && event.key.toLowerCase() === "r") restart();
+  else return;
+  event.preventDefault();
+});
+restart();
+</script>
+</html>

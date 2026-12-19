@@ -134,12 +134,12 @@ class ResourceStudioTest {
         assertTrue(runCatching { PosterPatch.render(bitmap,listOf(line,line)) }.isFailure)
     }
 
-    @Test fun selectionUsesOnlyIssuedIdsAndMatchingTool() {
+    @Test fun selectionUsesOnlyIssuedIds() {
         assertEquals(StudioTool.IMAGE,StudioTool.route("이미지 한패 만들어줘"))
         val paths=listOf("a.png","b.png")
-        assertEquals("b.png",StudioTool.IMAGE.choose(paths) { """{"tool":"propose_translation","id":2}""" })
-        assertTrue(runCatching { StudioTool.IMAGE.choose(paths) { """{"tool":"read_text","id":1}""" } }.isFailure)
-        assertTrue(runCatching { StudioTool.IMAGE.choose(paths) { """{"tool":"propose_translation","id":3}""" } }.isFailure)
+        assertEquals("b.png",StudioTool.IMAGE.choose(paths) { "2" })
+        assertNull(StudioTool.IMAGE.choose(paths) { """{"tool":"read_text","id":1}""" })
+        assertNull(StudioTool.IMAGE.choose(paths) { "3" })
     }
 
     @Test fun zlibPakWithSingleRelativeBlock() {

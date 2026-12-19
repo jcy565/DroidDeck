@@ -25,8 +25,12 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import com.droiddeck.launcher.session.SessionState
 
 @Composable
-internal fun GameAiPanel(title: String, root: File, sessionRunning: Boolean, identity: String = title, general: Boolean = false, gameId: String? = null, prefix: File? = null, steamId: Int? = null) {
+internal fun GameAiPanel(title: String, root: File, sessionRunning: Boolean, identity: String = title, general: Boolean = false, gameId: String? = null, prefix: File? = null, steamId: Int? = null,
+                         localKorean: ((String) -> String)? = null) {
     val context = LocalContext.current.applicationContext
+    val translateKorean = localKorean ?: { source: String ->
+        OfflineAi.analyze(context, KoreanAiTranslator.QUESTION, source, translation = true)
+    }
     val scope = rememberCoroutineScope()
     val store = remember(root, identity) { ConversationStore(context, "$identity|${root.absolutePath}") }
     val journal = remember(store) { AgentJournal(context, "$identity|${root.absolutePath}") }
@@ -42,9 +46,7 @@ internal fun GameAiPanel(title: String, root: File, sessionRunning: Boolean, ide
         history.add(role to body)
         if (history.size > 60) history.removeAt(0)
         store.append(role, body)
-        scope.launch { list.scrollToItem(history.lastIndex.coerceAtLeast(0)) }
     }
-    LaunchedEffect(store) { if (history.isNotEmpty()) list.scrollToItem(history.lastIndex) }
     var chatJob by remember(root) { mutableStateOf<Job?>(null) }
     var busy by remember(root) { mutableStateOf(false) }
     var scan by remember { mutableIntStateOf(1) }
@@ -90,7 +92,7 @@ internal fun GameAiPanel(title: String, root: File, sessionRunning: Boolean, ide
             GameCommandRouter.Task.DIAGNOSE, GameCommandRouter.Task.ANALYZE -> cloud = path
         }
     }
-    fun makeKorean(question: String, selected: KoreanBuild.Table? = null) {
+    fun makeKorean(question: String, selected: KoreanBuild.Table? = null, reviewOnly: Boolean = false) {
         if (busy || general || sessionRunning) return
         val task = java.util.UUID.randomUUID().toString().take(8)
         taskId = task
@@ -103,7 +105,7 @@ internal fun GameAiPanel(title: String, root: File, sessionRunning: Boolean, ide
                 val epoch = AiGameGate.epoch()
                 fun checkActive() { job.ensureActive(); AiGameGate.check(epoch) }
                 val scan = withContext(Dispatchers.IO) {
-                    AiGameGate.work { KoreanBuild.scan(root,question,::checkActive) }
+                    AiGameGate.work { KoreanBuild.scan(root, question, File(context.filesDir, "game-patch-backups"), ::checkActive) }
                 }
                 projects = scan.tables
                 record("분석 $task",scan.details)
@@ -112,14 +114,26 @@ internal fun GameAiPanel(title: String, root: File, sessionRunning: Boolean, ide
                     journal.write(task,TaskState.FAILED)
                     return@launch
                 }
+                if (reviewOnly || (selected == null && projects.any { it.applied })) {
+                    journal.write(task,TaskState.WAITING_APPROVAL)
+                    val only = projects.singleOrNull()
+                    if (only != null) studio = only.path
+                    else record("도구 $task","아래에서 제작하거나 복원할 언어 파일을 선택하세요.")
+                    return@launch
+                }
                 if (selected == null && scan.existing.isNotEmpty()) {
                     record("도구 $task","한국어 후보가 있습니다. 별도 제작이 필요하면 아래에서 원문을 선택하세요.")
                     journal.write(task,TaskState.WAITING_APPROVAL)
                     return@launch
                 }
+                if (selected == null && scan.requiresSelection) {
+                    record("도구 $task","요청한 이름으로 파일이 여러 개 검색됐어요. 아래에서 경로를 확인하고 원문을 선택하세요.")
+                    journal.write(task,TaskState.WAITING_APPROVAL)
+                    return@launch
+                }
                 journal.write(task,TaskState.PLANNING)
                 progress = "한글 패치 원문 선택 중"
-                val picked = if (selected != null) projects.firstOrNull { it.path == selected.path } else
+                val picked = if (selected != null) projects.firstOrNull { it.path == selected.path && !it.applied } else if (projects.size == 1) null else
                     withContext(Dispatchers.IO) {
                         AiGameGate.work {
                             try {
@@ -150,9 +164,7 @@ internal fun GameAiPanel(title: String, root: File, sessionRunning: Boolean, ide
                             "이미 적용된 변경이 있습니다. 검토 화면에서 먼저 원본으로 복원하세요."
                         }
                         KoreanBuild.draft(root,context.filesDir,table.path,::checkActive,
-                            { line -> scope.launch { if (taskId == task && busy) progress = line } }) { source ->
-                            OfflineAi.analyze(context,KoreanAiTranslator.QUESTION,source,translation = true)
-                        }
+                            { line -> scope.launch { if (taskId == task && busy) progress = line } }, translateKorean)
                     }
                 }
                 record("한글 패치 $task",summary.describe())
@@ -198,6 +210,20 @@ internal fun GameAiPanel(title: String, root: File, sessionRunning: Boolean, ide
         } catch (e: CancellationException) { throw e }
         catch (_: Exception) { message = "설치 폴더를 읽을 수 없습니다. 게임 설치 상태와 저장소 권한을 확인하세요." }
     }
+    studio?.let { path ->
+        KoreanPatchDialog(root, path, translateKorean, onVerified = { applied ->
+            projects = projects.map { if (it.path == path) it.copy(applied = applied) else it }
+            record(if (applied) "적용 완료 $taskId" else "복원 완료 $taskId", "$path · 파일 대조 완료 · 게임 내 표시는 미확인")
+        }) { studio = null }
+        return
+    }
+    LaunchedEffect(store, history.size, history.lastOrNull()) {
+        // A scan can append multiple results before LazyColumn attaches the new rows.
+        if (history.isNotEmpty()) {
+            withFrameNanos { }
+            if (history.isNotEmpty()) list.scrollToItem(history.lastIndex)
+        }
+    }
     CompositionLocalProvider(LocalContentColor provides MaterialTheme.colorScheme.onSurface) {
     Column {
         Text(title, style = MaterialTheme.typography.titleMedium)
@@ -218,6 +244,9 @@ internal fun GameAiPanel(title: String, root: File, sessionRunning: Boolean, ide
             }
         }
         }
+        if (!general) TextButton(enabled = !busy && !sessionRunning && draft == null && limit == null, onClick = {
+            makeKorean("", reviewOnly = true)
+        }) { Text("한글 패치 · 제작·가져오기·복원") }
         if (!general) TextButton(enabled = !busy && !sessionRunning, onClick = { resources=StudioTool.IMAGE to command }) { Text("이미지·압축 한패 / 모드 / 창작마당 / 복원") }
         TextButton(enabled = !busy, onClick = { brief = !brief }) {
             Text(if (brief) "일반 대화 · 한 문단" else "일반 대화 · 자세히")
@@ -340,13 +369,13 @@ internal fun GameAiPanel(title: String, root: File, sessionRunning: Boolean, ide
             }) { Text("중지") }
         }
         if (!busy && projects.isNotEmpty()) {
-            Text("한글 패치 원문 · ${projects.size}개 · 설치 전 검토 필요")
+            Text("한글 패치 · 언어 파일 ${projects.size}개")
             var page by remember(projects) { mutableIntStateOf(0) }
             projects.drop(page*4).take(4).forEach { table ->
                 Text("${table.path} · ${table.count}개")
                 Row {
-                    TextButton(enabled = !sessionRunning, onClick = { makeKorean("한글 패치 제작",table) }) { Text("제작·이어하기") }
-                    TextButton(enabled = !sessionRunning, onClick = { studio = table.path }) { Text("검토·복원") }
+                    if (!table.applied) TextButton(enabled = !sessionRunning, onClick = { makeKorean("한글 패치 제작",table) }) { Text("제작·이어하기") }
+                    TextButton(enabled = !sessionRunning, onClick = { studio = table.path }) { Text(if (table.applied) "적용됨 · 원본 복원 검토" else "검토·가져오기") }
                 }
             }
             Row {
@@ -496,11 +525,6 @@ internal fun GameAiPanel(title: String, root: File, sessionRunning: Boolean, ide
             else java.util.UUID.randomUUID().toString().take(8)
         record(if (restored) "복원 완료 ${id.orEmpty()}" else "리소스 적용 $id","$folder\n$message")
     }) { resources=null; undoTarget=null } }
-    studio?.let { path ->
-        KoreanPatchDialog(root, path, onVerified = { applied ->
-            record(if (applied) "적용 완료 $taskId" else "복원 완료 $taskId", "$path · 파일 대조 완료 · 게임 내 표시는 미확인")
-        }) { studio = null }
-    }
     modStudio?.let { ModStudioDialog(root, it, initialRequest = prefill) { modStudio = null } }
 }
 

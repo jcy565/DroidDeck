@@ -6,6 +6,126 @@ import org.junit.Test
 class KoreanDraftsTest {
     private val empty = KoreanProperties.Project("strings.properties", emptyMap())
 
+    @Test fun importFillsSafeGapsWithoutReplacingLocalOrOutdatedEdits() {
+        fun row(source: String, value: String) = KoreanProperties.Translation(KoreanProperties.digest(source), value)
+        val original = "kept=Keep\nstale=New\nsame=Same\nnew=Open\nbad=Find {name}\nold=Moved"
+        val saved = empty.copy(rows = mapOf(
+            "kept" to row("Keep", "내 번역"), "stale" to row("Old", "이전 교정"),
+            "same" to row("Same", "같음"),
+        ))
+        val incoming = empty.copy(rows = mapOf(
+            "kept" to row("Keep", "공유 번역"), "stale" to row("New", "새 번역"),
+            "same" to row("Same", "같음"), "new" to row("Open", "열기"),
+            "bad" to row("Find {name}", "찾기"), "old" to row("Before", "이전 원문"),
+            "missing" to row("Missing", "없는 키"),
+        ))
+        val result = KoreanDrafts.mergeImport(KoreanProperties.parse(original), saved, incoming)
+        assertEquals(1, result.added)
+        assertEquals(2, result.kept)
+        assertEquals(2, result.stale)
+        assertEquals(1, result.invalid)
+        assertEquals(saved.rows + ("new" to row("Open", "열기")), result.project.rows)
+        assertEquals(null, KoreanDrafts.review(KoreanProperties.parse(original), result.project).ready["stale"])
+    }
+
+    @Test fun addedEnglishProseIsAdvisoryAndSurvivesExport() {
+        val source = "You found the hidden number!"
+        val raw = "다음을 발견했습니다! (Hidden number found!)"
+        val entries = KoreanProperties.parse("win=$source")
+        val row = KoreanProperties.Translation(KoreanProperties.digest(source), raw)
+        val project = empty.copy(rows = mapOf("win" to row))
+        val review = KoreanDrafts.review(entries, project)
+        assertEquals(listOf(0), review.englishNotes)
+        assertEquals(project.rows, review.ready)
+        assertTrue(KoreanDrafts.pending(entries, project, 0).isEmpty())
+        val export = KoreanProperties.encode(project.copy(rows = review.ready))
+        assertEquals(project, KoreanProperties.decode(export.inputStream(), project.path))
+        assertTrue(KoreanDrafts.hasEnglishNote(source, "찾았습니다（Hidden number found）!"))
+        assertFalse(KoreanDrafts.hasEnglishNote(source, "숨겨진 숫자를 찾았습니다!"))
+    }
+
+    @Test fun namesKeysAndExistingParenthesesStayQuiet() {
+        for (label in listOf("Steam Deck", "New York City", "The Legend of Zelda", "Left Mouse Button",
+                "Ctrl + Shift + S", "F12", "UI_OPEN_MAIN_MENU", "quick save", "{name}")) {
+            assertFalse(label, KoreanDrafts.hasEnglishNote("Open", "열기 ($label)"))
+        }
+        assertFalse(KoreanDrafts.hasEnglishNote("Win (Hidden number found!)", "승리 (Hidden number found!)"))
+        assertFalse(KoreanDrafts.hasEnglishNote("Win", "Win (Hidden number found!)"))
+        assertFalse(KoreanDrafts.hasEnglishNote("Win", "승리 (Hidden number found!) 후 계속"))
+    }
+
+    @Test fun englishNoteCannotOverrideStaleOrInvalidRows() {
+        val path = "locales/en.ini"
+        val entries = LanguageTable.parse(path, "[Game]\na=Welcome {name}\nb=Win\nc=Next")
+        val raw = "다음을 발견했습니다! (Hidden number found!)"
+        val project = KoreanProperties.Project(path, mapOf(
+            "Game.a" to KoreanProperties.Translation(KoreanProperties.digest("Welcome {name}"), raw),
+            "Game.b" to KoreanProperties.Translation(KoreanProperties.digest("Win"), ";$raw"),
+            "Game.c" to KoreanProperties.Translation(KoreanProperties.digest("Old"), raw),
+        ))
+        val review = KoreanDrafts.review(entries, project)
+        assertEquals(listOf(0, 1), review.invalid)
+        assertEquals(listOf(2), review.changed)
+        assertTrue(review.ready.isEmpty())
+        assertTrue(review.englishNotes.isEmpty())
+    }
+
+    @Test fun standaloneNanbeigeHeadingStaysEditableAndExportable() {
+        val source = "Destination: Glass Harbor"
+        val raw = "**번역 라인:**"
+        val entries = KoreanProperties.parse("route=$source")
+        val row = KoreanProperties.Translation(KoreanProperties.digest(source), raw)
+        val project = empty.copy(rows = mapOf("route" to row))
+        val review = KoreanDrafts.review(entries, project)
+        assertEquals(listOf(0), review.translationHeadings)
+        assertTrue(review.englishNotes.isEmpty())
+        assertTrue(KoreanDrafts.pending(entries, project, 0).isEmpty())
+        val export = KoreanProperties.encode(project.copy(rows = review.ready))
+        assertEquals(project, KoreanProperties.decode(export.inputStream(), empty.path))
+        assertFalse(KoreanDrafts.hasTranslationHeading(source, "목적지: 유리항"))
+        assertFalse(KoreanDrafts.hasTranslationHeading(source, "**번역 라인:** 유리항"))
+        assertFalse(KoreanDrafts.hasTranslationHeading(source, "**목적지:**"))
+        assertFalse(KoreanDrafts.hasTranslationHeading("**Translation line:**", raw))
+        assertFalse(KoreanDrafts.hasTranslationHeading(raw, raw))
+        assertTrue(KoreanDrafts.review(entries, project.copy(rows = mapOf(
+            "route" to row.copy(fingerprint = KoreanProperties.digest("Old"))
+        ))).translationHeadings.isEmpty())
+    }
+
+    @Test fun previewAccountsForEveryCurrentEntryAndKeepsOnlyRealChanges() {
+        val source = "a=Start\nb=Save {name}\nc=Map\nd=Menu\ne=Next"
+        fun row(text: String, value: String) = KoreanProperties.Translation(KoreanProperties.digest(text), value)
+        val project = empty.copy(rows = mapOf(
+            "a" to row("Start", "시작"),
+            "b" to row("Save {name}", "저장"),
+            "c" to row("Old", "지도"),
+            "d" to row("Menu", "Menu"),
+            "deleted" to row("Delete", "삭제"),
+        ))
+        val preview = KoreanDrafts.preview(source, project)
+        assertEquals(source.replace("Start", "시작"), preview.rendered)
+        assertEquals(listOf("a"), preview.changes.map { it.key })
+        assertEquals(listOf(1), preview.review.invalid)
+        assertEquals(listOf(2), preview.review.changed)
+        assertEquals(listOf(3), preview.identical)
+        assertEquals(listOf(4), preview.review.untranslated)
+        assertEquals(4, preview.retained)
+        assertEquals(4, preview.firstRetained)
+        assertEquals(setOf("a", "d"), preview.review.ready.keys)
+        assertEquals(setOf("deleted"), preview.review.removed)
+    }
+
+    @Test fun identicalValidTranslationIsNeitherPendingNorAWrite() {
+        val source = "title=Night Ferry"
+        val row = KoreanProperties.Translation(KoreanProperties.digest("Night Ferry"), "Night Ferry")
+        val preview = KoreanDrafts.preview(source, empty.copy(rows = mapOf("title" to row)))
+        assertEquals(source, preview.rendered)
+        assertTrue(preview.changes.isEmpty())
+        assertTrue(preview.review.untranslated.isEmpty())
+        assertEquals("원문과 같은 번역 1개", preview.reasons)
+        assertEquals(0, preview.firstRetained)
+    }
+
     @Test fun menuAndVariables() {
         assertEquals("게임 불러오기", KoreanDrafts.suggest("Load Game", empty))
         assertEquals("안녕하세요, {name}!", KoreanDrafts.suggest("Hello, {name}!", empty))
@@ -50,5 +170,49 @@ class KoreanDraftsTest {
         val export = KoreanProperties.encode(saved.copy(rows = review.ready))
         val reopened = KoreanProperties.decode(export.inputStream(), saved.path)
         assertEquals(setOf("start"), reopened.rows.keys)
+    }
+
+    @Test fun warningRowsStayExportableButDoNotSeedSuggestions() {
+        val source = "Destination: Glass Harbor"
+        val row = KoreanProperties.Translation(KoreanProperties.digest(source), "**번역 라인:**")
+        val project = empty.copy(rows = mapOf("route" to row))
+        assertEquals(project.rows, KoreanDrafts.review(KoreanProperties.parse("route=$source"), project).ready)
+        assertNull(KoreanDrafts.suggest(source, project))
+        val english = "You found the hidden number!"
+        val note = KoreanProperties.Translation(KoreanProperties.digest(english), "찾았습니다 (Hidden number found!)")
+        assertNull(KoreanDrafts.suggest(english, empty.copy(rows = mapOf("win" to note))))
+        val fixed = row.copy(value = "목적지: 유리항")
+        assertEquals(fixed.value, KoreanDrafts.suggest(source, project.copy(rows = project.rows + ("other" to fixed))))
+    }
+
+    @Test fun contradictoryMemoryStaysAmbiguousAndKeepsPlaceholdersSafe() {
+        val source = "Open map {name}"
+        val memory = KoreanDrafts.Memory(empty.path)
+        memory.remember(source, "지도 열기")
+        assertNull(memory.suggest(source))
+        memory.remember(source, "{name} 지도 열기")
+        assertEquals("{name} 지도 열기", memory.suggest(source))
+        memory.remember(source, "{name} 지도를 펴기")
+        memory.remember(source, "{name} 지도 열기")
+        assertNull(memory.suggest(source))
+        assertEquals("게임 시작", memory.suggest("Start game"))
+        assertNull(KoreanDrafts.Memory(empty.path).suggest(source))
+    }
+
+    @Test fun referenceFillsMissingKeysWithoutOverwritingOrBreakingVariables() {
+        val path = "Demo/localizedText_en.json"
+        val reference = "Demo/localizedText_ko.json"
+        val original = """{"items":[{"key":"mine","value":"Talk"},{"key":"match","value":"Find {ref}"},{"key":"bad","value":"Count {count}"},{"key":"absent","value":"No match"}]}"""
+        val korean = """{"items":[{"key":"mine","value":"공식 대화"},{"key":"match","value":"{ref} 찾기"},{"key":"bad","value":"개수 세기"},{"key":"extra","value":"별도 항목"}]}"""
+        val saved = KoreanProperties.Translation(KoreanProperties.digest("Talk"), "직접 고친 번역")
+        val p = KoreanProperties.Project(path, mapOf("mine" to saved))
+        val next = KoreanDrafts.fillReference(original,p,reference,korean)
+        assertEquals(setOf("mine","match"), next.rows.keys)
+        assertEquals(saved, next.rows["mine"])
+        assertEquals("{ref} 찾기", next.rows.getValue("match").value)
+        assertEquals(next, KoreanDrafts.fillReference(original,next,reference,korean))
+        assertTrue(runCatching { KoreanDrafts.fillReference(original,p,"Other/localizedText_ko.json",korean) }.isFailure)
+        assertNull(LanguageTable.koreanCompanion("Demo/localizedText_ko.json"))
+        assertNull(LanguageTable.koreanCompanion("../localizedText_en.json"))
     }
 }

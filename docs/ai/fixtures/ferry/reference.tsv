@@ -1,0 +1,13 @@
+key	format	accepted	english	heading	exact_reference
+Dock.title	OK	true	false	false	true
+Dock.route	OK	true	false	false	true
+Dock.board	OK	true	false	false	true
+Deck.greet	OK	true	false	false	true
+Deck.warning	OK	true	false	false	true
+Deck.count	OK	true	false	false	true
+Deck.choice	OK	true	false	false	true
+Deck.hint	OK	true	false	false	true
+Port.arrive	OK	true	false	false	true
+Port.reward	OK	true	false	false	true
+Port.fail	OK	true	false	false	true
+Port.retry	OK	true	false	false	true

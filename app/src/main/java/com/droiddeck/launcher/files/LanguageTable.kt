@@ -2,11 +2,23 @@ package com.droiddeck.launcher.files
 
 /** Keep every byte outside the translated value spans, including BOM and CRLF. */
 internal object LanguageTable {
-    val formats = setOf("properties","json","csv","tsv","xml")
+    val formats = setOf("properties","json","csv","tsv","xml","ini")
     private val names = Regex("""(?i)(?:^|[/_.-])(?:i18n|l10n|lang(?:uages?)?|locales?|locali[sz]ations?|translations?|strings?|texts?|dialogues?|english|en|korean|ko)(?:[/_.-]|$)""")
+    // Locale-keyed Unity-style JSON exported as a list of stable key/value records.
+    private val namedRecords = Regex("""localizedText_[A-Za-z]{2,3}(?:[-_][A-Za-z0-9]{2,8})?\.json""", RegexOption.IGNORE_CASE)
+    private val englishRecords = Regex("""localizedText_en(?:[-_][A-Za-z0-9]{2,8})?\.json""")
+    fun koreanCompanion(path: String): String? {
+        if (!GameAgent.safe(path) || !englishRecords.matches(path.substringAfterLast('/'))) return null
+        val directory = path.substringBeforeLast('/', "")
+        return if (directory.isEmpty()) "localizedText_ko.json" else "$directory/localizedText_ko.json"
+    }
+    private fun recordFile(path: String) = namedRecords.matches(path.substringAfterLast('/'))
     fun candidate(path: String) = path.substringAfterLast('.').lowercase() in formats &&
-        (path.endsWith(".properties",true) || names.containsMatchIn(path))
+        (path.endsWith(".properties",true) || names.containsMatchIn(path) || recordFile(path))
     private val key = Regex("[A-Za-z0-9_.-]{1,256}")
+    private val iniSection = Regex("""[ \t]*\[([A-Za-z0-9_.-]{1,256})][ \t]*""")
+    private val iniRow = Regex("""[ \t]*([A-Za-z0-9_.-]{1,256})[ \t]*=[ \t]*(.*)""")
+    private val iniScalar = Regex("""(?i)(?:true|false|yes|no|on|off|null|[+-]?[0-9]+(?:\.[0-9]+)?)""")
     private val xml = Regex("""<string name="([A-Za-z0-9_.-]{1,256})">([^<>&\r\n]{1,4096})</string>""")
 
     fun parse(path: String, text: String): List<KoreanProperties.Entry> {
@@ -20,8 +32,9 @@ internal object LanguageTable {
         val rows = mutableListOf<KoreanProperties.Entry>()
         val seen = hashSetOf<String>()
         var pos = 0
-        fun add(id: String, value: String, span: IntRange) {
-            require(key.matches(id) && seen.add(id) && rows.size < 2048)
+        fun add(id: String, value: String, span: IntRange, allowEmpty: Boolean = false) {
+            require(key.matches(id) && seen.add(id) && seen.size <= 2048)
+            if (allowEmpty && value.isEmpty()) return
             require(value.length in 1..4096 && value.trim() == value && value.none { it.isISOControl() || it == '\\' })
             rows.add(KoreanProperties.Entry(id,value,span))
         }
@@ -29,40 +42,135 @@ internal object LanguageTable {
             while (pos < text.length && text[pos] in " \r\n\t") pos++
         }
         fun expect(c: Char) { whitespace(); require(text.getOrNull(pos) == c); pos++ }
-        fun quoted(): IntRange {
+        fun quoted(decodeEscapes: Boolean = false): Pair<String, IntRange> {
             expect('"')
             val start = pos
+            val value = StringBuilder()
             while (pos < text.length && text[pos] != '"') {
-                require(text[pos] != '\\' && !text[pos].isISOControl())
-                pos++
+                val c = text[pos++]
+                require(!c.isISOControl())
+                if (c != '\\') value.append(c)
+                else {
+                    require(decodeEscapes && pos < text.length)
+                    when (val escape = text[pos++]) {
+                        '"', '/' -> value.append(escape)
+                        'u' -> {
+                            require(pos + 4 <= text.length)
+                            val hex = text.substring(pos,pos+4)
+                            require(hex.all { it in '0'..'9' || it in 'a'..'f' || it in 'A'..'F' })
+                            value.append(hex.toInt(16).toChar())
+                            pos += 4
+                        }
+                        else -> error("지원하지 않는 JSON 이스케이프입니다.")
+                    }
+                }
             }
             require(pos < text.length)
-            return start until pos++
+            val decoded = value.toString()
+            require(wellFormedUnicode(decoded))
+            return decoded to (start until pos++)
         }
+        fun strings(prefix: String) {
+            expect('[')
+            whitespace()
+            if (text.getOrNull(pos) == ']') {
+                pos++
+                return
+            }
+            var index = 0
+            while (true) {
+                val (value,span) = quoted(decodeEscapes = true)
+                add(prefix + index++,value,span,allowEmpty = true)
+                whitespace()
+                if (text.getOrNull(pos) != ',') break
+                pos++
+            }
+            expect(']')
+        }
+        fun keyValueRecords() {
+            expect('[')
+            whitespace()
+            if (text.getOrNull(pos) == ']') {
+                pos++
+                return
+            }
+            while (true) {
+                expect('{')
+                val fields = mutableMapOf<String, Pair<String, IntRange>>()
+                repeat(2) { index ->
+                    val (tag) = quoted()
+                    require((tag == "key" || tag == "value") && tag !in fields)
+                    expect(':')
+                    fields[tag] = quoted(decodeEscapes = tag == "value")
+                    if (index == 0) expect(',')
+                }
+                expect('}')
+                val id = fields.getValue("key").first
+                val (value, span) = fields.getValue("value")
+                val core = value.trim(' ')
+                if (core.isEmpty()) {
+                    add(id, "", span, allowEmpty = true)
+                } else {
+                    // Padding in the actual game is meaningful. Patch the core only,
+                    // and reject escaped padding where decoded offsets would not align.
+                    val left = value.indexOfFirst { it != ' ' }
+                    val right = value.length - 1 - value.indexOfLast { it != ' ' }
+                    val raw = text.substring(span.first, span.last + 1)
+                    require(raw.startsWith(" ".repeat(left)) && raw.endsWith(" ".repeat(right)))
+                    add(id, core, (span.first + left)..(span.last - right))
+                }
+                whitespace()
+                if (text.getOrNull(pos) != ',') break
+                pos++
+            }
+            expect(']')
+        }
+        var recordTable = false
         fun obj(prefix: String, depth: Int) {
             require(depth <= 16)
             expect('{')
+            whitespace()
+            if (text.getOrNull(pos) == '}') {
+                pos++
+                return
+            }
             val keys = hashSetOf<String>()
             while (true) {
-                val part = text.substring(quoted())
+                val (part) = quoted()
                 require(key.matches(part) && keys.add(part))
                 val id = prefix + part
                 require(id.length <= 256)
                 expect(':')
                 whitespace()
-                if (text.getOrNull(pos) == '{') obj("$id.",depth+1)
-                else {
-                    val span = quoted()
-                    add(id,text.substring(span),span)
+                when (text.getOrNull(pos)) {
+                    '{' -> obj("$id.",depth+1)
+                    '[' -> {
+                        var next = pos + 1
+                        while (text.getOrNull(next)?.let { it in " \r\n\t" } == true) next++
+                        if (depth == 0 && part == "items" && recordFile(path) && text.getOrNull(next) == '{') {
+                            keyValueRecords()
+                            recordTable = true
+                        } else strings("$id.")
+                    }
+                    else -> {
+                        val (value,span) = quoted(decodeEscapes = true)
+                        add(id,value,span,allowEmpty = true)
+                    }
                 }
                 whitespace()
                 if (text.getOrNull(pos) != ',') break
                 pos++
             }
             expect('}')
+            if (depth == 0 && recordTable) require(keys == setOf("items"))
         }
         when (ext) {
-            "json" -> { obj("",0); whitespace(); require(pos == text.length) }
+            "json" -> {
+                whitespace()
+                if (text.getOrNull(pos) == '[') strings("") else obj("",0)
+                whitespace()
+                require(pos == text.length)
+            }
             "xml" -> {
                 for (m in xml.findAll(text)) {
                     require(text.substring(pos,m.range.first).trim() == if (rows.isEmpty()) "<resources>" else "")
@@ -71,6 +179,42 @@ internal object LanguageTable {
                     pos = m.range.last + 1
                 }
                 require(text.substring(pos).trim() == "</resources>")
+            }
+            "ini" -> {
+                require(candidate(path)) { "언어 파일로 식별된 INI 파일만 지원합니다." }
+                var section = ""
+                val sections = hashSetOf<String>()
+                // Plain INI only: no quoted/multiline values or ambiguous inline comments.
+                // Comments, separators, BOM, newlines and spacing outside a string are untouched.
+                while (pos < text.length) {
+                    val end = text.indexOf('\n',pos).let { if (it < 0) text.length else it }
+                    val line = text.substring(pos,end).removeSuffix("\r")
+                    val first = line.trimStart(' ','\t').firstOrNull()
+                    if (first != null && first !in ";#") {
+                        if (first == '[') {
+                            section = requireNotNull(iniSection.matchEntire(line)).groupValues[1]
+                            require(sections.add(section.lowercase(java.util.Locale.ROOT)))
+                        } else {
+                            val m = requireNotNull(iniRow.matchEntire(line))
+                            val raw = requireNotNull(m.groups[2])
+                            val value = raw.value.trimEnd(' ','\t')
+                            val name = m.groupValues[1]
+                            val id = if (section.isEmpty()) name else "$section.$name"
+                            require(plainIniValue(value))
+                            if (value.isEmpty() || iniScalar.matches(value)) {
+                                require(key.matches(id) && seen.add(id.lowercase(java.util.Locale.ROOT)) && seen.size <= 2048)
+                            } else {
+                                // INI lookups may be case-insensitive, but retain the exact key for the patch.
+                                require(seen.add(id.lowercase(java.util.Locale.ROOT)))
+                                require(key.matches(id) && seen.size <= 2048)
+                                require(value.length in 1..4096 && value.trim() == value && value.none { it.isISOControl() || it == '\\' })
+                                val start = pos + raw.range.first
+                                rows.add(KoreanProperties.Entry(id,value,start until start + value.length))
+                            }
+                        }
+                    }
+                    pos = end+1
+                }
             }
             "csv","tsv" -> {
                 val sep = if (ext == "csv") ',' else '\t'
@@ -103,6 +247,22 @@ internal object LanguageTable {
         return rows
     }
 
+    /** Validate the output before persisting a translation, not only at final installation. */
+    fun validateReplacement(path: String, source: String, value: String) {
+        KoreanProperties.validate(source, value)
+        val ext = path.substringAfterLast('.').lowercase()
+        when (ext) {
+            "xml" -> require(value.none { it in "<>&" }) { "XML 번역에 <, >, & 문자를 사용할 수 없습니다." }
+            "csv", "tsv" -> require(value.first() !in "=+-@") { "표의 번역은 수식 형태로 시작할 수 없습니다." }
+            "ini" -> require(plainIniValue(value) && !iniScalar.matches(value)) {
+                "INI 번역에 주석 기호, 앞쪽 따옴표 또는 설정 값만 넣을 수 없습니다."
+            }
+        }
+    }
+
+    private fun plainIniValue(value: String) =
+        value.none { it == ';' || it == '#' } && !value.startsWith('"') && !value.startsWith('\'')
+
     fun render(text: String, project: KoreanProperties.Project): String {
         val entries = parse(project.path, text)
         val output = StringBuilder(text)
@@ -111,15 +271,15 @@ internal object LanguageTable {
             val row = project.rows[entry.key]?.takeIf { it.fingerprint == KoreanProperties.digest(entry.source) }
             val replacement = row?.value ?: entry.source
             if (row != null) {
-                KoreanProperties.validate(entry.source, replacement)
-                if (ext in setOf("csv","tsv")) require(replacement.first() !in "=+-@")
+                validateReplacement(project.path, entry.source, replacement)
             }
             entry.key to replacement
         }
         for (entry in entries.asReversed()) {
             val value = expected.getValue(entry.key)
             if (value == entry.source) continue
-            val encoded = if (ext in setOf("csv","tsv") &&
+            val encoded = if (ext == "json") value.replace("\"", "\\\"")
+                else if (ext in setOf("csv","tsv") &&
                 (text[entry.range.first] == '"' || '"' in value || (ext == "csv" && ',' in value)))
                 "\"" + value.replace("\"","\"\"") + "\"" else value
             output.replace(entry.range.first, entry.range.last + 1, encoded)
@@ -128,5 +288,16 @@ internal object LanguageTable {
         val rendered = output.toString()
         require(parse(project.path, rendered).map { it.key to it.source } == expected.toList())
         return rendered
+    }
+
+    private fun wellFormedUnicode(s: String): Boolean {
+        var i = 0
+        while (i < s.length) {
+            val c = s[i++]
+            if (c.isHighSurrogate()) {
+                if (i == s.length || !s[i++].isLowSurrogate()) return false
+            } else if (c.isLowSurrogate()) return false
+        }
+        return true
     }
 }

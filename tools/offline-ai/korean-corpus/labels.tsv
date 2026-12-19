@@ -1,0 +1,13 @@
+key	english	heading	raw	recovered	comment
+Dock.title	false	false	terminology	terminology	밤철선은 나룻배를 뜻하는 통상 표현이 아님
+Dock.route	false	true	missing	missing	목적지와 유리항이 사라지고 마크다운 안내 제목만 남음
+Dock.board	false	false	meaning	meaning	Enter는 남았지만 승선 동작을 다른 말로 옮기고 별표가 노출됨
+Deck.greet	false	false	ok	ok	이름과 늦었다는 뜻을 유지함
+Deck.warning	false	false	grammar	grammar	금지의 취지는 남지만 등불를의 조사 오류와 어색한 문장
+Deck.count	false	false	ok	ok	등불을 조명으로 바꿨지만 두 변수와 점등 수의 뜻을 유지함
+Deck.choice	false	false	no_response	grammar	첫 실행의 네이티브 디코드가 중단되어 원문 유지 / 단독 재시도는 켜는 등불과 좌 마우스 버튼이 조작 안내로 부자연스러움
+Deck.hint	false	false	grammar	grammar	%s 보존, 실제 키 대입 시 Tab 를의 띄어쓰기와 조사 연결이 부자연스러움
+Port.arrive	false	false	meaning	meaning	안개를 옮기지 못했고 밤녓게와 원문에 없던 장식 문자를 출력함
+Port.reward	false	false	grammar	grammar	%d 보존, 이득한 7 동전은 어색한 어휘와 수량 표현
+Port.fail	false	false	meaning	meaning	배가 좌초된 실패 사유를 이해하기 어려움
+Port.retry	false	false	meaning	meaning	R은 유지했지만 다시 출항하라는 동작을 불어라로 오역함

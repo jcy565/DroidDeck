@@ -1,15 +1,20 @@
 package com.droiddeck.launcher.ui
 
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.snapshots.Snapshot
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.input.InputMode
 import androidx.compose.ui.input.InputModeManager
 import androidx.compose.ui.input.key.Key
@@ -303,6 +308,39 @@ class LibraryVisibilityTest {
         DevPreview.library = LibraryPreview.NOTHING_INSTALLED
         show()
         compose.onNodeWithContentDescription("Random game").assertDoesNotExist()
+    }
+
+    @Test
+    @Config(qualifiers = "w420dp-h860dp-port")
+    fun installedGameDetailsOpenAiTabWithoutLoadingAModel() {
+        val directory = kotlin.io.path.createTempDirectory(ctx.cacheDir.toPath(), "ai-entry").toFile()
+        val source = directory.resolve("strings.properties").apply { writeText("start=Start game\n") }
+        val save = directory.resolve("slot1.sav").apply { writeText("unchanged") }
+        val game = Library.SteamGame(41912, "AI tab fixture", null, Library.ADDED,
+            gameFiles = directory, source = Library.ADDED)
+        val front = state(games = listOf(game))
+        val buttons = actions()
+        try {
+            compose.setContent {
+                DroidDeckTheme {
+                    CompositionLocalProvider(LocalFrontFocus provides FrontFocus()) {
+                        FocusGlideHost { Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState())) {
+                            val lead = remember { FocusRequester() }
+                            GameDetail(GameRef.key(game), front, buttons, lead, "Back", null, {})
+                        } }
+                    }
+                }
+            }
+            compose.onNodeWithTag("game-tab-about").assertExists()
+            compose.onNodeWithTag("tab-1").assertIsDisplayed().performClick()
+            compose.onNodeWithTag("game-tab-ai").assertExists()
+            compose.onNodeWithText("한글 패치 · 제작·가져오기·복원").assertExists()
+            compose.waitForIdle()
+            assertEquals("start=Start game\n", source.readText())
+            assertEquals("unchanged", save.readText())
+        } finally {
+            directory.deleteRecursively()
+        }
     }
 
     private fun show(frontActions: FrontEndActions = actions(), frontState: FrontEndState = state(), selected: String = "games", onSelect: (String) -> Unit = {}) {

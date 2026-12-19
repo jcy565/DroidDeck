@@ -1,0 +1,593 @@
+package com.droiddeck.launcher.files
+
+import android.app.Application
+import android.net.Uri
+import androidx.activity.compose.LocalActivityResultRegistryOwner
+import androidx.activity.result.ActivityResultRegistry
+import androidx.activity.result.ActivityResultRegistryOwner
+import androidx.activity.result.contract.ActivityResultContract
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.key
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.test.*
+import androidx.core.app.ActivityOptionsCompat
+import com.droiddeck.launcher.ui.DroidDeckTheme
+import com.droiddeck.launcher.ui.createRobolectricComposeRule
+import org.junit.Assert.*
+import org.junit.Rule
+import org.junit.Test
+import org.junit.rules.TemporaryFolder
+import org.junit.runner.RunWith
+import org.robolectric.RobolectricTestRunner
+import org.robolectric.annotation.Config
+import org.robolectric.annotation.GraphicsMode
+import java.io.File
+
+@RunWith(RobolectricTestRunner::class)
+@Config(sdk = [34], application = Application::class, qualifiers = "w420dp-h860dp-port")
+@GraphicsMode(GraphicsMode.Mode.NATIVE)
+class KoreanPatchFlowTest {
+    @get:Rule val compose = createRobolectricComposeRule()
+    @get:Rule val temp = TemporaryFolder()
+
+    private fun awaitText(text: String) {
+        compose.waitUntil(10_000) {
+            compose.onAllNodesWithText(text).fetchSemanticsNodes().isNotEmpty()
+        }
+        println("Verified: $text")
+    }
+
+    private fun tap(text: String) {
+        awaitText(text)
+        compose.onNodeWithText(text).performScrollTo()
+        compose.onNodeWithText(text).assertIsDisplayed().assertIsEnabled().performClick()
+    }
+
+    private fun pickerFor(document: File) =
+        object : ActivityResultRegistryOwner {
+            override val activityResultRegistry = object : ActivityResultRegistry() {
+                override fun <I, O> onLaunch(requestCode: Int, contract: ActivityResultContract<I, O>, input: I,
+                                             options: ActivityOptionsCompat?) {
+                    if (input is String) assertEquals(document.name, input)
+                    dispatchResult(requestCode, Uri.fromFile(document))
+                }
+            }
+        }
+
+    private fun ferryResource(name: String) =
+        requireNotNull(javaClass.getResourceAsStream("/korean/ferry/$name")).use { it.readBytes() }
+
+    private fun ferryTable(column: Int) = buildString {
+        append("\uFEFF; Night Ferry\r\n")
+        var section = ""
+        for (line in ferryResource("lines.tsv").decodeToString().lineSequence().drop(1).filter { it.isNotEmpty() }) {
+            val fields = line.split('\t')
+            val (group, key) = fields.first().split('.')
+            if (section != group) {
+                section = group
+                append("[$section]\r\n")
+            }
+            append("$key = ${fields[column]}\r\n")
+        }
+    }.toByteArray()
+
+    private fun showFerry(document: File, localKorean: ((String) -> String)? = null): File {
+        val root = temp.newFolder("ferry")
+        root.resolve("locales/en.ini").apply { parentFile!!.mkdirs(); writeBytes(ferryTable(1)) }
+        root.resolve("saves/slot1").apply { parentFile!!.mkdirs(); writeText("Mina\n7\n") }
+        root.resolve("controls.cfg").writeText("Tab\r\n")
+        val picker = pickerFor(document)
+        compose.setContent {
+            CompositionLocalProvider(LocalActivityResultRegistryOwner provides picker) {
+                DroidDeckTheme {
+                    Column(Modifier.verticalScroll(rememberScrollState())) {
+                        GameAiPanel("Night Ferry", root, sessionRunning = false, localKorean = localKorean)
+                    }
+                }
+            }
+        }
+        return root
+    }
+
+    private fun openFerry(document: File, count: Int): File {
+        val root = showFerry(document)
+        tap("한글 패치 · 제작·가져오기·복원")
+        awaitText("현재 버전에 맞는 번역 0 / 12 · 현재 1번째")
+        tap("패치 가져오기")
+        awaitText("현재 원문과 일치하는 번역 ${count}개를 가져왔습니다.")
+        return root
+    }
+
+    private val choice = "Light a lamp (Left Mouse Button)"
+    private val recovery = "미번역 항목이 1개 남았습니다. 직접 입력하거나 ‘이 항목 AI 번역’을 누르세요."
+    private val menu = "한글 패치 · 제작·가져오기·복원"
+    private val batch = "용어집과 내장 AI로 미번역 항목 최대 10개 초안 제작"
+
+    private fun assertMissingChoice() {
+        awaitText("현재 버전에 맞는 번역 11 / 12 · 현재 7번째")
+        awaitText("Deck.choice")
+        awaitText(choice)
+        awaitText(recovery)
+        compose.onNodeWithText("다음 번역 대상").assertDoesNotExist()
+        compose.onNodeWithText("번역 저장").assertIsNotEnabled()
+    }
+
+    private fun verifyFiles(root: File, expected: ByteArray = ferryTable(1)) {
+        assertArrayEquals(expected, root.resolve("locales/en.ini").readBytes())
+        assertArrayEquals("Mina\n7\n".toByteArray(), root.resolve("saves/slot1").readBytes())
+        assertArrayEquals("Tab\r\n".toByteArray(), root.resolve("controls.cfg").readBytes())
+    }
+
+    private fun interrupted() = KoreanProperties.decode(
+        ferryResource("interrupted.ddko").inputStream(), "locales/en.ini"
+    )
+
+    private fun projectFile(root: File) = KoreanBuild.projectFile(
+        org.robolectric.RuntimeEnvironment.getApplication().filesDir, root, "locales/en.ini"
+    )
+
+    @Test fun importingSharedPatchFillsTheGapButKeepsMyCorrection() {
+        val root = temp.newFolder("korean-import")
+        val path = "locales/en.properties"
+        val source = "a=Open door\nb=Next {name}\nc=Find {item}\n"
+        val target = root.resolve(path).apply { parentFile!!.mkdirs(); writeText(source) }
+        val save = root.resolve("slot.sav").apply { writeText("keep progress") }
+        fun row(key: String, value: String) = KoreanProperties.Translation(KoreanProperties.digest(key), value)
+        val saved = KoreanProperties.Project(path, mapOf("a" to row("Open door", "문을 연다")))
+        val file = KoreanBuild.projectFile(org.robolectric.RuntimeEnvironment.getApplication().filesDir, root, path)
+        KoreanProperties.save(file, saved)
+        val document = temp.newFile("share.ddko").apply {
+            writeBytes(KoreanProperties.encode(KoreanProperties.Project(path, mapOf(
+                "a" to row("Open door", "문 열기"),
+                "b" to row("Next {name}", "다음 {name}"),
+                "c" to row("Find {item}", "찾기"),
+            ))))
+        }
+        val picker = pickerFor(document)
+        compose.setContent {
+            CompositionLocalProvider(LocalActivityResultRegistryOwner provides picker) {
+                DroidDeckTheme {
+                    KoreanPatchDialog(root, path, { error("Import must not run inference") }, close = {})
+                }
+            }
+        }
+        tap("패치 가져오기")
+        awaitText("현재 원문과 일치하는 번역 1개를 가져왔습니다. · 기존 번역 1개 유지 · 형식 오류 1개 제외")
+        val merged = file.inputStream().use { KoreanProperties.decode(it, path) }
+        assertEquals(saved.rows + ("b" to row("Next {name}", "다음 {name}")), merged.rows)
+        assertEquals(source, target.readText())
+        assertEquals("keep progress", save.readText())
+    }
+
+    @Test fun importedPartialSurvivesBackTimeoutBatchFailureAndExplicitSingleRetry() {
+        val calls = java.util.concurrent.CopyOnWriteArrayList<String>()
+        val document = temp.newFile("translation.ddko").apply { writeBytes(ferryResource("interrupted.ddko")) }
+        val correction = "목적지: 유리항"
+        val translated = "등불 켜기 (Left Mouse Button)"
+        val root = showFerry(document) { source ->
+            calls.add(source)
+            if (calls.size < 3) throw java.util.concurrent.TimeoutException("decode timeout")
+            translated
+        }
+        tap(menu)
+        awaitText("현재 버전에 맞는 번역 0 / 12 · 현재 1번째")
+        tap("패치 가져오기")
+        awaitText("현재 원문과 일치하는 번역 11개를 가져왔습니다.")
+        assertMissingChoice()
+        tap("번역문 누락 확인 · 1개")
+        compose.onNode(hasSetTextAction()).performScrollTo().performTextReplacement(correction)
+        tap("번역 저장")
+        awaitText("번역을 저장했습니다.")
+        val raw = interrupted()
+        val manual = raw.copy(rows = raw.rows + ("Dock.route" to raw.rows.getValue("Dock.route").copy(value = correction)))
+        val saved = projectFile(root)
+        assertArrayEquals(KoreanProperties.encode(manual), saved.readBytes())
+        compose.runOnIdle {
+            val dialog = org.robolectric.shadows.ShadowDialog.getLatestDialog() as androidx.activity.ComponentDialog
+            dialog.onBackPressedDispatcher.onBackPressed()
+        }
+        tap(menu)
+        assertMissingChoice()
+        assertTrue(calls.isEmpty())
+        tap("이 항목 AI 번역")
+        awaitText("유효한 한국어 번역 초안을 생성하지 못했습니다. 연결 상태를 확인하거나 직접 편집하세요.")
+        assertMissingChoice()
+        assertEquals(listOf(choice), calls)
+        assertArrayEquals(KoreanProperties.encode(manual), saved.readBytes())
+        verifyFiles(root)
+        compose.onNodeWithText("닫기").assertIsEnabled().performClick()
+        tap(menu)
+        assertMissingChoice()
+        assertEquals(listOf(choice), calls)
+        tap(batch)
+        awaitText("오프라인 초안 0개 저장 · 실패 1개. 설치 전에 번역 품질을 확인하세요.")
+        assertMissingChoice()
+        assertEquals(listOf(choice, choice), calls)
+        assertArrayEquals(KoreanProperties.encode(manual), saved.readBytes())
+        verifyFiles(root)
+        tap("이 항목 AI 번역")
+        awaitText("내장 AI 초안 · 번역문을 확인한 뒤 저장하세요.")
+        compose.onNodeWithText("번역 저장").assertIsEnabled()
+        compose.onNodeWithText(batch).assertIsNotEnabled()
+        assertArrayEquals(KoreanProperties.encode(manual), saved.readBytes())
+        verifyFiles(root)
+        tap("번역 저장")
+        awaitText("현재 버전에 맞는 번역 12 / 12 · 현재 7번째")
+        compose.onNodeWithText(recovery).assertDoesNotExist()
+        val expected = manual.copy(rows = manual.rows + ("Deck.choice" to
+            KoreanProperties.Translation(KoreanProperties.digest(choice), translated)))
+        assertArrayEquals(KoreanProperties.encode(expected), saved.readBytes())
+        compose.onNodeWithText("닫기").assertIsEnabled().performClick()
+        tap(menu)
+        awaitText("현재 버전에 맞는 번역 12 / 12 · 현재 1번째")
+        compose.onNodeWithText(batch).assertIsNotEnabled()
+        tap("패치 내보내기")
+        awaitText("패치를 내보냈습니다.")
+        assertArrayEquals(KoreanProperties.encode(expected), document.readBytes())
+        tap("설치 미리보기")
+        awaitText("+ $correction")
+        tap("다음 변경")
+        awaitText("+ $translated")
+        verifyFiles(root)
+        tap("백업 후 설치")
+        awaitText("패치를 적용했습니다. 게임에서 표시를 확인하세요.")
+        verifyFiles(root, LanguageTable.render(ferryTable(1).decodeToString(), expected).toByteArray())
+        tap("패치 제거 · 원본 복원")
+        awaitText("원본으로 복원했습니다.")
+        verifyFiles(root)
+        assertEquals(List(3) { choice }, calls)
+    }
+
+    @Test fun chatInterruptionOpensMissingLineAndOfflineBatchFillsOnlyThatLine() {
+        val raw = interrupted()
+        val byHash = raw.rows.values.associateBy { it.fingerprint }
+        val calls = java.util.concurrent.CopyOnWriteArrayList<String>()
+        val translated = "등불 켜기 (Left Mouse Button)"
+        val root = showFerry(temp.newFile("translation.ddko")) { source ->
+            calls.add(source)
+            if (source == choice && calls.size <= 12) throw java.util.concurrent.TimeoutException()
+            if (source == choice) translated else byHash.getValue(KoreanProperties.digest(source)).value
+        }
+        compose.onNode(hasSetTextAction()).performTextReplacement("한글 패치 만들어줘")
+        tap("AI에게 보내기")
+        assertMissingChoice()
+        val sources = LanguageTable.parse(raw.path, ferryTable(1).decodeToString()).map { it.source }
+        assertEquals(sources, calls)
+        val saved = projectFile(root)
+        assertArrayEquals(ferryResource("interrupted.ddko"), saved.readBytes())
+        verifyFiles(root)
+        tap(batch)
+        awaitText("오프라인 초안 1개 저장 · 실패 0개. 설치 전에 번역 품질을 확인하세요.")
+        awaitText("현재 버전에 맞는 번역 12 / 12 · 현재 7번째")
+        compose.onNodeWithText(batch).assertIsNotEnabled()
+        compose.onNodeWithText(recovery).assertDoesNotExist()
+        assertEquals(sources + choice, calls)
+        val expected = raw.copy(rows = raw.rows + ("Deck.choice" to
+            KoreanProperties.Translation(KoreanProperties.digest(choice), translated)))
+        assertArrayEquals(KoreanProperties.encode(expected), saved.readBytes())
+        verifyFiles(root)
+    }
+
+    @Test fun changedSourceStaysPendingAndCannotBeSavedWithoutItsVariable() {
+        val document = temp.newFile("translation.ddko").apply { writeBytes(ferryResource("interrupted.ddko")) }
+        val root = openFerry(document, 11)
+        assertMissingChoice()
+        compose.onNodeWithText("닫기").assertIsEnabled().performClick()
+        val updated = ferryTable(1).decodeToString().replace("You're late, {name}.", "Ready, {name}?").toByteArray()
+        root.resolve("locales/en.ini").writeBytes(updated)
+        tap(menu)
+        awaitText("현재 버전에 맞는 번역 10 / 12 · 현재 1번째")
+        compose.onNodeWithText(recovery).assertDoesNotExist()
+        tap("다음 번역 대상")
+        awaitText("Ready, {name}?")
+        awaitText("이전 버전 번역 · 늦었구나, {name}.")
+        compose.onNode(hasSetTextAction()).performScrollTo().performTextReplacement("준비됐어?")
+        tap("번역 저장")
+        awaitText("변수·태그의 값과 순서를 확인하세요.")
+        assertArrayEquals(ferryResource("interrupted.ddko"), projectFile(root).readBytes())
+        verifyFiles(root, updated)
+    }
+
+    @Test fun ferryDockHeadingCanBeSharedAndCorrectedWithoutChangingOtherRows() {
+        val document = temp.newFile("translation.ddko").apply { writeBytes(ferryResource("dock.ddko")) }
+        val root = openFerry(document, 3)
+        val warning = "번역 안내 문구만 남았을 수 있습니다. 원문과 비교해 주세요."
+        val preview = "번역 안내 문구만 남았을 수 있습니다."
+        tap("번역문 누락 확인 · 1개")
+        awaitText("Destination: Glass Harbor")
+        awaitText(warning)
+        document.writeBytes(byteArrayOf())
+        tap("패치 내보내기")
+        awaitText("패치를 내보냈습니다.")
+        assertArrayEquals(ferryResource("dock.ddko"), document.readBytes())
+        tap("설치 미리보기")
+        awaitText("+ **번역 라인:**")
+        awaitText(preview)
+        compose.onNodeWithText("백업 후 설치").assertIsEnabled()
+        compose.onNode(hasSetTextAction()).performScrollTo().performTextReplacement("목적지: 유리항")
+        compose.onNodeWithText(warning).assertDoesNotExist()
+        tap("번역 저장")
+        awaitText("번역을 저장했습니다.")
+        tap("이전 항목")
+        awaitText("현재 버전에 맞는 번역 3 / 12 · 현재 1번째")
+        compose.onNodeWithText("번역문 누락 확인 · 1개").assertDoesNotExist()
+        tap("설치 미리보기")
+        awaitText("+ 밤철선")
+        awaitText("+ 목적지: 유리항")
+        awaitText("+ **번호 짜고 (Enter)**")
+        compose.onNodeWithText(preview).assertDoesNotExist()
+        assertArrayEquals(ferryTable(1), root.resolve("locales/en.ini").readBytes())
+    }
+
+    private val partialSummary = "전체 12개 중 11개가 바뀌고 1개는 원문으로 남습니다."
+    private val reviewRetained = "원문으로 남는 항목 검토"
+
+    @Test fun nightFerryPartialPreviewReturnsToChoiceThenInstallsOnlyElevenRows() {
+        val document = temp.newFile("translation.ddko").apply { writeBytes(ferryResource("interrupted.ddko")) }
+        val root = openFerry(document, 11)
+        assertMissingChoice()
+        tap("이전 항목")
+        tap("설치 미리보기")
+        awaitText("+ **번역 라인:**")
+        awaitText("번역 안내 문구만 남았을 수 있습니다.")
+        awaitText(partialSummary)
+        awaitText("미번역 1개")
+        tap("다음 변경")
+        tap("다음 변경")
+        awaitText("실제 변경 11개 · 3쪽")
+        compose.onNodeWithText(partialSummary).performScrollTo().assertIsDisplayed()
+        tap(reviewRetained)
+        assertMissingChoice()
+        compose.onNodeWithText("백업 후 설치").assertDoesNotExist()
+        compose.onNodeWithText(partialSummary).assertDoesNotExist()
+        tap("설치 미리보기")
+        awaitText(partialSummary)
+        compose.onNode(hasSetTextAction()).performScrollTo().performTextReplacement("등불 켜기")
+        compose.onNodeWithText(partialSummary).assertDoesNotExist()
+        compose.onNodeWithText("백업 후 설치").assertDoesNotExist()
+        compose.onNodeWithText("설치 미리보기").assertIsNotEnabled()
+        tap("편집 취소")
+        document.writeBytes(byteArrayOf())
+        tap("패치 내보내기")
+        awaitText("패치를 내보냈습니다.")
+        assertArrayEquals(ferryResource("interrupted.ddko"), document.readBytes())
+        tap("설치 미리보기")
+        awaitText(partialSummary)
+        verifyFiles(root)
+        tap("백업 후 설치")
+        awaitText("패치를 적용했습니다. 게임에서 표시를 확인하세요.")
+        val applied = root.resolve("locales/en.ini").readBytes().decodeToString()
+        assertEquals("f3f9e8a34900980bc461a3d31bbe7b7b2ed2de2f063f97d96aa79a451ecd3e7d", KoreanProperties.digest(applied))
+        assertTrue(applied.contains("choice = $choice\r\n"))
+        verifyFiles(root, LanguageTable.render(ferryTable(1).decodeToString(), interrupted()).toByteArray())
+        tap("패치 제거 · 원본 복원")
+        awaitText("원본으로 복원했습니다.")
+        verifyFiles(root)
+    }
+
+    @Test fun changedFileInvalidatesPartialCountsBeforePreviewAndBeforeWrite() {
+        val document = temp.newFile("translation.ddko").apply { writeBytes(ferryResource("interrupted.ddko")) }
+        val root = openFerry(document, 11)
+        val file = root.resolve("locales/en.ini")
+        val updated = ferryTable(1).decodeToString().replace("Night Ferry", "Morning Ferry")
+        val changed = "게임 언어 파일이 바뀌었습니다. 원문을 확인한 뒤 다시 미리보세요."
+        file.writeText(updated)
+        tap("설치 미리보기")
+        awaitText(changed)
+        compose.onNodeWithText("백업 후 설치").assertDoesNotExist()
+        verifyFiles(root, updated.toByteArray())
+        tap("설치 미리보기")
+        val summary = "전체 12개 중 10개가 바뀌고 2개는 원문으로 남습니다."
+        awaitText(summary)
+        awaitText("미번역 1개 · 원문 변경 1개")
+        file.writeBytes(ferryTable(1))
+        tap("백업 후 설치")
+        awaitText(changed)
+        compose.onNodeWithText(summary).assertDoesNotExist()
+        compose.onNodeWithText("백업 후 설치").assertDoesNotExist()
+        assertMissingChoice()
+        tap("설치 미리보기")
+        awaitText(partialSummary)
+        verifyFiles(root)
+    }
+
+    @Test fun previewSeparatesInvalidAndStaleRowsFromIdenticalSavedText() {
+        val root = showFerry(temp.newFile("translation.ddko"))
+        val project = interrupted()
+        val rows = project.rows.toMutableMap()
+        rows["Dock.title"] = rows.getValue("Dock.title").copy(value = "Night Ferry")
+        rows["Deck.greet"] = rows.getValue("Deck.greet").copy(value = "이름 누락")
+        rows["Port.retry"] = rows.getValue("Port.retry").copy(fingerprint = KoreanProperties.digest("Old"))
+        KoreanProperties.save(projectFile(root), project.copy(rows = rows))
+        tap(menu)
+        awaitText("현재 버전에 맞는 번역 9 / 12 · 현재 1번째")
+        tap("설치 미리보기")
+        awaitText("전체 12개 중 8개가 바뀌고 4개는 원문으로 남습니다.")
+        awaitText("미번역 1개 · 원문 변경 1개 · 형식 오류 1개 · 원문과 같은 번역 1개")
+        compose.onNodeWithText("백업 후 설치").assertIsEnabled()
+        tap(reviewRetained)
+        awaitText("Deck.choice")
+        verifyFiles(root)
+    }
+
+    @Test fun ferryReferencePreviewAcrossThreePagesThenApplyAndRestore() {
+        val document = temp.newFile("translation.ddko").apply { writeBytes(ferryResource("reference.ddko")) }
+        val root = openFerry(document, 12)
+        fun verify(column: Int) {
+            assertArrayEquals(ferryTable(column), root.resolve("locales/en.ini").readBytes())
+            assertArrayEquals("Mina\n7\n".toByteArray(), root.resolve("saves/slot1").readBytes())
+            assertArrayEquals("Tab\r\n".toByteArray(), root.resolve("controls.cfg").readBytes())
+        }
+        tap("설치 미리보기")
+        awaitText("+ {name}, 늦었잖아.")
+        awaitText("실제 변경 12개 · 1쪽")
+        compose.onNodeWithText(reviewRetained).assertDoesNotExist()
+        compose.onNodeWithText("원문으로 남습니다.", substring = true).assertDoesNotExist()
+        tap("다음 변경")
+        awaitText("+ 켜진 등불: {lit}/{total}")
+        awaitText("+ 등불 켜기 (Left Mouse Button)")
+        awaitText("+ %s 키로 색을 바꾸세요.")
+        awaitText("+ 동전 %d개 획득")
+        tap("다음 변경")
+        awaitText("+ 다시 출항하기 (R)")
+        verify(1)
+        tap("백업 후 설치")
+        awaitText("패치를 적용했습니다. 게임에서 표시를 확인하세요.")
+        verify(2)
+        tap("패치 제거 · 원본 복원")
+        awaitText("원본으로 복원했습니다.")
+        verify(1)
+    }
+
+    @Test fun importedNanbeigeNoteDisappearsAfterManualCorrection() {
+        val original = "\uFEFF; Guess the number\r\n[Game]\r\ngreet = Welcome back, {name}!\r\nwin = You found the hidden number!\r\n"
+        val root = temp.newFolder("guess")
+        val table = root.resolve("locales/en.ini").apply { parentFile!!.mkdirs(); writeText(original) }
+        val raw = "다음을 발견했습니다! (Hidden number found!)"
+        val corrected = "숨겨진 숫자를 찾았습니다!"
+        val warning = "괄호 안에 영문 설명이 남았을 수 있습니다. 원문과 비교해 주세요."
+        val previewWarning = "괄호 안에 영문 설명이 있을 수 있습니다."
+        val fixture = requireNotNull(javaClass.getResourceAsStream("/korean/guess.ddko")).use { it.readBytes() }
+        val document = temp.newFile("translation.ddko").apply { writeBytes(fixture) }
+        val picker = pickerFor(document)
+        compose.setContent {
+            CompositionLocalProvider(LocalActivityResultRegistryOwner provides picker) {
+                DroidDeckTheme {
+                    Column(Modifier.verticalScroll(rememberScrollState())) {
+                        GameAiPanel("Guess the number", root, sessionRunning = false)
+                    }
+                }
+            }
+        }
+        tap("한글 패치 · 제작·가져오기·복원")
+        awaitText("현재 버전에 맞는 번역 0 / 2 · 현재 1번째")
+        tap("패치 가져오기")
+        awaitText("현재 원문과 일치하는 번역 2개를 가져왔습니다.")
+        compose.onNodeWithText(warning).assertDoesNotExist()
+        tap("영문 설명 확인 · 1개")
+        awaitText("You found the hidden number!")
+        awaitText(warning)
+        document.writeBytes(byteArrayOf())
+        tap("패치 내보내기")
+        awaitText("패치를 내보냈습니다.")
+        assertArrayEquals(fixture, document.readBytes())
+        tap("설치 미리보기")
+        awaitText("+ $raw")
+        awaitText(previewWarning)
+        compose.onNodeWithText("백업 후 설치").assertIsEnabled()
+        compose.onNode(hasSetTextAction()).performScrollTo().performTextReplacement(corrected)
+        compose.onNodeWithText(warning).assertDoesNotExist()
+        compose.onNodeWithText("백업 후 설치").assertDoesNotExist()
+        tap("번역 저장")
+        awaitText("번역을 저장했습니다.")
+        tap("이전 항목")
+        awaitText("현재 버전에 맞는 번역 2 / 2 · 현재 1번째")
+        compose.onNodeWithText("영문 설명 확인 · 1개").assertDoesNotExist()
+        tap("설치 미리보기")
+        awaitText("+ $corrected")
+        compose.onNodeWithText(previewWarning).assertDoesNotExist()
+        assertArrayEquals(original.toByteArray(), table.readBytes())
+        tap("백업 후 설치")
+        awaitText("패치를 적용했습니다. 게임에서 표시를 확인하세요.")
+        val localized = original.replace("Welcome back, {name}!", "환영합니다, {name}!").replace("You found the hidden number!", corrected)
+        assertArrayEquals(localized.toByteArray(), table.readBytes())
+        tap("패치 제거 · 원본 복원")
+        awaitText("원본으로 복원했습니다.")
+        assertArrayEquals(original.toByteArray(), table.readBytes())
+    }
+
+    @Test fun chatDraftToDocumentThenImportPreviewApplyReopenAndRestore() {
+        val original = "\uFEFF; Sample game\r\n[Menu]\r\nplay = Start game\r\nhello = Hello, {name}!\r\n"
+        val localized = original.replace("Start game", "게임 시작").replace("Hello, {name}!", "안녕하세요, {name}!")
+        val path = "locales/en.ini"
+        fun game(id: String) = temp.newFolder(id).apply {
+            resolve(path).apply { parentFile!!.mkdirs(); writeText(original) }
+        }
+        val author = game("author")
+        val player = game("player")
+        val saveBytes = byteArrayOf(0, -1, 3, 9, 13, 10)
+        val save = player.resolve("saves/en.ini").apply { parentFile!!.mkdirs(); writeBytes(saveBytes) }
+        val document = File(temp.root, "translation.ddko")
+        val picker = pickerFor(document)
+        val root = mutableStateOf(author)
+        compose.setContent {
+            CompositionLocalProvider(LocalActivityResultRegistryOwner provides picker) {
+                DroidDeckTheme {
+                    key(root.value) {
+                        Column(Modifier.verticalScroll(rememberScrollState())) {
+                            GameAiPanel("Sample game", root.value, sessionRunning = false)
+                        }
+                    }
+                }
+            }
+        }
+        compose.onNode(hasSetTextAction()).performTextReplacement("한글 패치 만들어줘")
+        tap("AI에게 보내기")
+        awaitText("현재 버전에 맞는 번역 2 / 2 · 현재 1번째")
+        tap("설치 미리보기")
+        awaitText("− Hello, {name}!")
+        awaitText("+ 안녕하세요, {name}!")
+        tap("패치 내보내기")
+        awaitText("패치를 내보냈습니다.")
+        assertTrue(document.length() > 0)
+        assertArrayEquals(original.toByteArray(), author.resolve(path).readBytes())
+        compose.onNodeWithText("닫기").assertIsEnabled().performClick()
+        compose.runOnIdle { root.value = player }
+
+        val entry = "한글 패치 · 제작·가져오기·복원"
+        tap(entry)
+        awaitText("현재 버전에 맞는 번역 0 / 2 · 현재 1번째")
+        tap("패치 가져오기")
+        awaitText("현재 원문과 일치하는 번역 2개를 가져왔습니다.")
+        compose.onNodeWithText("백업 후 설치").assertDoesNotExist()
+        tap("설치 미리보기")
+        awaitText("+ 게임 시작")
+        awaitText("+ 안녕하세요, {name}!")
+        assertArrayEquals(original.toByteArray(), player.resolve(path).readBytes())
+        assertArrayEquals(saveBytes, save.readBytes())
+        tap("백업 후 설치")
+        awaitText("패치를 적용했습니다. 게임에서 표시를 확인하세요.")
+        assertArrayEquals(localized.toByteArray(), player.resolve(path).readBytes())
+        assertArrayEquals(saveBytes, save.readBytes())
+        compose.onNodeWithText("닫기").assertIsEnabled().performClick()
+        tap(entry)
+        tap("패치 제거 · 원본 복원")
+        awaitText("원본으로 복원했습니다.")
+        assertArrayEquals(original.toByteArray(), player.resolve(path).readBytes())
+        assertArrayEquals(saveBytes, save.readBytes())
+    }
+
+    @Test fun existingKoreanCompanionOnlyFillsDraftUntilExplicitInstall() {
+        val root = temp.newFolder("reference-game")
+        val directory = root.resolve("Demo").apply { mkdir() }
+        val path = "Demo/localizedText_en.json"
+        val english = """{"items":[{"key":"open","value":"Open gate"},{"key":"leave","value":"Return home"}]}"""
+        val korean = """{"items":[{"key":"open","value":"문 열기"}]}"""
+        val en = directory.resolve("localizedText_en.json").apply { writeText(english) }
+        val ko = directory.resolve("localizedText_ko.json").apply { writeText(korean) }
+        compose.setContent {
+            DroidDeckTheme {
+                KoreanPatchDialog(root, path, { error("A reference import should not invoke AI") }, close = {})
+            }
+        }
+        awaitText("현재 버전에 맞는 번역 0 / 2 · 현재 1번째")
+        tap("기존 한국어로 빈 초안 채우기")
+        awaitText("기존 한국어에서 빈 초안 1개를 채웠습니다. 게임에는 아직 적용하지 않았습니다.")
+        assertEquals(english,en.readText())
+        assertEquals(korean,ko.readText())
+        tap("설치 미리보기")
+        awaitText("전체 2개 중 1개가 바뀌고 1개는 원문으로 남습니다.")
+        tap("백업 후 설치")
+        awaitText("패치를 적용했습니다. 게임에서 표시를 확인하세요.")
+        assertEquals(english.replace("Open gate","문 열기"),en.readText())
+        assertEquals(korean,ko.readText())
+        tap("패치 제거 · 원본 복원")
+        awaitText("원본으로 복원했습니다.")
+        assertEquals(english,en.readText())
+        assertEquals(korean,ko.readText())
+    }
+}

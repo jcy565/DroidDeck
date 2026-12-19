@@ -25,6 +25,9 @@ internal object KoreanDrafts {
         val ready: Map<String, KoreanProperties.Translation>,
         val changed: List<Int>,
         val untranslated: List<Int>,
+        val invalid: List<Int>,
+        val englishNotes: List<Int>,
+        val translationHeadings: List<Int>,
         val removed: Set<String>,
         val characters: Int,
     )
@@ -33,6 +36,9 @@ internal object KoreanDrafts {
         val ready = linkedMapOf<String, KoreanProperties.Translation>()
         val changed = mutableListOf<Int>()
         val untranslated = mutableListOf<Int>()
+        val invalid = mutableListOf<Int>()
+        val englishNotes = mutableListOf<Int>()
+        val translationHeadings = mutableListOf<Int>()
         val removed = project.rows.keys.toMutableSet()
         var characters = 0
         entries.forEachIndexed { index, entry ->
@@ -41,40 +47,182 @@ internal object KoreanDrafts {
             when {
                 row == null -> untranslated += index
                 row.fingerprint != KoreanProperties.digest(entry.source) -> changed += index
+                !runCatching { LanguageTable.validateReplacement(project.path, entry.source, row.value) }.isSuccess -> invalid += index
                 else -> {
                     ready[entry.key] = row
+                    if (hasEnglishNote(entry.source, row.value)) englishNotes += index
+                    if (hasTranslationHeading(entry.source, row.value)) translationHeadings += index
                     return@forEachIndexed
                 }
             }
             characters += entry.source.length
         }
-        return Review(ready, changed, untranslated, removed, characters)
+        return Review(ready, changed, untranslated, invalid, englishNotes, translationHeadings, removed, characters)
+    }
+
+    data class Preview(
+        val source: String,
+        val rendered: String,
+        val review: Review,
+        val changes: List<KoreanProperties.Entry>,
+        val identical: List<Int>,
+    ) {
+        val retained = review.untranslated.size + review.changed.size + review.invalid.size + identical.size
+        val firstRetained = review.untranslated.firstOrNull() ?: review.changed.firstOrNull()
+            ?: review.invalid.firstOrNull() ?: identical.firstOrNull()
+        val reasons = listOfNotNull(
+            review.untranslated.size.takeIf { it > 0 }?.let { "미번역 ${it}개" },
+            review.changed.size.takeIf { it > 0 }?.let { "원문 변경 ${it}개" },
+            review.invalid.size.takeIf { it > 0 }?.let { "형식 오류 ${it}개" },
+            identical.size.takeIf { it > 0 }?.let { "원문과 같은 번역 ${it}개" },
+        ).joinToString(" · ")
+    }
+
+    fun preview(source: String, project: KoreanProperties.Project): Preview {
+        val entries = LanguageTable.parse(project.path, source)
+        val review = review(entries, project)
+        val rendered = LanguageTable.render(source, project.copy(rows = review.ready))
+        // render verifies every parsed output value against the selected replacement.
+        val changes = mutableListOf<KoreanProperties.Entry>()
+        val identical = mutableListOf<Int>()
+        entries.forEachIndexed { index, entry ->
+            val value = review.ready[entry.key]?.value ?: return@forEachIndexed
+            if (value == entry.source) identical += index else changes += entry
+        }
+        return Preview(source, rendered, review, changes, identical)
+    }
+
+    data class ImportResult(
+        val project: KoreanProperties.Project, val added: Int,
+        val kept: Int, val stale: Int, val invalid: Int,
+    ) {
+        fun describe() = listOfNotNull(
+            "현재 원문과 일치하는 번역 ${added}개를 가져왔습니다.",
+            kept.takeIf { it > 0 }?.let { "기존 번역 ${it}개 유지" },
+            stale.takeIf { it > 0 }?.let { "원문 불일치 ${it}개 제외" },
+            invalid.takeIf { it > 0 }?.let { "형식 오류 ${it}개 제외" },
+        ).joinToString(" · ")
+    }
+
+    /** Import safe gaps only; imported data must never overwrite a local edit. */
+    fun mergeImport(
+        entries: List<KoreanProperties.Entry>,
+        project: KoreanProperties.Project,
+        incoming: KoreanProperties.Project,
+    ): ImportResult {
+        require(incoming.path == project.path)
+        val current = entries.associateBy { it.key }
+        val merged = project.rows.toMutableMap()
+        var added = 0
+        var kept = 0
+        var stale = 0
+        var invalid = 0
+        for ((key, row) in incoming.rows) {
+            val original = current[key]
+            when {
+                original == null || row.fingerprint != KoreanProperties.digest(original.source) -> stale++
+                merged[key] == row -> Unit
+                key in merged -> kept++
+                !runCatching { LanguageTable.validateReplacement(project.path, original.source, row.value) }.isSuccess -> invalid++
+                else -> { merged[key] = row; added++ }
+            }
+        }
+        return ImportResult(project.copy(rows = merged), added, kept, stale, invalid)
+    }
+
+    /** Copy only valid matching Korean values into previously unedited slots. */
+    fun fillReference(
+        source: String,
+        project: KoreanProperties.Project,
+        referencePath: String,
+        korean: String,
+    ): KoreanProperties.Project {
+        require(LanguageTable.koreanCompanion(project.path) == referencePath)
+        val ref = LanguageTable.parse(referencePath, korean).associateBy { it.key }
+        val merged = project.rows.toMutableMap()
+        for (entry in LanguageTable.parse(project.path, source)) {
+            if (entry.key in merged) continue
+            val candidate = ref[entry.key]?.source ?: continue
+            if (!reusable(project.path, entry.source, candidate)) continue
+            merged[entry.key] = KoreanProperties.Translation(KoreanProperties.digest(entry.source), candidate)
+        }
+        return project.copy(rows = merged)
+    }
+
+    // A line-only response can end at the model's Markdown heading, before the translation.
+    private val translationHeading = Regex("""\*\*\s*번역\s*라인\s*[:：]\s*\*\*""")
+
+    fun hasTranslationHeading(source: String, value: String): Boolean =
+        translationHeading.matches(value) && !translationHeading.matches(source) &&
+            !source.trim('*', ' ', ':', '：').equals("Translation line", ignoreCase = true)
+
+    private val word = Regex("[A-Za-z]+")
+
+    // Only flag added prose. Short labels, shortcuts and title-cased names are common in games.
+    fun hasEnglishNote(source: String, value: String): Boolean {
+        val text = value.trimEnd { it.isWhitespace() || it in ".!?…。！？" }
+        val open = when (text.lastOrNull()) {
+            ')' -> text.lastIndexOf('(')
+            '）' -> text.lastIndexOf('（')
+            else -> return false
+        }
+        if (open <= 0 || text.take(open).none { it in '가'..'힣' }) return false
+        val note = text.substring(open + 1, text.lastIndex).trim()
+        if (note.any { it !in 'a'..'z' && it !in 'A'..'Z' && it !in " .,!?'’-…" }) return false
+        if (source.contains("($note)", ignoreCase = true) || source.contains("（$note）", ignoreCase = true)) return false
+        val words = word.findAll(note).map { it.value }.toList()
+        return words.size >= 3 && words.count { it.length >= 3 && it.first().isLowerCase() } >= 2
     }
 
     fun pending(entries: List<KoreanProperties.Entry>, project: KoreanProperties.Project, start: Int): List<Int> {
         if (entries.isEmpty()) return emptyList()
-        return entries.indices.asSequence().map { (it + start) % entries.size }.filter { index ->
-            val item = entries[index]
-            project.rows[item.key]?.fingerprint != KoreanProperties.digest(item.source)
-        }.take(10).toList()
+        val ready = review(entries, project).ready
+        return entries.indices.asSequence().map { (it + start) % entries.size }
+            .filter { entries[it].key !in ready }.take(10).toList()
+    }
+
+    /**
+     * Reuse only format-safe, unambiguous text without existing quality warnings.
+     * This is a hint for the same language table, not a change to review or export.
+     */
+    internal class Memory(private val path: String) {
+        private val saved = mutableMapOf<String, String?>()
+
+        fun remember(source: String, value: String) {
+            if (!reusable(path, source, value)) return
+            val hash = KoreanProperties.digest(source)
+            if (!saved.containsKey(hash)) saved[hash] = value
+            else if (saved[hash] != value) saved[hash] = null
+        }
+
+        fun suggest(source: String): String? {
+            val hash = KoreanProperties.digest(source)
+            if (saved.containsKey(hash)) return saved[hash]
+            val candidate = glossary[source.lowercase()] ?: when {
+                source.matches(Regex("""Hello, \{[a-zA-Z0-9_.]+\}!""")) ->
+                    "안녕하세요, " + source.substringAfter(", ")
+                source.matches(Regex("""Press (%s|\{[a-zA-Z0-9_.]+\}) to continue\.""")) ->
+                    "계속하려면 " + source.split(' ')[1] + " 키를 누르세요."
+                else -> return null
+            }
+            return candidate.takeIf { reusable(path, source, it) }
+        }
+    }
+
+    private fun reusable(path: String, source: String, candidate: String): Boolean {
+        if (candidate.none { it in '가'..'힣' } ||
+            hasEnglishNote(source, candidate) || hasTranslationHeading(source, candidate)) return false
+        return try {
+            LanguageTable.validateReplacement(path, source, candidate)
+            true
+        } catch (_: IllegalArgumentException) { false }
     }
 
     fun suggest(source: String, project: KoreanProperties.Project): String? {
         val hash = KoreanProperties.digest(source)
-        val saved = project.rows.values.asSequence().filter { it.fingerprint == hash }
-            .map { it.value }.distinct().take(2).toList()
-        if (saved.size > 1) return null
-        val candidate = saved.singleOrNull() ?: glossary[source.lowercase()] ?: when {
-            source.matches(Regex("""Hello, \{[a-zA-Z0-9_.]+\}!""")) ->
-                "안녕하세요, " + source.substringAfter(", ")
-            source.matches(Regex("""Press (%s|\{[a-zA-Z0-9_.]+\}) to continue\.""")) ->
-                "계속하려면 " + source.split(' ')[1] + " 키를 누르세요."
-            else -> return null
-        }
-        if (candidate.none { it in '가'..'힣' }) return null
-        return try {
-            KoreanProperties.validate(source, candidate)
-            candidate
-        } catch (_: IllegalArgumentException) { null }
+        val memory = Memory(project.path)
+        project.rows.values.asSequence().filter { it.fingerprint == hash }
+            .forEach { memory.remember(source, it.value) }
+        return memory.suggest(source)
     }
 }

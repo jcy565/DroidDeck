@@ -1,0 +1,9 @@
+case	source	value	commentary
+prior-model	You found the hidden number!	다음을 발견했습니다! (Hidden number found!)	true
+short-gloss	Sail again	다시 출항하기 (Sail again!)	true
+full-gloss	The ferry ran aground!	배가 좌초됐습니다! (The ferry ran aground!)	true
+place	Glass Harbor	유리항 (Glass Harbor)	false
+key	Light a lamp	등불 켜기 (Left Mouse Button)	false
+lowercase-key	Light a lamp	등불 켜기 (left mouse button)	false
+album	Open the album	앨범 열기 (Songs from the Sea)	false
+preserved	Activate (press the red switch)	작동 (press the red switch)	false

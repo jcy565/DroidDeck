@@ -61,12 +61,9 @@ internal enum class StudioTool(val label:String, val extensions:Set<String>, val
         }
         return out.sorted()
     }
-    fun choose(paths:List<String>, infer:(String)->String):String {
-        val shown=paths.take(8)
-        val inventory=shown.mapIndexed { index,path -> "${index+1} · $path" }.joinToString("\n")
-        val call=GameAgent.parse(infer(inventory),shown.size)
-        require(action.isNotBlank() && call.tool==action) { "파일을 직접 선택해 주세요." }
-        return shown[call.id-1]
+    fun choose(paths:List<String>, infer:(String)->String):String? {
+        require(action.isNotBlank())
+        return ResourceSelection.choose(paths,infer)
     }
 }
 

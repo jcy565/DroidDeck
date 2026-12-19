@@ -110,4 +110,192 @@ class KoreanBuildTest {
             assertEquals(listOf(path),GameCommandRouter.route("한글 패치",listOf(path,"data/items.json")).candidates)
         }
     }
+
+    @Test fun draftHandlesQuotedJsonDialogue() = fixture { root,work ->
+        val path = "locales/en.json"
+        val source = """{"dialogue":{"line":"Say \"ready\", {name}."}}"""
+        val file = File(root,path).apply { parentFile!!.mkdirs();writeText(source) }
+        val selected = KoreanBuild.scan(root,"한패 만들어줘") {}.tables.single()
+        assertEquals(path,selected.path)
+        val draft = KoreanBuild.draft(root,work,selected.path,{},{}) {
+            assertEquals("""Say "ready", {name}.""",it)
+            """{name}, "준비됐어"라고 말해."""
+        }
+        assertEquals(1,draft.ready)
+        assertEquals(source,file.readText())
+        val project = KoreanBuild.projectFile(work,root,path).inputStream().use { KoreanProperties.decode(it,path) }
+        assertEquals("""{"dialogue":{"line":"{name}, \"준비됐어\"라고 말해."}}""",LanguageTable.render(source,project))
+    }
+
+    @Test fun anExplicitFileNameDoesNotMatchASuffixOrAnAbsentDirectory() = fixture { root,_ ->
+        for (path in listOf("en.json","main/locales/en.json","main/locales/old-en.json","other/locales/en.json")) {
+            File(root,path).apply { parentFile!!.mkdirs();writeText("""{"key":"Play"}""") }
+        }
+        fun paths(question: String) = KoreanBuild.scan(root,question) {}.tables.map { it.path }.toSet()
+        assertEquals(setOf("main/locales/old-en.json"),paths("old-en.json 한패 만들어줘."))
+        assertEquals(setOf("main/locales/en.json"),paths("./main/locales/en.json. 한패 만들어줘"))
+        assertEquals(setOf("en.json","main/locales/en.json","other/locales/en.json"),paths("en.json만 한패 만들어줘"))
+        assertTrue(paths("missing/locales/en.json 한패 만들어줘").isEmpty())
+        assertTrue(paths("en.jsonl 한패 만들어줘").isEmpty())
+    }
+
+    @Test fun ambiguousExplicitFileWaitsForASelectionEvenWhenOneCopyCannotBeParsed() = fixture { root, _ ->
+        val primary = File(root, "first/locales/en.json").apply {
+            parentFile!!.mkdirs()
+            writeText("""{"key":"Start game"}""")
+        }
+        val second = File(root, "second/locales/en.json").apply {
+            parentFile!!.mkdirs()
+            writeText("""{"key":"Exit game"}""")
+        }
+        fun scan() = KoreanBuild.scan(root, "en.json 한패 만들어줘") {}
+        var both = scan()
+        assertTrue(both.requiresSelection)
+        assertEquals(2, both.tables.size)
+        assertNull(KoreanBuild.select(both) { error("The model must not choose an ambiguous explicit path") })
+        second.writeText("""{"key":false}""")
+        both = scan()
+        assertTrue(both.requiresSelection)
+        assertEquals(listOf("first/locales/en.json"), both.tables.map { it.path })
+        assertFalse(KoreanBuild.scan(root, "first/locales/en.json 한패 만들어줘") {}.requiresSelection)
+        assertFalse(KoreanBuild.scan(root, "한패 만들어줘") {}.requiresSelection)
+        assertEquals("""{"key":"Start game"}""", primary.readText())
+    }
+
+    @Test fun scansAndDraftsStringArraysWithoutChangingTheGame() = fixture { root,work ->
+        val path = "locales/en.json"
+        val source = """{"dialogue":["","Collect {n}","Next"]}"""
+        val file = File(root,path).apply { parentFile!!.mkdirs();writeText(source) }
+        assertEquals(listOf(KoreanBuild.Table(path,2)),KoreanBuild.scan(root,"한패 만들어줘") {}.tables)
+        val result = KoreanBuild.draft(root,work,path,{},{}) {
+            when (it) {
+                "Collect {n}" -> "{n} 수집"
+                "Next" -> "다음"
+                else -> error("Unexpected translation input")
+            }
+        }
+        assertEquals(2,result.ready)
+        assertEquals(source,file.readText())
+        val project = KoreanBuild.projectFile(work,root,path).inputStream().use { KoreanProperties.decode(it,path) }
+        assertEquals("""{"dialogue":["","{n} 수집","다음"]}""",LanguageTable.render(source,project))
+    }
+
+    @Test fun iniLocalizationExportImportApplyAndRestoreKeepsOtherData() = fixture { root,work ->
+        val path = "locales/en.ini"
+        val original = "\uFEFF; language only\r\n[Menu]\r\n launch = Start {name}  \r\n blank =  \r\n revision=22\r\n[Dialog]\r\n hint=Find {name}\r\n"
+        val file = File(root,path).apply { parentFile!!.mkdirs(); writeText(original) }
+        val config = File(root,"settings.ini").apply { writeText("[Graphics]\nrenderer=Vulkan") }
+        val save = File(root,"save.dat").apply { writeText("existing save") }
+        val scan = KoreanBuild.scan(root,"locales/en.ini 한패 만들어줘") {}
+        assertEquals(listOf(KoreanBuild.Table(path,2)),scan.tables)
+        assertTrue(KoreanBuild.scan(root,"missing/en.ini 한패 만들어줘") {}.tables.isEmpty())
+        assertFalse(LanguageTable.candidate(config.name))
+        val result = KoreanBuild.draft(root,work,path,{},{}) {
+            when (it) {
+                "Start {name}" -> "{name} 시작"
+                "Find {name}" -> "{name} 찾기"
+                else -> error("Only language rows may reach translation: $it")
+            }
+        }
+        assertEquals(2,result.ready)
+        assertEquals(original,file.readText())
+        val project = KoreanBuild.projectFile(work,root,path).inputStream().use { KoreanProperties.decode(it,path) }
+        assertEquals(setOf("Menu.launch","Dialog.hint"),project.rows.keys)
+        val sharedPatch = KoreanProperties.encode(project)
+        val reopened = KoreanProperties.decode(sharedPatch.inputStream(),path)
+        val localized = LanguageTable.render(original,reopened)
+        assertEquals(original.replace("Start {name}","{name} 시작").replace("Find {name}","{name} 찾기"),localized)
+        val backup = GamePatchStore.apply(root,path,original.toByteArray(),localized.toByteArray(),work)
+        assertArrayEquals(localized.toByteArray(),file.readBytes())
+        GamePatchStore.restore(root,backup,path)
+        assertArrayEquals(original.toByteArray(),file.readBytes())
+        assertEquals("[Graphics]\nrenderer=Vulkan",config.readText())
+        assertEquals("existing save",save.readText())
+    }
+
+    @Test fun appliedKoreanTableIsRecoverableOnlyForMatchingGameAndContent() = fixture { root, work ->
+        val path = "locales/en.ini"
+        val original = "[Menu]\nplay=Start game".toByteArray()
+        val translated = "[Menu]\nplay=게임 시작".toByteArray()
+        val file = File(root, path).apply { parentFile!!.mkdirs(); writeBytes(original) }
+        val backup = GamePatchStore.apply(root, path, original, translated, work)
+        fun scan(dir: File) = KoreanBuild.scan(dir, "", work) {}
+        val applied = scan(root)
+        assertEquals(listOf(KoreanBuild.Table(path, 1, applied = true)), applied.tables)
+        assertTrue(applied.existing.isEmpty())
+        assertNull(KoreanBuild.select(applied) { error("Do not translate an installed patch") })
+        val other = work.resolve("other")
+        other.resolve(path).apply { parentFile!!.mkdirs(); writeBytes(translated) }
+        assertEquals(listOf(path), scan(other).existing)
+        file.appendText("\n; game update")
+        assertEquals(listOf(path), scan(root).existing)
+        assertTrue(runCatching { GamePatchStore.restore(root, backup, path) }.isFailure)
+        assertTrue(file.readText().endsWith("; game update"))
+        file.writeBytes(translated)
+        GamePatchStore.restore(root, backup, path)
+        assertEquals(listOf(KoreanBuild.Table(path, 1)), scan(root).tables)
+    }
+
+    @Test fun iniRefusesAmbiguousKeysOrDialect() {
+        val path = "locales/en.ini"
+        for (text in listOf("[Menu]\nplay=Play\nPLAY=Go", "[Menu]\na=Play\n[menu]\na=Go",
+            "menu.play=Play\n[menu]\nplay=Go", "[Menu]\nplay=Play ; inline comment",
+            "[Menu]\nplay=\"Play\"", "[Menu]\nplay=Play\\\nMore")) {
+            assertTrue(text,runCatching { LanguageTable.parse(path,text) }.isFailure)
+        }
+        assertTrue(runCatching { LanguageTable.parse("settings.ini","play=Play") }.isFailure)
+    }
+
+    @Test fun badIniDraftDoesNotBlockGoodLinesOrGetInstalled() = fixture { root,work ->
+        val path = "locales/en.ini"
+        val original = "[Menu]\na=Open door\nb=Find {n}\nc=Visit town\n"
+        File(root,path).apply { parentFile!!.mkdirs(); writeText(original) }
+        val projectFile = KoreanBuild.projectFile(work,root,path)
+        val legacy = KoreanProperties.Project(path,mapOf(
+            "Menu.a" to KoreanProperties.Translation(KoreanProperties.digest("Open door"),"문 열기 ; 메모")
+        ))
+        KoreanProperties.save(projectFile,legacy)
+        val entries = LanguageTable.parse(path,original)
+        assertEquals(listOf(0),KoreanDrafts.review(entries,legacy).invalid)
+        assertTrue(KoreanDrafts.review(entries,legacy).ready.isEmpty())
+        val result = KoreanBuild.draft(root,work,path,{},{}) {
+            when(it) {
+                "Open door" -> "문 열기"
+                "Find {n}" -> "{n} 찾기 #메모"
+                "Visit town" -> "마을 방문"
+                else -> error("Unexpected text")
+            }
+        }
+        assertEquals(2,result.ready)
+        assertEquals(1,result.failed)
+        val project = projectFile.inputStream().use { KoreanProperties.decode(it,path) }
+        assertEquals("[Menu]\na=문 열기\nb=Find {n}\nc=마을 방문\n",LanguageTable.render(original,project))
+    }
+
+    @Test fun warnedDraftIsNotCopiedAndNewCorrectionCanBeReused() = fixture { root, work ->
+        val path = "locales/en.ini"
+        val source = "Destination: Glass Harbor"
+        val original = "\uFEFF[Dock]\r\nfirst=$source\r\nsecond=$source\r\nthird=$source\r\n"
+        val file = File(root, path).apply { parentFile!!.mkdirs(); writeText(original) }
+        val save = File(root, "saves/slot.dat").apply { parentFile!!.mkdirs(); writeBytes(byteArrayOf(0, 7, -1)) }
+        val projectFile = KoreanBuild.projectFile(work, root, path)
+        KoreanProperties.save(projectFile, KoreanProperties.Project(path, mapOf(
+            "Dock.first" to KoreanProperties.Translation(KoreanProperties.digest(source), "**번역 라인:**"),
+        )))
+        var calls = 0
+        val result = KoreanBuild.draft(root, work, path, {}, {}) {
+            assertEquals(source, it)
+            calls++
+            "목적지: 유리항"
+        }
+        assertEquals(1, calls)
+        assertEquals(3, result.ready)
+        assertEquals(1, result.reused)
+        val project = projectFile.inputStream().use { KoreanProperties.decode(it, path) }
+        assertEquals("**번역 라인:**", project.rows.getValue("Dock.first").value)
+        assertEquals("목적지: 유리항", project.rows.getValue("Dock.second").value)
+        assertEquals("목적지: 유리항", project.rows.getValue("Dock.third").value)
+        assertEquals(original, file.readText())
+        assertArrayEquals(byteArrayOf(0, 7, -1), save.readBytes())
+    }
 }

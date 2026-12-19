@@ -13,7 +13,6 @@ internal object HighQualityAiModel {
     private fun directory(context: Context) = File(context.noBackupFilesDir, "offline-ai")
     private fun target(context: Context, model: AiModelCatalog.Model) = File(directory(context), "${model.sha}.gguf")
     private const val TEST_PREFS = "ai_model_tests_worker_rss_v4"
-    private val modelName = Regex("[0-9a-f]{64}\\.gguf")
     private val verified = mutableMapOf<String, Pair<Long, Long>>()
 
     fun installed(context: Context, model: AiModelCatalog.Model = AiModelCatalog.selected(context)): Boolean =
@@ -28,25 +27,8 @@ internal object HighQualityAiModel {
     }
     fun measuredPeak(context: Context, model: AiModelCatalog.Model): Long =
         context.getSharedPreferences(TEST_PREFS, Context.MODE_PRIVATE).getLong(model.sha, 0L)
-    // Only app-managed content-addressed GGUF files are eligible for removal.
-    // Caller must serialize this with inference and model activation.
-    @Synchronized
-    fun pruneInactive(context: Context, keep: AiModelCatalog.Model): Boolean {
-        check(AiModelCatalog.selected(context) == keep && tested(context, keep))
-        val dir = directory(context).canonicalFile
-        var success = true
-        for (file in dir.listFiles().orEmpty()) {
-            AiGameGate.check()
-            if (file.name == "${keep.sha}.gguf" || !modelName.matches(file.name) ||
-                !file.isFile || file.canonicalFile.parentFile != dir) continue
-            if (file.delete()) {
-                val sha = file.name.removeSuffix(".gguf")
-                verified.remove(sha)
-                context.getSharedPreferences(TEST_PREFS, Context.MODE_PRIVATE).edit().remove(sha).apply()
-            } else success = false
-        }
-        return success
-    }
+    internal fun readyFile(context: Context, model: AiModelCatalog.Model): File? =
+        if (tested(context, model)) verifiedFile(context, model) else null
 
     private fun hex(digest: ByteArray) = digest.joinToString("") { "%02x".format(it.toInt() and 255) }
 
@@ -85,6 +67,16 @@ internal object HighQualityAiModel {
         val validator = File(dir, "${model.sha}.etag")
         val etag = validator.takeIf { it.isFile && it.length() in 3L..256L }?.readText()
             ?.takeIf { it.matches(Regex("""["][a-zA-Z0-9_.:-]+["]""")) }
+        // The download may have completed just before pause, process death or game start.
+        // Reuse completed bytes only after the same trusted SHA-256 check, before any HTTP.
+        if (recoverCompleteModelPart(part, model.size, model.sha, checkActive = { AiGameGate.check() })) {
+            AiGameGate.check()
+            check(part.renameTo(target(context, model))) { "모델 저장 실패" }
+            validator.delete()
+            val installed = target(context, model)
+            verified[model.sha] = installed.length() to installed.lastModified()
+            return@work
+        }
         val offset = if (etag != null && part.length() in 1L until model.size) part.length() else 0L
         check(dir.usableSpace - 128L * 1024 * 1024 >= model.size - offset) { "모델 저장 공간 부족" }
         check(!SessionState.running)
