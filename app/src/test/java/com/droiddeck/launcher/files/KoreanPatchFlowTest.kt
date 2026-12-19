@@ -43,6 +43,9 @@ class KoreanPatchFlowTest {
 
     private fun tap(text: String) {
         awaitText(text)
+        compose.waitUntil(10_000) {
+            compose.onAllNodes(hasText(text) and isEnabled()).fetchSemanticsNodes().size == 1
+        }
         compose.onNodeWithText(text).performScrollTo()
         compose.onNodeWithText(text).assertIsDisplayed().assertIsEnabled().performClick()
     }
@@ -58,6 +61,11 @@ class KoreanPatchFlowTest {
         awaitText("AI 초안 만들기 · 최대 10개")
         compose.onNodeWithText("Continue with ChatGPT").assertDoesNotExist()
         compose.onNodeWithText("무료 OpenRouter 도움 허용").assertDoesNotExist()
+        compose.onNodeWithText("menu").assertDoesNotExist()
+        tap("파일 세부 정보")
+        awaitText("menu")
+        tap("파일 세부 정보 접기")
+        compose.onNodeWithText("menu").assertDoesNotExist()
         tap("외부 AI 설정")
         awaitText("무료 OpenRouter 도움 허용")
         tap("외부 AI 설정 접기")
@@ -126,7 +134,6 @@ class KoreanPatchFlowTest {
 
     private fun assertMissingChoice() {
         awaitText("현재 버전에 맞는 번역 11 / 12 · 현재 7번째")
-        awaitText("Deck.choice")
         awaitText(choice)
         awaitText(recovery)
         compose.onNodeWithText("다음 번역 대상").assertDoesNotExist()
@@ -427,7 +434,7 @@ class KoreanPatchFlowTest {
         awaitText("미번역 1개 · 원문 변경 1개 · 형식 오류 1개 · 원문과 같은 번역 1개")
         compose.onNodeWithText("백업 후 설치").assertIsEnabled()
         tap(reviewRetained)
-        awaitText("Deck.choice")
+        awaitText(choice)
         verifyFiles(root)
     }
 
