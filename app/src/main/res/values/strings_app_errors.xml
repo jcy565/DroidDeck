@@ -1,8 +1,11 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
-    <string name="setup_app_error_log">Recent app error</string>
-    <string name="setup_app_error_empty">No recent app crash was recorded.</string>
-    <string name="setup_app_error_hint">App errors outside game sessions, including the AI tab. Stored on this device only.</string>
+    <string name="setup_app_error_log">App log</string>
+    <string name="setup_app_error_empty">No app activity has been recorded yet.</string>
+    <string name="setup_app_error_hint">Recent activity and errors. Stored on this device only.</string>
     <string name="setup_app_error_open">View</string>
-    <string name="setup_app_error_copy">Copy summary</string>
+    <string name="setup_app_error_copy">Copy log</string>
+    <string name="setup_app_error_legacy">An older app crash was recorded. It may be from a previous version.</string>
+    <string name="setup_app_error_show_technical">Show crash details</string>
+    <string name="setup_app_error_hide_technical">Hide crash details</string>
 </resources>

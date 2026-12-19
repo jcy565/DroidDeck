@@ -16,6 +16,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.dp
 import com.droiddeck.launcher.update.DeviceKey
+import com.droiddeck.launcher.session.AppEventLog
 import com.droiddeck.launcher.update.PreviewSource
 import com.droiddeck.launcher.update.UpdateWatch
 import kotlinx.coroutines.Dispatchers
@@ -68,12 +69,14 @@ internal fun DeviceUpdatePanel(u: UpdatesState, actions: UpdatesActions, running
                 candidate = withContext(Dispatchers.IO) { PreviewSource.latest() }
                 message = if (candidate == null) "더 높은 버전의 Preview가 없습니다." else ""
             } catch (limited: PreviewSource.RateLimited) {
+                AppEventLog.record(context, AppEventLog.Work.UPDATE, AppEventLog.Step.LOOKUP, AppEventLog.Result.WAIT, AppEventLog.Hint.LIMIT)
                 val minutes = (limited.waitSeconds + 59L) / 60L
                 message = "GitHub 조회 한도에 도달했어요. 약 ${minutes}분 뒤 다시 확인하세요. 개인키는 다시 등록하지 않아도 돼요."
             } catch (cancelled: kotlinx.coroutines.CancellationException) {
                 throw cancelled
-            } catch (_: Exception) {
-                message = "Preview 확인 실패 · 빌드 진행 상태와 GitHub 연결을 확인하세요."
+            } catch (failure: Exception) {
+                AppEventLog.record(context, AppEventLog.Work.UPDATE, AppEventLog.Step.LOOKUP, AppEventLog.Result.FAILED, AppEventLog.hint(failure))
+                message = "Preview 확인 실패 · 설정의 앱 로그에서 확인할 수 있어요."
             } finally { busy = false }
         }
     }
