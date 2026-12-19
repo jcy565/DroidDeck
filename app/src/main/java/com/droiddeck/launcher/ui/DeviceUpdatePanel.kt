@@ -50,9 +50,29 @@ private fun passwordDialog(context: Context, accept: (CharArray) -> Unit): Alert
 }
 
 @Composable
+internal fun PreviewOverview(version: Int, registered: Boolean, enabled: Boolean, checking: Boolean,
+                             refresh: () -> Unit, login: @Composable () -> Unit) {
+    Surface(shape = MaterialTheme.shapes.large, color = MaterialTheme.colorScheme.surface,
+        contentColor = MaterialTheme.colorScheme.onSurface,
+        border = androidx.compose.foundation.BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant)) {
+        Column(Modifier.fillMaxWidth().padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+            Text("설치된 Preview · $version", style = MaterialTheme.typography.titleMedium)
+            if (registered) {
+                Text("개인키 등록됨 · Android Keystore", style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant)
+                PrimaryButton(text = if (checking) "Preview 확인 중" else "Preview 확인",
+                    enabled = enabled && !checking, onClick = refresh)
+                login()
+            }
+        }
+    }
+}
+
+@Composable
 internal fun DeviceUpdatePanel(u: UpdatesState, actions: UpdatesActions, running: Boolean) {
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
+    var manageKey by remember { mutableStateOf(false) }
     var registered by remember { mutableStateOf(false) }
     var busy by remember { mutableStateOf(false) }
     var checking by remember { mutableStateOf(false) }
@@ -115,18 +135,15 @@ internal fun DeviceUpdatePanel(u: UpdatesState, actions: UpdatesActions, running
         if (uri != null && offer != null) actions.onLocalPreview(offer.artifact,uri)
     }
     val enabled = !running && !busy && u.stage == null
+    CompositionLocalProvider(LocalContentColor provides MaterialTheme.colorScheme.onSurface) {
     Column(Modifier.fillMaxWidth().padding(vertical=12.dp),verticalArrangement=Arrangement.spacedBy(6.dp)) {
-        Text("이 기기에서 업데이트 서명",style=MaterialTheme.typography.titleMedium)
+        PreviewOverview(com.droiddeck.launcher.BuildConfig.VERSION_CODE, registered, enabled, checking, ::refresh) {
+            if (GitHubPreviewLogin.available) GitHubPreviewLoginPanel(enabled, connectionStatusVersion)
+        }
         if (!registered) {
             Text("Termux 홈에서 DroidDeck-AI-release.p12를 한 번 선택하세요. 등록하면 이 앱에서 기기 인증 후 키를 사용할 수 있습니다. Preview 알림은 자동 확인 설정을 따릅니다.")
             Button(enabled=enabled,onClick={ keyPicker.launch(arrayOf("*/*")) }) { Text("기존 개인키 등록") }
         } else {
-            Text("개인키 등록됨 · Android Keystore",color=MaterialTheme.colorScheme.primary)
-            if (GitHubPreviewLogin.available) GitHubPreviewLoginPanel(enabled, connectionStatusVersion)
-
-            Button(enabled=enabled,onClick={ refresh() }) {
-                Text(if (checking) "Preview 확인 중" else "Preview 확인")
-            }
             candidate?.let { offer ->
                 Text("Preview ${offer.code} · ${offer.size / 1048576} MiB · ${offer.sha.take(10)}")
                 Text("네 검사 통과 · 공개 ZIP은 nightly.link를 통해 받습니다. GitHub의 SHA-256과 대조한 후 기기 인증을 요청합니다.")
@@ -137,7 +154,10 @@ internal fun DeviceUpdatePanel(u: UpdatesState, actions: UpdatesActions, running
                     Text("직접 받은 ZIP 선택 · 빌드 ${offer.run}")
                 }
             }
-            TextButton(enabled=enabled,onClick={
+            TextButton(enabled = enabled, onClick = { manageKey = !manageKey }) {
+                Text(if (manageKey) "서명 설정 접기" else "서명 설정")
+            }
+            if (manageKey) TextButton(enabled=enabled,onClick={
                 dialog = AlertDialog.Builder(context).setTitle("기기 등록을 해제할까요?")
                     .setMessage("앱의 키만 삭제합니다. 다시 등록하려면 Termux 원본과 암호가 필요합니다.")
                     .setNegativeButton("취소",null).setPositiveButton("등록 해제") { _, _ ->
@@ -146,6 +166,7 @@ internal fun DeviceUpdatePanel(u: UpdatesState, actions: UpdatesActions, running
                             try {
                                 withContext(Dispatchers.IO) { DeviceKey.forget() }
                                 registered = false
+                                manageKey = false
                                 candidate = null
                                 message = "기기 등록을 해제했습니다."
                             } catch (_: Exception) { message = "등록 해제 실패" }
@@ -158,4 +179,5 @@ internal fun DeviceUpdatePanel(u: UpdatesState, actions: UpdatesActions, running
         if (message.isNotBlank()) Text(message, color = MaterialTheme.colorScheme.onSurfaceVariant)
         u.stage?.let { Text(it + if (u.percent >= 0) " ${u.percent}%" else "") }
     }
+}
 }
