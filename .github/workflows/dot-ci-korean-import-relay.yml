@@ -2,7 +2,7 @@ name: DroidDeck CI completion receipt
 
 on:
   push:
-    branches: [dot-ddko-safe-import-check]
+    branches: [dot-ddko-safe-import-main-check]
     paths:
       - '.github/workflows/dot-ci-korean-import-relay.yml'
       - '.github/workflows/dot-korean-ini-scope.yml'
@@ -28,7 +28,7 @@ jobs:
       REPO: jcy565/DroidDeck
       PR_NUMBER: '4'
       ANCHOR_BASE: dot-apk-check-7170a8e
-      CI_BRANCH: dot-ddko-safe-import-check
+      CI_BRANCH: dot-ddko-safe-import-main-check
       CI_SHA: ${{ github.sha }}
     steps:
       - name: Post an authenticated receipt after both Android jobs finish

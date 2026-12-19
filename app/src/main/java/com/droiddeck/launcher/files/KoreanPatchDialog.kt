@@ -63,7 +63,8 @@ internal fun KoreanPatchDialog(root: File, path: String, localKorean: (String) -
     fun act(block: suspend () -> Unit) {
         if (busy) return
         busy = true
-        scope.launch {
+        // Return to Android's main thread after file I/O before changing dialog state.
+        scope.launch(Dispatchers.Main.immediate) {
             try { block() }
             catch (e: CancellationException) { throw e }
             catch (e: Exception) { message = e.localizedMessage ?: "작업에 실패했습니다." }
@@ -100,16 +101,18 @@ internal fun KoreanPatchDialog(root: File, path: String, localKorean: (String) -
         }
     }
     LaunchedEffect(root, path) {
-        try {
-            project = withContext(Dispatchers.IO) {
-                if (projectFile.exists()) projectFile.inputStream().use { KoreanProperties.decode(it, path) } else project
-            }
-            key = withContext(Dispatchers.IO) { runCatching { store.load() }.getOrDefault("") }
-            account = withContext(Dispatchers.IO) { runCatching { plan.account() }.getOrDefault(ChatGptPlanAi.Account("", false, false)) }
-            refresh()
-        } catch (e: CancellationException) { throw e }
-        catch (e: Exception) { message = e.localizedMessage ?: "프로젝트를 열 수 없습니다." }
-        finally { busy = false }
+        withContext(Dispatchers.Main.immediate) {
+            try {
+                project = withContext(Dispatchers.IO) {
+                    if (projectFile.exists()) projectFile.inputStream().use { KoreanProperties.decode(it, path) } else project
+                }
+                key = withContext(Dispatchers.IO) { runCatching { store.load() }.getOrDefault("") }
+                account = withContext(Dispatchers.IO) { runCatching { plan.account() }.getOrDefault(ChatGptPlanAi.Account("", false, false)) }
+                refresh()
+            } catch (e: CancellationException) { throw e }
+            catch (e: Exception) { message = e.localizedMessage ?: "프로젝트를 열 수 없습니다." }
+            finally { busy = false }
+        }
     }
     suspend fun translate(e: KoreanProperties.Entry, approvedPlan: Boolean, approvedFree: Boolean, freeKey: String): KoreanAiTranslator.Draft =
         withContext(Dispatchers.IO) {
