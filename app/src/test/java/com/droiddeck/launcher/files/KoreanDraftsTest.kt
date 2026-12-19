@@ -6,6 +6,28 @@ import org.junit.Test
 class KoreanDraftsTest {
     private val empty = KoreanProperties.Project("strings.properties", emptyMap())
 
+    @Test fun importFillsSafeGapsWithoutReplacingLocalOrOutdatedEdits() {
+        fun row(source: String, value: String) = KoreanProperties.Translation(KoreanProperties.digest(source), value)
+        val original = "kept=Keep\nstale=New\nsame=Same\nnew=Open\nbad=Find {name}\nold=Moved"
+        val saved = empty.copy(rows = mapOf(
+            "kept" to row("Keep", "내 번역"), "stale" to row("Old", "이전 교정"),
+            "same" to row("Same", "같음"),
+        ))
+        val incoming = empty.copy(rows = mapOf(
+            "kept" to row("Keep", "공유 번역"), "stale" to row("New", "새 번역"),
+            "same" to row("Same", "같음"), "new" to row("Open", "열기"),
+            "bad" to row("Find {name}", "찾기"), "old" to row("Before", "이전 원문"),
+            "missing" to row("Missing", "없는 키"),
+        ))
+        val result = KoreanDrafts.mergeImport(KoreanProperties.parse(original), saved, incoming)
+        assertEquals(1, result.added)
+        assertEquals(2, result.kept)
+        assertEquals(2, result.stale)
+        assertEquals(1, result.invalid)
+        assertEquals(saved.rows + ("new" to row("Open", "열기")), result.project.rows)
+        assertEquals(null, KoreanDrafts.review(KoreanProperties.parse(original), result.project).ready["stale"])
+    }
+
     @Test fun addedEnglishProseIsAdvisoryAndSurvivesExport() {
         val source = "You found the hidden number!"
         val raw = "다음을 발견했습니다! (Hidden number found!)"

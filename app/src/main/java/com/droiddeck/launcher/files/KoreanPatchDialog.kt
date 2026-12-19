@@ -138,18 +138,13 @@ internal fun KoreanPatchDialog(root: File, path: String, localKorean: (String) -
             val incoming = withContext(Dispatchers.IO) {
                 requireNotNull(ctx.contentResolver.openInputStream(uri)).use { KoreanProperties.decode(it, path) }
             }
-            val merged = project.rows.toMutableMap()
-            for (e in entries) {
-                val row = incoming.rows[e.key] ?: continue
-                if (row.fingerprint != KoreanProperties.digest(e.source)) continue
-                LanguageTable.validateReplacement(path, e.source, row.value)
-                require(merged[e.key]?.let { it.fingerprint == row.fingerprint && it != row } != true) { "저장된 번역과 충돌합니다: ${e.key}" }
-                merged[e.key] = row
+            checkPreviewSource(source)
+            val result = KoreanDrafts.mergeImport(entries, project, incoming)
+            if (result.added > 0) {
+                persist(result.project)
+                if (entries.isNotEmpty()) resumeReview(index)
             }
-            val changed = merged.count { (k,v) -> project.rows[k] != v }
-            persist(project.copy(rows = merged))
-            resumeReview(index)
-            message = "현재 원문과 일치하는 번역 ${changed}개를 가져왔습니다."
+            message = result.describe()
         }
     }
     val scroll = rememberScrollState()

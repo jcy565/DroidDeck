@@ -92,6 +92,44 @@ internal object KoreanDrafts {
         return Preview(source, rendered, review, changes, identical)
     }
 
+    data class ImportResult(
+        val project: KoreanProperties.Project, val added: Int,
+        val kept: Int, val stale: Int, val invalid: Int,
+    ) {
+        fun describe() = listOfNotNull(
+            "현재 원문과 일치하는 번역 ${added}개를 가져왔습니다.",
+            kept.takeIf { it > 0 }?.let { "기존 번역 ${it}개 유지" },
+            stale.takeIf { it > 0 }?.let { "원문 불일치 ${it}개 제외" },
+            invalid.takeIf { it > 0 }?.let { "형식 오류 ${it}개 제외" },
+        ).joinToString(" · ")
+    }
+
+    /** Import safe gaps only; imported data must never overwrite a local edit. */
+    fun mergeImport(
+        entries: List<KoreanProperties.Entry>,
+        project: KoreanProperties.Project,
+        incoming: KoreanProperties.Project,
+    ): ImportResult {
+        require(incoming.path == project.path)
+        val current = entries.associateBy { it.key }
+        val merged = project.rows.toMutableMap()
+        var added = 0
+        var kept = 0
+        var stale = 0
+        var invalid = 0
+        for ((key, row) in incoming.rows) {
+            val original = current[key]
+            when {
+                original == null || row.fingerprint != KoreanProperties.digest(original.source) -> stale++
+                merged[key] == row -> Unit
+                key in merged -> kept++
+                !runCatching { LanguageTable.validateReplacement(project.path, original.source, row.value) }.isSuccess -> invalid++
+                else -> { merged[key] = row; added++ }
+            }
+        }
+        return ImportResult(project.copy(rows = merged), added, kept, stale, invalid)
+    }
+
     /** Copy only valid matching Korean values into previously unedited slots. */
     fun fillReference(
         source: String,

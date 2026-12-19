@@ -1,0 +1,20 @@
+name: Dot Korean patch scope check
+on:
+  push:
+    branches: [dot-ddko-safe-import-check]
+permissions:
+  contents: read
+jobs:
+  scope:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 8
+          persist-credentials: false
+      - name: Check whitespace and preserve the canonical workflow source
+        run: |
+          set -euo pipefail
+          git fetch --no-tags --depth=1 origin 00249dac1764c2e383981a1f239a6e13c84d010c
+          git diff --check 00249dac1764c2e383981a1f239a6e13c84d010c HEAD
+          git diff --exit-code 00249dac1764c2e383981a1f239a6e13c84d010c HEAD -- .github/workflows/build.yml .github/workflows/unit-tests.yml

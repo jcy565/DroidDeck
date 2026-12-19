@@ -130,6 +130,39 @@ class KoreanPatchFlowTest {
         org.robolectric.RuntimeEnvironment.getApplication().filesDir, root, "locales/en.ini"
     )
 
+    @Test fun importingSharedPatchFillsTheGapButKeepsMyCorrection() {
+        val root = temp.newFolder("korean-import")
+        val path = "locales/en.properties"
+        val source = "a=Open door\nb=Next {name}\nc=Find {item}\n"
+        val target = root.resolve(path).apply { parentFile!!.mkdirs(); writeText(source) }
+        val save = root.resolve("slot.sav").apply { writeText("keep progress") }
+        fun row(key: String, value: String) = KoreanProperties.Translation(KoreanProperties.digest(key), value)
+        val saved = KoreanProperties.Project(path, mapOf("a" to row("Open door", "문을 연다")))
+        val file = KoreanBuild.projectFile(org.robolectric.RuntimeEnvironment.getApplication().filesDir, root, path)
+        KoreanProperties.save(file, saved)
+        val document = temp.newFile("share.ddko").apply {
+            writeBytes(KoreanProperties.encode(KoreanProperties.Project(path, mapOf(
+                "a" to row("Open door", "문 열기"),
+                "b" to row("Next {name}", "다음 {name}"),
+                "c" to row("Find {item}", "찾기"),
+            ))))
+        }
+        val picker = pickerFor(document)
+        compose.setContent {
+            CompositionLocalProvider(LocalActivityResultRegistryOwner provides picker) {
+                DroidDeckTheme {
+                    KoreanPatchDialog(root, path, { error("Import must not run inference") }, close = {})
+                }
+            }
+        }
+        tap("패치 가져오기")
+        awaitText("현재 원문과 일치하는 번역 1개를 가져왔습니다. · 기존 번역 1개 유지 · 형식 오류 1개 제외")
+        val merged = file.inputStream().use { KoreanProperties.decode(it, path) }
+        assertEquals(saved.rows + ("b" to row("Next {name}", "다음 {name}")), merged.rows)
+        assertEquals(source, target.readText())
+        assertEquals("keep progress", save.readText())
+    }
+
     @Test fun importedPartialSurvivesBackTimeoutBatchFailureAndExplicitSingleRetry() {
         val calls = java.util.concurrent.CopyOnWriteArrayList<String>()
         val document = temp.newFile("translation.ddko").apply { writeBytes(ferryResource("interrupted.ddko")) }
