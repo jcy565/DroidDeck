@@ -18,7 +18,10 @@ internal object KoreanBuild {
         File(dir,"ko-" + KoreanProperties.digest(root.absolutePath + "/" + path))
 
     data class Table(val path: String, val count: Int, val applied: Boolean = false)
-    data class Scan(val tables: List<Table>, val existing: List<String>, val details: String)
+    data class Scan(
+        val tables: List<Table>, val existing: List<String>, val details: String,
+        val requiresSelection: Boolean = false,
+    )
     fun scan(root: File, question: String, backups: File? = null, check: () -> Unit): Scan {
         val result = FolderUsage.inspect(root,20000,check)
         val candidates = result.languages.filter(GameAgent::safe)
@@ -51,10 +54,13 @@ internal object KoreanBuild {
         val detail = "엔진 단서 · $hints\n검사한 파일 ${result.files}개 · 언어 표 ${tables.size}개 · 읽기 또는 형식 오류 ${rejected}개" +
             (if (result.partial || files.size > 64) " · 일부만 검색" else "") +
             (if (existing.isEmpty()) "" else "\n한국어 후보 · ${existing.take(3).joinToString()} · 게임 내 언어 설정을 먼저 확인하세요.")
-        return Scan(tables,existing,detail)
+        // Do not guess between paths with the same explicitly requested filename,
+        // even if only one could be parsed. The caller can show the valid options.
+        return Scan(tables, existing, detail, requiresSelection = named && specified.size > 1)
     }
 
     fun select(scan: Scan, infer: (String) -> String): Table? {
+        if (scan.requiresSelection) return null
         val options = scan.tables.filterNot { it.applied }.take(12)
         if (options.isEmpty()) return null
         val ids = options.mapIndexed { i,t -> "${i+1}=${t.path} (${t.count})" }.joinToString("\n")

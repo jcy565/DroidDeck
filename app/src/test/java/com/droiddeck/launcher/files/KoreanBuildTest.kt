@@ -139,6 +139,29 @@ class KoreanBuildTest {
         assertTrue(paths("en.jsonl 한패 만들어줘").isEmpty())
     }
 
+    @Test fun ambiguousExplicitFileWaitsForASelectionEvenWhenOneCopyCannotBeParsed() = fixture { root, _ ->
+        val primary = File(root, "first/locales/en.json").apply {
+            parentFile!!.mkdirs()
+            writeText("""{"key":"Start game"}""")
+        }
+        val second = File(root, "second/locales/en.json").apply {
+            parentFile!!.mkdirs()
+            writeText("""{"key":"Exit game"}""")
+        }
+        fun scan() = KoreanBuild.scan(root, "en.json 한패 만들어줘") {}
+        var both = scan()
+        assertTrue(both.requiresSelection)
+        assertEquals(2, both.tables.size)
+        assertNull(KoreanBuild.select(both) { error("The model must not choose an ambiguous explicit path") })
+        second.writeText("""{"key":false}""")
+        both = scan()
+        assertTrue(both.requiresSelection)
+        assertEquals(listOf("first/locales/en.json"), both.tables.map { it.path })
+        assertFalse(KoreanBuild.scan(root, "first/locales/en.json 한패 만들어줘") {}.requiresSelection)
+        assertFalse(KoreanBuild.scan(root, "한패 만들어줘") {}.requiresSelection)
+        assertEquals("""{"key":"Start game"}""", primary.readText())
+    }
+
     @Test fun scansAndDraftsStringArraysWithoutChangingTheGame() = fixture { root,work ->
         val path = "locales/en.json"
         val source = """{"dialogue":["","Collect {n}","Next"]}"""
