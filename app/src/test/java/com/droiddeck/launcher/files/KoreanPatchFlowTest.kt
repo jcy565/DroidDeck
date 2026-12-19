@@ -527,4 +527,34 @@ class KoreanPatchFlowTest {
         assertArrayEquals(original.toByteArray(), player.resolve(path).readBytes())
         assertArrayEquals(saveBytes, save.readBytes())
     }
+
+    @Test fun existingKoreanCompanionOnlyFillsDraftUntilExplicitInstall() {
+        val root = temp.newFolder("reference-game")
+        val directory = root.resolve("Demo").apply { mkdir() }
+        val path = "Demo/localizedText_en.json"
+        val english = """{"items":[{"key":"open","value":"Open gate"},{"key":"leave","value":"Return home"}]}"""
+        val korean = """{"items":[{"key":"open","value":"문 열기"}]}"""
+        val en = directory.resolve("localizedText_en.json").apply { writeText(english) }
+        val ko = directory.resolve("localizedText_ko.json").apply { writeText(korean) }
+        compose.setContent {
+            DroidDeckTheme {
+                KoreanPatchDialog(root, path, { error("A reference import should not invoke AI") }, close = {})
+            }
+        }
+        awaitText("현재 버전에 맞는 번역 0 / 2 · 현재 1번째")
+        tap("기존 한국어로 빈 초안 채우기")
+        awaitText("기존 한국어에서 빈 초안 1개를 채웠습니다. 게임에는 아직 적용하지 않았습니다.")
+        assertEquals(english,en.readText())
+        assertEquals(korean,ko.readText())
+        tap("설치 미리보기")
+        awaitText("전체 2개 중 1개가 바뀌고 1개는 원문으로 남습니다.")
+        tap("백업 후 설치")
+        awaitText("패치를 적용했습니다. 게임에서 표시를 확인하세요.")
+        assertEquals(english.replace("Open gate","문 열기"),en.readText())
+        assertEquals(korean,ko.readText())
+        tap("패치 제거 · 원본 복원")
+        awaitText("원본으로 복원했습니다.")
+        assertEquals(english,en.readText())
+        assertEquals(korean,ko.readText())
+    }
 }

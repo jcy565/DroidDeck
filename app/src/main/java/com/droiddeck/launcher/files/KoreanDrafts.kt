@@ -92,6 +92,25 @@ internal object KoreanDrafts {
         return Preview(source, rendered, review, changes, identical)
     }
 
+    /** Copy only valid matching Korean values into previously unedited slots. */
+    fun fillReference(
+        source: String,
+        project: KoreanProperties.Project,
+        referencePath: String,
+        korean: String,
+    ): KoreanProperties.Project {
+        require(LanguageTable.koreanCompanion(project.path) == referencePath)
+        val ref = LanguageTable.parse(referencePath, korean).associateBy { it.key }
+        val merged = project.rows.toMutableMap()
+        for (entry in LanguageTable.parse(project.path, source)) {
+            if (entry.key in merged) continue
+            val candidate = ref[entry.key]?.source ?: continue
+            if (!reusable(project.path, entry.source, candidate)) continue
+            merged[entry.key] = KoreanProperties.Translation(KoreanProperties.digest(entry.source), candidate)
+        }
+        return project.copy(rows = merged)
+    }
+
     // A line-only response can end at the model's Markdown heading, before the translation.
     private val translationHeading = Regex("""\*\*\s*번역\s*라인\s*[:：]\s*\*\*""")
 

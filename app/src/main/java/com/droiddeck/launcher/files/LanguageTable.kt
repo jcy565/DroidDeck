@@ -6,6 +6,12 @@ internal object LanguageTable {
     private val names = Regex("""(?i)(?:^|[/_.-])(?:i18n|l10n|lang(?:uages?)?|locales?|locali[sz]ations?|translations?|strings?|texts?|dialogues?|english|en|korean|ko)(?:[/_.-]|$)""")
     // Locale-keyed Unity-style JSON exported as a list of stable key/value records.
     private val namedRecords = Regex("""localizedText_[A-Za-z]{2,3}(?:[-_][A-Za-z0-9]{2,8})?\.json""", RegexOption.IGNORE_CASE)
+    private val englishRecords = Regex("""localizedText_en(?:[-_][A-Za-z0-9]{2,8})?\.json""")
+    fun koreanCompanion(path: String): String? {
+        if (!GameAgent.safe(path) || !englishRecords.matches(path.substringAfterLast('/'))) return null
+        val directory = path.substringBeforeLast('/', "")
+        return if (directory.isEmpty()) "localizedText_ko.json" else "$directory/localizedText_ko.json"
+    }
     private fun recordFile(path: String) = namedRecords.matches(path.substringAfterLast('/'))
     fun candidate(path: String) = path.substringAfterLast('.').lowercase() in formats &&
         (path.endsWith(".properties",true) || names.containsMatchIn(path) || recordFile(path))
