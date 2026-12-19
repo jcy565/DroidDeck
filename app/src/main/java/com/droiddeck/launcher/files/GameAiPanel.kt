@@ -126,6 +126,11 @@ internal fun GameAiPanel(title: String, root: File, sessionRunning: Boolean, ide
                     journal.write(task,TaskState.WAITING_APPROVAL)
                     return@launch
                 }
+                if (selected == null && scan.requiresSelection) {
+                    record("도구 $task","요청한 이름으로 파일이 여러 개 검색됐어요. 아래에서 경로를 확인하고 원문을 선택하세요.")
+                    journal.write(task,TaskState.WAITING_APPROVAL)
+                    return@launch
+                }
                 journal.write(task,TaskState.PLANNING)
                 progress = "한글 패치 원문 선택 중"
                 val picked = if (selected != null) projects.firstOrNull { it.path == selected.path && !it.applied } else if (projects.size == 1) null else

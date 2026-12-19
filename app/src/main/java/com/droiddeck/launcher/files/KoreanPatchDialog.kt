@@ -63,7 +63,8 @@ internal fun KoreanPatchDialog(root: File, path: String, localKorean: (String) -
     fun act(block: suspend () -> Unit) {
         if (busy) return
         busy = true
-        scope.launch {
+        // Return to Android's main thread after file I/O before changing dialog state.
+        scope.launch(Dispatchers.Main.immediate) {
             try { block() }
             catch (e: CancellationException) { throw e }
             catch (e: Exception) { message = e.localizedMessage ?: "작업에 실패했습니다." }
@@ -100,16 +101,18 @@ internal fun KoreanPatchDialog(root: File, path: String, localKorean: (String) -
         }
     }
     LaunchedEffect(root, path) {
-        try {
-            project = withContext(Dispatchers.IO) {
-                if (projectFile.exists()) projectFile.inputStream().use { KoreanProperties.decode(it, path) } else project
-            }
-            key = withContext(Dispatchers.IO) { runCatching { store.load() }.getOrDefault("") }
-            account = withContext(Dispatchers.IO) { runCatching { plan.account() }.getOrDefault(ChatGptPlanAi.Account("", false, false)) }
-            refresh()
-        } catch (e: CancellationException) { throw e }
-        catch (e: Exception) { message = e.localizedMessage ?: "프로젝트를 열 수 없습니다." }
-        finally { busy = false }
+        withContext(Dispatchers.Main.immediate) {
+            try {
+                project = withContext(Dispatchers.IO) {
+                    if (projectFile.exists()) projectFile.inputStream().use { KoreanProperties.decode(it, path) } else project
+                }
+                key = withContext(Dispatchers.IO) { runCatching { store.load() }.getOrDefault("") }
+                account = withContext(Dispatchers.IO) { runCatching { plan.account() }.getOrDefault(ChatGptPlanAi.Account("", false, false)) }
+                refresh()
+            } catch (e: CancellationException) { throw e }
+            catch (e: Exception) { message = e.localizedMessage ?: "프로젝트를 열 수 없습니다." }
+            finally { busy = false }
+        }
     }
     suspend fun translate(e: KoreanProperties.Entry, approvedPlan: Boolean, approvedFree: Boolean, freeKey: String): KoreanAiTranslator.Draft =
         withContext(Dispatchers.IO) {
@@ -138,18 +141,13 @@ internal fun KoreanPatchDialog(root: File, path: String, localKorean: (String) -
             val incoming = withContext(Dispatchers.IO) {
                 requireNotNull(ctx.contentResolver.openInputStream(uri)).use { KoreanProperties.decode(it, path) }
             }
-            val merged = project.rows.toMutableMap()
-            for (e in entries) {
-                val row = incoming.rows[e.key] ?: continue
-                if (row.fingerprint != KoreanProperties.digest(e.source)) continue
-                LanguageTable.validateReplacement(path, e.source, row.value)
-                require(merged[e.key]?.let { it.fingerprint == row.fingerprint && it != row } != true) { "저장된 번역과 충돌합니다: ${e.key}" }
-                merged[e.key] = row
+            checkPreviewSource(source)
+            val result = KoreanDrafts.mergeImport(entries, project, incoming)
+            if (result.added > 0) {
+                persist(result.project)
+                if (entries.isNotEmpty()) resumeReview(index)
             }
-            val changed = merged.count { (k,v) -> project.rows[k] != v }
-            persist(project.copy(rows = merged))
-            resumeReview(index)
-            message = "현재 원문과 일치하는 번역 ${changed}개를 가져왔습니다."
+            message = result.describe()
         }
     }
     val scroll = rememberScrollState()
