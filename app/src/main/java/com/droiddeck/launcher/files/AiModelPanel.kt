@@ -16,28 +16,64 @@ internal fun aiModelProgressText(percent: Int, bytes: Long, speed: Double): Stri
     "$percent% · ${(100 - percent) * bytes / 104857600L} MiB 남음 · " +
         String.format(Locale.ROOT, "%.1f MiB/s", speed)
 
-@Composable
-internal fun AiModelPanel(sessionRunning: Boolean, onReadyChanged: (Boolean) -> Unit = {}) {
-    val ctx = LocalContext.current.applicationContext
-    val prefs = remember { ctx.getSharedPreferences("ai_model_ui", Context.MODE_PRIVATE) }
-    val scope = rememberCoroutineScope()
-    var selected by remember { mutableStateOf(AiModelCatalog.selected(ctx)) }
-    var installed by remember { mutableStateOf(HighQualityAiModel.tested(ctx, selected)) }
-    var automatic by remember { mutableStateOf(prefs.getBoolean("automatic", true)) }
-    var busy by remember { mutableStateOf(false) }
-    var downloadJob by remember { mutableStateOf<Job?>(null) }
-    var message by remember { mutableStateOf("") }
-    val transfer = remember { MutableStateFlow<String?>(null) }
-    val progress by transfer.collectAsState()
-    LaunchedEffect(installed) { onReadyChanged(installed) }
-    suspend fun update(checkOnly: Boolean) {
-        if (busy || SessionState.running) return
+internal class ModelTransfer(private val scope: CoroutineScope) {
+    data class State(val busy: Boolean = false, val paused: Boolean = false,
+                     val progress: String? = null, val message: String = "", val revision: Int = 0)
+    private val current = MutableStateFlow(State())
+    val state: kotlinx.coroutines.flow.StateFlow<State> get() = current
+    private var active: Job? = null
+
+    @Synchronized fun start(automatic: Boolean, block: suspend ModelTransfer.() -> Unit): Job? {
+        if (active != null || automatic && current.value.paused) return null
+        current.value = State(busy = true, revision = current.value.revision)
+        val job = scope.launch(start = CoroutineStart.LAZY) { block() }
+        active = job
+        job.invokeOnCompletion { cause ->
+            synchronized(this) {
+                active = null
+                val old = current.value
+                current.value = old.copy(busy = false, revision = old.revision + 1,
+                    progress = if (old.paused) old.progress else null,
+                    message = when {
+                        old.paused -> "일시중지됨 · 설치 버튼을 누르면 이어서 확인합니다."
+                        cause is CancellationException -> "AI 모델 작업이 중단되었습니다."
+                        else -> old.message
+                    })
+            }
+        }
+        job.start()
+        return job
+    }
+
+    @Synchronized fun pause() {
+        val job = active ?: return
+        current.value = current.value.copy(paused = true)
+        job.cancel()
+    }
+
+    @Synchronized fun status(text: String, progress: Boolean = false) {
+        val old = current.value
+        if (!old.paused) current.value = if (progress) old.copy(progress = text) else old.copy(message = text)
+    }
+}
+
+// Only the application context and process scope survive a change of screen.
+internal object ModelDownloads {
+    private val owner = ModelTransfer(CoroutineScope(SupervisorJob() + Dispatchers.IO))
+    val state get() = owner.state
+    fun pause() = owner.pause()
+    fun start(context: Context, checkOnly: Boolean) {
+        val ctx = context.applicationContext
+        if (SessionState.running) return
         val epoch = AiGameGate.epoch()
-        busy = true
+        owner.start(checkOnly) { update(ctx, checkOnly, epoch) }
+    }
+
+    private suspend fun ModelTransfer.update(ctx: Context, checkOnly: Boolean, epoch: Long) {
         var step = AppEventLog.Step.LOOKUP
         try {
             AiGameGate.check(epoch)
-            message = "모델 목록 확인 중"
+            status("모델 목록 확인 중")
             val (offered, offeredEnvelope) = withContext(Dispatchers.IO) {
                 try { AiModelCatalog.candidate(ctx) }
                 catch (e: CancellationException) { throw e }
@@ -51,65 +87,84 @@ internal fun AiModelPanel(sessionRunning: Boolean, onReadyChanged: (Boolean) -> 
                     AiGameGate.check(epoch)
                     HighQualityAiModel.readyFile(ctx, candidate) != null
                 }
-                installed = intact
+
                 if (intact) {
-                    message = "${candidate.name} 사용 가능"; return
+                    status("${candidate.name} 사용 가능"); return
                 }
             }
             if (OfflineAi.availableRam(ctx) < 1024L * 1024 * 1024) {
                 AppEventLog.record(ctx, AppEventLog.Work.MODEL, AppEventLog.Step.VERIFY,
                     AppEventLog.Result.FAILED, AppEventLog.Hint.MEMORY)
-                message = "고성능 AI 설치 시험에 필요한 메모리가 부족합니다. 다른 앱을 닫은 뒤 다시 시도하세요."; return
+                status("고성능 AI 설치 시험에 필요한 메모리가 부족합니다. 다른 앱을 닫은 뒤 다시 시도하세요."); return
             }
             val cm = ctx.getSystemService(Context.CONNECTIVITY_SERVICE) as ConnectivityManager
             if (checkOnly && (cm.activeNetwork == null || cm.isActiveNetworkMetered)) {
-                message = "자동 다운로드는 비종량제 연결에서만 진행합니다."; return
+                status("자동 다운로드는 비종량제 연결에서만 진행합니다."); return
             }
             step = AppEventLog.Step.DOWNLOAD
-            message = "${candidate.name} 다운로드 및 검증 중"
+            status("${candidate.name} 다운로드 및 검증 중")
             withContext(Dispatchers.IO) {
                 AiGameGate.check(epoch)
                 val owner = currentCoroutineContext()
                 val started = System.nanoTime()
                 var initial = -1
-                HighQualityAiModel.download(ctx, candidate) { pct ->
+                var nextNetworkCheck = 0L
+                HighQualityAiModel.transfer(ctx, candidate, checkpoint = {
+                    owner.ensureActive()
+                    if (checkOnly && android.os.SystemClock.elapsedRealtime() >= nextNetworkCheck) {
+                        if (cm.activeNetwork == null || cm.isActiveNetworkMetered)
+                            throw CancellationException("비종량제 연결 종료")
+                        nextNetworkCheck = android.os.SystemClock.elapsedRealtime() + 1000L
+                    }
+                }) { pct ->
                     owner.ensureActive()
                     if (initial < 0) initial = pct
                     val seconds = (System.nanoTime() - started).coerceAtLeast(1L) / 1e9
                     val speed = (pct - initial) * candidate.size / 100.0 / seconds / 1048576
-                    transfer.value = aiModelProgressText(pct, candidate.size, speed)
+                    status(aiModelProgressText(pct, candidate.size, speed), progress = true)
                 }
                 owner.ensureActive()
                 AiGameGate.check(epoch)
                 step = AppEventLog.Step.VERIFY
-                transfer.value = "다운로드 완료 · 모델 검증 중"
+                status("다운로드 완료 · 모델 검증 중", progress = true)
                 val peakRss = OfflineAi.testCandidate(ctx, candidate)
+                owner.ensureActive()
                 AiGameGate.check(epoch)
                 synchronized(SessionState.startLock) {
                     AiGameGate.check(epoch)
+                    owner.ensureActive()
                     HighQualityAiModel.markTested(ctx, candidate, peakRss)
                     if (envelope != null) AiModelCatalog.activate(ctx, envelope, candidate)
                 }
                 AiGameGate.check(epoch)
             }
-            selected = AiModelCatalog.selected(ctx)
-            installed = HighQualityAiModel.tested(ctx, selected)
             val peak = HighQualityAiModel.measuredPeak(ctx, candidate)
-            message = "모델 시험 완료 · 최대 관측 RSS %.2f GB · 게임 실행 시 추론 중지".format(peak / 1_000_000_000.0)
+            status("모델 시험 완료 · 최대 관측 RSS %.2f GB · 게임 실행 시 추론 중지".format(peak / 1_000_000_000.0))
             AppEventLog.record(ctx, AppEventLog.Work.MODEL, step, AppEventLog.Result.DONE)
         } catch (e: CancellationException) {
             AppEventLog.record(ctx, AppEventLog.Work.MODEL, step, AppEventLog.Result.STOPPED)
-            message = "AI 모델 작업이 중단되었습니다."
+            status("AI 모델 작업이 중단되었습니다.")
             throw e
         } catch (e: Exception) {
             val hint = AppEventLog.hint(e)
             AppEventLog.record(ctx, AppEventLog.Work.MODEL, step, AppEventLog.Result.FAILED, hint)
-            message = "${step.title} 실패 · ${hint.title} 설정의 앱 로그에서 확인할 수 있어요."
+            status("${step.title} 실패 · ${hint.title} 설정의 앱 로그에서 확인할 수 있어요.")
         }
-        finally { transfer.value = null; busy = false }
     }
+}
+
+@Composable
+internal fun AiModelPanel(sessionRunning: Boolean, onReadyChanged: (Boolean) -> Unit = {}) {
+    val ctx = LocalContext.current.applicationContext
+    val prefs = remember { ctx.getSharedPreferences("ai_model_ui", Context.MODE_PRIVATE) }
+    val state by ModelDownloads.state.collectAsState()
+    val busy = state.busy
+    val selected = remember(state.revision) { AiModelCatalog.selected(ctx) }
+    val installed = remember(state.revision) { HighQualityAiModel.tested(ctx, selected) }
+    var automatic by remember { mutableStateOf(prefs.getBoolean("automatic", true)) }
+    LaunchedEffect(installed) { onReadyChanged(installed) }
     LaunchedEffect(automatic, sessionRunning) {
-        if (automatic && !sessionRunning) { downloadJob = launch { update(true) } }
+        if (automatic && !sessionRunning) { ModelDownloads.start(ctx, true) }
     }
     Column {
         Text("AI 모델 관리", style = MaterialTheme.typography.titleMedium)
@@ -119,11 +174,11 @@ internal fun AiModelPanel(sessionRunning: Boolean, onReadyChanged: (Boolean) -> 
         Text("AI 업데이트는 이전 모델 파일을 자동 삭제하지 않습니다.")
         Text("고성능 모델 자동 설치 및 업데이트 (비종량제 인터넷에서 AI 화면을 열 때)")
         Switch(automatic, { automatic = it; prefs.edit().putBoolean("automatic", it).apply() }, enabled = !busy && !sessionRunning)
-        TextButton(enabled = !busy && !sessionRunning, onClick = { downloadJob = scope.launch { update(false) } }) {
+        TextButton(enabled = !busy && !sessionRunning, onClick = { ModelDownloads.start(ctx, false) }) {
             Text("고성능 모델 설치 / 업데이트 확인")
         }
-        if (busy) { LinearProgressIndicator(); TextButton(onClick = { downloadJob?.cancel() }) { Text("일시중지") } }
-        val status = progress ?: message
+        if (busy) { LinearProgressIndicator(); TextButton(onClick = { ModelDownloads.pause() }) { Text("일시중지") } }
+        val status = if (state.paused) listOfNotNull(state.progress, state.message).joinToString("\n") else state.progress ?: state.message
         if (status.isNotBlank()) Text(status)
     }
 }

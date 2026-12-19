@@ -59,7 +59,12 @@ internal object HighQualityAiModel {
     }
 
     @Synchronized
-    fun download(context: Context, model: AiModelCatalog.Model = AiModelCatalog.selected(context), progress: (Int) -> Unit = {}) = AiGameGate.work {
+    fun download(context: Context, model: AiModelCatalog.Model = AiModelCatalog.selected(context), progress: (Int) -> Unit = {}) =
+        transfer(context, model, {}, progress)
+
+    @Synchronized
+    fun transfer(context: Context, model: AiModelCatalog.Model, checkpoint: () -> Unit, progress: (Int) -> Unit) = AiGameGate.work {
+        checkpoint()
         if (verifiedFile(context, model) != null) return@work
         val dir = directory(context)
         check(dir.isDirectory || dir.mkdirs())
@@ -69,8 +74,8 @@ internal object HighQualityAiModel {
             ?.takeIf { it.matches(Regex("""["][a-zA-Z0-9_.:-]+["]""")) }
         // The download may have completed just before pause, process death or game start.
         // Reuse completed bytes only after the same trusted SHA-256 check, before any HTTP.
-        if (recoverCompleteModelPart(part, model.size, model.sha, checkActive = { AiGameGate.check() })) {
-            AiGameGate.check()
+        if (recoverCompleteModelPart(part, model.size, model.sha, checkActive = { AiGameGate.check(); checkpoint() })) {
+            AiGameGate.check(); checkpoint()
             check(part.renameTo(target(context, model))) { "모델 저장 실패" }
             validator.delete()
             val installed = target(context, model)
@@ -85,6 +90,7 @@ internal object HighQualityAiModel {
             var connection: HttpURLConnection? = null
             try {
                 for (i in 0..5) {
+                    checkpoint()
                     check(url.protocol == "https" && url.userInfo == null && url.port in listOf(-1, 443) && (url.host == "huggingface.co" || url.host.endsWith(".huggingface.co") || url.host.endsWith(".hf.co")))
                     val c = AiGameGate.track(url.openConnection() as HttpURLConnection)
                     connection = c
@@ -103,6 +109,7 @@ internal object HighQualityAiModel {
                         connection = null
                         continue
                     }
+                    checkpoint()
                     val received = c.getHeaderField("ETag")
                     val resume = status == 206 && offset > 0 && etag == received &&
                         c.getHeaderField("Content-Range") == "bytes $offset-${model.size - 1}/${model.size}"
@@ -118,10 +125,11 @@ internal object HighQualityAiModel {
                     }
                     val md = MessageDigest.getInstance("SHA-256")
                     var count = 0L
+                    if (resume) progress((offset.toDouble() / model.size * 100).toInt())
                     if (resume) part.inputStream().use { old ->
                         val buffer = ByteArray(1048576)
                         while (true) {
-                            AiGameGate.check()
+                            AiGameGate.check(); checkpoint()
                             val n = old.read(buffer)
                             if (n < 0) break
                             md.update(buffer, 0, n)
@@ -134,9 +142,10 @@ internal object HighQualityAiModel {
                             val buf = ByteArray(1024 * 1024)
                             var last = -1
                             while (true) {
-                                AiGameGate.check()
+                                AiGameGate.check(); checkpoint()
                                 check(!Thread.currentThread().isInterrupted) { "다운로드 중단" }
                                 val n = input.read(buf)
+                                checkpoint()
                                 if (n < 0) break
                                 check(n.toLong() <= model.size - count)
                                 count += n
@@ -154,7 +163,7 @@ internal object HighQualityAiModel {
                         part.delete()
                         error("모델 SHA-256 불일치")
                     }
-                    AiGameGate.check()
+                    AiGameGate.check(); checkpoint()
                     check(part.renameTo(target(context, model))) { "모델 저장 실패" }
                     validator.delete()
                     val installed = target(context, model)
