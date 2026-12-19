@@ -58,6 +58,7 @@ internal fun GitHubPreviewLoginPanel(enabled: Boolean, statusVersion: Int) {
             scope.launch {
                 try { code = withContext(Dispatchers.IO) { GitHubPreviewLogin.begin() } }
                 catch (failure: CancellationException) { throw failure }
+                catch (failure: GitHubPreviewLogin.Failure) { message = failure.notice }
                 catch (_: Exception) { message = "GitHub 연결을 시작하지 못했어요. 연결 없이도 Preview를 확인할 수 있어요." }
                 finally { loading = false }
             }
@@ -80,8 +81,9 @@ internal fun GitHubPreviewLoginPanel(enabled: Boolean, statusVersion: Int) {
                         connected = true
                         message = "GitHub에 연결했어요. Preview 확인을 누르세요."
                     } catch (failure: CancellationException) { throw failure }
-                    catch (_: Exception) { message = "연결을 마치지 못했어요. 필요하면 새 코드로 다시 연결하세요." }
-                    finally { job = null; code = null }
+                    catch (failure: GitHubPreviewLogin.Failure) { message = failure.notice }
+                    catch (_: Exception) { message = "GitHub 연결 상태를 확인하지 못했어요. Preview 화면을 다시 여세요." }
+                    finally { if (code === challenge) { job = null; code = null } }
                 }
             } else message = "브라우저를 열지 못했어요."
         }) { Text("github.com에서 직접 승인") }
