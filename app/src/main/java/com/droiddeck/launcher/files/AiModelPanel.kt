@@ -55,6 +55,8 @@ internal fun AiModelPanel(sessionRunning: Boolean, onReadyChanged: (Boolean) -> 
                 }
             }
             if (OfflineAi.availableRam(ctx) < 1024L * 1024 * 1024) {
+                AppEventLog.record(ctx, AppEventLog.Work.MODEL, AppEventLog.Step.VERIFY,
+                    AppEventLog.Result.FAILED, AppEventLog.Hint.MEMORY)
                 message = "고성능 AI 설치 시험에 필요한 메모리가 부족합니다. 다른 앱을 닫은 뒤 다시 시도하세요."; return
             }
             val cm = ctx.getSystemService(Context.CONNECTIVITY_SERVICE) as ConnectivityManager
@@ -90,8 +92,16 @@ internal fun AiModelPanel(sessionRunning: Boolean, onReadyChanged: (Boolean) -> 
             installed = HighQualityAiModel.tested(ctx, selected)
             val peak = HighQualityAiModel.measuredPeak(ctx, candidate)
             message = "모델 시험 완료 · 최대 관측 RSS %.2f GB · 게임 실행 시 추론 중지".format(peak / 1_000_000_000.0)
-        } catch (e: CancellationException) { message = "AI 모델 작업이 중단되었습니다."; throw e }
-        catch (e: Exception) { message = e.message ?: "모델 설치 또는 시험 실패. 메모리와 연결 상태를 확인하세요." }
+            AppEventLog.record(ctx, AppEventLog.Work.MODEL, step, AppEventLog.Result.DONE)
+        } catch (e: CancellationException) {
+            AppEventLog.record(ctx, AppEventLog.Work.MODEL, step, AppEventLog.Result.STOPPED)
+            message = "AI 모델 작업이 중단되었습니다."
+            throw e
+        } catch (e: Exception) {
+            val hint = AppEventLog.hint(e)
+            AppEventLog.record(ctx, AppEventLog.Work.MODEL, step, AppEventLog.Result.FAILED, hint)
+            message = "${step.title} 실패 · ${hint.title} 설정의 앱 로그에서 확인할 수 있어요."
+        }
         finally { transfer.value = null; busy = false }
     }
     LaunchedEffect(automatic, sessionRunning) {

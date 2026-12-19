@@ -23,6 +23,7 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.ui.unit.dp
 import androidx.compose.runtime.saveable.rememberSaveable
 import com.droiddeck.launcher.session.SessionState
+import com.droiddeck.launcher.session.AppEventLog
 
 @Composable
 internal fun GameAiPanel(title: String, root: File, sessionRunning: Boolean, identity: String = title, general: Boolean = false, gameId: String? = null, prefix: File? = null, steamId: Int? = null,
@@ -357,7 +358,9 @@ internal fun GameAiPanel(title: String, root: File, sessionRunning: Boolean, ide
                     throw e
                 } catch (e: Exception) {
                     journal.write(task,TaskState.FAILED)
-                    record("오류 $task", (e.message ?: "AI 응답 실패. 모델 설치 및 검증 상태를 확인하세요."))
+                    val hint = if (!modelReady) AppEventLog.Hint.NO_MODEL else AppEventLog.hint(e)
+                    AppEventLog.record(context, AppEventLog.Work.CHAT, AppEventLog.Step.REPLY, AppEventLog.Result.FAILED, hint)
+                    record("오류 $task", hint.title + " 설정의 앱 로그에서 확인할 수 있어요.")
                     showAdvanced = true
                 } finally { busy = false }
             }

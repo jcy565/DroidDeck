@@ -16,6 +16,7 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
 import com.droiddeck.launcher.R
 import com.droiddeck.launcher.session.AiTabCrash
+import com.droiddeck.launcher.session.AppEventLog
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 
@@ -23,9 +24,15 @@ import kotlinx.coroutines.withContext
 internal fun AppErrorLogRow(refresh: Int) {
     val context = LocalContext.current
     var summary by remember { mutableStateOf<String?>(null) }
+    var technical by remember { mutableStateOf<String?>(null) }
+    var showTechnical by remember { mutableStateOf(false) }
     var open by remember { mutableStateOf(false) }
     LaunchedEffect(context, refresh) {
-        summary = withContext(Dispatchers.IO) { AiTabCrash.read(context) }
+        val (recent, lastCrash) = withContext(Dispatchers.IO) {
+            AppEventLog.read(context) to AiTabCrash.read(context)
+        }
+        technical = lastCrash
+        summary = recent ?: lastCrash?.let { context.getString(R.string.setup_app_error_legacy) }
     }
     ActionRow(
         stringResource(R.string.setup_app_error_log),
@@ -42,12 +49,18 @@ internal fun AppErrorLogRow(refresh: Int) {
             text = {
                 Column(Modifier.heightIn(max = 320.dp).verticalScroll(rememberScrollState())) {
                     Text(report ?: stringResource(R.string.setup_app_error_empty))
+                    technical?.let { details ->
+                        TextButton(onClick = { showTechnical = !showTechnical }) {
+                            Text(stringResource(if (showTechnical) R.string.setup_app_error_hide_technical else R.string.setup_app_error_show_technical))
+                        }
+                        if (showTechnical) Text(details)
+                    }
                 }
             },
             confirmButton = {
                 if (report != null) TextButton(onClick = {
                     context.getSystemService(ClipboardManager::class.java)
-                        ?.setPrimaryClip(ClipData.newPlainText(title, report))
+                        ?.setPrimaryClip(ClipData.newPlainText(title, if (showTechnical && technical != null) "$report\n\n$technical" else report))
                     open = false
                 }) { Text(stringResource(R.string.setup_app_error_copy)) }
             },

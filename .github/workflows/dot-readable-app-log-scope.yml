@@ -1,0 +1,20 @@
+name: Dot readable app log scope check
+on:
+  push:
+    branches: [dot-readable-app-log-check]
+permissions:
+  contents: read
+jobs:
+  scope:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 8
+          persist-credentials: false
+      - name: Check whitespace and preserve the canonical workflow source
+        run: |
+          set -euo pipefail
+          git fetch --no-tags --depth=1 origin 26b1fa62d19ba02838c7fdd5bf1b34c4ca95e5af
+          git diff --check 26b1fa62d19ba02838c7fdd5bf1b34c4ca95e5af HEAD
+          git diff --exit-code 26b1fa62d19ba02838c7fdd5bf1b34c4ca95e5af HEAD -- .github/workflows/build.yml .github/workflows/unit-tests.yml

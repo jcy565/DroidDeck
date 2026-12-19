@@ -1,8 +1,11 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
-    <string name="setup_app_error_log">최근 앱 오류</string>
-    <string name="setup_app_error_empty">기록된 앱 오류가 없습니다.</string>
-    <string name="setup_app_error_hint">AI 탭 등 게임 세션 밖에서 발생한 앱 오류입니다. 이 기기에만 저장됩니다.</string>
+    <string name="setup_app_error_log">앱 로그</string>
+    <string name="setup_app_error_empty">아직 기록된 앱 작업이 없습니다.</string>
+    <string name="setup_app_error_hint">최근 작업과 오류를 이 기기에만 보관합니다.</string>
     <string name="setup_app_error_open">보기</string>
-    <string name="setup_app_error_copy">요약 복사</string>
+    <string name="setup_app_error_copy">로그 복사</string>
+    <string name="setup_app_error_legacy">이전 앱 종료 기록이 있습니다. 예전 버전의 기록일 수 있습니다.</string>
+    <string name="setup_app_error_show_technical">종료 상세 보기</string>
+    <string name="setup_app_error_hide_technical">종료 상세 접기</string>
 </resources>

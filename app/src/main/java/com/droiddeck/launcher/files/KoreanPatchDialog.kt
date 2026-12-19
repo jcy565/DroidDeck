@@ -16,6 +16,7 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.input.PasswordVisualTransformation
 import com.droiddeck.launcher.session.SessionPhase
 import com.droiddeck.launcher.session.SessionState
+import com.droiddeck.launcher.session.AppEventLog
 import kotlinx.coroutines.*
 import java.io.File
 
@@ -206,6 +207,18 @@ internal fun KoreanPatchDialog(root: File, path: String, localKorean: (String) -
                         success++
                     }
                     resumeReview(index)
+                    val result = when {
+                        stopBatch -> AppEventLog.Result.STOPPED
+                        failed == 0 -> AppEventLog.Result.DONE
+                        success > 0 -> AppEventLog.Result.PARTIAL
+                        else -> AppEventLog.Result.FAILED
+                    }
+                    val hint = when {
+                        failed == 0 -> AppEventLog.Hint.NONE
+                        !localReady() -> AppEventLog.Hint.NO_MODEL
+                        else -> AppEventLog.Hint.NO_DRAFT
+                    }
+                    AppEventLog.record(ctx, AppEventLog.Work.PATCH, AppEventLog.Step.TRANSLATE, result, hint)
                     message = when {
                         failed > 0 && !localReady() ->
                             "초안 ${success}개 저장 · 나머지는 내장 모델이 필요해요. AI 탭에서 모델을 설치하거나 직접 입력하세요."
