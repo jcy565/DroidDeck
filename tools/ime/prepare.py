@@ -6,6 +6,7 @@ import errno
 import hashlib
 from http.client import IncompleteRead
 import json
+import re
 from pathlib import Path, PurePosixPath
 import shutil
 import socket
@@ -57,15 +58,25 @@ def retryable_download(error):
                 errno.ENETUNREACH, errno.EHOSTUNREACH, socket.EAI_AGAIN})
 
 
+def download_urls(spec):
+    primary = spec['url']
+    mirror = 'https://mirrors.kernel.org/fedora/releases/44/Everything/aarch64/os/Packages/'
+    official = 'https://dl.fedoraproject.org/pub/fedora/linux/releases/44/Everything/aarch64/os/Packages/'
+    suffix = primary.removeprefix(mirror)
+    if primary.startswith(mirror) and re.fullmatch(r'[a-z]/' + re.escape(spec['filename']), suffix):
+        return (primary, official + suffix, official + suffix)
+    return (primary, primary, primary)
+
+
 def fetch(directory, spec):
     directory.mkdir(parents=True, exist_ok=True)
     path = directory / spec['filename']
     # Use a private staging file so retries cannot expose or remove another build's RPM.
     with tempfile.TemporaryDirectory(dir=directory) as scratch:
         pending = Path(scratch) / path.name
-        for delay in (1, 2, None):
+        for url, delay in zip(download_urls(spec), (1, 2, None)):
             try:
-                with urllib.request.urlopen(spec['url'], timeout=60) as response, \
+                with urllib.request.urlopen(url, timeout=25) as response, \
                         pending.open('wb') as stream:
                     shutil.copyfileobj(response, stream)
                 break
