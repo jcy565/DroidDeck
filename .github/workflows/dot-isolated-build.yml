@@ -4,7 +4,7 @@ run-name: ${{ github.event_name == 'pull_request' && format('building pr {0} on 
 
 on:
   push:
-    branches: [dot-ddko-integrated-preview]
+    branches: [dot-ai-tab-diagnostics-preview]
 
 permissions:
   contents: read

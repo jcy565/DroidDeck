@@ -2,12 +2,12 @@ name: DroidDeck CI completion receipt
 
 on:
   push:
-    branches: [dot-ddko-integrated-preview]
+    branches: [dot-ai-tab-diagnostics-preview]
 
 permissions: {}
 
 concurrency:
-  group: dot-ci-completion-relay-integrated-preview
+  group: dot-ci-completion-relay-ai-tab-diagnostics
   cancel-in-progress: false
 
 jobs:
@@ -23,7 +23,7 @@ jobs:
       REPO: jcy565/DroidDeck
       PR_NUMBER: '4'
       ANCHOR_BASE: dot-apk-check-7170a8e
-      CI_BRANCH: dot-ddko-integrated-preview
+      CI_BRANCH: dot-ai-tab-diagnostics-preview
       CI_SHA: ${{ github.sha }}
     steps:
       - name: Post an authenticated receipt after both Android jobs finish

@@ -53,6 +53,7 @@ internal fun DeviceUpdatePanel(u: UpdatesState, actions: UpdatesActions, running
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
     var registered by remember { mutableStateOf(false) }
+    var aiCrashSummary by remember { mutableStateOf<String?>(null) }
     var busy by remember { mutableStateOf(false) }
     var message by remember { mutableStateOf("") }
     var candidate by remember { mutableStateOf<PreviewSource.Offer?>(null) }
@@ -74,6 +75,7 @@ internal fun DeviceUpdatePanel(u: UpdatesState, actions: UpdatesActions, running
     }
     LaunchedEffect(Unit) {
         registered = withContext(Dispatchers.IO) { runCatching { DeviceKey.present() }.getOrDefault(false) }
+        aiCrashSummary = withContext(Dispatchers.IO) { com.droiddeck.launcher.session.AiTabCrash.read(context) }
         if (registered && !running && UpdateWatch.automatic(context)) refresh()
     }
     val keyPicker = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri: Uri? ->
@@ -132,6 +134,12 @@ internal fun DeviceUpdatePanel(u: UpdatesState, actions: UpdatesActions, running
                         }
                     }.show()
             }) { Text("기기 등록 해제") }
+        }
+        aiCrashSummary?.let { summary ->
+            TextButton(onClick = {
+                context.getSystemService(android.content.ClipboardManager::class.java)
+                    ?.setPrimaryClip(android.content.ClipData.newPlainText("DroidDeck AI 탭 오류 요약", summary))
+            }) { Text("AI 탭 오류 요약 복사") }
         }
         if (busy) LinearProgressIndicator(Modifier.fillMaxWidth())
         if (message.isNotBlank()) Text(message)

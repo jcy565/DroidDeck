@@ -13,6 +13,7 @@ object CrashHandler {
         val previous = Thread.getDefaultUncaughtExceptionHandler()
         Thread.setDefaultUncaughtExceptionHandler { thread, error ->
             try {
+                runCatching { AiTabCrash.record(context, error) }
                 Log.e(TAG, "uncaught on ${thread.name}", error)
                 if (QuestExperimental.isSupported()) runCatching {
                     File(context.filesDir, "quest-last-crash.txt").writeText(
