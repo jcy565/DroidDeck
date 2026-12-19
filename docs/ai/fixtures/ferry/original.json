@@ -1,0 +1,30 @@
+{
+  "dock": [
+    "Night Ferry",
+    "Destination: Glass Harbor",
+    "Board the ferry (Enter)"
+  ],
+  "deck": [
+    "You're late, Mina.",
+    "Don't light the red lamp.",
+    "Lamps lit: 0/2",
+    "Light a lamp (Left Mouse Button)",
+    "Press Tab to switch colors."
+  ],
+  "grounded": [
+    "The ferry ran aground!",
+    "Sail again (R)"
+  ],
+  "half": [
+    "You're late, Mina.",
+    "Don't light the red lamp.",
+    "Lamps lit: 1/2",
+    "Light a lamp (Left Mouse Button)",
+    "Press Tab to switch colors."
+  ],
+  "harbor": [
+    "We made it through the fog!",
+    "Earned 7 coins",
+    "Sail again (R)"
+  ]
+}

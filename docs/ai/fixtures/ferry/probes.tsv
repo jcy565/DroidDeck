@@ -1,0 +1,9 @@
+case	expected	detected
+prior-model	true	true
+short-gloss	true	false
+full-gloss	true	true
+place	false	false
+key	false	false
+lowercase-key	false	true
+album	false	true
+preserved	false	false
