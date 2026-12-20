@@ -1,7 +1,7 @@
 name: Isolated Android device-flow probe
 on:
   push:
-    branches: [dot-preview34-device-probe-2]
+    branches: [dot-preview34-device-probe-3]
 permissions:
   contents: read
 jobs:
@@ -33,7 +33,14 @@ jobs:
           echo "$ANDROID_HOME/platform-tools" >> "$GITHUB_PATH"
           image='system-images;android-34;google_apis;x86_64'
           sdkmanager 'emulator' "$image" > /tmp/install.log
-          echo no | avdmanager create avd --force -n probe --package "$image"
+          export ANDROID_AVD_HOME="$HOME/.android/avd"
+          mkdir -p "$ANDROID_AVD_HOME"
+          avdmanager create avd --force -n probe --package "$image" --device pixel_6 --path "$ANDROID_AVD_HOME/probe.avd" <<<no
+          if [[ ! -f "$ANDROID_AVD_HOME/probe.ini" ]]; then
+            test -f "$ANDROID_AVD_HOME/probe.avd/config.ini"
+            printf 'avd.ini.encoding=UTF-8\npath=%s/probe.avd\ntarget=android-34\n' "$ANDROID_AVD_HOME" > "$ANDROID_AVD_HOME/probe.ini"
+          fi
+          emulator -list-avds
           emulator -accel-check
           adb start-server
           nohup emulator -avd probe -no-window -no-audio -no-boot-anim -no-snapshot -gpu swiftshader -no-metrics -no-snapshot-save -camera-back none -camera-front none -memory 2048 >/tmp/emulator.log 2>&1 </dev/null &
