@@ -55,6 +55,18 @@ class KoreanPatchFlowTest {
         compose.onNodeWithText(text).assertIsDisplayed().assertIsEnabled().performClick()
     }
 
+    private fun tapTextureControl(tag: String) {
+        val control = compose.onNodeWithTag(tag)
+        try {
+            compose.waitUntil(10_000) { runCatching { control.assertIsEnabled() }.isSuccess }
+        } catch (e: androidx.compose.ui.test.ComposeTimeoutException) {
+            throw AssertionError(compose.onAllNodes(isRoot()).fetchSemanticsNodes().indices.joinToString("\n") {
+                compose.onAllNodes(isRoot())[it].printToString()
+            }, e)
+        }
+        control.performScrollTo().assertIsDisplayed().assertIsEnabled().performClick()
+    }
+
     @Test fun oneTapReusesPartialSiblingThenReviewsInstallsAndRestores() {
         val root = temp.newFolder("partial-sibling")
         val path = "Demo/localizedText_en.json"
@@ -1006,22 +1018,11 @@ class KoreanPatchFlowTest {
         }
         compose.onNodeWithText("게임 최적화").assertIsEnabled().performSemanticsAction(SemanticsActions.OnClick)
         awaitText("게임 그래픽 · Quality")
-        fun tapChoice(tag: String) {
-            val control = compose.onNodeWithTag(tag)
-            try {
-                compose.waitUntil(10_000) { runCatching { control.assertIsEnabled() }.isSuccess }
-            } catch (e: Throwable) {
-                throw AssertionError(compose.onAllNodes(isRoot()).fetchSemanticsNodes().indices.joinToString("\n") {
-                    compose.onAllNodes(isRoot())[it].printToString()
-                }, e)
-            }
-            control.performScrollTo().assertIsDisplayed().performClick()
-        }
-        tapChoice("game_texture_performance")
+        tapTextureControl("game_texture_performance")
         awaitText("8× → 4×")
         compose.onNodeWithText("취소").assertIsEnabled().performClick()
         assertEquals(8, value())
-        tapChoice("game_texture_quality")
+        tapTextureControl("game_texture_quality")
         awaitText("8× → 16×")
         assertEquals(8, value())
         compose.onNodeWithText("텍스처 필터링 적용 승인").assertIsDisplayed().assertIsEnabled().performClick()
@@ -1030,7 +1031,7 @@ class KoreanPatchFlowTest {
             runCatching { compose.onNodeWithText("게임 최적화").assertIsEnabled() }.isSuccess
         }
         tap("게임 최적화")
-        tapChoice("game_texture_restore")
+        tapTextureControl("game_texture_restore")
         awaitText("16× → 8×")
         compose.onNodeWithText("텍스처 필터링 복원 승인").assertIsDisplayed().assertIsEnabled().performClick()
         compose.waitUntil(10_000) { value() == 8 }
@@ -1076,7 +1077,7 @@ class KoreanPatchFlowTest {
             }
         }
         tap("게임 최적화")
-        tap("텍스처 필터링 검토")
+        tapTextureControl("game_texture_performance")
         awaitText("16× → 4×")
         assertEquals(original, options(scope))
         compose.onNodeWithText("텍스처 필터링 적용 승인").assertIsDisplayed().assertIsEnabled().performClick()
@@ -1089,7 +1090,8 @@ class KoreanPatchFlowTest {
             runCatching { compose.onNodeWithText("게임 최적화").assertIsEnabled() }.isSuccess
         }
         tap("게임 최적화")
-        tap("텍스처 필터링 복원 검토")
+        assertEquals("4× → 16×", GameTextureReview.choices(context, id).standard?.label)
+        tapTextureControl("game_texture_restore")
         awaitText("4× → 16×")
         compose.onNodeWithText("텍스처 필터링 복원 승인").assertIsDisplayed().assertIsEnabled().performClick()
         compose.waitUntil(10_000) { options(scope) == original }
@@ -1102,15 +1104,7 @@ class KoreanPatchFlowTest {
         compose.onNodeWithText("텍스처 필터링 복원 승인").assertDoesNotExist()
         tap("게임 최적화")
         awaitText("게임 그래픽 · Direct")
-        val balanced = compose.onNodeWithTag("game_texture_balanced")
-        try {
-            compose.waitUntil(10_000) { runCatching { balanced.assertExists() }.isSuccess }
-        } catch (e: Throwable) {
-            throw AssertionError(compose.onAllNodes(isRoot()).fetchSemanticsNodes().indices.joinToString("\n") {
-                compose.onAllNodes(isRoot())[it].printToString()
-            }, e)
-        }
-        balanced.performScrollTo().assertIsDisplayed().assertIsEnabled().performClick()
+        tapTextureControl("game_texture_balanced")
         awaitText("16× → 8×")
         assertEquals(original, options(scope))
         compose.onNodeWithText("텍스처 필터링 적용 승인").assertIsEnabled().performClick()
@@ -1121,7 +1115,8 @@ class KoreanPatchFlowTest {
             runCatching { compose.onNodeWithText("게임 최적화").assertIsEnabled() }.isSuccess
         }
         tap("게임 최적화")
-        tap("텍스처 필터링 복원 검토")
+        assertEquals("8× → 16×", GameTextureReview.choices(context, id).standard?.label)
+        tapTextureControl("game_texture_restore")
         awaitText("8× → 16×")
         compose.onNodeWithText("텍스처 필터링 복원 승인").assertIsEnabled().performClick()
         compose.waitUntil(10_000) { options(scope) == original }
