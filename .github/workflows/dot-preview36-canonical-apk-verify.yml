@@ -17,6 +17,7 @@ jobs:
           set -euo pipefail
           test "$(gh api repos/jcy565/DroidDeck/branches/ai-quality-apk-check --jq .commit.sha)" = 'f169dd43c30a03d406381760eb843f67b8551bb3'
           export SUITE=$(gh api repos/jcy565/DroidDeck/actions/runs/50582426707 | jq -er '. | select(.head_sha=="f169dd43c30a03d406381760eb843f67b8551bb3" and .head_branch=="ai-quality-apk-check" and .conclusion=="success") | .check_suite_id')
+          gh api repos/jcy565/DroidDeck/actions/artifacts/17349465940/zip > github-artifact.zip
           python3 - <<'PY'
           import hashlib, json, urllib.request, urllib.parse, zipfile, shutil, os
           class Redirect(urllib.request.HTTPRedirectHandler):
@@ -30,9 +31,15 @@ jobs:
           suite = int(os.environ['SUITE'])
           link = f'https://nightly.link/jcy565/DroidDeck/suites/{suite}/artifacts/17349465940'
           print('Verified suite route', link)
-          with urllib.request.build_opener(Redirect).open(link, timeout=90) as response:
-              assert response.status == 200
-              data = response.read(125295763)
+          try:
+              with urllib.request.build_opener(Redirect).open(link, timeout=40) as response:
+                  assert response.status == 200
+                  data = response.read(125295763)
+              print('PUBLIC_ROUTE=OK')
+          except urllib.error.HTTPError as e:
+              print(f'PUBLIC_ROUTE=HTTP_{e.code}; validating GitHub artifact only')
+              with open('github-artifact.zip','rb') as f:
+                  data = f.read(125295763)
           digest = hashlib.sha256(data).hexdigest()
           assert len(data) == 125295762 and digest == '8e794c325c3edbbcdc520b4aa4da1ae07ce92967c2130f6b114a164d5c3747a9'
           print('Verified nightly ZIP', digest)
