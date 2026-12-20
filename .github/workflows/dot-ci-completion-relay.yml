@@ -1,0 +1,42 @@
+name: Preview 40 isolated verification receipt
+on:
+  push:
+    branches: [dot-preview40-ai-isolated-verify-ready]
+permissions: {}
+jobs:
+  relay:
+    if: github.repository == 'jcy565/DroidDeck'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 12
+    permissions:
+      actions: read
+      pull-requests: write
+    env:
+      GH_TOKEN: ${{ github.token }}
+      REPO: jcy565/DroidDeck
+    steps:
+      - name: Report only exact verification
+        shell: bash
+        run: |
+          set -euo pipefail
+          gh api "repos/$REPO/pulls/4" | jq -e --arg repo "$REPO" '
+            .state == "open" and .draft == true and .head.ref == "dot-ci-completion-relay"
+            and .base.ref == "dot-apk-check-7170a8e" and .head.repo.full_name == $repo and .base.repo.full_name == $repo' >/dev/null
+          deadline=$((SECONDS + 600))
+          while true; do
+            status="$(gh api "repos/$REPO/actions/runs/50627052474" | jq -er '
+              if .id != 50627052474 or .path != ".github/workflows/dot-preview40-ai-isolated-verify.yml" or .head_sha != "c77d665529f4266a5b806accbaf1c3b4ee7f8476"
+                or .head_branch != "dot-preview40-ai-isolated-verify" or .event != "push" then error("Unexpected workflow")
+              elif .status != "completed" then "pending"
+              elif (.conclusion | type) != "string" or .conclusion == "" then error("No conclusion")
+              else .conclusion end')"
+            if [[ "$status" != pending ]]; then break; fi
+            if (( SECONDS >= deadline )); then exit 1; fi
+            sleep 15
+          done
+          printf -v body 'DROIDDECK_CI_COMPLETE_V1\ncommit=c77d665529f4266a5b806accbaf1c3b4ee7f8476\nbuild=50627052474:%s' "$status"
+          if gh api --paginate --slurp "repos/$REPO/issues/4/comments" |
+            jq -e --arg body "$body" 'any(.[][]; .user.login == "github-actions[bot]" and .body == $body)' >/dev/null; then
+            exit 0
+          fi
+          gh api --method POST "repos/$REPO/issues/4/comments" -f body="$body" --jq '.html_url'
