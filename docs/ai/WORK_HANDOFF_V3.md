@@ -4,6 +4,8 @@
 
 ## 최신 인계 · 2026-12-20 KST
 
+- **별도 XUnity 원터치 설치 구현:** `dot-unity-one-approval` `1f35a8d5d99db48d73e5c93f82c48e176209afd4`. 호환되는 Windows x64 Unity Mono 오프라인 게임에서 사용자 1회 승인으로 공식 BepInEx와 XUnity 다운로드/무결성 확인/설치/한국어 설정/제거·중단 복구를 수행. 기존 로더 호환 확인, 외부 번역 별도 동의, 내장 한패 우선 유지. 호스트 68개·공식 ZIP 3개 확인, 합성 디렉터리 정확한 복원. Android 런타임에서 Wine/Proton 전제조건과 Crying Suns 표시 동작은 미검증, 실행 설정 변경 없음. Preview 39 무변경.
+
 - **19:16 KST 이전 워커 복구 후보 수신:** [7884852717](https://github.com/jcy565/DroidDeck/pull/4#issuecomment-7884852717) 처리. APK Build 50609682399·Native 50609682406·Model 50609682411 성공, Unit 50609682398 실패(결과 ZIP 17360215101). 고정 모드 포함으로 이미 승격 금지된 SHA라 이 수신에서 결과만 기록하고 재실행하지 않음. 모드 제외 후속 SHA 22b711e5e5ad0c8090c818deaa306db4996f79fb의 재검사가 배포 기준. Galaxy 및 XUnity 호환성 주장 없음.
 
 - **모드 제외 Preview 39 격리 CI 사전 등록:** 클린 `e1dea8b0cfe6c06c7329edea0ef3bb36f004d2e9`는 고정 모드 UI·전용 코드/테스트만 제거, 한패·최적화·AI 연결 복구·versionCode 39 유지(호스트 60개 통과 보고). 격리 `22b711e5e5ad0c8090c818deaa306db4996f79fb`/`dot-preview39-nomod-check`는 클린 대비 워크플로 4개만 수정. Build **50612060940**, Unit **50612061044**, Native **50612060950**, Model **50612061031**, PR #4 수신 사전 등록. 이전 고정 모드 포함 후보는 영구 승격 금지. 이번 배치 검사·APK 검증 전 새 후보 배포 금지. 기존 복구 후보 단위 검사 실패는 새 후보에서 비교 확인 필요.
