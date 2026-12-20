@@ -2,7 +2,7 @@ name: AI native engine check
 on:
   workflow_dispatch:
   push:
-    branches: [ai-simple-rebuild, ai-quality-first-models, ai-quality-apk-check]
+    branches: [ dot-preview41-arena-backup-check ]
     paths-ignore:
       - "**/*.md"
       - "docs/**"
