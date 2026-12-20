@@ -7,6 +7,20 @@ import org.junit.rules.TemporaryFolder
 import java.nio.file.Files
 
 class KoreanPropertiesTest {
+    @Test fun placeholderAssistPreservesOrderAndRepeatedVariables() {
+        val source = "<b>{name}</b> %d {name}"
+        var draft = "안녕 "
+        for (part in listOf("<b>", "{name}", "</b>", "%d", "{name}")) {
+            assertEquals(part, KoreanProperties.nextPlaceholder(source, draft))
+            draft += part
+        }
+        KoreanProperties.validate(source, draft)
+        assertNull(KoreanProperties.nextPlaceholder(source, draft))
+        assertNull(KoreanProperties.nextPlaceholder(source, "{name}"))
+        assertNull(KoreanProperties.nextPlaceholder(source, "<b>{"))
+        assertNull(KoreanProperties.nextPlaceholder(source, "가".repeat(4095)))
+    }
+
     @get:Rule val temp = TemporaryFolder()
     private val path = "en/strings.properties"
     private val source = "# game\r\nhello=Hello {name}!\r\nexit=Exit\r\n"

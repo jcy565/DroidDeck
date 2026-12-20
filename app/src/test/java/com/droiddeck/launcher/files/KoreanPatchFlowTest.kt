@@ -86,6 +86,30 @@ class KoreanPatchFlowTest {
         assertArrayEquals(korean.toByteArray(), ko.readBytes())
     }
 
+    @Test fun manualRepairInsertsExactVariablesAndSkipsCompletedRows() {
+        val root = temp.newFolder("repair")
+        val path = "en.properties"
+        val text = "a=Find {name}\nb=Exit\nc=Wait %d\n"
+        root.resolve(path).writeText(text)
+        val dir = org.robolectric.RuntimeEnvironment.getApplication().filesDir
+        val file = KoreanBuild.projectFile(dir, root, path)
+        val saved = KoreanProperties.Translation(KoreanProperties.digest("Exit"), "종료")
+        KoreanProperties.save(file, KoreanProperties.Project(path, mapOf("b" to saved)))
+        compose.setContent {
+            DroidDeckTheme { KoreanPatchDialog(root, path, { error("manual") }, close = {}) }
+        }
+        awaitText("Find {name}")
+        compose.onNode(hasSetTextAction()).performTextReplacement("찾기 ")
+        tap("끝에 추가 · {name}")
+        tap("저장 후 다음 미완료 항목")
+        awaitText("현재 버전에 맞는 번역 2 / 3 · 현재 3번째")
+        awaitText("끝에 추가 · %d")
+        val rows = file.inputStream().use { KoreanProperties.decode(it, path) }.rows
+        assertEquals("찾기 {name}", rows.getValue("a").value)
+        assertEquals(saved, rows["b"])
+        assertEquals(text, root.resolve(path).readText())
+    }
+
     @Test fun patchStartsWithLocalDraftActionAndKeepsExternalSettingsCollapsed() {
         val root = temp.newFolder("simple-ui")
         root.resolve("strings.properties").writeText("menu=Start game\n")
