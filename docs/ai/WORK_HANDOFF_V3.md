@@ -4,6 +4,8 @@
 
 ## 최신 인계 · 2026-12-20 KST
 
+- **21:46 KST AI 복구 Preview 40 격리 통과:** [등록 수신 7886944511](https://github.com/jcy565/DroidDeck/pull/4#issuecomment-7886944511)에서 50623618343·50623618308·50623618240·50623618300 성공을 정확한 push SHA에서 독립 확인. 격리 ZIP 17366416865, 125299858 B, SHA-256 d12d84a3b2f73097e475c0f833639f693c54ea103ee0370a072232fb95147db4. 별도 APK 검증 **50627052474** (`c77d665529f4266a5b806accbaf1c3b4ee7f8476`/`dot-preview40-ai-isolated-verify`), 버전·패키지·ARM64·서명 v2/v3·artifact 출처 확인 진행. PR #4 봇 고정 수신은 DROIDDECK_CI_COMPLETE_V1, commit, build=50627052474:<결론> 형식이며 `.github/workflows/dot-preview40-ai-isolated-verify.yml` 경로의 push. 성공 시에만 클린 769bafcc03f7d98439c11930b1ee33bbff305988을 기존 정식 39에서 fast-forward, 정식 빌드와 생산 업데이트 다운로드 검사까지 재확인. Android 실기기 미확인. 41은 별도 보류.
+
 - **21:21 KST 등록 그래픽 수신 [7886597446](https://github.com/jcy565/DroidDeck/pull/4#issuecomment-7886597446) 처리:** 사전 등록 Unit **50623707854** 정확한 push SHA에서 성공. 성능·화질 분리 및 균형 적용/복원 두 집중 테스트이며 전체 앱 또는 스마트폰 검증 아님.
 - **Preview 41 통합 격리 배치 등록:** 클린 `64a42217e84a8cd74f128203b477b667297beffe`는 40 AI 복구 클린에서 fast-forward 가능한 후속이며, 후속 한패·비암호화 Unity 리소스·호환 게임 XUnity/BepInEx 승인 흐름 및 게임별 해상도/그래픽/복원, versionCode 41. 40 복구 코드 그대로. 격리 `3685f85995e8d1fb0da45270834fc35f32e764a2`/`dot-preview41-hanpa-graphics-check`, Build **50624540406**, Unit **50624540405**, Native **50624540420**, Model **50624540411**. PR #4 봇 고정 본문 순서 DROIDDECK_CI_COMPLETE_V1, commit, build, unit_tests, native, model. 정확한 push SHA/브랜치와 각 실행을 독립 확인. 41은 40의 복구 APK 및 정상 다운로드 확인 전에 승격하지 않음. Android 전체·APK·생산 다운로드 심사 유지. 실제 Galaxy, 게임 프레임, XUnity/Proton에서의 한글 표시 및 게임별 드라이버는 여전히 미검증.
 
