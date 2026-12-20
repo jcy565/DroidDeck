@@ -4,6 +4,8 @@
 
 ## 최신 인계 · 2026-12-20 KST
 
+- **정식 Build 50614819670 재시도 수신 등록:** attempt 2 실행 확인, `f2edfbf60536acf67d5c8cf2942211ab4a1167b0`/`dot-preview39-canonical-retry-ready`로 기존 정식 검사 4개 결과를 수신. 기존과 동일한 commit/build/unit_tests/native/model 라인 뒤 `build_attempt=2`를 포함하는 고정 본문만 허용하고 GitHub 원본을 재확인. 실패하면 무한 재시도 금지. 성공하면 정식 APK의 해시·서명·다운로드를 검증하고 알림.
+
 - **20:00 KST 정식 Preview 39 첫 빌드 보류:** [봇 수신 7885434212](https://github.com/jcy565/DroidDeck/pull/4#issuecomment-7885434212). Android Unit·Native·Model 성공. Build 50614819670 attempt 1의 Compile APK가 Maven Central/Gradle plugin mirror HTTP 429로 Gradle 의존성 다운로드 실패; 정식 APK 없음. 코드·의존성·서명 변경 없이 실패 작업만 1회 재실행. 같은 SHA/정식 run ID를 유지하되 성공 수신과 이전 실패 수신을 구분. 재시도도 실패하면 반복하지 말고 원인을 다시 분류. 정식 다운로드/실기기 미검증.
 
 - **COUNT 기기 검사 분리 수정 (Dot 직접 개발):** 개발 후보 `5323d2e1177b8eb242823b30ddff60f80048e97a`/`dot-count-probe-candidate`. COUNT 검증에만 전용 마커와 48 출력 토큰 제한을 적용하고 미완성 행은 거부. 동일 소스 문장과 %d 검사, NAME/EDIT·일반 번역 경로·검증 180초 제한·RSS/취소·무결성은 유지. 격리 `197dd50087938c3e876b4bba3d2b71b5f3ac8306`/`dot-count-probe-ci` Unit **50616390285**, Native **50616390280**, Model **50616390282** 사전 등록. PR #4 GitHub Actions 봇의 고정 `DROIDDECK_CI_COMPLETE_V1` 본문은 commit, unit_tests, native, model 순서이며 APK build 필드는 없음. 실물 모델에서 한국어, %d 1회, 저장 실패 및 재시도 시간 의미를 검증. 이 배치 성공은 새 APK 배포/실기기 해결과 다름. 정식 Preview 39 변경 없음. 개발 분담은 큰 작업 Codex, 작은 수정 또는 Codex 사용 불가 시 직접 개발.
