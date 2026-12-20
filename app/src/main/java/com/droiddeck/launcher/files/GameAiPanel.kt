@@ -76,6 +76,8 @@ internal fun GameAiPanel(title: String, root: File, sessionRunning: Boolean, ide
     var command by rememberSaveable(identity) { mutableStateOf("") }
     var routed by remember(root) { mutableStateOf<GameCommandRouter.Route?>(null) }
     var prefill by remember(root) { mutableStateOf("") }
+    var lastResolution by remember(root, steamId) { mutableStateOf<GameRenderReview.Plan?>(null) }
+    var restoreRequested by remember(root, steamId) { mutableStateOf(false) }
     var optimize by remember(root) { mutableStateOf(false) }
     var showAdvanced by remember(root) { mutableStateOf(false) }
     var showModel by remember(root) { mutableStateOf(false) }
@@ -307,7 +309,14 @@ internal fun GameAiPanel(title: String, root: File, sessionRunning: Boolean, ide
             Spacer(Modifier.height(8.dp))
             Actions {
                 PrimaryButton(text = "한패 만들기", enabled = canStart, onClick = { makeKorean("", automatic = true) })
-                SecondaryButton(text = "게임 최적화", enabled = canStart && fpsKey != null, onClick = { optimize = true })
+                SecondaryButton(text = "게임 최적화", enabled = canStart && fpsKey != null, onClick = { restoreRequested = false; optimize = true })
+            }
+            lastResolution?.let { applied ->
+                Text(if (applied.restoring) "해상도 복원 완료 · ${applied.label}" else "해상도 저장 완료 · ${applied.label}")
+                if (!applied.restoring) TextButton(enabled = canStart && fpsKey != null, onClick = {
+                    restoreRequested = true
+                    optimize = true
+                }) { Text("방금 변경한 해상도 되돌리기 검토") }
             }
             val note = when {
                 sessionRunning -> "게임을 종료하면 한패와 최적화를 사용할 수 있어요."
@@ -336,6 +345,15 @@ internal fun GameAiPanel(title: String, root: File, sessionRunning: Boolean, ide
                     runCatching { GameTextureReview.choices(context, steamId) }.getOrDefault(GameTextureReview.Choices())
                 }
                 render = withContext(Dispatchers.IO) { runCatching { GameRenderReview.preview(context,steamId) }.getOrNull() }
+                if (restoreRequested) {
+                    val applied = lastResolution
+                    if (applied != null && render?.restores(applied) == true) reviewing = true
+                    else {
+                        lastResolution = null
+                        record("해상도 복원 보류", "저장했던 해상도와 현재 설정이 달라요. 설정을 다시 확인하세요.")
+                    }
+                    restoreRequested = false
+                }
                 checked = true
             }
             val texturePlan = reviewingTexture
@@ -398,11 +416,13 @@ internal fun GameAiPanel(title: String, root: File, sessionRunning: Boolean, ide
                         Column(Modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                             if (resolutionPlan != null) {
                                 Text(resolutionPlan.label)
+                                Text(resolutionPlan.pixelComparison)
+                                Text("설정값으로 계산한 픽셀 수예요. 실제 FPS와 GPU 부하는 게임마다 달라요.")
                                 Text(when {
                                     restoring -> "이 게임의 해상도를 이전 값으로 복원해요."
                                     resolutionPlan.higherQuality ->
                                         "화질 우선 · 직접 실행 해상도를 높여요. 작은 글자가 선명해질 수 있지만 GPU 부하가 늘 수 있어요."
-                                    else -> "성능 우선 · 직접 실행 시 픽셀 수를 약 56% 줄여요. GPU 부하가 줄 수 있지만 작은 글자가 흐려질 수 있어요."
+                                    else -> "성능 우선 · 직접 실행 해상도를 낮춰요. GPU 부하가 줄 수 있지만 작은 글자가 흐려질 수 있어요."
                                 })
                                 Text("출력 크기와 드라이버는 그대로예요. 게임 자체의 설정에 따라 실제 렌더 크기는 다를 수 있어요.")
                             } else if (proposed != null) {
@@ -427,6 +447,7 @@ internal fun GameAiPanel(title: String, root: File, sessionRunning: Boolean, ide
                                         if (resolutionPlan != null) GameRenderReview.apply(context,steamId,resolutionPlan)
                                         else ArenaGraphics.apply(root,context.filesDir,steamId,requireNotNull(proposed))
                                     }
+                                    if (resolutionPlan != null) lastResolution = resolutionPlan
                                     record("게임 그래픽", if (restoring) "복원 완료" else "백업 및 설정 저장 완료")
                                 } catch (e: CancellationException) { throw e }
                                 catch (_: Exception) { record("게임 그래픽", "저장 확인 실패 · 게임 실행 상태와 설정을 다시 확인하세요.") }

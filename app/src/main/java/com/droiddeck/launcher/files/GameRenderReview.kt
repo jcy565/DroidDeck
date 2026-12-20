@@ -22,6 +22,14 @@ internal object GameRenderReview {
         val restoring: Boolean,
     ) {
         val higherQuality get() = after == full
+        val pixelComparison: String get() {
+            val from = before.width.toLong() * before.height
+            val to = after.width.toLong() * after.height
+            val delta = Math.round((to - from) * 100.0 / from)
+            return "프레임당 픽셀 $from → $to (${if (delta > 0) "+" else ""}$delta%)"
+        }
+        fun restores(applied: Plan) = restoring && !applied.restoring && scope == applied.scope &&
+            before == applied.after && after == applied.before
         val label get() = "${before.width}×${before.height} → ${after.width}×${after.height}"
     }
 

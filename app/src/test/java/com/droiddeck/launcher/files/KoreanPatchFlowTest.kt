@@ -912,17 +912,20 @@ class KoreanPatchFlowTest {
         tap("게임 최적화")
         tap("게임 해상도 검토")
         awaitText("1920×1080 → 1280×720")
+        awaitText("프레임당 픽셀 2073600 → 921600 (-56%)")
         assertEquals(1920 to 1080,size())
         compose.onNodeWithText("해상도 적용 승인").assertIsDisplayed().assertIsEnabled().performClick()
         compose.waitUntil(10000) { size() == (1280 to 720) }
         val published = GameEnvironmentStore.decode(org.json.JSONObject(guest.readText()))
         assertEquals(1280 to 720, NoSteamLaunch.resolution(published,scope,2560 to 1440))
         assertEquals(full, GameEnvironment.gameResolution(published,"663009"))
-        tap("게임 최적화")
-        tap("게임 해상도 복원 검토")
+        tap("방금 변경한 해상도 되돌리기 검토")
+        awaitText("프레임당 픽셀 921600 → 2073600 (+125%)")
+        assertEquals(1280 to 720, size())
         awaitText("1280×720 → 1920×1080")
         compose.onNodeWithText("해상도 복원 승인").assertIsDisplayed().assertIsEnabled().performClick()
         compose.waitUntil(10000) { size() == (1920 to 1080) }
+        awaitText("해상도 복원 완료 · 1280×720 → 1920×1080")
         assertEquals(original,GameEnvironmentStore.read(context))
         assertEquals("save",save.readText())
 
