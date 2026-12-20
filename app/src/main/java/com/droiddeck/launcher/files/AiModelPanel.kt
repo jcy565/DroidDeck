@@ -94,19 +94,22 @@ internal object ModelDownloads {
     private val owner = ModelTransfer(CoroutineScope(SupervisorJob() + Dispatchers.IO))
     val state get() = owner.state
     fun pause() = owner.pause()
-    fun start(context: Context, checkOnly: Boolean, verifySaved: Boolean = false) {
+    fun start(context: Context, checkOnly: Boolean, verifySaved: Boolean = false,
+              useLight: Boolean? = null) {
+        require(useLight == null || (!checkOnly && !verifySaved))
         val ctx = context.applicationContext
         if (SessionState.running) return
         val epoch = AiGameGate.epoch()
-        owner.start(checkOnly) { update(ctx, checkOnly, epoch, verifySaved) }
+        owner.start(checkOnly) { update(ctx, checkOnly, epoch, verifySaved, useLight) }
     }
 
-    private suspend fun ModelTransfer.update(ctx: Context, checkOnly: Boolean, epoch: Long, verifySaved: Boolean) {
+    private suspend fun ModelTransfer.update(ctx: Context, checkOnly: Boolean, epoch: Long, verifySaved: Boolean, useLight: Boolean?) {
         var step = AppEventLog.Step.LOOKUP
         try {
             AiGameGate.check(epoch)
             if (!verifySaved) status("모델 목록 확인 중")
             val (offered, offeredEnvelope) = withContext(Dispatchers.IO) {
+                if (useLight != null) return@withContext (if (useLight) AiModelCatalog.light else AiModelCatalog.standard(ctx)) to null
                 if (verifySaved) return@withContext AiModelCatalog.selected(ctx) to null
                 try { AiModelCatalog.candidate(ctx) }
                 catch (e: CancellationException) { throw e }
@@ -122,6 +125,14 @@ internal object ModelDownloads {
                 }
 
                 if (intact) {
+                    val owner = currentCoroutineContext()
+                    if (useLight != null) synchronized(SessionState.startLock) {
+                        owner.ensureActive()
+                        AiGameGate.check(epoch)
+                        AppEventLog.modelCheck(AppEventLog.Hint.MODEL_ACTIVATE) {
+                            AiModelCatalog.selectTestedProfile(ctx, useLight, candidate)
+                        }
+                    }
                     status("${candidate.name} 사용 가능"); return
                 }
             }
@@ -179,6 +190,9 @@ internal object ModelDownloads {
                     AppEventLog.modelCheck(AppEventLog.Hint.MODEL_SAVE) {
                         HighQualityAiModel.markTested(ctx, candidate, peakRss)
                     }
+                    if (useLight != null) AppEventLog.modelCheck(AppEventLog.Hint.MODEL_ACTIVATE) {
+                        AiModelCatalog.selectTestedProfile(ctx, useLight, candidate)
+                    }
                     if (envelope != null) AppEventLog.modelCheck(AppEventLog.Hint.MODEL_ACTIVATE) {
                         AiModelCatalog.activate(ctx, envelope, candidate)
                     }
@@ -201,7 +215,9 @@ internal object ModelDownloads {
             val seconds = progress?.let { (android.os.SystemClock.elapsedRealtime() - it.since).coerceAtLeast(0) / 1000 }
             val code = AppEventLog.errorCode(AppEventLog.Work.MODEL, step, AppEventLog.Result.FAILED, hint, phase)
             AppEventLog.record(ctx, AppEventLog.Work.MODEL, step, AppEventLog.Result.FAILED, hint, phase, seconds)
-            status("${step.title} 실패 [$code] · ${hint.title} 설정의 앱 로그에서 확인할 수 있어요.")
+            val next = if (hint == AppEventLog.Hint.WORKER_LOW_MEMORY && AiModelCatalog.selected(ctx) != AiModelCatalog.light)
+                " 유튜브나 작은 화면 재생을 끄고 재검증하거나 경량 모델을 선택할 수 있어요." else ""
+            status("${step.title} 실패 [$code] · ${hint.title}$next 설정의 앱 로그에서 확인할 수 있어요.")
         }
     }
 }
@@ -229,7 +245,9 @@ internal fun AiModelPanel(sessionRunning: Boolean, onReadyChanged: (Boolean) -> 
         Text("모든 내장 AI 작업에 동일한 모델을 사용합니다.")
         Text("저장 공간은 기기 여유 용량 기준 · 추론 프로세스 RSS 목표 6 GB 미만")
         Text("AI 업데이트는 이전 모델 파일을 자동 삭제하지 않습니다.")
-        Text("고성능 모델 자동 설치 및 업데이트 (비종량제 인터넷에서 AI 화면을 열 때)")
+        val lightSelected = selected == AiModelCatalog.light
+        Text(if (lightSelected) "경량 모델 사용 중 · 기존 모델 파일 유지"
+            else "고성능 모델 자동 설치 및 업데이트 (비종량제 인터넷에서 AI 화면을 열 때)")
         Switch(automatic, { automatic = it; prefs.edit().putBoolean("automatic", it).apply() }, enabled = !busy && !sessionRunning)
         if (!installed && HighQualityAiModel.installed(ctx, selected)) {
             TextButton(enabled = !busy && !sessionRunning, onClick = {
@@ -237,7 +255,15 @@ internal fun AiModelPanel(sessionRunning: Boolean, onReadyChanged: (Boolean) -> 
             }) { Text("저장된 모델만 다시 검증") }
         }
         TextButton(enabled = !busy && !sessionRunning, onClick = { ModelDownloads.start(ctx, false) }) {
-            Text("고성능 모델 설치 / 업데이트 확인")
+            Text(if (lightSelected) "경량 모델 확인" else "고성능 모델 설치 / 업데이트 확인")
+        }
+        val alternate = if (lightSelected) AiModelCatalog.standard(ctx) else AiModelCatalog.light
+        TextButton(enabled = !busy && !sessionRunning, onClick = {
+            ModelDownloads.start(ctx, checkOnly = false, useLight = !lightSelected)
+        }) {
+            val action = if (lightSelected) "기존 모델로 돌아가기" else "경량 모델 선택"
+            Text(action + if (HighQualityAiModel.installed(ctx, alternate)) " · 저장된 파일 사용"
+                else " · %.2f GB 다운로드".format(Locale.ROOT, alternate.size / 1_000_000_000.0))
         }
         if (busy) { LinearProgressIndicator(); TextButton(onClick = { ModelDownloads.pause() }) { Text("일시중지") } }
         val status = if (state.paused) listOfNotNull(state.progress, state.message).joinToString("\n") else state.progress ?: state.message
