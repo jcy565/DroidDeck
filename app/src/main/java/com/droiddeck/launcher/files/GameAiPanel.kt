@@ -344,6 +344,7 @@ internal fun GameAiPanel(title: String, root: File, sessionRunning: Boolean, ide
             Spacer(Modifier.height(12.dp))
         } else if (sessionRunning) Text("게임 세션을 종료하면 AI를 사용할 수 있어요.")
         if (optimize && canStart && fpsKey != null) {
+            var arenaPlans by remember(root,steamId) { mutableStateOf(emptyList<ArenaGraphics.Plan>()) }
             var graphics by remember(root,steamId) { mutableStateOf<ArenaGraphics.Plan?>(null) }
             var render by remember(root,steamId) { mutableStateOf<GameRenderReview.Plan?>(null) }
             var filters by remember(root,steamId) { mutableStateOf(GameTextureReview.Choices()) }
@@ -351,9 +352,11 @@ internal fun GameAiPanel(title: String, root: File, sessionRunning: Boolean, ide
             var checked by remember(root,steamId) { mutableStateOf(false) }
             var reviewing by remember(root,steamId) { mutableStateOf(false) }
             LaunchedEffect(root,steamId) {
-                if (steamId == 2200) graphics = withContext(Dispatchers.IO) {
+                if (steamId == 2200) arenaPlans = withContext(Dispatchers.IO) {
                     runCatching { ArenaGraphics.preview(root, context.filesDir, steamId, true) }.getOrNull()
-                        ?: runCatching { ArenaGraphics.preview(root, context.filesDir, steamId, false) }.getOrNull()
+                        ?.let { listOf(it) } ?: GraphicsGoal.entries.mapNotNull { goal ->
+                            runCatching { ArenaGraphics.preview(root, context.filesDir, steamId, false, goal) }.getOrNull()
+                        }.distinctBy { it.after }
                 }
                 filters = withContext(Dispatchers.IO) {
                     runCatching { GameTextureReview.choices(context, steamId) }.getOrDefault(GameTextureReview.Choices())
@@ -395,6 +398,7 @@ internal fun GameAiPanel(title: String, root: File, sessionRunning: Boolean, ide
                         Column(Modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                             Text(texturePlan.label)
                             Text(if (texturePlan.restoring) "이 게임의 이전 필터링 값으로 복원해요."
+                                else if (texturePlan.after == 8) "균형 · 8× 필터링으로 선명도와 GPU 부하를 절충해요."
                                 else if (texturePlan.after > texturePlan.before) "화질 우선 · 예상 효과: 비스듬한 표면이 선명해질 수 있어요. GPU 부하가 늘 수 있어요."
                                 else "성능 우선 · 예상 효과: 비스듬한 표면이 덜 선명해질 수 있어요. GPU 부하가 줄 수 있지만 FPS는 보장하지 않아요.")
                             Text("이 게임을 Proton으로 직접 실행할 때 DXVK에만 적용돼요. 드라이버와 해상도는 바꾸지 않아요.")
@@ -440,9 +444,10 @@ internal fun GameAiPanel(title: String, root: File, sessionRunning: Boolean, ide
                                 })
                                 Text("출력 크기와 드라이버는 그대로예요. 게임 자체의 설정에 따라 실제 렌더 크기는 다를 수 있어요.")
                             } else if (proposed != null) {
+                            if (!restoring) Text(proposed.goal.title + " · baseq3/q3config.cfg")
                             Text(proposed.changes)
                             Text(if (restoring) "백업한 그래픽 설정으로 복원해요." else
-                                "그림자·동적 조명은 0이 꺼짐이에요. 텍스처 축소 단계가 높을수록 덜 선명해요. 부하가 줄 수 있지만 FPS는 보장되지 않아요.")
+                                "그림자·동적 조명은 0이 꺼짐이에요. 텍스처 축소 단계가 높을수록 덜 선명해요. 화질을 높이면 GPU 부하가 늘 수 있어요. FPS 미측정.")
                             Text("다음 기본 게임 실행부터 반영돼요. 모드나 실행 옵션에 따라 달라질 수 있어요. 드라이버와 FPS 제한은 그대로예요.")
                             }
                         }
@@ -473,17 +478,41 @@ internal fun GameAiPanel(title: String, root: File, sessionRunning: Boolean, ide
             } else AlertDialog(
             containerColor = MaterialTheme.colorScheme.surface,
                 onDismissRequest = { optimize = false },
-                title = { Text("FPS 설정") },
+                title = { Text("게임 그래픽 · $title") },
                 text = {
                     Column(Modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                        val available = buildSet {
+                            arenaPlans.filter { it.backup == null }.forEach { add(it.goal) }
+                            if (filters.standard?.restoring == false) add(GraphicsGoal.PERFORMANCE)
+                            if (filters.quality != null) add(GraphicsGoal.QUALITY)
+                            if (filters.balanced != null) add(GraphicsGoal.BALANCED)
+                            if (resolutionPlan != null && !resolutionPlan.restoring)
+                                add(if (resolutionPlan.higherQuality) GraphicsGoal.QUALITY else GraphicsGoal.PERFORMANCE)
+                        }
+                        val metrics = context.resources.displayMetrics
+                        val lowRam = context.getSystemService(android.app.ActivityManager::class.java)?.isLowRamDevice == true
+                        GraphicsGoal.suggestion(lowRam, minOf(metrics.widthPixels, metrics.heightPixels), available)?.let { Text(it) }
                         if (resolutionPlan != null) {
+                            Text("직접 실행 · ${resolutionPlan.label} · " + when {
+                                resolutionPlan.restoring -> "복원"
+                                resolutionPlan.higherQuality -> "화질 우선"
+                                else -> "성능 우선"
+                            })
                             SecondaryButton(text = if (resolutionPlan.restoring) "게임 해상도 복원 검토" else "게임 해상도 검토",
                                 onClick = { reviewing = true })
-                        } else if (proposed != null) {
-                            SecondaryButton(text = if (proposed.backup == null) "게임 그래픽 검토" else "게임 그래픽 복원 검토",
-                                onClick = { reviewing = true })
+                        }
+                        arenaPlans.forEach { plan ->
+                            SecondaryButton(text = when {
+                                plan.backup != null -> "게임 그래픽 복원 검토"
+                                plan.goal == GraphicsGoal.PERFORMANCE -> "게임 그래픽 검토"
+                                else -> "${plan.goal.title} · 게임 그래픽 검토"
+                            }, onClick = { graphics = plan; reviewing = true })
+                        }
+                        filters.balanced?.let { plan ->
+                            SecondaryButton(text = "균형 · 필터링 ${plan.label}", onClick = { reviewingTexture = plan })
                         }
                         filters.standard?.let { plan ->
+                            Text("DXVK · " + (if (plan.restoring) "복원" else "성능 우선") + " · ${plan.label}")
                             SecondaryButton(
                                 text = if (plan.restoring) "텍스처 필터링 복원 검토" else "텍스처 필터링 검토",
                                 onClick = { reviewingTexture = plan },
@@ -492,9 +521,10 @@ internal fun GameAiPanel(title: String, root: File, sessionRunning: Boolean, ide
                         filters.quality?.let { plan ->
                             SecondaryButton(text = "화질 우선 · 필터링 ${plan.label}", onClick = { reviewingTexture = plan })
                         }
-                        if (checked && resolutionPlan == null && proposed == null && filters.standard == null && filters.quality == null)
+                        if (checked && resolutionPlan == null && arenaPlans.isEmpty() && filters.balanced == null && filters.standard == null && filters.quality == null)
                             Text("변경할 수 있는 게임 그래픽 설정이 없어요.")
-                        Text("FPS 제한은 별도로 변경해요. 드라이버와 화면 배율은 변경하지 않아요.")
+                        Text("FPS 설정")
+                        Text("FPS 제한은 별도로 변경해요. 드라이버·렌더러는 세션 공유 설정이라 여기서 변경하지 않아요.")
                         Text("현재: " + if (current == 0) "제한 없음" else "$current FPS")
                         Actions {
                             for (fps in listOf(30, 40, 45, 60, 90, 120)) {

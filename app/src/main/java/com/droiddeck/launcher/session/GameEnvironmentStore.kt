@@ -19,6 +19,14 @@ object GameEnvironmentStore {
     const val GAME_DEBUG_LOGS = "gameDebugLogs"
 
     @Synchronized
+    fun inspect(context: Context): GameEnvironment.Config {
+        val file = File(context.filesDir, SETTINGS)
+        check(!File(file.path + ".bak").exists() && !File(file.path + ".new").exists())
+        if (!file.exists()) return GameEnvironment.Config()
+        return decode(JSONObject(file.readText()))
+    }
+
+    @Synchronized
     fun read(context: Context): GameEnvironment.Config {
         val file = AtomicFile(File(context.filesDir, SETTINGS))
         val bytes = try { file.readFully() } catch (_: java.io.FileNotFoundException) { return GameEnvironment.Config() }

@@ -18,7 +18,7 @@ internal object ArenaGraphics {
     private val fields = mapOf("r_picmip" to "텍스처 축소 단계", "cg_shadows" to "그림자",
         "r_dynamiclight" to "동적 조명", "r_customwidth" to "렌더 너비", "r_customheight" to "렌더 높이")
     private val numeric = Regex("""seta ([a-zA-Z0-9_]+) "(-?[0-9]+(?:\.[0-9]+)?)"""")
-    data class Plan(val before: String, val after: String, val changes: String, val backup: File?)
+    data class Plan(val before: String, val after: String, val changes: String, val backup: File?, val goal: GraphicsGoal)
     private fun backups(dir: File) = File(dir, "arena-graphics-v1")
 
     private fun values(text: String): Map<String,String> {
@@ -39,7 +39,7 @@ internal object ArenaGraphics {
         return result
     }
 
-    fun preview(root: File, dir: File, appId: Int?, restore: Boolean): Plan {
+    fun preview(root: File, dir: File, appId: Int?, restore: Boolean, goal: GraphicsGoal = GraphicsGoal.PERFORMANCE): Plan {
         require(appId == 2200 && Files.isRegularFile(File(root,"Quake3.exe").toPath(), NOFOLLOW_LINKS))
         val file = GamePatchStore.source(root,path)
         require(file.canWrite() && file.parentFile!!.canWrite())
@@ -50,14 +50,25 @@ internal object ArenaGraphics {
         val after = if (backup != null) {
             GamePatchStore.originalForReview(root,backup,path).toString(Charsets.ISO_8859_1)
         } else {
-            val target = mutableMapOf("cg_shadows" to "0","r_dynamiclight" to "0",
-                "r_picmip" to maxOf(1,old.getValue("r_picmip").toInt()).toString())
-            // Downsize only an existing windowed 16:9 custom engine mode.
+            require(GamePatchStore.findMatchingBackup(root,path,backups(dir)) == null)
+            val target = when (goal) {
+                GraphicsGoal.PERFORMANCE -> mutableMapOf("cg_shadows" to "0","r_dynamiclight" to "0",
+                    "r_picmip" to maxOf(1,old.getValue("r_picmip").toInt()).toString())
+                GraphicsGoal.BALANCED -> mutableMapOf("cg_shadows" to "0", "r_dynamiclight" to "1",
+                    "r_picmip" to "1")
+                GraphicsGoal.QUALITY -> mutableMapOf("cg_shadows" to "1", "r_dynamiclight" to "1",
+                    "r_picmip" to "0")
+            }
+            val size = old["r_customwidth"] to old["r_customheight"]
             if (old["r_mode"] == "-1" && old["r_fullscreen"] == "0" &&
-                old["r_customwidth"] == "1920" && old["r_customheight"] == "1080" &&
                 old["r_customaspect"]?.toDoubleOrNull()?.let { it in 1.777..1.779 } == true) {
-                target["r_customwidth"] = "1280"
-                target["r_customheight"] = "720"
+                if (goal == GraphicsGoal.PERFORMANCE && size == ("1920" to "1080")) {
+                    target["r_customwidth"] = "1280"
+                    target["r_customheight"] = "720"
+                } else if (goal == GraphicsGoal.QUALITY && size == ("1280" to "720")) {
+                    target["r_customwidth"] = "1920"
+                    target["r_customheight"] = "1080"
+                }
             }
             Regex("""(?m)^seta (\w+) "([0-9]+)"$""").replace(before) { m ->
                 val key = m.groupValues[1]
@@ -69,12 +80,12 @@ internal object ArenaGraphics {
             "$label  "+old.getValue(key)+" → "+updated.getValue(key)
         }
         require(changes.isNotEmpty())
-        return Plan(before, after, changes.joinToString("\n"), backup)
+        return Plan(before, after, changes.joinToString("\n"), backup, goal)
     }
 
     fun apply(root: File, dir: File, appId: Int?, plan: Plan) = synchronized(SessionState.startLock) {
         check(!SessionState.running && SessionState.phase in setOf(SessionPhase.IDLE, SessionPhase.FAILED))
-        check(plan == preview(root,dir,appId,plan.backup != null))
+        check(plan == preview(root,dir,appId,plan.backup != null,plan.goal))
         if (plan.backup != null) GamePatchStore.restore(root,plan.backup,path)
         else GamePatchStore.apply(root,path,plan.before.toByteArray(Charsets.ISO_8859_1),
             plan.after.toByteArray(Charsets.ISO_8859_1),backups(dir))

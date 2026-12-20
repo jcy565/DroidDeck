@@ -881,6 +881,10 @@ class KoreanPatchFlowTest {
             }
         }
         tap("게임 최적화")
+        tap("균형 · 게임 그래픽 검토")
+        awaitText("균형 · baseq3/q3config.cfg")
+        assertEquals(original,file.readText())
+        compose.onNodeWithText("취소").performClick()
         tap("게임 그래픽 검토")
         awaitText("그래픽 적용 승인")
         assertEquals(original,file.readText())
@@ -1074,6 +1078,21 @@ class KoreanPatchFlowTest {
         tap("텍스처 필터링 복원 검토")
         awaitText("4× → 16×")
         compose.onNodeWithText("텍스처 필터링 복원 승인").assertIsDisplayed().assertIsEnabled().performClick()
+        compose.waitUntil(10_000) { options(scope) == original }
+        assertEquals(stableOther, options(other))
+        assertEquals(stableDefault, published().getString(GameEnvironmentStore.DXVK_CONFIG))
+        tap("게임 최적화")
+        tap("균형 · 필터링 16× → 8×")
+        awaitText("16× → 8×")
+        assertEquals(original, options(scope))
+        compose.onNodeWithText("텍스처 필터링 적용 승인").assertIsEnabled().performClick()
+        compose.waitUntil(10_000) { options(scope).contains("d3d11.samplerAnisotropy = 8") }
+        assertTrue(options(scope).contains("d3d9.samplerAnisotropy = 8"))
+        assertTrue(options(scope).contains("d3d11.samplerLodBias = -0.50"))
+        tap("게임 최적화")
+        tap("텍스처 필터링 복원 검토")
+        awaitText("8× → 16×")
+        compose.onNodeWithText("텍스처 필터링 복원 승인").assertIsEnabled().performClick()
         compose.waitUntil(10_000) { options(scope) == original }
         assertEquals(stableOther, options(other))
         assertEquals(stableDefault, published().getString(GameEnvironmentStore.DXVK_CONFIG))

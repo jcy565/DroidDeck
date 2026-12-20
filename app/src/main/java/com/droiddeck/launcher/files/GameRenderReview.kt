@@ -36,7 +36,7 @@ internal object GameRenderReview {
     fun preview(context: Context, steamId: Int?): Plan? = synchronized(GameEnvironmentStore) {
         if (steamId == null || steamId <= 0 || steamId == 2200) return null
         val scope = steamId.toString()
-        val config = GameEnvironmentStore.read(context)
+        val config = GameEnvironmentStore.inspect(context)
         if (!GameEnvironment.gameNoSteam(config,scope)) return null
         val current = GameEnvironment.gameResolution(config, scope)
         val alternative = when (current) {
