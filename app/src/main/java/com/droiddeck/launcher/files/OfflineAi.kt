@@ -50,10 +50,23 @@ internal object OfflineAi {
             clean(excerpt.take(2200)) + "<|im_end|>\n<|im_start|>assistant\n"
     }
 
+    // Match known engine diagnostics only; raw messages can include private data.
+    private fun engineHint(error: String?): Hint = when (error) {
+        "AI native library unavailable" -> Hint.NATIVE
+        "Model load failed or cancelled" -> Hint.ENGINE_LOAD
+        "Cannot initialize inference context", "Cannot initialize sampler",
+        "Cannot initialize resource selection grammar" -> Hint.ENGINE_CONTEXT
+        "Cannot read input", "Input too long; shorten the excerpt", "Prompt evaluation failed" -> Hint.ENGINE_INPUT
+        "Generation failed", "Token conversion failed" -> Hint.ENGINE_GENERATE
+        "Offline inference deadline elapsed" -> Hint.ENGINE_DEADLINE
+        "AI memory budget exceeded or RSS unavailable" -> Hint.ENGINE_RSS
+        "Inference cancelled" -> Hint.ENGINE_CANCELLED
+        else -> Hint.INFERENCE
+    }
+
     internal fun checkedReply(reply: AiWorkerClient.Result): String {
         if (reply.peakRss >= RAM_BUDGET_BYTES) throw ModelFailure(Hint.BUDGET)
-        if (reply.error == "AI native library unavailable") throw ModelFailure(Hint.NATIVE)
-        if (reply.error != null || reply.output == null) throw ModelFailure(Hint.INFERENCE)
+        if (reply.error != null || reply.output == null) throw ModelFailure(engineHint(reply.error))
         if (reply.peakRss <= 0L) throw ModelFailure(Hint.PEAK)
         return reply.output.toString(Charsets.UTF_8).trim()
     }

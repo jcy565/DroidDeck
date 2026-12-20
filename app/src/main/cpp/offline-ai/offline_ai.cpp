@@ -97,7 +97,12 @@ std::string infer(const std::string& path, const std::string& prompt, int contex
     auto& memory = session.memory;
     auto& model = session.model;
     if (++session.uses > 3) throw std::runtime_error("Verification session exhausted");
-    memory.check();
+    const auto check_running = [&] {
+        memory.check();
+        if (cancelled.load()) throw std::runtime_error("Inference cancelled");
+        if (Clock::now() >= deadline) throw std::runtime_error("Offline inference deadline elapsed");
+    };
+    check_running();
     if (!model) {
         session.path = path;
         auto mp = llama_model_default_params();
@@ -108,8 +113,8 @@ std::string infer(const std::string& path, const std::string& prompt, int contex
         };
         mp.progress_callback_user_data = &memory;
         model.reset(llama_model_load_from_file(path.c_str(), mp));
-        memory.check();
-        if (!model || cancelled.load()) throw std::runtime_error("Model load failed or cancelled");
+        check_running();
+        if (!model) throw std::runtime_error("Model load failed or cancelled");
     } else if (session.path != path) {
         throw std::runtime_error("Verification model changed");
     }
@@ -140,7 +145,7 @@ std::string infer(const std::string& path, const std::string& prompt, int contex
     AbortState abort_state{deadline, &memory};
     std::unique_ptr<llama_context, decltype(&llama_free)> ctx(
         llama_init_from_model(model.get(), cp), llama_free);
-    memory.check();
+    check_running();
     if (!ctx) throw std::runtime_error("Cannot initialize inference context");
     llama_set_abort_callback(ctx.get(), [](void* data) -> bool {
         const auto& state = *static_cast<AbortState*>(data);
@@ -157,19 +162,19 @@ std::string infer(const std::string& path, const std::string& prompt, int contex
     llama_sampler_chain_add(sampler.get(), llama_sampler_init_greedy());
 
     for (int offset = 0; offset < n; offset += batch_size) {
-        memory.check();
-        if (cancelled.load()) throw std::runtime_error("Inference cancelled");
+        check_running();
         const int count = std::min(batch_size, n - offset);
-        if (llama_decode(ctx.get(), llama_batch_get_one(tokens.data() + offset, count)) != 0)
+        if (llama_decode(ctx.get(), llama_batch_get_one(tokens.data() + offset, count)) != 0) {
+            check_running();
             throw std::runtime_error("Prompt evaluation failed");
+        }
     }
 
     const bool brief = prompt.rfind("<|im_start|>system\n한 문단으로 답하세요.\n", 0) == 0;
     const bool translation_line = prompt.rfind("<|im_start|>system\nDROIDDECK_TRANSLATION_LINE\n", 0) == 0;
     std::string result;
     for (int i = 0; i < max_output; ++i) {
-        memory.check();
-        if (cancelled.load() || Clock::now() >= deadline) throw std::runtime_error("Offline inference cancelled or timed out");
+        check_running();
         llama_token token = llama_sampler_sample(sampler.get(), ctx.get(), -1);
         if (llama_vocab_is_eog(vocab, token)) break;
         char small[256];
@@ -197,11 +202,12 @@ std::string infer(const std::string& path, const std::string& prompt, int contex
                 break;
             }
         }
-        if (llama_decode(ctx.get(), llama_batch_get_one(&token, 1)) != 0)
+        if (llama_decode(ctx.get(), llama_batch_get_one(&token, 1)) != 0) {
+            check_running();
             throw std::runtime_error("Generation failed");
+        }
     }
-    if (cancelled.load() || Clock::now() >= deadline) throw std::runtime_error("Offline inference cancelled or timed out");
-    memory.check();
+    check_running();
     return result;
 }
 }
