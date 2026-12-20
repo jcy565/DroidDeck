@@ -802,7 +802,7 @@ class KoreanPatchFlowTest {
         tap("게임 그래픽 검토")
         awaitText("그래픽 적용 승인")
         assertEquals(original,file.readText())
-        tap("그래픽 적용 승인")
+        compose.onNodeWithText("그래픽 적용 승인").assertIsDisplayed().assertIsEnabled().performClick()
         compose.waitUntil(10000) { file.readText() != original }
         assertEquals(original.replace("cg_shadows \"1\"","cg_shadows \"0\"")
             .replace("r_picmip \"0\"","r_picmip \"1\"")
@@ -810,7 +810,8 @@ class KoreanPatchFlowTest {
             .replace("1920","1280").replace("1080","720"), file.readText())
         tap("게임 최적화")
         tap("게임 그래픽 복원 검토")
-        tap("그래픽 복원 승인")
+        awaitText("그래픽 복원 승인")
+        compose.onNodeWithText("그래픽 복원 승인").assertIsDisplayed().assertIsEnabled().performClick()
         compose.waitUntil(10000) { file.readText() == original }
         assertEquals("other",other.readText())
         assertEquals("save",save.readText())
