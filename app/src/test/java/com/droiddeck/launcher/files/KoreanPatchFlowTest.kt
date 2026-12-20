@@ -31,6 +31,7 @@ import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
 import org.robolectric.annotation.GraphicsMode
 import java.io.File
+import kotlinx.coroutines.Dispatchers
 
 @RunWith(RobolectricTestRunner::class)
 @Config(sdk = [34], application = Application::class, qualifiers = "w420dp-h860dp-port")
@@ -888,7 +889,7 @@ class KoreanPatchFlowTest {
         compose.setContent {
             DroidDeckTheme {
                 Column(Modifier.verticalScroll(rememberScrollState())) {
-                    GameAiPanel("Quake III Arena",root,sessionRunning=false,gameId="2200",steamId=2200)
+                    GameAiPanel("Quake III Arena",root,sessionRunning=false,gameId="2200",steamId=2200, graphicsIo = Dispatchers.Unconfined)
                 }
             }
         }
@@ -906,6 +907,8 @@ class KoreanPatchFlowTest {
             .replace("r_picmip \"0\"","r_picmip \"1\"")
             .replace("r_dynamiclight \"1\"","r_dynamiclight \"0\"")
             .replace("1920","1280").replace("1080","720"), file.readText())
+        awaitText("백업 및 설정 저장 완료")
+        assertNotNull(ArenaGraphics.preview(root, work, 2200, true).backup)
         tap("게임 최적화")
         tap("게임 그래픽 복원 검토")
         awaitText("그래픽 복원 승인")
@@ -943,7 +946,7 @@ class KoreanPatchFlowTest {
         compose.setContent {
             DroidDeckTheme {
                 Column(Modifier.verticalScroll(rememberScrollState())) {
-                    GameAiPanel("Direct",root,sessionRunning=false,gameId=key,steamId=id)
+                    GameAiPanel("Direct",root,sessionRunning=false,gameId=key,steamId=id, graphicsIo = Dispatchers.Unconfined)
                 }
             }
         }
@@ -1012,7 +1015,7 @@ class KoreanPatchFlowTest {
         compose.setContent {
             DroidDeckTheme {
                 Column(Modifier.verticalScroll(rememberScrollState())) {
-                    GameAiPanel("Quality", root, false, gameId = scope, steamId = id)
+                    GameAiPanel("Quality", root, false, gameId = scope, steamId = id, graphicsIo = Dispatchers.Unconfined)
                 }
             }
         }
@@ -1072,7 +1075,7 @@ class KoreanPatchFlowTest {
         compose.setContent {
             DroidDeckTheme {
                 Column(Modifier.verticalScroll(rememberScrollState())) {
-                    GameAiPanel("Direct", root, sessionRunning = false, gameId = scope, steamId = id)
+                    GameAiPanel("Direct", root, sessionRunning = false, gameId = scope, steamId = id, graphicsIo = Dispatchers.Unconfined)
                 }
             }
         }

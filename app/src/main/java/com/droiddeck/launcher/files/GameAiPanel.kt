@@ -11,6 +11,7 @@ import kotlinx.coroutines.Job
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.withContext
@@ -37,7 +38,8 @@ import androidx.compose.ui.semantics.semantics
 
 @Composable
 internal fun GameAiPanel(title: String, root: File, sessionRunning: Boolean, identity: String = title, general: Boolean = false, gameId: String? = null, prefix: File? = null, steamId: Int? = null,
-                         localKorean: ((String) -> String)? = null) {
+                         localKorean: ((String) -> String)? = null,
+                         graphicsIo: CoroutineDispatcher = Dispatchers.IO) {
     val context = LocalContext.current.applicationContext
     val translateKorean = localKorean ?: { source: String ->
         OfflineAi.analyze(context, KoreanAiTranslator.QUESTION, source, translation = true)
@@ -355,21 +357,21 @@ internal fun GameAiPanel(title: String, root: File, sessionRunning: Boolean, ide
             var checked by remember(root,steamId,optimizationOpen) { mutableStateOf(false) }
             var filtersUnavailable by remember(root,steamId,optimizationOpen) { mutableStateOf(false) }
             var reviewing by remember(root,steamId,optimizationOpen) { mutableStateOf(false) }
-            LaunchedEffect(root,steamId,optimizationOpen) {
-                if (steamId == 2200) arenaPlans = withContext(Dispatchers.IO) {
+            LaunchedEffect(root,steamId,optimizationOpen,graphicsIo) {
+                if (steamId == 2200) arenaPlans = withContext(graphicsIo) {
                     runCatching { ArenaGraphics.preview(root, context.filesDir, steamId, true) }.getOrNull()
                         ?.let { listOf(it) } ?: GraphicsGoal.entries.mapNotNull { goal ->
                             runCatching { ArenaGraphics.preview(root, context.filesDir, steamId, false, goal) }.getOrNull()
                         }.distinctBy { it.after }
                 }
-                val filterResult = withContext(Dispatchers.IO) {
+                val filterResult = withContext(graphicsIo) {
                     try { Result.success(GameTextureReview.choices(context, steamId)) }
                     catch (cancelled: CancellationException) { throw cancelled }
                     catch (failure: Exception) { Result.failure<GameTextureReview.Choices>(failure) }
                 }
                 filtersUnavailable = filterResult.isFailure
                 filters = filterResult.getOrDefault(GameTextureReview.Choices())
-                render = withContext(Dispatchers.IO) { runCatching { GameRenderReview.preview(context,steamId) }.getOrNull() }
+                render = withContext(graphicsIo) { runCatching { GameRenderReview.preview(context,steamId) }.getOrNull() }
                 if (restoreRequested) {
                     val applied = lastResolution
                     if (applied != null && render?.restores(applied) == true) reviewing = true
@@ -423,7 +425,7 @@ internal fun GameAiPanel(title: String, root: File, sessionRunning: Boolean, ide
                                 busy = true
                                 scope.launch {
                                     try {
-                                        withContext(Dispatchers.IO) { GameTextureReview.apply(context, steamId, texturePlan) }
+                                        withContext(graphicsIo) { GameTextureReview.apply(context, steamId, texturePlan) }
                                         record("텍스처 필터링", if (texturePlan.restoring) "복원 완료" else "설정 저장 완료")
                                     } catch (cancelled: CancellationException) { throw cancelled }
                                     catch (_: Exception) { record("텍스처 필터링", "저장 확인 실패 · 실행 상태와 설정을 다시 확인하세요.") }
@@ -470,7 +472,7 @@ internal fun GameAiPanel(title: String, root: File, sessionRunning: Boolean, ide
                             busy = true
                             scope.launch {
                                 try {
-                                    withContext(Dispatchers.IO) {
+                                    withContext(graphicsIo) {
                                         if (resolutionPlan != null) GameRenderReview.apply(context,steamId,resolutionPlan)
                                         else ArenaGraphics.apply(root,context.filesDir,steamId,requireNotNull(proposed))
                                     }
