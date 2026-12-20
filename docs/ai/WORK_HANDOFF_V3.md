@@ -4,6 +4,8 @@
 
 ## 최신 인계 · 2026-12-20 KST
 
+- **22:45 KST 등록 수신 [7887801944](https://github.com/jcy565/DroidDeck/pull/4#issuecomment-7887801944) 처리:** 정확한 push의 Preview 41 Build **50630336081**, Android Unit **50630336016**, Native **50630336117**, 기본 Model **50630336038** 전부 성공. 격리 ZIP 17368986396, 125328530 B, SHA-256 6e652827524bc5bd36d468e649175daf3e41b981101312dbe081a9fccdd74244. APK 검증 **50633119645** (`88abd69d1e50f5ad85db045d37df783092fdedf0`/`dot-preview41-isolated-apk-verify`, `.github/workflows/dot-preview41-isolated-apk-verify.yml`) 시작. PR #4 고정 수신 형식 DROIDDECK_CI_COMPLETE_V1, commit, build=50633119645:<결론>. 정확한 push 및 APK 버전 41·ARM64·서명 v2/v3·출처 확인 성공 후에만 클린 79c71047bfe223cc61d06b9b5e6a9951b26d1682를 기존 40에서 fast-forward하고 정식 CI 및 앱 다운로드 경로 재검증. Galaxy·실제 게임 프레임·Crying Suns/XUnity 플레이 화면은 미검증.
+
 - **22:18 KST 등록 수신 [7887405907](https://github.com/jcy565/DroidDeck/pull/4#issuecomment-7887405907) 처리:** 전체 Unit 50628764413 실패. SHA 확인 JUnit ZIP 17367896252에서 유일한 실패는 새 Quake III 백업 검증이 UI가 쓰는 앱 filesDir 대신 이전 순수 테스트용 scratch 디렉터리에서 백업을 찾은 것(ArenaGraphics.kt:49, 테스트 913행). `79c71047bfe223cc61d06b9b5e6a9951b26d1682`에서 UI와 동일한 앱 위치의 백업 및 원본 바이트를 확인하고, 기존 승인 UI 왕복 및 다른 파일/세이브 검증 유지. 제품 파일/백업 구조 변경 없음. 이 실패에 대해 타임아웃 연장/동일 재시도 하지 않음.
 - **41 정정 후보 검증 사전 등록:** 격리 `47bc1115e7f3eb4069e19f7557e9008c2e2ff9cb`/`dot-preview41-arena-backup-check`, Build **50630336081**, Unit **50630336016**, Native **50630336117**, Model **50630336038**. PR #4 고정 수신 순서 DROIDDECK_CI_COMPLETE_V1, commit, build, unit_tests, native, model. 정확한 push 결과 대조 후 전체 성공 및 APK 확인 전에는 승격 금지. 정식 40 불변.
 
