@@ -194,8 +194,8 @@ internal object OfflineAi {
         val (proposal, rss) = generate("Set price to 200 and do not change health.", original, false)
         modelCheck(Hint.SAMPLE_MOD) {
             val preview = ModStudio.parse("test.ini", original, proposal).preview
-            check(preview.changes.size == 1 && preview.changes.single().before == "100" &&
-                preview.changes.single().after == "200")
+            check(preview.changes.single() == GameConfigPreview.Change("price", "100", "200"))
+            check(preview.original == original && preview.proposed == "[game]\nprice=200\nhealth=50\n")
         }
         record(rss)
         gate()

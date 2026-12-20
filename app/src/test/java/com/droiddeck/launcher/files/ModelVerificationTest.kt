@@ -36,10 +36,22 @@ class ModelVerificationTest {
         expect(Hint.SAMPLE_NAME) { verify(name = "시작") }
         expect(Hint.SAMPLE_COUNT) { verify(count = "저장 실패") }
         expect(Hint.SAMPLE_MOD) { verify(edit = """{"section":"game","updates":{"health":"200"}}""") }
+        expect(Hint.SAMPLE_MOD) { verify(edit = """{"section":"game","updates":{"price":"200","health":"51"}}""") }
+        expect(Hint.SAMPLE_MOD) { verify(edit = """{"section":"game","updates":{"price":"200"}""") }
+        expect(Hint.SAMPLE_MOD) { verify(edit = """{"section":"game","updates":{"price":"200"}} extra""") }
         val cancel = CancellationException()
         assertSame(cancel, runCatching {
             OfflineAi.verifySamples({ throw cancel }) { _, _, _ -> error("cancelled") }
         }.exceptionOrNull())
+    }
+
+    @Test fun editSamplePreservesOtherKeysAndEveryLineEnding() {
+        val original = "[game]\nprice=100\nhealth=50\n"
+        val proposal = """{"section":"game","updates":{"price":"200","health":"50"}}"""
+        val preview = ModStudio.parse("test.ini", original, proposal).preview
+        assertEquals(original, preview.original)
+        assertEquals("[game]\nprice=200\nhealth=50\n", preview.proposed)
+        assertEquals(listOf(GameConfigPreview.Change("price", "100", "200")), preview.changes)
     }
 
     @Test fun workerRepliesKeepStrictRssAndNeverLogProviderText() {

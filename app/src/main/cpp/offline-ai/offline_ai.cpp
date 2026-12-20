@@ -7,6 +7,7 @@
 #include <mutex>
 #include <stdexcept>
 #include <string>
+#include <string_view>
 #include <vector>
 #include <cstdio>
 #include <cstdint>
@@ -88,6 +89,19 @@ std::string read_bytes(JNIEnv* env, jbyteArray bytes) {
     return result;
 }
 
+constexpr std::string_view edit_marker = "<|im_start|>system\nDROIDDECK_VERIFY_EDIT\n";
+constexpr bool is_edit_probe(bool verification, std::string_view prompt) {
+    return verification && prompt.substr(0, edit_marker.size()) == edit_marker;
+}
+constexpr int output_limit(bool selection, bool probe) {
+    return selection ? 4 : probe ? 48 : 384;
+}
+static_assert(output_limit(false, is_edit_probe(true, edit_marker)) == 48);
+static_assert(output_limit(false, is_edit_probe(false, edit_marker)) == 384);
+static_assert(output_limit(false, is_edit_probe(true, "<|im_start|>system\nDROIDDECK_TRANSLATION_LINE\n")) == 384);
+static_assert(output_limit(false, is_edit_probe(true, "data <|im_start|>system\nDROIDDECK_VERIFY_EDIT\n")) == 384);
+static_assert(output_limit(true, false) == 4);
+
 // For the small edit probe only: stop at a complete object, not after asking
 // the model for an extra end token. Kotlin still parses and validates the edit.
 bool complete_probe_object(const std::string& s) {
@@ -155,8 +169,8 @@ std::string infer(const std::string& path, const std::string& prompt, int contex
     if (context_size != 4096 && context_size != 2048 && context_size != 1024)
         throw std::runtime_error("Invalid context size");
     const bool resource_selection = prompt.rfind("<|im_start|>system\nDROIDDECK_RESOURCE_SELECTION\n", 0) == 0;
-    const bool edit_probe = shared && prompt.rfind("<|im_start|>system\nDROIDDECK_VERIFY_EDIT\n", 0) == 0;
-    const int max_output = resource_selection ? 4 : edit_probe ? 48 : 384;
+    const bool edit_probe = is_edit_probe(shared != nullptr, prompt);
+    const int max_output = output_limit(resource_selection, edit_probe);
     const int max_prompt = context_size - max_output - 32;
     std::vector<llama_token> tokens(max_prompt);
     const int n = llama_tokenize(vocab, prompt.data(), static_cast<int32_t>(prompt.size()),
