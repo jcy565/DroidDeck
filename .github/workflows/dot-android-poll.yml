@@ -1,0 +1,71 @@
+name: Isolated Android device-flow probe
+on:
+  push:
+    branches: [dot-preview34-poll-recovery-emulator]
+permissions:
+  contents: read
+jobs:
+  android:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+      - name: Compile temporary Android instrumentation APK
+        run: |
+          cd probe
+          python3 prepare.py
+          bash ../gradlew --no-daemon --max-workers=2 assembleDebug assembleDebugAndroidTest
+      - name: Boot disposable Android 14 device
+        run: |
+          set -euo pipefail
+          sudo setfacl -m u:"$(whoami)":rw /dev/kvm || sudo chown "$(whoami)" /dev/kvm
+          sudo apt-get update -qq
+          sudo apt-get install -y libpulse0 libnss3 libx11-6 libxcb1 libxcomposite1 libxdamage1 libxtst6 libxi6 libxrandr2 libxkbcommon0 libxkbcommon-x11-0 libegl1 libgl1 libasound2t64
+          df -h /home
+          if (( $(df --output=avail -k /home | tail -1) < 14000000 )); then sudo du -sh /usr/share/dotnet; fi
+          export PATH="$ANDROID_HOME/cmdline-tools/latest/bin:$ANDROID_HOME/emulator:$ANDROID_HOME/platform-tools:$PATH"
+          echo "$ANDROID_HOME/platform-tools" >> "$GITHUB_PATH"
+          image='system-images;android-34;google_apis;x86_64'
+          sdkmanager 'emulator' "$image" > /tmp/install.log
+          export ANDROID_AVD_HOME="$HOME/.android/avd"
+          mkdir -p "$ANDROID_AVD_HOME"
+          avdmanager create avd --force -n probe --package "$image" --device pixel_6 --path "$ANDROID_AVD_HOME/probe.avd" <<<no
+          if [[ ! -f "$ANDROID_AVD_HOME/probe.ini" ]]; then
+            test -f "$ANDROID_AVD_HOME/probe.avd/config.ini"
+            printf 'avd.ini.encoding=UTF-8\npath=%s/probe.avd\ntarget=android-34\n' "$ANDROID_AVD_HOME" > "$ANDROID_AVD_HOME/probe.ini"
+          fi
+          emulator -list-avds
+          emulator -accel-check
+          adb start-server
+          nohup emulator -avd probe -no-window -no-audio -no-boot-anim -no-snapshot -gpu swiftshader -no-metrics -no-snapshot-save -camera-back none -camera-front none -memory 2048 >/tmp/emulator.log 2>&1 </dev/null &
+          pid=$!
+          for n in {1..100}; do
+            if ! kill -0 "$pid"; then tail -60 /tmp/emulator.log; exit 1; fi
+            if adb devices | grep -q 'emulator.*device'; then break; fi
+            sleep 2
+          done
+          tail -20 /tmp/emulator.log
+          timeout 20 adb wait-for-device
+          for n in {1..120}; do
+            if [[ "$(adb shell getprop sys.boot_completed | tr -d '\r')" == 1 ]]; then break; fi
+            sleep 2
+          done
+          adb shell getprop ro.product.cpu.abilist
+          adb shell input keyevent 82
+      - name: Run Android transport and UI checks
+        if: always()
+        run: |
+          set -euo pipefail
+          adb install probe/build/outputs/apk/debug/*.apk
+          adb install probe/build/outputs/apk/androidTest/debug/*.apk
+          adb logcat -c
+          timeout 200 adb shell am instrument -w com.droiddeck.probe.test/androidx.test.runner.AndroidJUnitRunner > /tmp/probe.out
+          adb logcat -d -s DDProbe:I
+          grep -E '^OK |^Tests run:|^Time:|^INSTRUMENTATION_|^([0-9]+\))|^java\.[a-z]+\.[A-Za-z]+:|DeviceTest.kt:' /tmp/probe.out | cut -c1-120 || true
+          grep -q 'OK (3 tests)' /tmp/probe.out
