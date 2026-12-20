@@ -3,6 +3,7 @@ package com.droiddeck.launcher.files
 import com.droiddeck.launcher.session.AppEventLog.Hint
 import com.droiddeck.launcher.session.AppEventLog.ModelFailure
 import com.droiddeck.launcher.session.AppEventLog.modelCheck
+import com.droiddeck.launcher.session.AppEventLog
 import android.content.ComponentName
 import android.content.Context
 import android.content.Intent
@@ -52,8 +53,11 @@ internal object AiWorkerClient {
         val dead = CountDownLatch(1)
         @Volatile var endpoint: IBinder? = null
         @Volatile var cancelled = false
+        @Volatile var bindingFailed = false
 
         override fun onServiceConnected(name: ComponentName, service: IBinder) {
+            // A reconnect belongs to a different process. Never replace the binder being drained.
+            if (endpoint != null || bindingFailed) return
             endpoint = service
             try { service.linkToDeath({ dead.countDown() }, 0) }
             catch (_: android.os.RemoteException) { dead.countDown() }
@@ -62,8 +66,8 @@ internal object AiWorkerClient {
         }
 
         override fun onServiceDisconnected(name: ComponentName) { ready.countDown() }
-        override fun onBindingDied(name: ComponentName) { ready.countDown() }
-        override fun onNullBinding(name: ComponentName) { ready.countDown() }
+        override fun onBindingDied(name: ComponentName) { bindingFailed = true; ready.countDown() }
+        override fun onNullBinding(name: ComponentName) { bindingFailed = true; ready.countDown() }
 
         fun stopAsync() {
             cancelled = true
@@ -99,7 +103,18 @@ internal object AiWorkerClient {
         withWorker(context, null) { it.generate(path, prompt, contextSize, quantized) }
 
     fun verify(context: Context, checkpoint: () -> Unit, samples: (Request) -> Long): Long =
-        withWorker(context, checkpoint, samples)
+        recoverVerification(checkpoint, onRetry = {
+            AppEventLog.record(context,
+                AppEventLog.Work.MODEL,
+                AppEventLog.Step.VERIFY,
+                AppEventLog.Result.WAIT, it)
+        }) { completed ->
+            withWorker(context, checkpoint) { request ->
+                samples(Request { path, prompt, size, quantized ->
+                    request.generate(path, prompt, size, quantized).also { completed() }
+                })
+            }
+        }
 
     @Synchronized
     private fun <T> withWorker(context: Context, verificationCheck: (() -> Unit)?, block: (Request) -> T): T {
@@ -117,18 +132,37 @@ internal object AiWorkerClient {
             if (!bound) throw ModelFailure(Hint.WORKER_START)
             if (!worker.ready.await(15, TimeUnit.SECONDS)) throw ModelFailure(Hint.WORKER_TIMEOUT)
             if (worker.cancelled || SessionState.running) throw CancellationException("게임 실행으로 AI 중지")
+            if (worker.bindingFailed) throw ModelFailure(Hint.WORKER_BINDING)
             val binder = worker.endpoint ?: throw ModelFailure(Hint.WORKER_LOST)
+            val process = app.packageName + AiInferenceService.PROCESS_SUFFIX
+            val manager = app.getSystemService(Context.ACTIVITY_SERVICE) as? android.app.ActivityManager
+            val pid = if (android.os.Build.VERSION.SDK_INT >= 30) runCatching {
+                manager?.runningAppProcesses?.singleOrNull { it.processName == process && it.uid == android.os.Process.myUid() }?.pid
+            }.getOrNull() else null
             val thread = Thread.currentThread()
             return block(Request { path, prompt, contextSize, quantized ->
                 check(Thread.currentThread() === thread && active === worker)
                 if (worker.cancelled || SessionState.running) throw CancellationException("게임 실행으로 AI 중지")
-                if (worker.endpoint !== binder || !binder.isBinderAlive) throw ModelFailure(Hint.WORKER_LOST)
-                send(worker, binder, path, prompt, contextSize, quantized, verificationCheck)
+                if (worker.bindingFailed) throw ModelFailure(Hint.WORKER_BINDING)
+                if (!binder.isBinderAlive) throw ModelFailure(Hint.WORKER_DIED)
+                val started = System.currentTimeMillis()
+                try {
+                    send(worker, binder, path, prompt, contextSize, quantized, verificationCheck)
+                } catch (failure: ModelFailure) {
+                    if (failure.reason != Hint.WORKER_DIED || pid == null || android.os.Build.VERSION.SDK_INT < 30)
+                        throw failure
+                    val reason = runCatching {
+                        manager?.getHistoricalProcessExitReasons(app.packageName, pid, 1)?.singleOrNull()?.takeIf {
+                            it.pid == pid && it.processName == process && it.timestamp >= started
+                        }?.reason
+                    }.getOrNull()
+                    throw ModelFailure(workerExitHint(reason))
+                }
             })
         } catch (e: Exception) {
             if (e is ModelFailure && e.reason == Hint.VERIFY_TIMEOUT) throw e
             if (worker.cancelled || SessionState.running) throw CancellationException("게임 실행으로 AI 중지")
-            if (e is android.os.DeadObjectException) throw ModelFailure(Hint.WORKER_LOST)
+            if (e is android.os.DeadObjectException) throw ModelFailure(Hint.WORKER_DIED)
             throw e
         } finally {
             worker.stopAsync()
@@ -157,7 +191,7 @@ internal object AiWorkerClient {
                     it()
                     watch = VerificationWatch(it, worker::stopAsync)
                 }
-                if (!binder.transact(AiWorkerProtocol.GENERATE, request, response, 0)) throw ModelFailure(Hint.WORKER_LOST)
+                if (!binder.transact(AiWorkerProtocol.GENERATE, request, response, 0)) throw ModelFailure(Hint.WORKER_PROTOCOL)
                 watch?.close()
                 if (watch?.timedOut == true) throw ModelFailure(Hint.VERIFY_TIMEOUT)
                 response.readException()
@@ -170,7 +204,7 @@ internal object AiWorkerClient {
         } catch (e: Exception) {
             if (watch?.timedOut == true && !SessionState.running) throw ModelFailure(Hint.VERIFY_TIMEOUT)
             if (worker.cancelled || SessionState.running) throw CancellationException("게임 실행으로 AI 중지")
-            if (e is android.os.DeadObjectException) throw ModelFailure(Hint.WORKER_LOST)
+            if (e is android.os.DeadObjectException) throw ModelFailure(Hint.WORKER_DIED)
             throw e
         } finally {
             watch?.close()
