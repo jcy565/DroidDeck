@@ -1,0 +1,55 @@
+name: Preview 35 isolated public download verification
+on:
+  push:
+    branches: [dot-preview35-isolated-apk-verify]
+permissions: {}
+jobs:
+  verify:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - name: Check public suite artifact and Android package
+        shell: bash
+        run: |
+          set -euo pipefail
+          python3 - <<'PY'
+          import hashlib, json, urllib.request, urllib.parse, zipfile, shutil
+          class Redirect(urllib.request.HTTPRedirectHandler):
+              count = 0
+              def redirect_request(self, request, fp, code, msg, headers, newurl):
+                  self.count += 1
+                  u = urllib.parse.urlparse(newurl)
+                  assert self.count < 5 and u.scheme == "https" and u.port in (443, None) and u.username is None
+                  assert u.hostname in ("nightly.link","objects.githubusercontent.com","release-assets.githubusercontent.com") or u.hostname.endswith((".blob.core.windows.net",".actions.githubusercontent.com"))
+                  return super().redirect_request(request, fp, code, msg, headers, newurl)
+          link = 'https://nightly.link/jcy565/DroidDeck/suites/136658401439/artifacts/17345140896'
+          with urllib.request.build_opener(Redirect).open(link, timeout=90) as response:
+              assert response.status == 200
+              data = response.read(125283475)
+          digest = hashlib.sha256(data).hexdigest()
+          assert len(data) == 125283474 and digest == 'ccf6fb43e1758855388d4ebe73f06168f4ae577cc573abd9d31f0501073c74bd'
+          print('Verified nightly ZIP', digest)
+          import io
+          with zipfile.ZipFile(io.BytesIO(data)) as z:
+              assert 2 <= len(z.namelist()) <= 32 and z.testzip() is None
+              m = json.loads(z.read('build-info.json'))
+              assert m['commit'] == 'ebf4eea7f7382679ead6af418a55b0c15379543c' and str(m['run']) == '50571980337'
+              assert m['versionCode'] == 35 and m['package'] == 'com.droiddeck.launcher.ai' and m['status'] == 'awaiting-local-signature'
+              assert 'lib/arm64-v8a/libdroiddeck_offline_ai.so' in zipfile.ZipFile(io.BytesIO(z.read('app-release.apk'))).namelist()
+              with z.open('app-release.apk') as f, open('app.apk','wb') as output:
+                  shutil.copyfileobj(f,output)
+              with open('app.apk','rb') as f:
+                  actual = hashlib.file_digest(f,'sha256').hexdigest()
+              assert actual == m['sha256'] == z.read('apk.sha256').decode().split()[0]
+              print('Verified APK', actual, m['status'])
+          PY
+          TOOLS=$(find "$ANDROID_HOME/build-tools" -name apksigner | sort -V | tail -1 | xargs dirname)
+          "$TOOLS/aapt" dump badging app.apk > manifest.txt
+          grep -q "^package: name='com.droiddeck.launcher.ai' versionCode='35'" manifest.txt
+          grep -q "^native-code:.*arm64-v8a" manifest.txt
+          grep -E "^package: name='com\.droiddeck\.launcher\.ai' versionCode='35'|^native-code:" manifest.txt
+          "$TOOLS/apksigner" verify --min-sdk-version 21 --verbose --print-certs app.apk > signature.txt
+          grep 'Verified using' signature.txt
+          grep -q 'Verified using v2 scheme .*: true' signature.txt
+          grep -q 'Verified using v3 scheme .*: true' signature.txt
+          grep -qi 'a40da80a59d170caa950cf15c18c454d47a39b26989d8b640ecd745ba71bf5dc' signature.txt
