@@ -18,6 +18,7 @@ import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.test.*
+import androidx.compose.ui.semantics.SemanticsActions
 import androidx.core.app.ActivityOptionsCompat
 import com.droiddeck.launcher.ui.DroidDeckTheme
 import com.droiddeck.launcher.ui.createRobolectricComposeRule
@@ -964,6 +965,10 @@ class KoreanPatchFlowTest {
         assertNull(GameTextureReview.preview(ctx, id, quality = true))
         GameEnvironmentStore.setGameNoSteam(ctx, scope, true)
         fun value() = prefs.gameTextureFiltering(ctx, scope).anisotropy
+        assertEquals(8, value())
+        val choices = GameTextureReview.choices(ctx, id)
+        assertEquals("8× → 4×", choices.standard?.label)
+        assertEquals("8× → 16×", choices.quality?.label)
         compose.setContent {
             DroidDeckTheme {
                 Column(Modifier.verticalScroll(rememberScrollState())) {
@@ -971,8 +976,12 @@ class KoreanPatchFlowTest {
                 }
             }
         }
-        tap("게임 최적화")
-        awaitText("텍스처 필터링 검토")
+        compose.onNodeWithText("게임 최적화").assertIsEnabled().performSemanticsAction(SemanticsActions.OnClick)
+        awaitText("FPS 설정")
+        tap("텍스처 필터링 검토")
+        awaitText("8× → 4×")
+        compose.onNodeWithText("취소").assertIsEnabled().performClick()
+        assertEquals(8, value())
         tap("화질 우선 · 필터링 8× → 16×")
         awaitText("8× → 16×")
         assertEquals(8, value())
