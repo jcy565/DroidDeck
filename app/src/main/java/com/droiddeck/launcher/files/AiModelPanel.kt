@@ -16,9 +16,35 @@ internal fun aiModelProgressText(percent: Int, bytes: Long, speed: Double): Stri
     "$percent% · ${(100 - percent) * bytes / 104857600L} MiB 남음 · " +
         String.format(Locale.ROOT, "%.1f MiB/s", speed)
 
+internal enum class VerificationStep(val title: String) {
+    PREPARE("기기 검증 준비"), NAME("1/3 · 이름 변수 번역"), COUNT("2/3 · 숫자 변수 번역"),
+    EDIT("3/3 · 설정 변경 시험"), SAVE("검증 결과 저장")
+}
+
+internal data class VerificationProgress(val step: VerificationStep, val started: Long, val since: Long) {
+    fun label(now: Long): String {
+        val total = (now - started).coerceAtLeast(0) / 1000
+        val current = (now - since).coerceAtLeast(0) / 1000
+        return "${step.title} · 이번 단계 ${current}초 · 전체 ${total}초"
+    }
+}
+
+@Composable
+internal fun VerificationStatus(progress: VerificationProgress) {
+    var now by remember(progress) { mutableLongStateOf(android.os.SystemClock.elapsedRealtime()) }
+    LaunchedEffect(progress) {
+        while (isActive) {
+            delay(1000)
+            now = android.os.SystemClock.elapsedRealtime()
+        }
+    }
+    Text(progress.label(now))
+}
+
 internal class ModelTransfer(private val scope: CoroutineScope) {
     data class State(val busy: Boolean = false, val paused: Boolean = false,
-                     val progress: String? = null, val message: String = "", val revision: Int = 0)
+                     val progress: String? = null, val message: String = "", val revision: Int = 0,
+                     val verification: VerificationProgress? = null)
     private val current = MutableStateFlow(State())
     val state: kotlinx.coroutines.flow.StateFlow<State> get() = current
     private var active: Job? = null
@@ -32,7 +58,7 @@ internal class ModelTransfer(private val scope: CoroutineScope) {
             synchronized(this) {
                 active = null
                 val old = current.value
-                current.value = old.copy(busy = false, revision = old.revision + 1,
+                current.value = old.copy(busy = false, verification = null, revision = old.revision + 1,
                     progress = if (old.paused) old.progress else null,
                     message = when {
                         old.paused -> "일시중지됨 · 설치 버튼을 누르면 이어서 확인합니다."
@@ -49,6 +75,12 @@ internal class ModelTransfer(private val scope: CoroutineScope) {
         val job = active ?: return
         current.value = current.value.copy(paused = true)
         job.cancel()
+    }
+
+    @Synchronized fun verifying(step: VerificationStep, now: Long = android.os.SystemClock.elapsedRealtime()) {
+        val old = current.value
+        if (old.busy && !old.paused) current.value = old.copy(progress = null,
+            verification = VerificationProgress(step, old.verification?.started ?: now, now))
     }
 
     @Synchronized fun status(text: String, progress: Boolean = false) {
@@ -126,8 +158,9 @@ internal object ModelDownloads {
                 owner.ensureActive()
                 AiGameGate.check(epoch)
                 step = AppEventLog.Step.VERIFY
-                status("다운로드 완료 · 모델 검증 중", progress = true)
-                val peakRss = OfflineAi.testCandidate(ctx, candidate) { owner.ensureActive() }
+                verifying(VerificationStep.PREPARE)
+                val peakRss = OfflineAi.testCandidate(ctx, candidate, { verifying(it) }) { owner.ensureActive() }
+                verifying(VerificationStep.SAVE)
                 owner.ensureActive()
                 AiGameGate.check(epoch)
                 synchronized(SessionState.startLock) {
@@ -187,6 +220,11 @@ internal fun AiModelPanel(sessionRunning: Boolean, onReadyChanged: (Boolean) -> 
         }
         if (busy) { LinearProgressIndicator(); TextButton(onClick = { ModelDownloads.pause() }) { Text("일시중지") } }
         val status = if (state.paused) listOfNotNull(state.progress, state.message).joinToString("\n") else state.progress ?: state.message
-        if (status.isNotBlank()) Text(status)
+        val verification = state.verification
+        when {
+            state.paused && busy -> Text("작업을 중지하고 있어요.")
+            verification != null -> VerificationStatus(verification)
+            status.isNotBlank() -> Text(status)
+        }
     }
 }

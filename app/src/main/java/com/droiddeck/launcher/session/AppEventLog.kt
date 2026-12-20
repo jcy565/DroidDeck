@@ -37,6 +37,7 @@ internal object AppEventLog {
         NO_DRAFT("사용할 수 있는 번역을 얻지 못했어요."),
         LIMIT("GitHub의 요청 한도에 도달했어요. 잠시 후 다시 확인하세요."),
         WORKER_START("AI 프로세스를 시작하지 못했어요. 다른 앱을 닫고 다시 확인하세요."),
+        VERIFY_TIMEOUT("기기 검증 한 단계가 210초를 넘겨 AI 프로세스를 중지했어요. 파일을 유지했으니 다시 확인하세요."),
         WORKER_TIMEOUT("AI 프로세스가 15초 내에 연결되지 않았어요. 잠시 후 다시 확인하세요."),
         WORKER_LOST("AI 프로세스와 연결이 끊겼어요. 다른 앱을 닫고 다시 확인하세요."),
         WORKER_STOP("AI 프로세스 종료를 확인하지 못했어요. 잠시 후 다시 확인하세요."),

@@ -58,7 +58,7 @@ internal object OfflineAi {
         return reply.output.toString(Charsets.UTF_8).trim()
     }
 
-    private fun generateWithinBudget(context: Context, path: File, input: String, allowReducedContext: Boolean, nanbeigeCache: Boolean): String {
+    private fun generateWithinBudget(context: Context, path: File, input: String, allowReducedContext: Boolean, nanbeigeCache: Boolean, verificationCheck: (() -> Unit)?): String {
         fun bounded(size: Int): ByteArray {
             val delimiter = "\n--- Context ---\n"
             val end = "<|im_end|>\n<|im_start|>assistant"
@@ -76,7 +76,7 @@ internal object OfflineAi {
             if (SessionState.running) throw CancellationException("게임 실행 중 AI 중지")
             try {
                 measuredPeak = 0L
-                val reply = AiWorkerClient.generate(context, path, bounded(size), size, nanbeigeCache)
+                val reply = AiWorkerClient.generate(context, path, bounded(size), size, nanbeigeCache, verificationCheck)
                 measuredPeak = reply.peakRss
                 return checkedReply(reply)
             } catch (e: IllegalStateException) {
@@ -89,7 +89,8 @@ internal object OfflineAi {
     }
 
     @Synchronized
-    fun analyze(context: Context, question: String, excerpt: String, translation: Boolean = false, mod: Boolean = false, testModel: AiModelCatalog.Model? = null, chat: Boolean = false, answerOnly: Boolean = false, brief: Boolean = false, resourceSelection: Boolean = false): String {
+    fun analyze(context: Context, question: String, excerpt: String, translation: Boolean = false, mod: Boolean = false, testModel: AiModelCatalog.Model? = null, chat: Boolean = false, answerOnly: Boolean = false, brief: Boolean = false, resourceSelection: Boolean = false,
+                verificationCheck: (() -> Unit)? = null): String {
         require(question.isNotBlank())
         val manager = context.getSystemService(Context.ACTIVITY_SERVICE) as ActivityManager
         val memory = ActivityManager.MemoryInfo().also { manager.getMemoryInfo(it) }
@@ -111,7 +112,7 @@ internal object OfflineAi {
                 if (profile.template in setOf("qwen35", "nanbeige43")) formatted + "<think>\n\n</think>\n\n" else formatted
             }
             val result = generateWithinBudget(context, high, input, allowReducedContext = testModel == null,
-                nanbeigeCache = profile.template == "nanbeige43")
+                nanbeigeCache = profile.template == "nanbeige43", verificationCheck = verificationCheck)
             if (SessionState.running) throw CancellationException("게임 실행으로 AI 중지")
             if (testModel != null && (result.isBlank() || result.contains(HybridAi.ESCALATE, ignoreCase = true)))
                 throw ModelFailure(Hint.MODEL_OUTPUT)
@@ -134,18 +135,21 @@ internal object OfflineAi {
     }
 
     @Synchronized
-    fun testCandidate(context: Context, model: AiModelCatalog.Model, checkpoint: () -> Unit = {}): Long {
+    fun testCandidate(context: Context, model: AiModelCatalog.Model,
+                      progress: (VerificationStep) -> Unit = {}, checkpoint: () -> Unit = {}): Long {
         val epoch = AiGameGate.epoch()
         AiGameGate.check(epoch)
-        return verifySamples({ checkpoint(); AiGameGate.check(epoch) }) { question, source, translation ->
+        val gate = { checkpoint(); AiGameGate.check(epoch) }
+        return verifySamples(gate, progress) { question, source, translation ->
             val output = modelCheck(Hint.INFERENCE) {
-                analyze(context, question, source, translation = translation, mod = !translation, testModel = model)
+                analyze(context, question, source, translation = translation, mod = !translation, testModel = model, verificationCheck = gate)
             }
             output to measuredPeak
         }
     }
 
-    internal fun verifySamples(gate: () -> Unit, generate: (String, String, Boolean) -> Pair<String, Long>): Long {
+    internal fun verifySamples(gate: () -> Unit, progress: (VerificationStep) -> Unit = {},
+                               generate: (String, String, Boolean) -> Pair<String, Long>): Long {
         var peak = 0L
         fun record(value: Long) {
             gate()
@@ -155,6 +159,7 @@ internal object OfflineAi {
         }
         for (source in listOf("Start game {name}", "Save failed. Try again in %d seconds.")) {
             gate()
+            progress(if ("{name}" in source) VerificationStep.NAME else VerificationStep.COUNT)
             val (draft, rss) = generate("Translate to Korean", source, true)
             modelCheck(if ("{name}" in source) Hint.SAMPLE_NAME else Hint.SAMPLE_COUNT) {
                 KoreanProperties.validate(source, draft)
@@ -165,6 +170,7 @@ internal object OfflineAi {
         }
         val original = "[game]\nprice=100\nhealth=50\n"
         gate()
+        progress(VerificationStep.EDIT)
         val (proposal, rss) = generate("Set price to 200 and do not change health.", original, false)
         modelCheck(Hint.SAMPLE_MOD) {
             val preview = ModStudio.parse("test.ini", original, proposal).preview
