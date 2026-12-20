@@ -4,6 +4,8 @@
 
 ## 최신 인계 · 2026-12-20 KST
 
+- **COUNT 격리 회귀 테스트 추가:** `52198d26c0826d059c4301f3128ebecf68b6427e`가 실제 COUNT 테스트 표식의 내부 검증 전용 선택, 일반 번역 및 입력 데이터에서 표식 차단, %d 누락 시 편집 검사 전 실패를 검증한다. 격리 `4bbdabceef27dc323be17496a1c312334859417d`/`dot-count-isolation-test-ci`, 집중 Unit **50616744058**. 앞서 등록한 COUNT 모델·네이티브 결과와 함께 읽되, 집중 테스트를 원래 모델 배치 코드가 통과했다고 하지 않음. 두 후보 모두 현재 채널 변경 없음.
+
 - **정식 Build 50614819670 재시도 수신 등록:** attempt 2 실행 확인, `f2edfbf60536acf67d5c8cf2942211ab4a1167b0`/`dot-preview39-canonical-retry-ready`로 기존 정식 검사 4개 결과를 수신. 기존과 동일한 commit/build/unit_tests/native/model 라인 뒤 `build_attempt=2`를 포함하는 고정 본문만 허용하고 GitHub 원본을 재확인. 실패하면 무한 재시도 금지. 성공하면 정식 APK의 해시·서명·다운로드를 검증하고 알림.
 
 - **20:00 KST 정식 Preview 39 첫 빌드 보류:** [봇 수신 7885434212](https://github.com/jcy565/DroidDeck/pull/4#issuecomment-7885434212). Android Unit·Native·Model 성공. Build 50614819670 attempt 1의 Compile APK가 Maven Central/Gradle plugin mirror HTTP 429로 Gradle 의존성 다운로드 실패; 정식 APK 없음. 코드·의존성·서명 변경 없이 실패 작업만 1회 재실행. 같은 SHA/정식 run ID를 유지하되 성공 수신과 이전 실패 수신을 구분. 재시도도 실패하면 반복하지 말고 원인을 다시 분류. 정식 다운로드/실기기 미검증.
