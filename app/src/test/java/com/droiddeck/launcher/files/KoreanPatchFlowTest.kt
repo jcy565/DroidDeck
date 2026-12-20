@@ -910,7 +910,11 @@ class KoreanPatchFlowTest {
         compose.waitUntil(10_000) {
             runCatching { compose.onNodeWithText("게임 최적화").assertIsEnabled() }.isSuccess
         }
-        assertNotNull(ArenaGraphics.preview(root, work, 2200, true).backup)
+        // The UI writes its backup to the app files directory, not the pure-preview scratch fixture.
+        val savedIn = org.robolectric.RuntimeEnvironment.getApplication().applicationContext.filesDir
+        val restore = ArenaGraphics.preview(root, savedIn, 2200, true)
+        assertNotNull(restore.backup)
+        assertEquals(original, restore.after)
         tap("게임 최적화")
         tap("게임 그래픽 복원 검토")
         awaitText("그래픽 복원 승인")
