@@ -1,7 +1,7 @@
 name: Isolated Android device-flow probe
 on:
   push:
-    branches: [dot-preview34-poll-android]
+    branches: [dot-preview34-device-probe-2]
 permissions:
   contents: read
 jobs:
@@ -24,15 +24,27 @@ jobs:
       - name: Boot disposable Android 14 device
         run: |
           set -euo pipefail
-          sudo chmod 666 /dev/kvm
+          sudo setfacl -m u:"$(whoami)":rw /dev/kvm || sudo chown "$(whoami)" /dev/kvm
+          sudo apt-get update -qq
+          sudo apt-get install -y libpulse0 libnss3 libx11-6 libxcb1 libxcomposite1 libxdamage1 libxtst6 libxi6 libxrandr2 libxkbcommon0 libxkbcommon-x11-0 libegl1 libgl1 libasound2t64
+          df -h /home
+          if (( $(df --output=avail -k /home | tail -1) < 14000000 )); then sudo du -sh /usr/share/dotnet; fi
           export PATH="$ANDROID_HOME/cmdline-tools/latest/bin:$ANDROID_HOME/emulator:$ANDROID_HOME/platform-tools:$PATH"
           echo "$ANDROID_HOME/platform-tools" >> "$GITHUB_PATH"
           image='system-images;android-34;google_apis;x86_64'
           sdkmanager 'emulator' "$image" > /tmp/install.log
           echo no | avdmanager create avd --force -n probe --package "$image"
-          export RUNNER_TRACKING_ID=""
-          nohup emulator -avd probe -no-window -no-audio -no-boot-anim -no-snapshot -gpu swiftshader_indirect -memory 3072 >/tmp/emulator.log 2>&1 </dev/null &
-          timeout 300 adb wait-for-device
+          emulator -accel-check
+          adb start-server
+          nohup emulator -avd probe -no-window -no-audio -no-boot-anim -no-snapshot -gpu swiftshader -no-metrics -no-snapshot-save -camera-back none -camera-front none -memory 2048 >/tmp/emulator.log 2>&1 </dev/null &
+          pid=$!
+          for n in {1..100}; do
+            if ! kill -0 "$pid"; then tail -60 /tmp/emulator.log; exit 1; fi
+            if adb devices | grep -q 'emulator.*device'; then break; fi
+            sleep 2
+          done
+          tail -20 /tmp/emulator.log
+          timeout 20 adb wait-for-device
           for n in {1..120}; do
             if [[ "$(adb shell getprop sys.boot_completed | tr -d '\r')" == 1 ]]; then break; fi
             sleep 2
@@ -46,7 +58,13 @@ jobs:
           echo 'a795191bf05d46b366fd4536d1cc297d5a78f8ebc3877e438b6eb525a4485696  /tmp/dd.zip' | sha256sum -c -
           unzip -p /tmp/dd.zip app-release.apk >/tmp/dd.apk
           echo '7dc3de1df5ad043db381e20836ab60dc5a4352639b7fc9cd4f441f9def019b30  /tmp/dd.apk' | sha256sum -c -
-          if adb install /tmp/dd.apk; then adb shell dumpsys package com.droiddeck.launcher.ai | grep 'versionCode='; fi
+          if adb install /tmp/dd.apk; then
+            adb shell dumpsys package com.droiddeck.launcher.ai | grep 'versionCode='
+            adb shell am start -W -n com.droiddeck.launcher.ai/com.droiddeck.launcher.MainActivity
+            sleep 5
+            adb shell pidof com.droiddeck.launcher.ai || true
+            adb shell am force-stop com.droiddeck.launcher.ai
+          fi
       - name: Run Android transport and UI checks
         if: always()
         run: |
