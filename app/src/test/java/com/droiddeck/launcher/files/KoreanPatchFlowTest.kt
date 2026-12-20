@@ -907,7 +907,9 @@ class KoreanPatchFlowTest {
             .replace("r_picmip \"0\"","r_picmip \"1\"")
             .replace("r_dynamiclight \"1\"","r_dynamiclight \"0\"")
             .replace("1920","1280").replace("1080","720"), file.readText())
-        awaitText("백업 및 설정 저장 완료")
+        compose.waitUntil(10_000) {
+            runCatching { compose.onNodeWithText("게임 최적화").assertIsEnabled() }.isSuccess
+        }
         assertNotNull(ArenaGraphics.preview(root, work, 2200, true).backup)
         tap("게임 최적화")
         tap("게임 그래픽 복원 검토")
