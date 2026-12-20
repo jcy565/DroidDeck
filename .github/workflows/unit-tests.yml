@@ -153,7 +153,7 @@ jobs:
           log=app/build/unit-tests.log
           attempt_log=app/build/unit-tests-attempt.log
           : > "$log"
-          mirror=(-ProbolectricMavenMirror=https://maven-central.storage-download.googleapis.com/maven2)
+          mirror=()
           central='https://(repo1\.maven\.org|repo\.maven\.apache\.org)/maven2/org/robolectric/'
           gradle_error='((Caused by: )?org\.gradle\.internal\.resource\.transport\.http\.HttpErrorStatusCodeException: |>[[:space:]]+)?'
           java_error='((Caused by: )?java\.io\.IOException: )?'
