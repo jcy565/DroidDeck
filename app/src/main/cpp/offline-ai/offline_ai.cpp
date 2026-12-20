@@ -57,6 +57,7 @@ public:
     bool failed() const { return exceeded.load(); }
     void check() {
         sample();
+        last_peak_rss.store(peak.load());
         if (failed()) throw std::runtime_error("AI memory budget exceeded or RSS unavailable");
     }
     ~MemoryGuard() {
@@ -75,25 +76,43 @@ std::string read_bytes(JNIEnv* env, jbyteArray bytes) {
     return result;
 }
 
-std::string infer(const std::string& path, const std::string& prompt, int context_size, bool nanbeige_cache) {
+// Owned only by the isolated verification worker. The callback's guard must
+// outlive the mapped model. Every sample still gets a fresh context and sampler.
+struct VerificationModel {
+    MemoryGuard memory;
+    std::string path;
+    std::unique_ptr<llama_model, decltype(&llama_model_free)> model{nullptr, llama_model_free};
+    int uses = 0;
+};
+
+std::string infer(const std::string& path, const std::string& prompt, int context_size, bool nanbeige_cache,
+                  VerificationModel* shared = nullptr) {
     std::lock_guard<std::mutex> lock(inference_mutex);
     std::call_once(backend_once, [] { llama_backend_init(); });
     using Clock = std::chrono::steady_clock;
     auto deadline = Clock::now() + std::chrono::seconds(180);
     if (cancelled.load()) throw std::runtime_error("Inference cancelled");
-    MemoryGuard memory;
+    auto owned = shared ? nullptr : std::make_unique<VerificationModel>();
+    auto& session = shared ? *shared : *owned;
+    auto& memory = session.memory;
+    auto& model = session.model;
+    if (++session.uses > 3) throw std::runtime_error("Verification session exhausted");
     memory.check();
-    auto mp = llama_model_default_params();
-    mp.load_mode = LLAMA_LOAD_MODE_MMAP;
-    mp.n_gpu_layers = 0;
-    mp.progress_callback = [](float, void* data) -> bool {
-        return !cancelled.load() && !static_cast<MemoryGuard*>(data)->failed();
-    };
-    mp.progress_callback_user_data = &memory;
-    std::unique_ptr<llama_model, decltype(&llama_model_free)> model(
-        llama_model_load_from_file(path.c_str(), mp), llama_model_free);
-    memory.check();
-    if (!model || cancelled.load()) throw std::runtime_error("Model load failed or cancelled");
+    if (!model) {
+        session.path = path;
+        auto mp = llama_model_default_params();
+        mp.load_mode = LLAMA_LOAD_MODE_MMAP;
+        mp.n_gpu_layers = 0;
+        mp.progress_callback = [](float, void* data) -> bool {
+            return !cancelled.load() && !static_cast<MemoryGuard*>(data)->failed();
+        };
+        mp.progress_callback_user_data = &memory;
+        model.reset(llama_model_load_from_file(path.c_str(), mp));
+        memory.check();
+        if (!model || cancelled.load()) throw std::runtime_error("Model load failed or cancelled");
+    } else if (session.path != path) {
+        throw std::runtime_error("Verification model changed");
+    }
     const auto* vocab = llama_model_get_vocab(model.get());
 
     if (context_size != 4096 && context_size != 2048 && context_size != 1024)
@@ -189,9 +208,14 @@ std::string infer(const std::string& path, const std::string& prompt, int contex
 
 extern "C" JNIEXPORT jbyteArray JNICALL
 Java_com_droiddeck_launcher_files_AiNative_generate(JNIEnv* env, jobject,
-                                                     jbyteArray path, jbyteArray prompt, jint context_size, jboolean nanbeige_cache) {
+                                                     jbyteArray path, jbyteArray prompt, jint context_size, jboolean nanbeige_cache, jboolean verification) {
     try {
-        const auto result = infer(read_bytes(env, path), read_bytes(env, prompt), context_size, nanbeige_cache == JNI_TRUE);
+        VerificationModel* shared = nullptr;
+        if (verification == JNI_TRUE) {
+            static VerificationModel verification_model;
+            shared = &verification_model;
+        }
+        const auto result = infer(read_bytes(env, path), read_bytes(env, prompt), context_size, nanbeige_cache == JNI_TRUE, shared);
         auto bytes = env->NewByteArray(static_cast<jsize>(result.size()));
         if (bytes) env->SetByteArrayRegion(bytes, 0, static_cast<jsize>(result.size()),
                                            reinterpret_cast<const jbyte*>(result.data()));
