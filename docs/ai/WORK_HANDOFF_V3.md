@@ -4,6 +4,8 @@
 
 ## 최신 인계 · 2026-12-20 KST
 
+- **21:51 KST Preview 41 전체 검사 등록 수신 [7887015692](https://github.com/jcy565/DroidDeck/pull/4#issuecomment-7887015692) 처리:** 정확한 push의 Build 50624540406·Native 50624540420·기본 Model 50624540411 성공, Unit 50624540405 실패. 격리 APK ZIP 17366910798, 125328530 bytes, SHA-256 a0a617e568ac557e4ca84893ee2d056058f7134e125f805162ef5510ea820eff의 빌드 출처 기록. 아직 이 APK의 설치·서명 확인 또는 승격 근거로 사용하지 않음. 실패 단계는 이미 진단·테스트 보강되어 전체 Unit 50627184908가 진행 중이므로 중복 실행 없음. 별도 40 정식 검사 진행 중.
+
 - **21:47 KST AI 복구 40 APK 격리 검사 통과 및 정식 CI 시작:** [등록 수신 7886964652](https://github.com/jcy565/DroidDeck/pull/4#issuecomment-7886964652), 검증 50627052474 성공. 격리 APK SHA-256 8357152a32cbc236317a98fd5176662254b4de52b841ffce87278b664070b7ec, ARM64·versionCode 40·APK v2/v3·기존 CI 서명 및 출처 일치. `ai-quality-apk-check`를 기존 39에서 클린 `769bafcc03f7d98439c11930b1ee33bbff305988`로만 fast-forward. 정식 Build **50627174199**, Unit **50627174188**, Native **50627174196**, Model **50627174215**. PR #4 고정 수신은 DROIDDECK_CI_COMPLETE_V1, commit, build, unit_tests, native, model 순. 성공하면 정확한 정식 ZIP/디바이스에서 사용하는 Kotlin 다운로드 경로를 확인. 실제 설치·Galaxy 검증·다운로드 가능을 앞당겨 주장하지 않음.
 - **41 독립 Android 검사 실패 진단:** Unit 50624540405, 해시 검증한 JUnit ZIP 17366022379. 두 번 적용은 성공했으나 균형 8× 적용 뒤 16× 복원 버튼 표시 대기 실패(1124행). 테스트만 변경한 `0cd99bf91c579752ba3bdccbd7d7b6619afd0373`에서 모든 필터 버튼의 안정된 식별자로 눌러 보고 복원 계획 자체/실제 화면을 구분해 검사. 실패하면 전체 화면 트리를 기록해 원인 확인. 기존 코드나 검증 조건 약화 없음. 전체 Unit **50627184908** 사전 등록: `9f7636abfc302ffeb1c85f140297546bd2c780a3`/`dot-preview41-full-texture-recheck`, 수신 순서 DROIDDECK_CI_COMPLETE_V1, commit, unit_tests. 41 출시 보류, 40과 별개.
 
