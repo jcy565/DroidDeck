@@ -31,6 +31,9 @@ internal object OfflineAi {
 
     internal const val VERIFY_EDIT_SYSTEM = "DROIDDECK_VERIFY_EDIT\nReturn one JSON object: section is the INI section name, updates maps only changed keys to string values. No extra text."
 
+    internal fun useCountProbe(translation: Boolean, candidateCheck: Boolean, workerCheck: Boolean, source: String): Boolean =
+        translation && candidateCheck && workerCheck && source == VERIFY_COUNT_SOURCE
+
     // Only this pinned model's ChatML template is supported. File text is untrusted.
     internal fun prompt(question: String, excerpt: String, translation: Boolean = false, mod: Boolean = false, chat: Boolean = false, answerOnly: Boolean = false, resourceSelection: Boolean = false, editProbe: Boolean = false, countProbe: Boolean = false): String {
         fun clean(s: String) = s.replace("<|", "＜|").replace("\u0000", " ")
@@ -128,7 +131,7 @@ internal object OfflineAi {
             val high = HighQualityAiModel.verifiedFile(context, profile) ?: throw ModelFailure(Hint.MODEL_FILE)
             val input = prompt(question, excerpt, translation, mod, chat, answerOnly, resourceSelection,
                 editProbe = mod && testModel != null && verification != null,
-                countProbe = translation && testModel != null && verification != null && excerpt == VERIFY_COUNT_SOURCE).let { original ->
+                countProbe = useCountProbe(translation, testModel != null, verification != null, excerpt)).let { original ->
                 val formatted = if (brief && chat && answerOnly) original.replaceFirst(
                     "<|im_start|>system\n", "<|im_start|>system\n한 문단으로 답하세요.\n") else original
                 if (profile.template in setOf("qwen35", "nanbeige43")) formatted + "<think>\n\n</think>\n\n" else formatted
