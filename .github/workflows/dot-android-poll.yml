@@ -1,0 +1,60 @@
+name: Isolated Android device-flow probe
+on:
+  push:
+    branches: [dot-preview34-poll-android]
+permissions:
+  contents: read
+jobs:
+  android:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+      - name: Compile temporary Android instrumentation APK
+        run: |
+          cd probe
+          python3 prepare.py
+          bash ../gradlew --no-daemon --max-workers=2 assembleDebug assembleDebugAndroidTest
+      - name: Boot disposable Android 14 device
+        run: |
+          set -euo pipefail
+          sudo chmod 666 /dev/kvm
+          export PATH="$ANDROID_HOME/cmdline-tools/latest/bin:$ANDROID_HOME/emulator:$ANDROID_HOME/platform-tools:$PATH"
+          echo "$ANDROID_HOME/platform-tools" >> "$GITHUB_PATH"
+          image='system-images;android-34;google_apis;x86_64'
+          sdkmanager 'emulator' "$image" > /tmp/install.log
+          echo no | avdmanager create avd --force -n probe --package "$image"
+          export RUNNER_TRACKING_ID=""
+          nohup emulator -avd probe -no-window -no-audio -no-boot-anim -no-snapshot -gpu swiftshader_indirect -memory 3072 >/tmp/emulator.log 2>&1 </dev/null &
+          timeout 300 adb wait-for-device
+          for n in {1..120}; do
+            if [[ "$(adb shell getprop sys.boot_completed | tr -d '\r')" == 1 ]]; then break; fi
+            sleep 2
+          done
+          adb shell getprop ro.product.cpu.abilist
+          adb shell input keyevent 82
+      - name: Verify official Preview 34 install compatibility
+        run: |
+          set -euo pipefail
+          curl -fsSL --proto '=https' --max-time 120 'https://nightly.link/jcy565/DroidDeck/suites/136435152906/artifacts/17310127888' -o /tmp/dd.zip
+          echo 'a795191bf05d46b366fd4536d1cc297d5a78f8ebc3877e438b6eb525a4485696  /tmp/dd.zip' | sha256sum -c -
+          unzip -p /tmp/dd.zip app-release.apk >/tmp/dd.apk
+          echo '7dc3de1df5ad043db381e20836ab60dc5a4352639b7fc9cd4f441f9def019b30  /tmp/dd.apk' | sha256sum -c -
+          if adb install /tmp/dd.apk; then adb shell dumpsys package com.droiddeck.launcher.ai | grep 'versionCode='; fi
+      - name: Run Android transport and UI checks
+        if: always()
+        run: |
+          set -euo pipefail
+          adb install probe/build/outputs/apk/debug/*.apk
+          adb install probe/build/outputs/apk/androidTest/debug/*.apk
+          adb logcat -c
+          timeout 200 adb shell am instrument -w com.droiddeck.probe.test/androidx.test.runner.AndroidJUnitRunner > /tmp/probe.out
+          adb logcat -d -s DDProbe:I
+          grep -E '^OK |^Tests run:|^Time:|^INSTRUMENTATION_|^([0-9]+\))|^java\.[a-z]+\.[A-Za-z]+:|DeviceTest.kt:' /tmp/probe.out | cut -c1-120 || true
+          grep -q 'OK (3 tests)' /tmp/probe.out
