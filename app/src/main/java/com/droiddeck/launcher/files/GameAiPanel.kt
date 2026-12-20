@@ -395,8 +395,12 @@ internal fun GameAiPanel(title: String, root: File, sessionRunning: Boolean, ide
                         Column(Modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                             if (resolutionPlan != null) {
                                 Text(resolutionPlan.label)
-                                Text(if (restoring) "이 게임의 해상도를 이전 값으로 복원해요." else
-                                    "직접 실행 시 픽셀 수를 약 56% 줄여요. GPU 부하가 줄 수 있지만 작은 글자가 흐려질 수 있어요.")
+                                Text(when {
+                                    restoring -> "이 게임의 해상도를 이전 값으로 복원해요."
+                                    resolutionPlan.higherQuality ->
+                                        "화질 우선 · 직접 실행 해상도를 높여요. 작은 글자가 선명해질 수 있지만 GPU 부하가 늘 수 있어요."
+                                    else -> "성능 우선 · 직접 실행 시 픽셀 수를 약 56% 줄여요. GPU 부하가 줄 수 있지만 작은 글자가 흐려질 수 있어요."
+                                })
                                 Text("출력 크기와 드라이버는 그대로예요. 게임 자체의 설정에 따라 실제 렌더 크기는 다를 수 있어요.")
                             } else if (proposed != null) {
                             Text(proposed.changes)

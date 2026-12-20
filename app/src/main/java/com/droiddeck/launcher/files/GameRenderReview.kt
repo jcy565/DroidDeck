@@ -15,8 +15,13 @@ internal object GameRenderReview {
     private val hd = GameResolution.Fixed(1280,720)
     private val full = GameResolution.Fixed(1920,1080)
     private fun backups(context: Context) = context.getSharedPreferences("ai-render-backups",Context.MODE_PRIVATE)
-    data class Plan(val scope: String, val before: GameResolution.Fixed, val after: GameResolution.Fixed) {
-        val restoring get() = after == full
+    data class Plan(
+        val scope: String,
+        val before: GameResolution.Fixed,
+        val after: GameResolution.Fixed,
+        val restoring: Boolean,
+    ) {
+        val higherQuality get() = after == full
         val label get() = "${before.width}×${before.height} → ${after.width}×${after.height}"
     }
 
@@ -25,12 +30,17 @@ internal object GameRenderReview {
         val scope = steamId.toString()
         val config = GameEnvironmentStore.read(context)
         if (!GameEnvironment.gameNoSteam(config,scope)) return null
-        val saved = backups(context).getString(scope,null)
-        when (GameEnvironment.gameResolution(config,scope)) {
-            full -> Plan(scope,full,hd)
-            hd -> if (saved == GameResolution.format(full)) Plan(scope,hd,full) else null
-            else -> null
+        val current = GameEnvironment.gameResolution(config, scope)
+        val alternative = when (current) {
+            full -> hd
+            hd -> full
+            else -> return null
         }
+        val before = current as GameResolution.Fixed
+        val saved = backups(context).getString(scope, null)
+        if (saved == null) Plan(scope, before, alternative, restoring = false)
+        else if (saved == GameResolution.format(alternative)) Plan(scope, before, alternative, restoring = true)
+        else null // An externally modified/stale profile must not overwrite its existing backup.
     }
 
     fun apply(context: Context, steamId: Int?, plan: Plan) = synchronized(SessionState.startLock) {

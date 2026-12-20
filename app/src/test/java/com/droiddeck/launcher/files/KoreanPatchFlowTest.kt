@@ -869,6 +869,34 @@ class KoreanPatchFlowTest {
         compose.waitUntil(10000) { size() == (1920 to 1080) }
         assertEquals(original,GameEnvironmentStore.read(context))
         assertEquals("save",save.readText())
+
+        // A title that was already on a fixed 720p profile can choose quality deliberately.
+        val hd = GameResolution.Fixed(1280, 720)
+        GameEnvironmentStore.setGameResolution(context, key, hd)
+        compose.waitUntil(10_000) {
+            runCatching { compose.onNodeWithText("게임 최적화").assertIsEnabled() }.isSuccess
+        }
+        tap("게임 최적화")
+        tap("게임 해상도 검토")
+        awaitText("1280×720 → 1920×1080")
+        compose.onNodeWithText("화질 우선", substring = true).assertExists()
+        assertEquals(1280 to 720, size())
+        compose.onNodeWithText("해상도 적용 승인").assertIsDisplayed().assertIsEnabled().performClick()
+        compose.waitUntil(10_000) { size() == (1920 to 1080) }
+        val quality = GameEnvironmentStore.decode(org.json.JSONObject(guest.readText()))
+        assertEquals(1920 to 1080, NoSteamLaunch.resolution(quality, scope, 2560 to 1440))
+        assertEquals(full, GameEnvironment.gameResolution(quality, "663009"))
+        compose.waitUntil(10_000) {
+            runCatching { compose.onNodeWithText("게임 최적화").assertIsEnabled() }.isSuccess
+        }
+        tap("게임 최적화")
+        tap("게임 해상도 복원 검토")
+        awaitText("1920×1080 → 1280×720")
+        compose.onNodeWithText("해상도 복원 승인").assertIsDisplayed().assertIsEnabled().performClick()
+        compose.waitUntil(10_000) { size() == (1280 to 720) }
+        assertEquals(hd, GameEnvironment.gameResolution(GameEnvironmentStore.read(context), key))
+        assertEquals(full, GameEnvironment.gameResolution(GameEnvironmentStore.read(context), "663009"))
+        assertEquals("save", save.readText())
     }
     @Test fun directGameTextureReviewApprovesAndRestoresOnlyOneGame() {
         val context = org.robolectric.RuntimeEnvironment.getApplication()
