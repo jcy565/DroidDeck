@@ -4,6 +4,8 @@
 
 ## 최신 인계 · 2026-12-20 KST
 
+- **Preview 40 통합 격리 검사 사전 등록:** 클린 `cf2a52a61200af4c87d30fc7f5c6f56fedd84656`/`dot-preview40-feature-candidate`는 한패 검토·Unity 리소스/XUnity 준비와 게임별 최적화 `788eb84c9df1a1e18885f9ed605b489ffb7bc6d0`에 통과한 COUNT 검사 수정/회귀 테스트 및 versionCode 40을 추가. 격리 `3fd685347b9afb87f17ab0ce33031916549ca92c`/`dot-preview40-feature-check`는 워크플로 4개만 변경. Build **50617878691**, Unit **50617878753**, Native **50617878652**, Model **50617878663**, PR #4 고정 수신 순서 build/unit_tests/native/model. Preview 39 설치 가능 검증 및 안내 전 이 순서 건너뛰지 말고, 40은 격리 성공/검증 뒤에 별도 배포 판단. 기기 검증 복구, 게임 성능, XUnity 표시 및 Wine/Proton 미확인. 공유 드라이버 쓰기와 일반 모드 제작 없음.
+
 - **20:13 KST COUNT 검증 통과 (호스트/CI):** [등록 수신 7885619921](https://github.com/jcy565/DroidDeck/pull/4#issuecomment-7885619921), Unit 50616390285·Native 50616390280·Pinned model 50616390282 성공. 실제 GGUF의 동일 워커에서 NAME 8.637초, COUNT 12.878초, EDIT 15.316초, 최고 RSS 약 3.864 GB; 수량 문장 의미와 %d 1회 유지 확인. 별도 집중 Unit 50616744058도 통과. Galaxy에서 180초 실패가 고쳐졌다는 근거는 아님. 현재 39는 이 수정 없이 재빌드 중. 검증한 코드는 후속 통합 후보에서 Android 검사 및 APK 검증을 다시 거침.
 
 - **후속 한패·그래픽 Android 통합 검증 시작:** `788eb84c9df1a1e18885f9ed605b489ffb7bc6d0`가 XUnity 1회 승인 작업 `1f35a8d5d99db48d73e5c93f82c48e176209afd4` 및 모드 제외 39의 자손임을 확인. 통합 격리 `325e523471c39f7e20bf0bd96a3e517bf79a8ab4`/`dot-next-hanpa-graphics-android-check`는 단위 워크플로만 추가하며 Unit **50617114173** 실행 중. 39 재시도 및 COUNT 경로와 별개. 드라이버 쓰기, 폰에서의 FPS 개선 및 XUnity 호환성은 미확인. 중간 보고 생략.
