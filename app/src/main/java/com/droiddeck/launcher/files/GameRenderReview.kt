@@ -22,13 +22,21 @@ internal object GameRenderReview {
         val restoring: Boolean,
     ) {
         val higherQuality get() = after == full
+        val pixelComparison: String get() {
+            val from = before.width.toLong() * before.height
+            val to = after.width.toLong() * after.height
+            val delta = Math.round((to - from) * 100.0 / from)
+            return "프레임당 픽셀 $from → $to (${if (delta > 0) "+" else ""}$delta%)"
+        }
+        fun restores(applied: Plan) = restoring && !applied.restoring && scope == applied.scope &&
+            before == applied.after && after == applied.before
         val label get() = "${before.width}×${before.height} → ${after.width}×${after.height}"
     }
 
     fun preview(context: Context, steamId: Int?): Plan? = synchronized(GameEnvironmentStore) {
         if (steamId == null || steamId <= 0 || steamId == 2200) return null
         val scope = steamId.toString()
-        val config = GameEnvironmentStore.read(context)
+        val config = GameEnvironmentStore.inspect(context)
         if (!GameEnvironment.gameNoSteam(config,scope)) return null
         val current = GameEnvironment.gameResolution(config, scope)
         val alternative = when (current) {

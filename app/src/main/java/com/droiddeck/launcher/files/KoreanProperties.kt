@@ -36,10 +36,19 @@ internal object KoreanProperties {
         return entries
     }
 
+    private fun signature(text: String) = token.findAll(text).map { it.value }.toList()
+
+    fun nextPlaceholder(source: String, draft: String): String? {
+        val expected = signature(source)
+        val entered = signature(draft)
+        if (expected.take(entered.size) != entered) return null
+        if (listOf(source, draft).any { text -> token.replace(text, "").any { it in "%{}<>" } }) return null
+        return expected.getOrNull(entered.size)?.takeIf { draft.length + it.length <= 4096 }
+    }
+
     fun validate(source: String, translated: String) {
         require(translated.isNotBlank() && translated == translated.trim() && translated.length <= 4096 &&
             translated.none { it.isISOControl() || it == '\\' }) { "한 줄의 유효한 번역을 입력하세요." }
-        fun signature(s: String) = token.findAll(s).map { it.value }.toList()
         require(signature(source) == signature(translated)) { "변수·태그의 값과 순서를 확인하세요." }
         fun residue(s: String) = token.replace(s, "").filter { it in "%{}<>" }
         require(residue(source).isEmpty() && residue(translated).isEmpty()) { "지원하지 않는 변수 또는 태그 표기입니다." }

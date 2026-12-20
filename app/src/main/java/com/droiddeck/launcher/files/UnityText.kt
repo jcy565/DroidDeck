@@ -54,7 +54,11 @@ internal object UnityText {
             if (nameSize !in 1..240 || nameSize+8>obj.size) return@mapNotNull null
             val name = LocalGameAdvisor.decode(ByteArray(nameSize).also { r.get(it) })
             if (!GameAgent.safe(name) || '/' in name) return@mapNotNull null
-            val path=if (name.substringAfterLast('.').lowercase() in LanguageTable.formats) name else "$name.json"
+            val path = when {
+                '.' !in name -> "$name.json"
+                name.substringAfterLast('.').lowercase() in LanguageTable.formats -> name
+                else -> return@mapNotNull null
+            }
             val sizeField=(r.position()+3) and -4
             if (sizeField+4>start+obj.size) return@mapNotNull null
             val n=r.getInt(sizeField)

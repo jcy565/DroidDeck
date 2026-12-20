@@ -86,6 +86,52 @@ class KoreanPatchFlowTest {
         assertArrayEquals(korean.toByteArray(), ko.readBytes())
     }
 
+    @Test fun noLanguageResourceOffersOptionalUnityDownloadOnlyAfterHanpaTap() {
+        val root = temp.newFolder("unity-example")
+        val files = listOf("UnityPlayer.dll", "Sample_Data/Managed/Assembly-CSharp.dll",
+            "MonoBleedingEdge/EmbedRuntime/mono-2.0-bdwgc.dll")
+        files.forEach { root.resolve(it).apply { parentFile!!.mkdirs(); writeText("fixture") } }
+        compose.setContent {
+            DroidDeckTheme {
+                Column(Modifier.verticalScroll(rememberScrollState())) {
+                    GameAiPanel("Sample", root, false, localKorean = { error("No source") })
+                }
+            }
+        }
+        compose.onNodeWithText("Unity 번역 도구 받기").assertDoesNotExist()
+        tap("한패 만들기")
+        awaitText("Unity 번역 도구 받기")
+        awaitText("XUnity.AutoTranslator-BepInEx-5.6.4.zip")
+        tap("자동 설치 검토")
+        awaitText("로더·실행 기록·안전 조건 또는 파일 충돌 확인 실패. 자동 설치하지 않아요. 공식 안내를 확인하세요.")
+        compose.onNodeWithText("설치 승인").assertDoesNotExist()
+        assertEquals(files.sorted(), root.walk().filter { it.isFile }.map { it.relativeTo(root).path }.toList().sorted())
+    }
+
+    @Test fun manualRepairInsertsExactVariablesAndSkipsCompletedRows() {
+        val root = temp.newFolder("repair")
+        val path = "en.properties"
+        val text = "a=Find {name}\nb=Exit\nc=Wait %d\n"
+        root.resolve(path).writeText(text)
+        val dir = org.robolectric.RuntimeEnvironment.getApplication().filesDir
+        val file = KoreanBuild.projectFile(dir, root, path)
+        val saved = KoreanProperties.Translation(KoreanProperties.digest("Exit"), "종료")
+        KoreanProperties.save(file, KoreanProperties.Project(path, mapOf("b" to saved)))
+        compose.setContent {
+            DroidDeckTheme { KoreanPatchDialog(root, path, { error("manual") }, close = {}) }
+        }
+        awaitText("Find {name}")
+        compose.onNode(hasSetTextAction()).performTextReplacement("찾기 ")
+        tap("끝에 추가 · {name}")
+        tap("저장 후 다음 미완료 항목")
+        awaitText("현재 버전에 맞는 번역 2 / 3 · 현재 3번째")
+        awaitText("끝에 추가 · %d")
+        val rows = file.inputStream().use { KoreanProperties.decode(it, path) }.rows
+        assertEquals("찾기 {name}", rows.getValue("a").value)
+        assertEquals(saved, rows["b"])
+        assertEquals(text, root.resolve(path).readText())
+    }
+
     @Test fun patchStartsWithLocalDraftActionAndKeepsExternalSettingsCollapsed() {
         val root = temp.newFolder("simple-ui")
         root.resolve("strings.properties").writeText("menu=Start game\n")
@@ -835,6 +881,10 @@ class KoreanPatchFlowTest {
             }
         }
         tap("게임 최적화")
+        tap("균형 · 게임 그래픽 검토")
+        awaitText("균형 · baseq3/q3config.cfg")
+        assertEquals(original,file.readText())
+        compose.onNodeWithText("취소").performClick()
         tap("게임 그래픽 검토")
         awaitText("그래픽 적용 승인")
         assertEquals(original,file.readText())
@@ -888,17 +938,20 @@ class KoreanPatchFlowTest {
         tap("게임 최적화")
         tap("게임 해상도 검토")
         awaitText("1920×1080 → 1280×720")
+        awaitText("프레임당 픽셀 2073600 → 921600 (-56%)")
         assertEquals(1920 to 1080,size())
         compose.onNodeWithText("해상도 적용 승인").assertIsDisplayed().assertIsEnabled().performClick()
         compose.waitUntil(10000) { size() == (1280 to 720) }
         val published = GameEnvironmentStore.decode(org.json.JSONObject(guest.readText()))
         assertEquals(1280 to 720, NoSteamLaunch.resolution(published,scope,2560 to 1440))
         assertEquals(full, GameEnvironment.gameResolution(published,"663009"))
-        tap("게임 최적화")
-        tap("게임 해상도 복원 검토")
+        tap("방금 변경한 해상도 되돌리기 검토")
+        awaitText("프레임당 픽셀 921600 → 2073600 (+125%)")
+        assertEquals(1280 to 720, size())
         awaitText("1280×720 → 1920×1080")
         compose.onNodeWithText("해상도 복원 승인").assertIsDisplayed().assertIsEnabled().performClick()
         compose.waitUntil(10000) { size() == (1920 to 1080) }
+        awaitText("해상도 복원 완료 · 1280×720 → 1920×1080")
         assertEquals(original,GameEnvironmentStore.read(context))
         assertEquals("save",save.readText())
 
@@ -952,18 +1005,32 @@ class KoreanPatchFlowTest {
             }
         }
         compose.onNodeWithText("게임 최적화").assertIsEnabled().performSemanticsAction(SemanticsActions.OnClick)
-        awaitText("FPS 설정")
-        tap("텍스처 필터링 검토")
+        awaitText("게임 그래픽 · Quality")
+        fun tapChoice(tag: String) {
+            val control = compose.onNodeWithTag(tag)
+            try {
+                compose.waitUntil(10_000) { runCatching { control.assertIsEnabled() }.isSuccess }
+            } catch (e: Throwable) {
+                throw AssertionError(compose.onAllNodes(isRoot()).fetchSemanticsNodes().indices.joinToString("\n") {
+                    compose.onAllNodes(isRoot())[it].printToString()
+                }, e)
+            }
+            control.performScrollTo().assertIsDisplayed().performClick()
+        }
+        tapChoice("game_texture_performance")
         awaitText("8× → 4×")
         compose.onNodeWithText("취소").assertIsEnabled().performClick()
         assertEquals(8, value())
-        tap("화질 우선 · 필터링 8× → 16×")
+        tapChoice("game_texture_quality")
         awaitText("8× → 16×")
         assertEquals(8, value())
         compose.onNodeWithText("텍스처 필터링 적용 승인").assertIsDisplayed().assertIsEnabled().performClick()
         compose.waitUntil(10_000) { value() == 16 }
+        compose.waitUntil(10_000) {
+            runCatching { compose.onNodeWithText("게임 최적화").assertIsEnabled() }.isSuccess
+        }
         tap("게임 최적화")
-        tap("텍스처 필터링 복원 검토")
+        tapChoice("game_texture_restore")
         awaitText("16× → 8×")
         compose.onNodeWithText("텍스처 필터링 복원 승인").assertIsDisplayed().assertIsEnabled().performClick()
         compose.waitUntil(10_000) { value() == 8 }
@@ -1025,6 +1092,38 @@ class KoreanPatchFlowTest {
         tap("텍스처 필터링 복원 검토")
         awaitText("4× → 16×")
         compose.onNodeWithText("텍스처 필터링 복원 승인").assertIsDisplayed().assertIsEnabled().performClick()
+        compose.waitUntil(10_000) { options(scope) == original }
+        assertEquals(stableOther, options(other))
+        assertEquals(stableDefault, published().getString(GameEnvironmentStore.DXVK_CONFIG))
+        compose.waitUntil(10_000) {
+            runCatching { compose.onNodeWithText("게임 최적화").assertIsEnabled() }.isSuccess
+        }
+        assertEquals("16× → 8×", requireNotNull(GameTextureReview.choices(context, id).balanced).label)
+        compose.onNodeWithText("텍스처 필터링 복원 승인").assertDoesNotExist()
+        tap("게임 최적화")
+        awaitText("게임 그래픽 · Direct")
+        val balanced = compose.onNodeWithTag("game_texture_balanced")
+        try {
+            compose.waitUntil(10_000) { runCatching { balanced.assertExists() }.isSuccess }
+        } catch (e: Throwable) {
+            throw AssertionError(compose.onAllNodes(isRoot()).fetchSemanticsNodes().indices.joinToString("\n") {
+                compose.onAllNodes(isRoot())[it].printToString()
+            }, e)
+        }
+        balanced.performScrollTo().assertIsDisplayed().assertIsEnabled().performClick()
+        awaitText("16× → 8×")
+        assertEquals(original, options(scope))
+        compose.onNodeWithText("텍스처 필터링 적용 승인").assertIsEnabled().performClick()
+        compose.waitUntil(10_000) { options(scope).contains("d3d11.samplerAnisotropy = 8") }
+        assertTrue(options(scope).contains("d3d9.samplerAnisotropy = 8"))
+        assertTrue(options(scope).contains("d3d11.samplerLodBias = -0.50"))
+        compose.waitUntil(10_000) {
+            runCatching { compose.onNodeWithText("게임 최적화").assertIsEnabled() }.isSuccess
+        }
+        tap("게임 최적화")
+        tap("텍스처 필터링 복원 검토")
+        awaitText("8× → 16×")
+        compose.onNodeWithText("텍스처 필터링 복원 승인").assertIsEnabled().performClick()
         compose.waitUntil(10_000) { options(scope) == original }
         assertEquals(stableOther, options(other))
         assertEquals(stableDefault, published().getString(GameEnvironmentStore.DXVK_CONFIG))

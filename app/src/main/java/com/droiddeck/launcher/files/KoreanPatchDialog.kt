@@ -256,6 +256,13 @@ internal fun KoreanPatchDialog(root: File, path: String, localKorean: (String) -
                 if (showDetails) Text(entry.key, style = MaterialTheme.typography.bodySmall)
                 Text(entry.source)
                 OutlinedTextField(draft, { draft = it.take(4096); preview = null }, enabled = !busy, label = { Text("한국어 번역") })
+                remember(entry.source, draft) { KoreanProperties.nextPlaceholder(entry.source, draft) }?.let { next ->
+                    TextButton(enabled = !busy, onClick = {
+                        draft += next
+                        preview = null
+                        consent = false
+                    }) { Text("끝에 추가 · $next") }
+                }
                 if (KoreanDrafts.hasEnglishNote(entry.source, draft)) {
                     Text("괄호 안에 영문 설명이 남았을 수 있습니다. 원문과 비교해 주세요.", color = MaterialTheme.colorScheme.tertiary)
                 }
@@ -282,11 +289,18 @@ internal fun KoreanPatchDialog(root: File, path: String, localKorean: (String) -
                         edit(pendingRows[(position + 1) % pendingRows.size])
                     }) { Text("다음 번역 대상") }
                 }
-                TextButton(enabled = !busy && dirty, onClick = { act {
+                fun saveEntry(advance: Boolean) = act {
                     LanguageTable.validateReplacement(path, entry.source, draft)
-                    persist(project.copy(rows = project.rows + (entry.key to KoreanProperties.Translation(KoreanProperties.digest(entry.source), draft))))
+                    val row = KoreanProperties.Translation(KoreanProperties.digest(entry.source), draft)
+                    val next = project.copy(rows = project.rows + (entry.key to row))
+                    persist(next)
+                    if (advance) KoreanDrafts.pending(entries, next, index + 1).firstOrNull()?.let(::edit)
                     message = "번역을 저장했습니다."
-                } }) { Text("번역 저장") }
+                }
+                TextButton(enabled = !busy && dirty, onClick = { saveEntry(false) }) { Text("번역 저장") }
+                if (dirty && pendingRows.any { it != index }) {
+                    TextButton(enabled = !busy, onClick = { saveEntry(true) }) { Text("저장 후 다음 미완료 항목") }
+                }
                 if (dirty) TextButton(enabled = !busy, onClick = { edit(index) }) { Text("편집 취소") }
                 TextButton(enabled = !busy && !dirty && index > 0, onClick = { edit(index - 1) }) { Text("이전 항목") }
                 TextButton(enabled = !busy && !dirty && index < entries.lastIndex, onClick = { edit(index + 1) }) { Text("다음 항목") }
