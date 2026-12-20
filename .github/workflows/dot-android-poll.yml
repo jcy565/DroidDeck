@@ -1,7 +1,7 @@
 name: Isolated Android device-flow probe
 on:
   push:
-    branches: [dot-preview34-device-probe-3]
+    branches: [dot-preview34-poll-stock-emulator]
 permissions:
   contents: read
 jobs:
@@ -43,7 +43,7 @@ jobs:
           emulator -list-avds
           emulator -accel-check
           adb start-server
-          nohup emulator -avd probe -no-window -no-audio -no-boot-anim -no-snapshot -gpu swiftshader -no-metrics -no-snapshot-save -camera-back none -camera-front none -memory 2048 >/tmp/emulator.log 2>&1 </dev/null &
+          nohup emulator -avd probe -no-window -no-audio -no-boot-anim -no-snapshot -gpu swiftshader -no-metrics -no-snapshot-save -camera-back none -camera-front none -memory 3072 >/tmp/emulator.log 2>&1 </dev/null &
           pid=$!
           for n in {1..100}; do
             if ! kill -0 "$pid"; then tail -60 /tmp/emulator.log; exit 1; fi
@@ -58,20 +58,8 @@ jobs:
           done
           adb shell getprop ro.product.cpu.abilist
           adb shell input keyevent 82
-      - name: Verify official Preview 34 install compatibility
-        run: |
-          set -euo pipefail
-          curl -fsSL --proto '=https' --max-time 120 'https://nightly.link/jcy565/DroidDeck/suites/136435152906/artifacts/17310127888' -o /tmp/dd.zip
-          echo 'a795191bf05d46b366fd4536d1cc297d5a78f8ebc3877e438b6eb525a4485696  /tmp/dd.zip' | sha256sum -c -
-          unzip -p /tmp/dd.zip app-release.apk >/tmp/dd.apk
-          echo '7dc3de1df5ad043db381e20836ab60dc5a4352639b7fc9cd4f441f9def019b30  /tmp/dd.apk' | sha256sum -c -
-          if adb install /tmp/dd.apk; then
-            adb shell dumpsys package com.droiddeck.launcher.ai | grep 'versionCode='
-            adb shell am start -W -n com.droiddeck.launcher.ai/com.droiddeck.launcher.MainActivity
-            sleep 5
-            adb shell pidof com.droiddeck.launcher.ai || true
-            adb shell am force-stop com.droiddeck.launcher.ai
-          fi
+          adb shell wm size 720x1280
+          adb shell wm density 300
       - name: Run Android transport and UI checks
         if: always()
         run: |
