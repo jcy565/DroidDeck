@@ -1,6 +1,10 @@
 package com.droiddeck.launcher.files
 
 import android.app.Application
+import com.droiddeck.launcher.core.GameEnvironment
+import com.droiddeck.launcher.core.GameResolution
+import com.droiddeck.launcher.session.GameEnvironmentStore
+import com.droiddeck.launcher.session.NoSteamLaunch
 import android.net.Uri
 import androidx.activity.compose.LocalActivityResultRegistryOwner
 import androidx.activity.result.ActivityResultRegistry
@@ -814,6 +818,56 @@ class KoreanPatchFlowTest {
         compose.onNodeWithText("그래픽 복원 승인").assertIsDisplayed().assertIsEnabled().performClick()
         compose.waitUntil(10000) { file.readText() == original }
         assertEquals("other",other.readText())
+        assertEquals("save",save.readText())
+    }
+
+    @Test fun directGameProfileApprovesGuestSizeAndRestoresOnlyOneGame() {
+        val context = org.robolectric.RuntimeEnvironment.getApplication()
+        val root = temp.newFolder("direct")
+        val save = root.resolve("slot.sav").apply { writeText("save") }
+        val id = 663008
+        val key = id.toString()
+        val full = GameResolution.Fixed(1920,1080)
+        GameEnvironmentStore.setGameResolution(context,"663009",full)
+        GameEnvironmentStore.setGameResolution(context,key,full)
+        assertNull(GameRenderReview.preview(context,id))
+        GameEnvironmentStore.setGameNoSteam(context,key,true)
+        GameEnvironmentStore.setGameResolution(context,key,GameResolution.Fixed(1280,800))
+        assertNull(GameRenderReview.preview(context,id))
+        val original = GameEnvironmentStore.setGameResolution(context,key,full)
+        val plan = requireNotNull(GameRenderReview.preview(context,id))
+        val session = com.droiddeck.launcher.session.SessionState
+        val running = session.running
+        try {
+            session.running = true
+            assertTrue(runCatching { GameRenderReview.apply(context,id,plan) }.isFailure)
+        } finally { session.running = running }
+        val scope = NoSteamLaunch.scopeOf(NoSteamLaunch.PROTON_RUN,listOf("--app",key))
+        val guest = File(com.droiddeck.launcher.runtime.LinuxRuntime.rootDir(context),
+            "root/.config/droiddeck/game-environment.json")
+        fun size() = NoSteamLaunch.resolution(GameEnvironmentStore.read(context),scope,2560 to 1440)
+        compose.setContent {
+            DroidDeckTheme {
+                Column(Modifier.verticalScroll(rememberScrollState())) {
+                    GameAiPanel("Direct",root,sessionRunning=false,gameId=key,steamId=id)
+                }
+            }
+        }
+        tap("게임 최적화")
+        tap("게임 해상도 검토")
+        awaitText("1920×1080 → 1280×720")
+        assertEquals(1920 to 1080,size())
+        compose.onNodeWithText("해상도 적용 승인").assertIsDisplayed().assertIsEnabled().performClick()
+        compose.waitUntil(10000) { size() == (1280 to 720) }
+        val published = GameEnvironmentStore.decode(org.json.JSONObject(guest.readText()))
+        assertEquals(1280 to 720, NoSteamLaunch.resolution(published,scope,2560 to 1440))
+        assertEquals(full, GameEnvironment.gameResolution(published,"663009"))
+        tap("게임 최적화")
+        tap("게임 해상도 복원 검토")
+        awaitText("1280×720 → 1920×1080")
+        compose.onNodeWithText("해상도 복원 승인").assertIsDisplayed().assertIsEnabled().performClick()
+        compose.waitUntil(10000) { size() == (1920 to 1080) }
+        assertEquals(original,GameEnvironmentStore.read(context))
         assertEquals("save",save.readText())
     }
 }

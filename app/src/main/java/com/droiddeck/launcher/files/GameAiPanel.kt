@@ -322,6 +322,7 @@ internal fun GameAiPanel(title: String, root: File, sessionRunning: Boolean, ide
         } else if (sessionRunning) Text("게임 세션을 종료하면 AI를 사용할 수 있어요.")
         if (optimize && canStart && fpsKey != null) {
             var graphics by remember(root,steamId) { mutableStateOf<ArenaGraphics.Plan?>(null) }
+            var render by remember(root,steamId) { mutableStateOf<GameRenderReview.Plan?>(null) }
             var checked by remember(root,steamId) { mutableStateOf(false) }
             var reviewing by remember(root,steamId) { mutableStateOf(false) }
             LaunchedEffect(root,steamId) {
@@ -329,8 +330,10 @@ internal fun GameAiPanel(title: String, root: File, sessionRunning: Boolean, ide
                     runCatching { ArenaGraphics.preview(root, context.filesDir, steamId, true) }.getOrNull()
                         ?: runCatching { ArenaGraphics.preview(root, context.filesDir, steamId, false) }.getOrNull()
                 }
+                render = withContext(Dispatchers.IO) { runCatching { GameRenderReview.preview(context,steamId) }.getOrNull() }
                 checked = true
             }
+            val resolutionPlan = render
             val proposed = graphics
             val current = SessionPrefs.savedFpsLimit(context, fpsKey)
             val restorePlan = remember(current, gameId) { runCatching { RuntimeReview.preview(context, gameId, null) }.getOrNull() }
@@ -346,28 +349,40 @@ internal fun GameAiPanel(title: String, root: File, sessionRunning: Boolean, ide
                 }
                 optimize = false
             }
-            if (reviewing && proposed != null) {
-                val restoring = proposed.backup != null
+            if (reviewing && (proposed != null || resolutionPlan != null)) {
+                val restoring = resolutionPlan?.restoring ?: (proposed?.backup != null)
                 AlertDialog(
                     onDismissRequest = { reviewing = false },
-                    title = { Text("Quake III Arena · 게임 그래픽") },
+                    title = { Text(if (resolutionPlan == null) "Quake III Arena · 게임 그래픽" else "실행 프로필 · 게임 해상도") },
                     text = {
                         Column(Modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                            if (resolutionPlan != null) {
+                                Text(resolutionPlan.label)
+                                Text(if (restoring) "이 게임의 해상도를 이전 값으로 복원해요." else
+                                    "직접 실행 시 픽셀 수를 약 56% 줄여요. GPU 부하가 줄 수 있지만 작은 글자가 흐려질 수 있어요.")
+                                Text("출력 크기와 드라이버는 그대로예요. 게임 자체의 설정에 따라 실제 렌더 크기는 다를 수 있어요.")
+                            } else if (proposed != null) {
                             Text(proposed.changes)
                             Text(if (restoring) "백업한 그래픽 설정으로 복원해요." else
                                 "그림자·동적 조명은 0이 꺼짐이에요. 텍스처 축소 단계가 높을수록 덜 선명해요. 부하가 줄 수 있지만 FPS는 보장되지 않아요.")
                             Text("다음 기본 게임 실행부터 반영돼요. 모드나 실행 옵션에 따라 달라질 수 있어요. 드라이버와 FPS 제한은 그대로예요.")
+                            }
                         }
                     },
                     dismissButton = { SecondaryButton(text = "취소", onClick = { reviewing = false }) },
                     confirmButton = {
-                        PrimaryButton(text = if (restoring) "그래픽 복원 승인" else "그래픽 적용 승인", onClick = {
+                        PrimaryButton(text = if (resolutionPlan != null) {
+                            if (restoring) "해상도 복원 승인" else "해상도 적용 승인"
+                        } else if (restoring) "그래픽 복원 승인" else "그래픽 적용 승인", onClick = {
                             if (busy || sessionRunning) return@PrimaryButton
                             optimize = false
                             busy = true
                             scope.launch {
                                 try {
-                                    withContext(Dispatchers.IO) { ArenaGraphics.apply(root,context.filesDir,steamId,proposed) }
+                                    withContext(Dispatchers.IO) {
+                                        if (resolutionPlan != null) GameRenderReview.apply(context,steamId,resolutionPlan)
+                                        else ArenaGraphics.apply(root,context.filesDir,steamId,requireNotNull(proposed))
+                                    }
                                     record("게임 그래픽", if (restoring) "복원 완료" else "백업 및 설정 저장 완료")
                                 } catch (e: CancellationException) { throw e }
                                 catch (_: Exception) { record("게임 그래픽", "저장 확인 실패 · 게임 실행 상태와 설정을 다시 확인하세요.") }
@@ -382,11 +397,14 @@ internal fun GameAiPanel(title: String, root: File, sessionRunning: Boolean, ide
                 title = { Text("FPS 설정") },
                 text = {
                     Column(Modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                        if (proposed != null) {
+                        if (resolutionPlan != null) {
+                            SecondaryButton(text = if (resolutionPlan.restoring) "게임 해상도 복원 검토" else "게임 해상도 검토",
+                                onClick = { reviewing = true })
+                        } else if (proposed != null) {
                             SecondaryButton(text = if (proposed.backup == null) "게임 그래픽 검토" else "게임 그래픽 복원 검토",
                                 onClick = { reviewing = true })
                         } else if (checked) Text("변경할 수 있는 게임 그래픽 설정이 없어요.")
-                        Text("실행 프로필 · FPS 제한만 변경할 수 있어요. 드라이버와 화면 배율은 변경하지 않아요.")
+                        Text("FPS 제한은 별도로 변경해요. 드라이버와 화면 배율은 변경하지 않아요.")
                         Text("현재: " + if (current == 0) "제한 없음" else "$current FPS")
                         Actions {
                             for (fps in listOf(30, 40, 45, 60, 90, 120)) {
