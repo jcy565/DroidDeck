@@ -134,4 +134,44 @@ class GitHubPreviewLoginTest {
             GitHubPreviewLogin.guarded(Stage.POLL, Reason.RESPONSE) { throw cancel }
         }.exceptionOrNull())
     }
+
+    @Test fun droppedReplyRecoversWithSameChallengeAndHonorsProviderMinimum() = runBlocking {
+        var now = 0L
+        val calls = mutableListOf<Long>()
+        val reasons = mutableListOf<Reason?>()
+        val code = GitHubPreviewLogin.readCode(fixture.put("expires_in", 180), 0)
+        val result = GitHubPreviewLogin.poll(code, { now }, { now += it }, { reasons.add(it) }) {
+            calls.add(now)
+            when (calls.size) {
+                1 -> JSONObject().put("error", "slow_down").put("interval", 12)
+                2 -> throw java.io.EOFException("PRIVATE_FIXTURE")
+                3 -> JSONObject().put("error", "authorization_pending")
+                else -> allowed
+            }
+        }
+        assertEquals(listOf(5000L, 17000L, 41000L, 65000L), calls)
+        assertEquals(listOf(Reason.INTERRUPTED, null), reasons)
+        assertEquals(allowed.getString("access_token"), result.token)
+    }
+
+    @Test fun transientRetriesAreBoundedAndPermanentFailuresStopImmediately() {
+        for ((exception, reason) in listOf(
+            java.net.UnknownHostException() to Reason.DNS,
+            java.net.ConnectException() to Reason.CONNECT,
+            java.net.SocketException() to Reason.INTERRUPTED,
+            java.io.IOException() to Reason.NETWORK,
+            java.net.ProtocolException() to Reason.SERVICE,
+            javax.net.ssl.SSLHandshakeException("PRIVATE_FIXTURE") to Reason.TLS
+        )) {
+            var calls = 0
+            var now = 0L
+            failure(Stage.POLL, reason) {
+                runBlocking {
+                    GitHubPreviewLogin.poll(GitHubPreviewLogin.readCode(fixture.put("expires_in", 900), 0),
+                        { now }, { now += it }) { calls++; throw exception }
+                }
+            }
+            assertEquals(if (reason == Reason.TLS || reason == Reason.SERVICE) 1 else 4, calls)
+        }
+    }
 }

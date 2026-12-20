@@ -31,7 +31,10 @@ internal object GitHubPreviewLogin {
     enum class Stage { START, POLL, TOKEN, KEYSTORE, STORAGE }
     enum class Reason(val action: String) {
         TIMEOUT("응답 시간이 초과됐어요. 네트워크를 확인한 뒤 새 코드로 다시 시도하세요."),
-        NETWORK("네트워크에 연결할 수 없어요. 연결을 확인한 뒤 새 코드로 다시 시도하세요."),
+        DNS("GitHub 주소를 찾지 못했어요. 인터넷과 DNS 설정을 확인한 뒤 새 코드로 다시 시도하세요."),
+        CONNECT("GitHub 서버에 연결하지 못했어요. 네트워크를 확인한 뒤 새 코드로 다시 시도하세요."),
+        INTERRUPTED("GitHub 응답이 도중에 끊겼어요. 네트워크를 확인한 뒤 새 코드로 다시 시도하세요."),
+        NETWORK("GitHub와 통신하지 못했어요. 인터넷과 앱의 데이터 사용 설정을 확인한 뒤 새 코드로 다시 시도하세요."),
         TLS("보안 연결을 확인할 수 없어요. 기기 시간과 네트워크를 확인하세요."),
         SERVICE("GitHub가 요청을 처리하지 못했어요. 잠시 후 새 코드로 다시 시도하세요."),
         LIMIT("GitHub 요청 한도에 도달했어요. 잠시 후 다시 시도하세요."),
@@ -62,6 +65,10 @@ internal object GitHubPreviewLogin {
         val reason = if (stage != Stage.START && stage != Stage.POLL) fallback else when (e) {
             is javax.net.ssl.SSLException -> Reason.TLS
             is java.net.SocketTimeoutException -> Reason.TIMEOUT
+            is java.net.UnknownHostException -> Reason.DNS
+            is java.net.ConnectException, is java.net.NoRouteToHostException -> Reason.CONNECT
+            is java.net.HttpRetryException, is java.net.ProtocolException -> Reason.SERVICE
+            is java.io.EOFException, is java.net.SocketException -> Reason.INTERRUPTED
             is java.io.IOException -> Reason.NETWORK
             else -> fallback
         }
@@ -102,27 +109,34 @@ internal object GitHubPreviewLogin {
         readCode(post("/login/device/code", mapOf("client_id" to clientId)), SystemClock.elapsedRealtime())
     }
 
-    suspend fun finish(code: Code): Credential = poll(code, SystemClock::elapsedRealtime, ::delay) {
+    suspend fun finish(code: Code, onRetry: suspend (Reason?) -> Unit = {}): Credential =
+        poll(code, SystemClock::elapsedRealtime, ::delay, onRetry) {
         post("/login/oauth/access_token", mapOf("client_id" to clientId, "device_code" to code.device,
             "grant_type" to "urn:ietf:params:oauth:grant-type:device_code"))
     }
 
     internal suspend fun poll(code: Code, now: () -> Long, sleep: suspend (Long) -> Unit,
-                              reply: () -> JSONObject): Credential {
+                              onRetry: suspend (Reason?) -> Unit = {}, reply: () -> JSONObject): Credential {
         var interval = code.intervalMs
-        var timedOut = false
+        var lastFailure: Failure? = null
+        var failures = 0
         while (now() + interval < code.expiresAt) {
             sleep(interval)
             if (now() >= code.expiresAt) break
             val body = try {
                 guarded(Stage.POLL, Reason.RESPONSE) { reply() }
             } catch (failure: Failure) {
-                if (failure.reason != Reason.TIMEOUT) throw failure
-                timedOut = true
+                if (failure.stage != Stage.POLL || failure.reason !in setOf(
+                        Reason.DNS, Reason.CONNECT, Reason.INTERRUPTED, Reason.NETWORK, Reason.TIMEOUT
+                    ) || ++failures > 3) throw failure
+                lastFailure = failure
                 interval = (interval * 2).coerceAtMost(900_000L)
+                onRetry(failure.reason)
                 continue
             }
-            timedOut = false
+            if (lastFailure != null) onRetry(null)
+            lastFailure = null
+            failures = 0
             if (now() >= code.expiresAt) break
             if (!body.has("error")) return readToken(body, System.currentTimeMillis() / 1000L)
             if (body.has("access_token")) throw Failure(Stage.POLL, Reason.RESPONSE)
@@ -141,7 +155,7 @@ internal object GitHubPreviewLogin {
                 else -> throw Failure(Stage.POLL, Reason.RESPONSE)
             }
         }
-        throw Failure(Stage.POLL, if (timedOut) Reason.TIMEOUT else Reason.EXPIRED)
+        throw lastFailure ?: Failure(Stage.POLL, Reason.EXPIRED)
     }
 
     internal fun response(stage: Stage, status: Int, payload: String): JSONObject {
