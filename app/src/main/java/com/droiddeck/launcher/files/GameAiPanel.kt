@@ -41,6 +41,10 @@ internal fun GameAiPanel(title: String, root: File, sessionRunning: Boolean, ide
     val translateKorean = localKorean ?: { source: String ->
         OfflineAi.analyze(context, KoreanAiTranslator.QUESTION, source, translation = true)
     }
+    val translateWithContext: (String, String) -> String = { source, notes ->
+        localKorean?.invoke(source) ?: OfflineAi.analyze(context, KoreanAiTranslator.QUESTION, source,
+            translation = true, translationNotes = notes)
+    }
     val scope = rememberCoroutineScope()
     val store = remember(root, identity) { ConversationStore(context, "$identity|${root.absolutePath}") }
     val journal = remember(store) { AgentJournal(context, "$identity|${root.absolutePath}") }
@@ -169,12 +173,12 @@ internal fun GameAiPanel(title: String, root: File, sessionRunning: Boolean, ide
                                 checkActive()
                                 require(GamePatchStore.findMatchingBackup(root, target.path,
                                     File(context.filesDir, "game-patch-backups")) == null)
-                                KoreanBuild.draft(root, context.filesDir, target.path, ::checkActive,
+                                KoreanBuild.draftWithContext(root, context.filesDir, target.path, ::checkActive,
                                     { line ->
                                         val count = line.substringAfterLast(" · 초안 ").substringBefore(" · ").takeIf { it.matches(Regex("[0-9]+ / [0-9]+")) }.orEmpty()
                                         scope.launch { if (taskId == task && busy)
                                             progress = "오프라인 초안 ${index + 1}/${batch.size} · $count" }
-                                    }, translateKorean)
+                                    }, translateWithContext)
                             }
                         }
                         checkActive()
@@ -228,8 +232,8 @@ internal fun GameAiPanel(title: String, root: File, sessionRunning: Boolean, ide
                         require(GamePatchStore.findMatchingBackup(root,table.path,File(context.filesDir,"game-patch-backups")) == null) {
                             "이미 적용된 변경이 있습니다. 검토 화면에서 먼저 원본으로 복원하세요."
                         }
-                        KoreanBuild.draft(root,context.filesDir,table.path,::checkActive,
-                            { line -> scope.launch { if (taskId == task && busy) progress = "오프라인 초안 제작 중" } }, translateKorean)
+                        KoreanBuild.draftWithContext(root,context.filesDir,table.path,::checkActive,
+                            { line -> scope.launch { if (taskId == task && busy) progress = "오프라인 초안 제작 중" } }, translateWithContext)
                     }
                 }
                 record("한글 패치 $task",summary.describe())

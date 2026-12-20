@@ -187,6 +187,59 @@ internal object KoreanDrafts {
      */
     internal class Memory(private val path: String) {
         private val saved = mutableMapOf<String, String?>()
+        private val terms = linkedMapOf<String, String?>()
+        private val noun = Regex("(?i)(?:^|[./_-])(?:items?|skills?|locations?|names?|terms?|npc|weapons?)(?:[./_-]|$)")
+        private val shortName = Regex("[A-Za-z][A-Za-z '-]{2,35}")
+        private val koreanName = Regex("[가-힣][가-힣 ]{0,23}")
+        private val adjacent = Regex("[A-Za-z0-9 ,.!?'-]{1,60}")
+
+        // Only a current, validated row in this game's project can supply a term.
+        // Never include keys, paths, arbitrary file contents or model tool instructions.
+        fun term(entry: KoreanProperties.Entry, value: String) {
+            if (!noun.containsMatchIn(entry.key) || !shortName.matches(entry.source) ||
+                !koreanName.matches(value) || !reusable(path, entry.source, value)) return
+            if (terms.containsKey(entry.source)) {
+                if (terms[entry.source] != value) terms[entry.source] = null
+            } else if (terms.size < 128) terms[entry.source] = value
+        }
+
+        data class Line(val input: String, val notes: String, val required: List<String> = emptyList())
+
+        fun line(entries: List<KoreanProperties.Entry>, index: Int): Line {
+            val entry = entries[index]
+            if (entry.source.length > 512) return Line(entry.source, "")
+            val group = entry.key.substringBeforeLast('.', "")
+            val role = when (group.substringBefore('.').lowercase()) {
+                "menu", "ui", "button", "hud" -> "UI label"
+                "dialogue", "dialog", "talk", "speech" -> "Dialogue"
+                "quest", "quests" -> "Quest"
+                else -> ""
+            }
+            val hints = mutableListOf<String>()
+            if (role.isNotEmpty()) hints.add(role)
+            val previous = entries.getOrNull(index - 1)
+            if (role.isNotEmpty() && previous != null && previous.key.substringBeforeLast('.', "") == group &&
+                adjacent.matches(previous.source)) hints.add("Previous: " + previous.source)
+            val matches = terms.entries.asSequence().filter { (word, value) ->
+                value != null && entry.source.contains(word) &&
+                    Regex("(?<![A-Za-z])" + Regex.escape(word) + "(?![A-Za-z])").containsMatchIn(entry.source)
+            }.sortedByDescending { it.key.length }.take(2)
+            var input = entry.source
+            val required = mutableListOf<String>()
+            for ((word, value) in matches) {
+                val pattern = Regex("(?<![A-Za-z])" + Regex.escape(word) + "(?![A-Za-z])")
+                val replacement = requireNotNull(value)
+                val candidate = pattern.replace(input, replacement)
+                // Reject changes inside placeholders or tags, even on an otherwise valid row.
+                if (candidate != input && candidate.length <= 600 &&
+                    runCatching { LanguageTable.validateReplacement(path, entry.source, candidate) }.isSuccess) {
+                    input = candidate
+                    required.add(replacement)
+                }
+            }
+            if (required.isNotEmpty() && hints.isEmpty()) hints.add("Game text")
+            return Line(input, hints.joinToString(" | "), required)
+        }
 
         fun remember(source: String, value: String) {
             if (!reusable(path, source, value)) return
