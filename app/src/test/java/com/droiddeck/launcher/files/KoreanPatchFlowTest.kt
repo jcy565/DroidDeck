@@ -1081,6 +1081,10 @@ class KoreanPatchFlowTest {
         compose.waitUntil(10_000) { options(scope) == original }
         assertEquals(stableOther, options(other))
         assertEquals(stableDefault, published().getString(GameEnvironmentStore.DXVK_CONFIG))
+        compose.waitUntil(10_000) {
+            runCatching { compose.onNodeWithText("게임 최적화").assertIsEnabled() }.isSuccess
+        }
+        assertEquals("16× → 8×", requireNotNull(GameTextureReview.choices(context, id).balanced).label)
         tap("게임 최적화")
         tap("균형 · 필터링 16× → 8×")
         awaitText("16× → 8×")
@@ -1089,6 +1093,9 @@ class KoreanPatchFlowTest {
         compose.waitUntil(10_000) { options(scope).contains("d3d11.samplerAnisotropy = 8") }
         assertTrue(options(scope).contains("d3d9.samplerAnisotropy = 8"))
         assertTrue(options(scope).contains("d3d11.samplerLodBias = -0.50"))
+        compose.waitUntil(10_000) {
+            runCatching { compose.onNodeWithText("게임 최적화").assertIsEnabled() }.isSuccess
+        }
         tap("게임 최적화")
         tap("텍스처 필터링 복원 검토")
         awaitText("8× → 16×")
