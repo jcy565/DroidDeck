@@ -54,6 +54,37 @@ class KoreanPatchFlowTest {
         compose.onNodeWithText(text).assertIsDisplayed().assertIsEnabled().performClick()
     }
 
+    @Test fun oneTapReusesPartialSiblingThenReviewsInstallsAndRestores() {
+        val root = temp.newFolder("partial-sibling")
+        val path = "Demo/localizedText_en.json"
+        val original = "\uFEFF" + """{"items":[{"key":"open","value":"Open gate"},{"key":"leave","value":"Return home"}]}""" + "\r\n"
+        val korean = """{"items":[{"key":"open","value":"문 열기"}]}"""
+        val en = root.resolve(path).apply { parentFile!!.mkdirs(); writeText(original) }
+        val ko = root.resolve("Demo/localizedText_ko.json").apply { writeText(korean) }
+        val calls = java.util.concurrent.CopyOnWriteArrayList<String>()
+        compose.setContent {
+            DroidDeckTheme {
+                Column(Modifier.verticalScroll(rememberScrollState())) {
+                    GameAiPanel("Demo", root, false, localKorean = { calls.add(it); "집으로 돌아가기" })
+                }
+            }
+        }
+        tap("한패 만들기")
+        awaitText("현재 버전에 맞는 번역 2 / 2 · 현재 1번째")
+        tap("설치 미리보기")
+        assertEquals(listOf("Return home"), calls)
+        assertArrayEquals(original.toByteArray(), en.readBytes())
+        assertArrayEquals(korean.toByteArray(), ko.readBytes())
+        tap("백업 후 설치")
+        awaitText("패치를 적용했습니다. 게임에서 표시를 확인하세요.")
+        assertEquals(original.replace("Open gate", "문 열기").replace("Return home", "집으로 돌아가기"), en.readText())
+        assertArrayEquals(korean.toByteArray(), ko.readBytes())
+        tap("패치 제거 · 원본 복원")
+        awaitText("원본으로 복원했습니다.")
+        assertArrayEquals(original.toByteArray(), en.readBytes())
+        assertArrayEquals(korean.toByteArray(), ko.readBytes())
+    }
+
     @Test fun patchStartsWithLocalDraftActionAndKeepsExternalSettingsCollapsed() {
         val root = temp.newFolder("simple-ui")
         root.resolve("strings.properties").writeText("menu=Start game\n")

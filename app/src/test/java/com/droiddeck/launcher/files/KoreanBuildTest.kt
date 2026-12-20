@@ -15,6 +15,34 @@ class KoreanBuildTest {
         } finally { dir.deleteRecursively() }
     }
 
+    @Test fun partialSiblingDoesNotMasqueradeAsFullKoreanSupport() = fixture { root, work ->
+        val path = "Demo/localizedText_en.json"
+        val original = "\uFEFF" + """{"items":[{"key":"open","value":"Open gate"},{"key":"leave","value":"Return home"}]}""" + "\r\n"
+        val korean = """{"items":[{"key":"open","value":"문 열기"}]}"""
+        val en = root.resolve(path).apply { parentFile!!.mkdirs(); writeText(original) }
+        val ko = root.resolve("Demo/localizedText_ko.json").apply { writeText(korean) }
+        val calls = java.util.concurrent.CopyOnWriteArrayList<String>()
+        val scan = KoreanBuild.scan(root, "") {}
+        assertFalse(scan.koreanTextFound)
+        val source = KoreanBuild.automaticSources(scan).single()
+        assertEquals(path, source.path)
+        val summary = KoreanBuild.draft(root, work, source, {}, {}) { calls.add(it); "집으로 돌아가기" }
+        assertEquals(listOf("Return home"), calls)
+        assertEquals(1, summary.reused)
+        val project = KoreanBuild.projectFile(work, root, path).inputStream().use { KoreanProperties.decode(it, path) }
+        val preview = KoreanDrafts.preview(original, project)
+        assertEquals(original.replace("Open gate", "문 열기").replace("Return home", "집으로 돌아가기"), preview.rendered)
+        assertArrayEquals(original.toByteArray(), en.readBytes())
+        val backup = GamePatchStore.apply(root, path, preview.source.toByteArray(), preview.rendered.toByteArray(), work)
+        assertEquals(preview.rendered, en.readText())
+        assertArrayEquals(korean.toByteArray(), ko.readBytes())
+        GamePatchStore.restore(root, backup, path)
+        assertArrayEquals(original.toByteArray(), en.readBytes())
+        assertArrayEquals(korean.toByteArray(), ko.readBytes())
+        ko.writeText(preview.rendered)
+        assertTrue(KoreanBuild.scan(root, "") {}.koreanTextFound)
+    }
+
     @Test fun selectTranslateReviewApplyAndRestore() = fixture { root,work ->
         val path = "StreamingAssets/locales/en.json"
         val original = "\uFEFF{\r\n  \"menu\": {\"play\": \"Start game\", \"msg\": \"Find {name}\", \"again\": \"Find {name}\"}\r\n}\r\n"

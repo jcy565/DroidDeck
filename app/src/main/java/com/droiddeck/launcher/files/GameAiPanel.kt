@@ -169,7 +169,7 @@ internal fun GameAiPanel(title: String, root: File, sessionRunning: Boolean, ide
                                 checkActive()
                                 require(GamePatchStore.findMatchingBackup(root, target.path,
                                     File(context.filesDir, "game-patch-backups")) == null)
-                                KoreanBuild.draft(root, context.filesDir, target.path, ::checkActive,
+                                KoreanBuild.draft(root, context.filesDir, target, ::checkActive,
                                     { line ->
                                         val count = line.substringAfterLast(" · 초안 ").substringBefore(" · ").takeIf { it.matches(Regex("[0-9]+ / [0-9]+")) }.orEmpty()
                                         scope.launch { if (taskId == task && busy)

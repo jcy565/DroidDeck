@@ -17,7 +17,7 @@ internal object KoreanBuild {
     fun projectFile(dir: File, root: File, path: String) =
         File(dir,"ko-" + KoreanProperties.digest(root.absolutePath + "/" + path))
 
-    data class Table(val path: String, val count: Int, val applied: Boolean = false)
+    data class Table(val path: String, val count: Int, val applied: Boolean = false, val reference: String? = null)
     data class Scan(
         val tables: List<Table>, val existing: List<String>, val details: String,
         val requiresSelection: Boolean = false,
@@ -57,6 +57,17 @@ internal object KoreanBuild {
             } catch (e: CancellationException) { throw e }
             catch (_: Exception) { rejected++ }
         }
+        val source = tables.filter { english.containsMatchIn(it.path) }.singleOrNull()
+        val sibling = existing.singleOrNull()
+        if (!named && !result.partial && files.size <= 64 && rejected == 0 && tables.none { it.applied } &&
+            source != null && sibling != null && LanguageTable.koreanCompanion(source.path) == sibling) {
+            check()
+            val seeded = reference(root, source.path, sibling, KoreanProperties.Project(source.path, emptyMap()))
+            if (seeded.rows.size in 1 until source.count) {
+                tables[tables.indexOf(source)] = source.copy(reference = sibling)
+                koreanTextFound = false
+            }
+        }
         val hints = result.engines.joinToString().ifEmpty { "식별 근거 부족" }
         val detail = "엔진 단서 · $hints\n검사한 파일 ${result.files}개 · 언어 표 ${tables.size}개 · 읽기 또는 형식 오류 ${rejected}개" +
             (if (result.partial || files.size > 64) " · 일부만 검색" else "") +
@@ -69,9 +80,11 @@ internal object KoreanBuild {
 
     // A bounded group of English tables from the same locale directory. Never merge projects.
     fun automaticSources(scan: Scan): List<Table> {
-        if (scan.requiresSelection || scan.incomplete || scan.existing.isNotEmpty() ||
+        if (scan.requiresSelection || scan.incomplete ||
             scan.tables.any { it.applied }) return emptyList()
         val sources = scan.tables.filter { english.containsMatchIn(it.path) }
+        if (scan.existing.isNotEmpty() && (sources.singleOrNull()?.reference == null ||
+            sources.single().reference != scan.existing.singleOrNull())) return emptyList()
         if (sources.size == 1) return sources
         if (scan.tables.size == 1) return scan.tables
         if (sources.size !in 2..8 || sources.sumOf { it.count } > 512) return emptyList()
@@ -101,8 +114,18 @@ internal object KoreanBuild {
         fun describe() = "$path · 검토할 초안 $ready / $total · 신규 $added (용어집·재사용 $reused) · 실패 $failed · 게임 파일 변경 없음"
     }
 
+    private fun reference(root: File, path: String, sibling: String, project: KoreanProperties.Project): KoreanProperties.Project {
+        fun read(name: String) = LocalGameAdvisor.decode(GamePatchStore.readTarget(GamePatchStore.source(root, name)))
+        return KoreanDrafts.fillReference(read(path), project, sibling, read(sibling))
+    }
+
     fun draft(root: File, dir: File, path: String, check: () -> Unit,
+              trace: (String) -> Unit, translate: (String) -> String) =
+        draft(root, dir, Table(path, 0), check, trace, translate)
+
+    fun draft(root: File, dir: File, table: Table, check: () -> Unit,
                             trace: (String) -> Unit, translate: (String) -> String): Summary {
+        val path = table.path
         require(GameAgent.safe(path) && LanguageTable.candidate(path))
         val source = GamePatchStore.source(root,path)
         val original = GamePatchStore.readTarget(source)
@@ -111,6 +134,17 @@ internal object KoreanBuild {
         val file = projectFile(dir,root,path)
         var project = if (file.exists()) file.inputStream().use { KoreanProperties.decode(it,path) }
             else KoreanProperties.Project(path,emptyMap())
+        val prior = project.rows.size
+        table.reference?.let { sibling ->
+            check()
+            project = reference(root, path, sibling, project)
+            if (project.rows.size > prior) {
+                check()
+                require(GamePatchStore.readTarget(GamePatchStore.source(root,path)).contentEquals(original))
+                KoreanProperties.save(file, project)
+            }
+        }
+        val imported = project.rows.size - prior
         val review = KoreanDrafts.review(entries,project)
         val memory = KoreanDrafts.Memory(path)
         for (entry in entries) {
@@ -163,6 +197,6 @@ internal object KoreanBuild {
         }
         check()
         if (added > 0) LanguageTable.render(text,project.copy(rows = KoreanDrafts.review(entries,project).ready))
-        return Summary(path,entries.size,review.ready.size+added,added,failed,reused)
+        return Summary(path,entries.size,review.ready.size+added,added+imported,failed,reused+imported)
     }
 }
