@@ -74,7 +74,13 @@ internal fun GitHubPreviewLoginPanel(enabled: Boolean, statusVersion: Int) {
                 job = scope.launch {
                     try {
                         withContext(Dispatchers.IO) {
-                            val credential = GitHubPreviewLogin.finish(challenge)
+                            val credential = GitHubPreviewLogin.finish(challenge) { reason ->
+                                withContext(Dispatchers.Main.immediate) {
+                                    if (code === challenge) message = if (reason == null)
+                                        "GitHub에서 승인하면 연결돼요."
+                                    else "GitHub [POLL/${reason.name}] 같은 코드로 다시 확인하고 있어요. 승인 후 앱으로 돌아오세요."
+                                }
+                            }
                             ensureActive()
                             GitHubPreviewLogin.save(context, credential)
                             PreviewSource.clearAuthorizationCache()
