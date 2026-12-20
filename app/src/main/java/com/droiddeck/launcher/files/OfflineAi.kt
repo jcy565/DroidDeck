@@ -64,6 +64,7 @@ internal object OfflineAi {
         "Cannot read input", "Input too long; shorten the excerpt", "Prompt evaluation failed" -> Hint.ENGINE_INPUT
         "Generation failed", "Token conversion failed" -> Hint.ENGINE_GENERATE
         "Offline inference deadline elapsed" -> Hint.ENGINE_DEADLINE
+        "Count probe output limit reached" -> Hint.MODEL_OUTPUT
         "AI memory budget exceeded or RSS unavailable" -> Hint.ENGINE_RSS
         "Inference cancelled" -> Hint.ENGINE_CANCELLED
         else -> Hint.INFERENCE

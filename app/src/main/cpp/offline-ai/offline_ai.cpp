@@ -246,10 +246,14 @@ std::string infer(const std::string& path, const std::string& prompt, int contex
     const bool brief = prompt.rfind("<|im_start|>system\n한 문단으로 답하세요.\n", 0) == 0;
     const bool translation_line = count_probe || prompt.rfind("<|im_start|>system\nDROIDDECK_TRANSLATION_LINE\n", 0) == 0;
     std::string result;
+    bool count_reply_complete = false;
     for (int i = 0; i < max_output; ++i) {
         check_running();
         llama_token token = llama_sampler_sample(sampler.get(), ctx.get(), -1);
-        if (llama_vocab_is_eog(vocab, token)) break;
+        if (llama_vocab_is_eog(vocab, token)) {
+            count_reply_complete = true;
+            break;
+        }
         char small[256];
         int len = llama_token_to_piece(vocab, token, small, sizeof(small), 0, false);
         if (len >= 0) {
@@ -273,6 +277,7 @@ std::string infer(const std::string& path, const std::string& prompt, int contex
             const auto cut = result.find_first_of("\r\n", start);
             if (cut != std::string::npos) {
                 result.resize(cut);
+                count_reply_complete = true;
                 break;
             }
         }
@@ -282,6 +287,7 @@ std::string infer(const std::string& path, const std::string& prompt, int contex
         }
     }
     check_running();
+    if (count_probe && !count_reply_complete) throw std::runtime_error("Count probe output limit reached");
     return result;
 }
 }
