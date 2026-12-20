@@ -18,22 +18,28 @@ internal object GameTextureReview {
         val label get() = "${before}× → ${after}×"
     }
 
-    fun preview(context: Context, steamId: Int?, quality: Boolean = false): Plan? = synchronized(GameEnvironmentStore) {
-        val scope = steamId?.takeIf { it > 0 }?.toString() ?: return null
-        if (!GameEnvironment.gameNoSteam(GameEnvironmentStore.read(context), scope)) return null
+    data class Choices(val standard: Plan? = null, val quality: Plan? = null)
+
+    fun preview(context: Context, steamId: Int?, quality: Boolean = false): Plan? =
+        choices(context, steamId).let { if (quality) it.quality else it.standard }
+
+    fun choices(context: Context, steamId: Int?): Choices = synchronized(GameEnvironmentStore) {
+        val scope = steamId?.takeIf { it > 0 }?.toString() ?: return Choices()
+        if (!GameEnvironment.gameNoSteam(GameEnvironmentStore.read(context), scope)) return Choices()
         val prefs = backups(context)
         val saved = prefs.getInt(scope, 0)
         val qualitySaved = prefs.getInt("quality:$scope", 0)
-        val choice = SessionPrefs.gameTextureFiltering(context, scope).anisotropy
+        val choice = SessionPrefs.gameTextureFiltering(context, scope).anisotropy ?: return Choices()
         when {
-            quality && saved == 0 && qualitySaved == 0 && choice != null && choice in setOf(2, 4, 8) ->
-                Plan(scope, choice, 16, restoring = false)
-            quality -> null
-            qualitySaved != 0 -> if (saved == 0 && choice == 16 && qualitySaved in setOf(2, 4, 8))
-                Plan(scope, 16, qualitySaved, restoring = true) else null
-            choice == LOWER && saved in high -> Plan(scope, LOWER, saved, restoring = true)
-            choice != null && choice in high && saved == 0 -> Plan(scope, choice, LOWER, restoring = false)
-            else -> null
+            qualitySaved != 0 && saved == 0 && choice == 16 && qualitySaved in setOf(2, 4, 8) ->
+                Choices(Plan(scope, 16, qualitySaved, restoring = true))
+            qualitySaved != 0 -> Choices()
+            choice == LOWER && saved in high -> Choices(Plan(scope, LOWER, saved, restoring = true))
+            saved != 0 -> Choices()
+            else -> Choices(
+                standard = if (choice in high) Plan(scope, choice, LOWER, restoring = false) else null,
+                quality = if (choice in setOf(2, 4, 8)) Plan(scope, choice, 16, restoring = false) else null,
+            )
         }
     }
 

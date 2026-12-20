@@ -369,8 +369,7 @@ internal fun GameAiPanel(title: String, root: File, sessionRunning: Boolean, ide
         if (optimize && canStart && fpsKey != null) {
             var graphics by remember(root,steamId) { mutableStateOf<ArenaGraphics.Plan?>(null) }
             var render by remember(root,steamId) { mutableStateOf<GameRenderReview.Plan?>(null) }
-            var texture by remember(root,steamId) { mutableStateOf<GameTextureReview.Plan?>(null) }
-            var quality by remember(root,steamId) { mutableStateOf<GameTextureReview.Plan?>(null) }
+            var filters by remember(root,steamId) { mutableStateOf(GameTextureReview.Choices()) }
             var reviewingTexture by remember(root,steamId) { mutableStateOf<GameTextureReview.Plan?>(null) }
             var checked by remember(root,steamId) { mutableStateOf(false) }
             var reviewing by remember(root,steamId) { mutableStateOf(false) }
@@ -379,9 +378,10 @@ internal fun GameAiPanel(title: String, root: File, sessionRunning: Boolean, ide
                     runCatching { ArenaGraphics.preview(root, context.filesDir, steamId, true) }.getOrNull()
                         ?: runCatching { ArenaGraphics.preview(root, context.filesDir, steamId, false) }.getOrNull()
                 }
+                filters = withContext(Dispatchers.IO) {
+                    runCatching { GameTextureReview.choices(context, steamId) }.getOrDefault(GameTextureReview.Choices())
+                }
                 render = withContext(Dispatchers.IO) { runCatching { GameRenderReview.preview(context,steamId) }.getOrNull() }
-                texture = withContext(Dispatchers.IO) { runCatching { GameTextureReview.preview(context, steamId) }.getOrNull() }
-                quality = withContext(Dispatchers.IO) { runCatching { GameTextureReview.preview(context, steamId, quality = true) }.getOrNull() }
                 checked = true
             }
             val texturePlan = reviewingTexture
@@ -494,16 +494,16 @@ internal fun GameAiPanel(title: String, root: File, sessionRunning: Boolean, ide
                             SecondaryButton(text = if (proposed.backup == null) "게임 그래픽 검토" else "게임 그래픽 복원 검토",
                                 onClick = { reviewing = true })
                         }
-                        texture?.let { plan ->
+                        filters.standard?.let { plan ->
                             SecondaryButton(
                                 text = if (plan.restoring) "텍스처 필터링 복원 검토" else "텍스처 필터링 검토",
                                 onClick = { reviewingTexture = plan },
                             )
                         }
-                        quality?.let { plan ->
+                        filters.quality?.let { plan ->
                             SecondaryButton(text = "화질 우선 · 필터링 ${plan.label}", onClick = { reviewingTexture = plan })
                         }
-                        if (checked && resolutionPlan == null && proposed == null && texture == null && quality == null)
+                        if (checked && resolutionPlan == null && proposed == null && filters.standard == null && filters.quality == null)
                             Text("변경할 수 있는 게임 그래픽 설정이 없어요.")
                         Text("FPS 제한은 별도로 변경해요. 드라이버와 화면 배율은 변경하지 않아요.")
                         Text("현재: " + if (current == 0) "제한 없음" else "$current FPS")
