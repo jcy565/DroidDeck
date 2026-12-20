@@ -5,7 +5,7 @@ run-name: ${{ github.event_name == 'pull_request' && format('unit tests for pr {
 # Build validation folds this workflow's result into the "Build APK" commit status, and Release APKs requires it.
 on:
   push:
-    branches: [ main, ai-simple-rebuild, ai-quality-apk-check ]
+    branches: [ dot-next-model-failure-codes-check ]
     paths-ignore:
       - '**/*.md'
       - 'LICENSE'
@@ -122,6 +122,26 @@ jobs:
         run: echo "ROBOLECTRIC_JARS_BEFORE=$(find "$GITHUB_WORKSPACE/../robolectric-jars" -name '*.jar' | wc -l)" >> "$GITHUB_ENV"
       - name: AI signing regression
         run: python3 -B -m unittest discover -s tools/offline-ai -p "test_*.py"
+      - name: Use Google Cloud mirror for rate limited Maven Central on this runner
+        run: |
+          mkdir -p ~/.gradle/init.d
+          cat > ~/.gradle/init.d/central.gradle <<'EOF'
+          def replaceCentral = { repos ->
+              repos.withType(org.gradle.api.artifacts.repositories.MavenArtifactRepository).all { repo ->
+                  if (repo.url.host in ['repo.maven.apache.org','repo1.maven.org']) {
+                      repo.url = 'https://maven-central.storage-download.googleapis.com/maven2/'
+                  }
+              }
+          }
+          beforeSettings { s ->
+              replaceCentral(s.pluginManagement.repositories)
+              replaceCentral(s.dependencyResolutionManagement.repositories)
+          }
+          beforeProject { p ->
+              replaceCentral(p.buildscript.repositories)
+              replaceCentral(p.repositories)
+          }
+          EOF
       - name: Unit tests
         id: unit-tests
         env:
