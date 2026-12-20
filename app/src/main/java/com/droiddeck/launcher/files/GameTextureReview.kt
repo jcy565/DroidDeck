@@ -7,7 +7,7 @@ import com.droiddeck.launcher.session.SessionPhase
 import com.droiddeck.launcher.session.SessionPrefs
 import com.droiddeck.launcher.session.SessionState
 
-/** An explicit high filter on a direct Proton Steam game, not a guess based on its engine. */
+/** An explicit filter on a direct Proton Steam game, not a guess based on its engine. */
 internal object GameTextureReview {
     private const val LOWER = 4
     private val high = setOf(8, 16)
@@ -18,12 +18,19 @@ internal object GameTextureReview {
         val label get() = "${before}× → ${after}×"
     }
 
-    fun preview(context: Context, steamId: Int?): Plan? = synchronized(GameEnvironmentStore) {
+    fun preview(context: Context, steamId: Int?, quality: Boolean = false): Plan? = synchronized(GameEnvironmentStore) {
         val scope = steamId?.takeIf { it > 0 }?.toString() ?: return null
         if (!GameEnvironment.gameNoSteam(GameEnvironmentStore.read(context), scope)) return null
-        val saved = backups(context).getInt(scope, 0)
+        val prefs = backups(context)
+        val saved = prefs.getInt(scope, 0)
+        val qualitySaved = prefs.getInt("quality:$scope", 0)
         val choice = SessionPrefs.gameTextureFiltering(context, scope).anisotropy
         when {
+            quality && saved == 0 && qualitySaved == 0 && choice != null && choice in setOf(2, 4, 8) ->
+                Plan(scope, choice, 16, restoring = false)
+            quality -> null
+            qualitySaved != 0 -> if (saved == 0 && choice == 16 && qualitySaved in setOf(2, 4, 8))
+                Plan(scope, 16, qualitySaved, restoring = true) else null
             choice == LOWER && saved in high -> Plan(scope, LOWER, saved, restoring = true)
             choice != null && choice in high && saved == 0 -> Plan(scope, choice, LOWER, restoring = false)
             else -> null
@@ -33,18 +40,20 @@ internal object GameTextureReview {
     fun apply(context: Context, steamId: Int?, plan: Plan) = synchronized(SessionState.startLock) {
         check(!SessionState.running && SessionState.phase in setOf(SessionPhase.IDLE, SessionPhase.FAILED))
         synchronized(GameEnvironmentStore) {
-            check(preview(context, steamId) == plan)
+            val quality = !plan.restoring && plan.after == 16
+            check(preview(context, steamId, quality) == plan)
+            val key = if (quality || (plan.restoring && plan.before == 16)) "quality:${plan.scope}" else plan.scope
             val prefs = backups(context)
-            if (!plan.restoring) check(prefs.edit().putInt(plan.scope, plan.before).commit())
+            if (!plan.restoring) check(prefs.edit().putInt(key, plan.before).commit())
             try {
                 SessionPrefs.replaceGameTextureAnisotropy(context, plan.scope, plan.before, plan.after)
             } catch (failure: Exception) {
                 if (!plan.restoring && SessionPrefs.gameTextureFiltering(context, plan.scope).anisotropy == plan.before) {
-                    prefs.edit().remove(plan.scope).commit()
+                    prefs.edit().remove(key).commit()
                 }
                 throw failure
             }
-            if (plan.restoring) check(prefs.edit().remove(plan.scope).commit())
+            if (plan.restoring) check(prefs.edit().remove(key).commit())
             Unit
         }
     }

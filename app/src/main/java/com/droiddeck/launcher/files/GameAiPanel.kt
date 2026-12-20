@@ -324,7 +324,8 @@ internal fun GameAiPanel(title: String, root: File, sessionRunning: Boolean, ide
             var graphics by remember(root,steamId) { mutableStateOf<ArenaGraphics.Plan?>(null) }
             var render by remember(root,steamId) { mutableStateOf<GameRenderReview.Plan?>(null) }
             var texture by remember(root,steamId) { mutableStateOf<GameTextureReview.Plan?>(null) }
-            var reviewingTexture by remember(root,steamId) { mutableStateOf(false) }
+            var quality by remember(root,steamId) { mutableStateOf<GameTextureReview.Plan?>(null) }
+            var reviewingTexture by remember(root,steamId) { mutableStateOf<GameTextureReview.Plan?>(null) }
             var checked by remember(root,steamId) { mutableStateOf(false) }
             var reviewing by remember(root,steamId) { mutableStateOf(false) }
             LaunchedEffect(root,steamId) {
@@ -334,9 +335,10 @@ internal fun GameAiPanel(title: String, root: File, sessionRunning: Boolean, ide
                 }
                 render = withContext(Dispatchers.IO) { runCatching { GameRenderReview.preview(context,steamId) }.getOrNull() }
                 texture = withContext(Dispatchers.IO) { runCatching { GameTextureReview.preview(context, steamId) }.getOrNull() }
+                quality = withContext(Dispatchers.IO) { runCatching { GameTextureReview.preview(context, steamId, quality = true) }.getOrNull() }
                 checked = true
             }
-            val texturePlan = texture
+            val texturePlan = reviewingTexture
             val resolutionPlan = render
             val proposed = graphics
             val current = SessionPrefs.savedFpsLimit(context, fpsKey)
@@ -353,19 +355,20 @@ internal fun GameAiPanel(title: String, root: File, sessionRunning: Boolean, ide
                 }
                 optimize = false
             }
-            if (reviewingTexture && texturePlan != null) {
+            if (texturePlan != null) {
                 AlertDialog(
-                    onDismissRequest = { reviewingTexture = false },
+                    onDismissRequest = { reviewingTexture = null },
                     title = { Text("DXVK · 텍스처 필터링") },
                     text = {
                         Column(Modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                             Text(texturePlan.label)
                             Text(if (texturePlan.restoring) "이 게임의 이전 필터링 값으로 복원해요."
-                                else "비스듬한 표면이 덜 선명해질 수 있어요. GPU 부하가 줄 수 있지만 FPS는 보장하지 않아요.")
+                                else if (texturePlan.after > texturePlan.before) "화질 우선 · 예상 효과: 비스듬한 표면이 선명해질 수 있어요. GPU 부하가 늘 수 있어요."
+                                else "성능 우선 · 예상 효과: 비스듬한 표면이 덜 선명해질 수 있어요. GPU 부하가 줄 수 있지만 FPS는 보장하지 않아요.")
                             Text("이 게임을 Proton으로 직접 실행할 때 DXVK에만 적용돼요. 드라이버와 해상도는 바꾸지 않아요.")
                         }
                     },
-                    dismissButton = { SecondaryButton(text = "취소", onClick = { reviewingTexture = false }) },
+                    dismissButton = { SecondaryButton(text = "취소", onClick = { reviewingTexture = null }) },
                     confirmButton = {
                         PrimaryButton(
                             text = if (texturePlan.restoring) "텍스처 필터링 복원 승인" else "텍스처 필터링 적용 승인",
@@ -445,13 +448,16 @@ internal fun GameAiPanel(title: String, root: File, sessionRunning: Boolean, ide
                             SecondaryButton(text = if (proposed.backup == null) "게임 그래픽 검토" else "게임 그래픽 복원 검토",
                                 onClick = { reviewing = true })
                         }
-                        if (texturePlan != null) {
+                        texture?.let { plan ->
                             SecondaryButton(
-                                text = if (texturePlan.restoring) "텍스처 필터링 복원 검토" else "텍스처 필터링 검토",
-                                onClick = { reviewingTexture = true },
+                                text = if (plan.restoring) "텍스처 필터링 복원 검토" else "텍스처 필터링 검토",
+                                onClick = { reviewingTexture = plan },
                             )
                         }
-                        if (checked && resolutionPlan == null && proposed == null && texturePlan == null)
+                        quality?.let { plan ->
+                            SecondaryButton(text = "화질 우선 · 필터링 ${plan.label}", onClick = { reviewingTexture = plan })
+                        }
+                        if (checked && resolutionPlan == null && proposed == null && texture == null && quality == null)
                             Text("변경할 수 있는 게임 그래픽 설정이 없어요.")
                         Text("FPS 제한은 별도로 변경해요. 드라이버와 화면 배율은 변경하지 않아요.")
                         Text("현재: " + if (current == 0) "제한 없음" else "$current FPS")

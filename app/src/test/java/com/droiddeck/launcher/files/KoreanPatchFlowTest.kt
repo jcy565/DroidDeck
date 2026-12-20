@@ -929,6 +929,37 @@ class KoreanPatchFlowTest {
         assertEquals(full, GameEnvironment.gameResolution(GameEnvironmentStore.read(context), "663009"))
         assertEquals("save", save.readText())
     }
+    @Test fun qualityAndPerformanceAreSeparateChoicesForDirectGame() {
+        val ctx = org.robolectric.RuntimeEnvironment.getApplication()
+        val root = temp.newFolder("quality")
+        val id = 663024
+        val scope = id.toString()
+        val prefs = com.droiddeck.launcher.session.SessionPrefs
+        prefs.setGameTextureAnisotropy(ctx, scope, 8)
+        assertNull(GameTextureReview.preview(ctx, id, quality = true))
+        GameEnvironmentStore.setGameNoSteam(ctx, scope, true)
+        fun value() = prefs.gameTextureFiltering(ctx, scope).anisotropy
+        compose.setContent {
+            DroidDeckTheme {
+                Column(Modifier.verticalScroll(rememberScrollState())) {
+                    GameAiPanel("Quality", root, false, gameId = scope, steamId = id)
+                }
+            }
+        }
+        tap("게임 최적화")
+        awaitText("텍스처 필터링 검토")
+        tap("화질 우선 · 필터링 8× → 16×")
+        awaitText("8× → 16×")
+        assertEquals(8, value())
+        compose.onNodeWithText("텍스처 필터링 적용 승인").assertIsDisplayed().assertIsEnabled().performClick()
+        compose.waitUntil(10_000) { value() == 16 }
+        tap("게임 최적화")
+        tap("텍스처 필터링 복원 검토")
+        awaitText("16× → 8×")
+        compose.onNodeWithText("텍스처 필터링 복원 승인").assertIsDisplayed().assertIsEnabled().performClick()
+        compose.waitUntil(10_000) { value() == 8 }
+    }
+
     @Test fun directGameTextureReviewApprovesAndRestoresOnlyOneGame() {
         val context = org.robolectric.RuntimeEnvironment.getApplication()
         val root = temp.newFolder("filtering")
