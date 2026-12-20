@@ -929,6 +929,31 @@ class KoreanPatchFlowTest {
         assertEquals(full, GameEnvironment.gameResolution(GameEnvironmentStore.read(context), "663009"))
         assertEquals("save", save.readText())
     }
+    @Test fun selectedGameBalanceModWaitsForApprovalAndRestoresBytes() {
+        val root = temp.newFolder("offline-balance")
+        val text = "[singleplayer]\r\nhealth=75\r\nprice=12\r\n"
+        val file = root.resolve("data/balance.ini").apply { parentFile!!.mkdirs(); writeText(text) }
+        compose.setContent {
+            DroidDeckTheme {
+                Column(Modifier.verticalScroll(rememberScrollState())) {
+                    GameAiPanel("Balance", root, false)
+                }
+            }
+        }
+        tap("싱글플레이 모드")
+        awaitText("체력 75 → 150")
+        assertArrayEquals(text.toByteArray(), file.readBytes())
+        compose.onNodeWithText("백업 후 모드 켜기").assertIsEnabled().performClick()
+        awaitText("체력 모드를 켰어요.")
+        assertEquals(text.replace("75", "150"), file.readText())
+        compose.onNodeWithText("닫기").assertIsEnabled().performClick()
+        tap("싱글플레이 모드")
+        awaitText("체력 150 → 75")
+        compose.onNodeWithText("모드 끄고 원본 복원").assertIsEnabled().performClick()
+        awaitText("체력 모드를 끄고 원본을 복원했어요.")
+        assertArrayEquals(text.toByteArray(), file.readBytes())
+    }
+
     @Test fun qualityAndPerformanceAreSeparateChoicesForDirectGame() {
         val ctx = org.robolectric.RuntimeEnvironment.getApplication()
         val root = temp.newFolder("quality")

@@ -98,7 +98,7 @@ internal object GamePatchStore {
         return backup
     }
 
-    data class History(val restorable: File?, val status: String)
+    data class History(val restorable: File?, val status: String, val diverged: Boolean = false)
 
     fun findMatchingBackup(root: File, relative: String, backupDir: File): File? =
         history(root, relative, backupDir).restorable
@@ -113,17 +113,21 @@ internal object GamePatchStore {
                 Files.isRegularFile(it.toPath(), NOFOLLOW_LINKS) && it.length() <= LIMIT + 196608 }
             .sortedByDescending { it.lastModified() }
         var status = ""
+        var diverged = false
         for (candidate in candidates) {
             val record = runCatching { readBackup(root, candidate) }.getOrNull() ?: continue
             if (record.relativePath != relative) continue
             if (status.isEmpty()) status = when (currentHash) {
                 record.appliedHash -> "파일 내용이 최근 적용본과 일치합니다."
                 hash(record.original) -> "파일 내용이 최근 변경 전 원본과 일치합니다."
-                else -> "최근 적용 뒤 파일 내용이 바뀌었습니다. 변경 주체와 실행 시 적용값은 확인되지 않았습니다."
+                else -> {
+                    diverged = true
+                    "최근 적용 뒤 파일 내용이 바뀌었습니다. 변경 주체와 실행 시 적용값은 확인되지 않았습니다."
+                }
             }
             if (currentHash == record.appliedHash) return History(candidate, status)
         }
-        return History(null, status)
+        return History(null, status, diverged)
     }
 
     private fun readBackup(root: File, backup: File): Backup {

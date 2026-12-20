@@ -76,6 +76,7 @@ internal fun GameAiPanel(title: String, root: File, sessionRunning: Boolean, ide
     var command by rememberSaveable(identity) { mutableStateOf("") }
     var routed by remember(root) { mutableStateOf<GameCommandRouter.Route?>(null) }
     var prefill by remember(root) { mutableStateOf("") }
+    var balanceOpen by remember(root) { mutableStateOf(false) }
     var optimize by remember(root) { mutableStateOf(false) }
     var showAdvanced by remember(root) { mutableStateOf(false) }
     var showModel by remember(root) { mutableStateOf(false) }
@@ -308,6 +309,51 @@ internal fun GameAiPanel(title: String, root: File, sessionRunning: Boolean, ide
             Actions {
                 PrimaryButton(text = "한패 만들기", enabled = canStart, onClick = { makeKorean("", automatic = true) })
                 SecondaryButton(text = "게임 최적화", enabled = canStart && fpsKey != null, onClick = { optimize = true })
+                SecondaryButton(text = "싱글플레이 모드", enabled = canStart, onClick = { balanceOpen = true })
+            }
+            if (balanceOpen) key(root) {
+                var plan by remember { mutableStateOf<SinglePlayerBalance.Plan?>(null) }
+                var status by remember { mutableStateOf("지원하는 체력 설정을 찾고 있어요.") }
+                var writing by remember { mutableStateOf(false) }
+                val dialogScope = rememberCoroutineScope()
+                LaunchedEffect(Unit) {
+                    try {
+                        plan = withContext(Dispatchers.IO) { SinglePlayerBalance.preview(root, context.filesDir) }
+                        status = "오프라인 싱글플레이 전용 · 체력 2배 · 실제 효과는 게임에 따라 달라요."
+                    } catch (e: CancellationException) { throw e }
+                    catch (_: Exception) { status = "지원하는 [singleplayer] 체력 설정이 없어요. 파일을 변경하지 않았어요." }
+                }
+                val selected = plan
+                AlertDialog(
+                    onDismissRequest = { if (!writing) balanceOpen = false },
+                    title = { Text("싱글플레이 · 체력 모드") },
+                    text = {
+                        Column(Modifier.verticalScroll(rememberScrollState())) {
+                            Text(SinglePlayerBalance.PATH)
+                            Text(status)
+                            if (selected != null) Text(selected.label)
+                        }
+                    },
+                    dismissButton = { TextButton(enabled = !writing, onClick = { balanceOpen = false }) { Text("닫기") } },
+                    confirmButton = {
+                        if (selected != null) PrimaryButton(
+                            text = if (selected.backup == null) "백업 후 모드 켜기" else "모드 끄고 원본 복원",
+                            enabled = canStart && !writing,
+                            onClick = {
+                                if (writing) return@PrimaryButton
+                                writing = true
+                                dialogScope.launch {
+                                    try {
+                                        withContext(Dispatchers.IO) { SinglePlayerBalance.approve(root, context.filesDir, selected) }
+                                        status = if (selected.backup == null) "체력 모드를 켰어요." else "체력 모드를 끄고 원본을 복원했어요."
+                                    } catch (e: CancellationException) { throw e }
+                                    catch (_: Exception) { status = "게임 실행 상태와 파일을 다시 확인하세요." }
+                                    finally { plan = null; writing = false }
+                                }
+                            },
+                        )
+                    },
+                )
             }
             val note = when {
                 sessionRunning -> "게임을 종료하면 한패와 최적화를 사용할 수 있어요."
