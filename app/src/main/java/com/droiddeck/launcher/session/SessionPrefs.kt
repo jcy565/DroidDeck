@@ -2450,10 +2450,10 @@ object SessionPrefs {
         updateGameTextureFiltering(context, scope) { it.copy(lodBias = choice) }
     }
 
-    fun clearGameTextureFiltering(context: Context, scope: String) {
+    fun clearGameTextureFiltering(context: Context, scope: String) = synchronized(GameEnvironmentStore) {
         require(GameEnvironment.validScope(scope))
         val choices = gameTextureFiltering(context).toMutableMap()
-        if (choices.remove(scope) == null) return
+        if (choices.remove(scope) == null) return@synchronized
         saveGameTextureFiltering(context, choices)
         publishGameEnvironment(context)
     }
@@ -2462,7 +2462,7 @@ object SessionPrefs {
         context: Context,
         scope: String,
         change: (GameTextureFiltering) -> GameTextureFiltering,
-    ) {
+    ) = synchronized(GameEnvironmentStore) {
         require(GameEnvironment.validScope(scope))
         val choices = gameTextureFiltering(context).toMutableMap()
         val next = change(choices[scope] ?: GameTextureFiltering())
@@ -2471,7 +2471,33 @@ object SessionPrefs {
         publishGameEnvironment(context)
     }
 
-    private fun saveGameTextureFiltering(context: Context, choices: Map<String, GameTextureFiltering>) {
+    /** Compare-and-set for a reviewed change, including publishing the guest environment. */
+    internal fun replaceGameTextureAnisotropy(context: Context, scope: String, before: Int, after: Int) =
+        synchronized(GameEnvironmentStore) {
+            require(scope.isNotEmpty() && GameEnvironment.validScope(scope))
+            require(before in TextureFiltering.ANISOTROPY && after in TextureFiltering.ANISOTROPY)
+            val original = gameTextureFiltering(context)
+            val choice = checkNotNull(original[scope])
+            check(choice.anisotropy == before)
+            try {
+                saveGameTextureFiltering(context, original + (scope to choice.copy(anisotropy = after)), durable = true)
+                GameEnvironmentStore.publish(context)
+            } catch (failure: Exception) {
+                try {
+                    saveGameTextureFiltering(context, original, durable = true)
+                    GameEnvironmentStore.publish(context)
+                } catch (rollback: Exception) {
+                    failure.addSuppressed(rollback)
+                }
+                throw failure
+            }
+        }
+
+    private fun saveGameTextureFiltering(
+        context: Context,
+        choices: Map<String, GameTextureFiltering>,
+        durable: Boolean = false,
+    ) {
         val json = JSONObject()
         choices.forEach { (id, choice) ->
             json.put(id, JSONObject().apply {
@@ -2479,7 +2505,8 @@ object SessionPrefs {
                 choice.lodBias?.let { put("lodBias", it) }
             })
         }
-        prefs(context).edit().putString("gameTextureFiltering", json.toString()).apply()
+        val editor = prefs(context).edit().putString("gameTextureFiltering", json.toString())
+        if (durable) check(editor.commit()) else editor.apply()
     }
 
     private fun publishGameEnvironment(context: Context) {

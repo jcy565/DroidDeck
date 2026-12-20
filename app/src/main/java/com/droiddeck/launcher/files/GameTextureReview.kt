@@ -1,0 +1,51 @@
+package com.droiddeck.launcher.files
+
+import android.content.Context
+import com.droiddeck.launcher.core.GameEnvironment
+import com.droiddeck.launcher.session.GameEnvironmentStore
+import com.droiddeck.launcher.session.SessionPhase
+import com.droiddeck.launcher.session.SessionPrefs
+import com.droiddeck.launcher.session.SessionState
+
+/** An explicit high filter on a direct Proton Steam game, not a guess based on its engine. */
+internal object GameTextureReview {
+    private const val LOWER = 4
+    private val high = setOf(8, 16)
+    private fun backups(context: Context) =
+        context.getSharedPreferences("ai-texture-backups", Context.MODE_PRIVATE)
+
+    data class Plan(val scope: String, val before: Int, val after: Int, val restoring: Boolean) {
+        val label get() = "${before}× → ${after}×"
+    }
+
+    fun preview(context: Context, steamId: Int?): Plan? = synchronized(GameEnvironmentStore) {
+        val scope = steamId?.takeIf { it > 0 }?.toString() ?: return null
+        if (!GameEnvironment.gameNoSteam(GameEnvironmentStore.read(context), scope)) return null
+        val saved = backups(context).getInt(scope, 0)
+        val choice = SessionPrefs.gameTextureFiltering(context, scope).anisotropy
+        when {
+            choice == LOWER && saved in high -> Plan(scope, LOWER, saved, restoring = true)
+            choice != null && choice in high && saved == 0 -> Plan(scope, choice, LOWER, restoring = false)
+            else -> null
+        }
+    }
+
+    fun apply(context: Context, steamId: Int?, plan: Plan) = synchronized(SessionState.startLock) {
+        check(!SessionState.running && SessionState.phase in setOf(SessionPhase.IDLE, SessionPhase.FAILED))
+        synchronized(GameEnvironmentStore) {
+            check(preview(context, steamId) == plan)
+            val prefs = backups(context)
+            if (!plan.restoring) check(prefs.edit().putInt(plan.scope, plan.before).commit())
+            try {
+                SessionPrefs.replaceGameTextureAnisotropy(context, plan.scope, plan.before, plan.after)
+            } catch (failure: Exception) {
+                if (!plan.restoring && SessionPrefs.gameTextureFiltering(context, plan.scope).anisotropy == plan.before) {
+                    prefs.edit().remove(plan.scope).commit()
+                }
+                throw failure
+            }
+            if (plan.restoring) check(prefs.edit().remove(plan.scope).commit())
+            Unit
+        }
+    }
+}

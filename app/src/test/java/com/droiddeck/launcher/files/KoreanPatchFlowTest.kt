@@ -870,4 +870,66 @@ class KoreanPatchFlowTest {
         assertEquals(original,GameEnvironmentStore.read(context))
         assertEquals("save",save.readText())
     }
+    @Test fun directGameTextureReviewApprovesAndRestoresOnlyOneGame() {
+        val context = org.robolectric.RuntimeEnvironment.getApplication()
+        val root = temp.newFolder("filtering")
+        val save = root.resolve("slot.sav").apply { writeText("keep") }
+        val id = 663018
+        val scope = id.toString()
+        val other = "663019"
+        val prefs = com.droiddeck.launcher.session.SessionPrefs
+        prefs.setTextureAnisotropy(context, 2)
+        prefs.setGameTextureAnisotropy(context, scope, 16)
+        prefs.setGameTextureLodBias(context, scope, "-0.5")
+        prefs.setGameTextureAnisotropy(context, other, 8)
+        assertNull(GameTextureReview.preview(context, id))
+        GameEnvironmentStore.setGameNoSteam(context, scope, true)
+        val plan = requireNotNull(GameTextureReview.preview(context, id))
+        assertNull(GameTextureReview.preview(context, other.toInt()))
+        val session = com.droiddeck.launcher.session.SessionState
+        val running = session.running
+        try {
+            session.running = true
+            assertTrue(runCatching { GameTextureReview.apply(context, id, plan) }.isFailure)
+        } finally { session.running = running }
+        prefs.setGameTextureAnisotropy(context, scope, 8)
+        assertTrue(runCatching { GameTextureReview.apply(context, id, plan) }.isFailure)
+        prefs.setGameTextureAnisotropy(context, scope, 16)
+        val guest = File(com.droiddeck.launcher.runtime.LinuxRuntime.rootDir(context),
+            "root/.config/droiddeck/game-environment.json")
+        fun published() = org.json.JSONObject(guest.readText())
+        fun options(key: String) = published().getJSONObject(GameEnvironmentStore.DXVK_CONFIG_GAMES).getString(key)
+        val original = options(scope)
+        val stableOther = options(other)
+        val stableDefault = published().getString(GameEnvironmentStore.DXVK_CONFIG)
+        compose.setContent {
+            DroidDeckTheme {
+                Column(Modifier.verticalScroll(rememberScrollState())) {
+                    GameAiPanel("Direct", root, sessionRunning = false, gameId = scope, steamId = id)
+                }
+            }
+        }
+        tap("게임 최적화")
+        tap("텍스처 필터링 검토")
+        awaitText("16× → 4×")
+        assertEquals(original, options(scope))
+        compose.onNodeWithText("텍스처 필터링 적용 승인").assertIsDisplayed().assertIsEnabled().performClick()
+        compose.waitUntil(10_000) { options(scope).contains("d3d11.samplerAnisotropy = 4") }
+        assertTrue(options(scope).contains("d3d9.samplerAnisotropy = 4"))
+        assertTrue(options(scope).contains("d3d11.samplerLodBias = -0.50"))
+        assertEquals(stableOther, options(other))
+        assertEquals(stableDefault, published().getString(GameEnvironmentStore.DXVK_CONFIG))
+        compose.waitUntil(10_000) {
+            runCatching { compose.onNodeWithText("게임 최적화").assertIsEnabled() }.isSuccess
+        }
+        tap("게임 최적화")
+        tap("텍스처 필터링 복원 검토")
+        awaitText("4× → 16×")
+        compose.onNodeWithText("텍스처 필터링 복원 승인").assertIsDisplayed().assertIsEnabled().performClick()
+        compose.waitUntil(10_000) { options(scope) == original }
+        assertEquals(stableOther, options(other))
+        assertEquals(stableDefault, published().getString(GameEnvironmentStore.DXVK_CONFIG))
+        assertEquals("keep", save.readText())
+    }
+
 }
