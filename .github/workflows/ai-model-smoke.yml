@@ -2,14 +2,14 @@ name: AI model inference smoke test
 on:
   workflow_dispatch:
   push:
-    branches: [ai-quality-first-models, ai-quality-apk-check]
+    branches: [dot-model-verify-timing-34]
     paths-ignore:
       - "**/*.md"
       - "docs/**"
 permissions:
   contents: read
 concurrency:
-  group: ai-model-smoke
+  group: isolated-ai-verification-timing
   cancel-in-progress: true
 jobs:
   model-smoke:
@@ -83,6 +83,13 @@ jobs:
           }
           CPP
           cp app/src/main/cpp/offline-ai/offline_ai.cpp "$RUNNER_TEMP/ai-host/"
+          python3 - "$RUNNER_TEMP/ai-host/offline_ai.cpp" <<'PY'
+          from pathlib import Path
+          import sys
+          p=Path(sys.argv[1])
+          s=p.read_text().replace("    auto mp = llama_model_default_params();","    auto start_load = Clock::now();\n    auto mp = llama_model_default_params();").replace("    const auto* vocab =", '    std::fprintf(stderr,"MODEL_LOAD_MS=%lld\\n", (long long)std::chrono::duration_cast<std::chrono::milliseconds>(Clock::now()-start_load).count());\n    const auto* vocab =')
+          p.write_text(s)
+          PY
           cmake -S "$RUNNER_TEMP/ai-host" -B "$RUNNER_TEMP/ai-host-build" -DCMAKE_BUILD_TYPE=Release
           cmake --build "$RUNNER_TEMP/ai-host-build" --target ai_smoke --parallel 2
       - name: Run real inference and assert translation and RSS
@@ -104,3 +111,25 @@ jobs:
       - name: Exercise empty inventory chat and a structured tool call on the pinned model
         run: |
           python3 tools/offline-ai/chat_smoke.py "$RUNNER_TEMP/ai-host-build/ai_smoke" "$RUNNER_TEMP/model.gguf"
+
+      - name: Time exact verification samples in fresh host processes
+        run: |
+          python3 - "$RUNNER_TEMP/ai-host-build/ai_smoke" "$RUNNER_TEMP/model.gguf" <<'PY'
+          import re, sys, time, tempfile, subprocess, json
+          from pathlib import Path
+          root=Path("app/src/main/java/com/droiddeck/launcher/files")
+          def constant(file, name):
+              return json.loads(next(l for l in (root/file).read_text().splitlines() if "const val "+name+" = " in l).split(" = ",1)[1])
+          tr=constant("OfflineAi.kt","TRANSLATION_SYSTEM")
+          mod=constant("ModStudio.kt","INSTRUCTIONS")
+          for name, system, data in [('name',tr,'Start game {name}'),('count',tr,'Save failed. Try again in %d seconds.'),('edit',mod,'Set price to 200 and do not change health.\n--- Game data ---\n[game]\nprice=100\nhealth=50\n')]:
+              prompt='<|im_start|>system\n'+system+'<|im_end|>\n<|im_start|>user\n'+data+'<|im_end|>\n<|im_start|>assistant\n<think>\n\n</think>\n\n'
+              with tempfile.NamedTemporaryFile() as f:
+                  f.write(prompt.encode()); f.flush()
+                  start=time.monotonic()
+                  result=subprocess.run([*sys.argv[1:],f.name],capture_output=True,text=True,timeout=210,check=True)
+                  print("SAMPLE",name,round(time.monotonic()-start,3),re.findall(r'(?:MODEL_LOAD_MS|PEAK_RSS)=\d+',result.stderr))
+                  value=result.stdout.strip()
+                  if name=='edit': assert json.loads(value)=={"section":"game","updates":{"price":"200"}}
+                  else: assert re.search('[가-힣]',value) and value.count('{name}' if name=='name' else '%d')==1
+          PY
