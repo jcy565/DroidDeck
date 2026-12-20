@@ -321,6 +321,17 @@ internal fun GameAiPanel(title: String, root: File, sessionRunning: Boolean, ide
             Spacer(Modifier.height(12.dp))
         } else if (sessionRunning) Text("게임 세션을 종료하면 AI를 사용할 수 있어요.")
         if (optimize && canStart && fpsKey != null) {
+            var graphics by remember(root,steamId) { mutableStateOf<ArenaGraphics.Plan?>(null) }
+            var checked by remember(root,steamId) { mutableStateOf(false) }
+            var reviewing by remember(root,steamId) { mutableStateOf(false) }
+            LaunchedEffect(root,steamId) {
+                if (steamId == 2200) graphics = withContext(Dispatchers.IO) {
+                    runCatching { ArenaGraphics.preview(root, context.filesDir, steamId, true) }.getOrNull()
+                        ?: runCatching { ArenaGraphics.preview(root, context.filesDir, steamId, false) }.getOrNull()
+                }
+                checked = true
+            }
+            val proposed = graphics
             val current = SessionPrefs.savedFpsLimit(context, fpsKey)
             val restorePlan = remember(current, gameId) { runCatching { RuntimeReview.preview(context, gameId, null) }.getOrNull() }
             fun reviewTarget(fps: Int?) {
@@ -335,13 +346,47 @@ internal fun GameAiPanel(title: String, root: File, sessionRunning: Boolean, ide
                 }
                 optimize = false
             }
-            AlertDialog(
+            if (reviewing && proposed != null) {
+                val restoring = proposed.backup != null
+                AlertDialog(
+                    onDismissRequest = { reviewing = false },
+                    title = { Text("Quake III Arena · 게임 그래픽") },
+                    text = {
+                        Column(Modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                            Text(proposed.changes)
+                            Text(if (restoring) "백업한 그래픽 설정으로 복원해요." else
+                                "그림자·동적 조명은 0이 꺼짐이에요. 텍스처 축소 단계가 높을수록 덜 선명해요. 부하가 줄 수 있지만 FPS는 보장되지 않아요.")
+                            Text("다음 기본 게임 실행부터 반영돼요. 모드나 실행 옵션에 따라 달라질 수 있어요. 드라이버와 FPS 제한은 그대로예요.")
+                        }
+                    },
+                    dismissButton = { SecondaryButton(text = "취소", onClick = { reviewing = false }) },
+                    confirmButton = {
+                        PrimaryButton(text = if (restoring) "그래픽 복원 승인" else "그래픽 적용 승인", onClick = {
+                            if (busy || sessionRunning) return@PrimaryButton
+                            optimize = false
+                            busy = true
+                            scope.launch {
+                                try {
+                                    withContext(Dispatchers.IO) { ArenaGraphics.apply(root,context.filesDir,steamId,proposed) }
+                                    record("게임 그래픽", if (restoring) "복원 완료" else "백업 및 설정 저장 완료")
+                                } catch (e: CancellationException) { throw e }
+                                catch (_: Exception) { record("게임 그래픽", "저장 확인 실패 · 게임 실행 상태와 설정을 다시 확인하세요.") }
+                                finally { busy = false }
+                            }
+                        })
+                    }
+                )
+            } else AlertDialog(
             containerColor = MaterialTheme.colorScheme.surface,
                 onDismissRequest = { optimize = false },
                 title = { Text("FPS 설정") },
                 text = {
                     Column(Modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                        Text("이 게임의 FPS 제한을 조정해요. 다른 설정과 게임 파일은 바뀌지 않아요.")
+                        if (proposed != null) {
+                            SecondaryButton(text = if (proposed.backup == null) "게임 그래픽 검토" else "게임 그래픽 복원 검토",
+                                onClick = { reviewing = true })
+                        } else if (checked) Text("변경할 수 있는 게임 그래픽 설정이 없어요.")
+                        Text("실행 프로필 · FPS 제한만 변경할 수 있어요. 드라이버와 화면 배율은 변경하지 않아요.")
                         Text("현재: " + if (current == 0) "제한 없음" else "$current FPS")
                         Actions {
                             for (fps in listOf(30, 40, 45, 60, 90, 120)) {
