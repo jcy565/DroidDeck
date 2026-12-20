@@ -35,7 +35,8 @@ internal object HighQualityAiModel {
     private fun hex(digest: ByteArray) = digest.joinToString("") { "%02x".format(it.toInt() and 255) }
 
     @Synchronized
-    fun verifiedFile(context: Context, model: AiModelCatalog.Model = AiModelCatalog.selected(context)): File? {
+    fun verifiedFile(context: Context, model: AiModelCatalog.Model = AiModelCatalog.selected(context),
+                     checkpoint: () -> Unit = {}): File? {
         val file = target(context, model)
         if (!installed(context, model)) return null
         val stamp = file.length() to file.lastModified()
@@ -44,6 +45,7 @@ internal object HighQualityAiModel {
             file.inputStream().buffered().use { input ->
                 val buf = ByteArray(1024 * 1024)
                 while (true) {
+                    checkpoint()
                     check(!SessionState.running) { "게임 실행으로 AI 모델 확인이 중단되었습니다." }
                     val n = input.read(buf)
                     if (n < 0) break
@@ -67,7 +69,7 @@ internal object HighQualityAiModel {
     @Synchronized
     fun transfer(context: Context, model: AiModelCatalog.Model, checkpoint: () -> Unit, progress: (Int) -> Unit) = AiGameGate.work {
         checkpoint()
-        if (verifiedFile(context, model) != null) return@work
+        if (verifiedFile(context, model, checkpoint) != null) return@work
         val dir = directory(context)
         if (!dir.isDirectory && !dir.mkdirs()) throw ModelFailure(Hint.TRANSFER)
         val part = File(dir, "${model.sha}.part")

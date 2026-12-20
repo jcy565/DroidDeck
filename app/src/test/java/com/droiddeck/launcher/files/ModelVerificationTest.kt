@@ -61,4 +61,33 @@ class ModelVerificationTest {
         assertEquals(Hint.TRANSFER, AppEventLog.hint(java.io.IOException()))
         expect(Hint.MODEL_SAVE) { AppEventLog.modelCheck(Hint.MODEL_SAVE) { error("PRIVATE_FIXTURE") } }
     }
+
+    @Test fun sampleStagesAndStopBoundaries() {
+        val seen = mutableListOf<VerificationStep>()
+        val cancelled = CancellationException()
+        val failure = runCatching {
+            OfflineAi.verifySamples({ if (seen.size == 1) throw cancelled }, { seen.add(it) }) { _, _, _ ->
+                "시작 {name}" to 1024L
+            }
+        }.exceptionOrNull()
+        assertSame(cancelled, failure)
+        assertEquals(listOf(VerificationStep.NAME), seen)
+        val state = VerificationProgress(VerificationStep.COUNT, 1000L, 4500L)
+        assertEquals("2/3 · 숫자 변수 번역 · 이번 단계 2초 · 전체 5초", state.label(6600L))
+    }
+
+    @Test fun verificationWatchStopsOnlyTheBoundRequest() {
+        for (cancel in listOf(false, true)) {
+            val stopped = java.util.concurrent.CountDownLatch(1)
+            val monitor = VerificationWatch({ if (cancel) throw CancellationException() },
+                { stopped.countDown() }, if (cancel) 60_000L else 1L)
+            try {
+                assertTrue(stopped.await(5, java.util.concurrent.TimeUnit.SECONDS))
+                assertEquals(!cancel, monitor.timedOut)
+            } finally { monitor.close() }
+        }
+        var stopped = false
+        VerificationWatch({}, { stopped = true }, 5000L).close()
+        assertFalse(stopped)
+    }
 }

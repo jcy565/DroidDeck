@@ -16,7 +16,7 @@ internal object AiWorkerProtocol {
 
 internal object AiNative {
     init { System.loadLibrary("droiddeck_offline_ai") }
-    external fun generate(modelPath: ByteArray, prompt: ByteArray, contextSize: Int, nanbeigeCache: Boolean): ByteArray
+    external fun generate(modelPath: ByteArray, prompt: ByteArray, contextSize: Int, nanbeigeCache: Boolean, verification: Boolean): ByteArray
     external fun lastPeakRss(): Long
     external fun setNativeCancelled(value: Boolean)
 }
@@ -45,9 +45,10 @@ class AiInferenceService : Service() {
                     val context = data.readInt()
                     require(context in setOf(1024, 2048, 4096))
                     val quantized = data.readInt() != 0
+                    val verification = data.readInt() != 0
                     AiNative.setNativeCancelled(false)
                     val output = try {
-                        AiNative.generate(path.absolutePath.toByteArray(Charsets.UTF_8), prompt, context, quantized)
+                        AiNative.generate(path.absolutePath.toByteArray(Charsets.UTF_8), prompt, context, quantized, verification)
                     } finally { peak = AiNative.lastPeakRss() }
                     require(output.size <= 65536)
                     response.writeNoException()

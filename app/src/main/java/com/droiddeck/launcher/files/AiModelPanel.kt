@@ -16,9 +16,35 @@ internal fun aiModelProgressText(percent: Int, bytes: Long, speed: Double): Stri
     "$percent% · ${(100 - percent) * bytes / 104857600L} MiB 남음 · " +
         String.format(Locale.ROOT, "%.1f MiB/s", speed)
 
+internal enum class VerificationStep(val title: String) {
+    FILE("저장된 모델 무결성 확인"), PREPARE("기기 검증 준비"), NAME("1/3 · 이름 변수 번역"), COUNT("2/3 · 숫자 변수 번역"),
+    EDIT("3/3 · 설정 변경 시험"), SAVE("검증 결과 저장")
+}
+
+internal data class VerificationProgress(val step: VerificationStep, val started: Long, val since: Long) {
+    fun label(now: Long): String {
+        val total = (now - started).coerceAtLeast(0) / 1000
+        val current = (now - since).coerceAtLeast(0) / 1000
+        return "${step.title} · 이번 단계 ${current}초 · 전체 ${total}초"
+    }
+}
+
+@Composable
+internal fun VerificationStatus(progress: VerificationProgress) {
+    var now by remember(progress) { mutableLongStateOf(android.os.SystemClock.elapsedRealtime()) }
+    LaunchedEffect(progress) {
+        while (isActive) {
+            delay(1000)
+            now = android.os.SystemClock.elapsedRealtime()
+        }
+    }
+    Text(progress.label(now))
+}
+
 internal class ModelTransfer(private val scope: CoroutineScope) {
     data class State(val busy: Boolean = false, val paused: Boolean = false,
-                     val progress: String? = null, val message: String = "", val revision: Int = 0)
+                     val progress: String? = null, val message: String = "", val revision: Int = 0,
+                     val verification: VerificationProgress? = null)
     private val current = MutableStateFlow(State())
     val state: kotlinx.coroutines.flow.StateFlow<State> get() = current
     private var active: Job? = null
@@ -32,7 +58,7 @@ internal class ModelTransfer(private val scope: CoroutineScope) {
             synchronized(this) {
                 active = null
                 val old = current.value
-                current.value = old.copy(busy = false, revision = old.revision + 1,
+                current.value = old.copy(busy = false, verification = null, revision = old.revision + 1,
                     progress = if (old.paused) old.progress else null,
                     message = when {
                         old.paused -> "일시중지됨 · 설치 버튼을 누르면 이어서 확인합니다."
@@ -51,6 +77,12 @@ internal class ModelTransfer(private val scope: CoroutineScope) {
         job.cancel()
     }
 
+    @Synchronized fun verifying(step: VerificationStep, now: Long = android.os.SystemClock.elapsedRealtime()) {
+        val old = current.value
+        if (old.busy && !old.paused) current.value = old.copy(progress = null,
+            verification = VerificationProgress(step, old.verification?.started ?: now, now))
+    }
+
     @Synchronized fun status(text: String, progress: Boolean = false) {
         val old = current.value
         if (!old.paused) current.value = if (progress) old.copy(progress = text) else old.copy(message = text)
@@ -62,19 +94,20 @@ internal object ModelDownloads {
     private val owner = ModelTransfer(CoroutineScope(SupervisorJob() + Dispatchers.IO))
     val state get() = owner.state
     fun pause() = owner.pause()
-    fun start(context: Context, checkOnly: Boolean) {
+    fun start(context: Context, checkOnly: Boolean, verifySaved: Boolean = false) {
         val ctx = context.applicationContext
         if (SessionState.running) return
         val epoch = AiGameGate.epoch()
-        owner.start(checkOnly) { update(ctx, checkOnly, epoch) }
+        owner.start(checkOnly) { update(ctx, checkOnly, epoch, verifySaved) }
     }
 
-    private suspend fun ModelTransfer.update(ctx: Context, checkOnly: Boolean, epoch: Long) {
+    private suspend fun ModelTransfer.update(ctx: Context, checkOnly: Boolean, epoch: Long, verifySaved: Boolean) {
         var step = AppEventLog.Step.LOOKUP
         try {
             AiGameGate.check(epoch)
-            status("모델 목록 확인 중")
+            if (!verifySaved) status("모델 목록 확인 중")
             val (offered, offeredEnvelope) = withContext(Dispatchers.IO) {
+                if (verifySaved) return@withContext AiModelCatalog.selected(ctx) to null
                 try { AiModelCatalog.candidate(ctx) }
                 catch (e: CancellationException) { throw e }
                 catch (_: Exception) { AiModelCatalog.selected(ctx) to null }
@@ -97,37 +130,47 @@ internal object ModelDownloads {
                     AppEventLog.Result.FAILED, AppEventLog.Hint.MEMORY)
                 status("고성능 AI 설치 시험에 필요한 메모리가 부족합니다. 다른 앱을 닫은 뒤 다시 시도하세요."); return
             }
-            val cm = ctx.getSystemService(Context.CONNECTIVITY_SERVICE) as ConnectivityManager
-            if (checkOnly && (cm.activeNetwork == null || cm.isActiveNetworkMetered)) {
-                status("자동 다운로드는 비종량제 연결에서만 진행합니다."); return
-            }
-            step = AppEventLog.Step.DOWNLOAD
-            status("${candidate.name} 다운로드 및 검증 중")
-            withContext(Dispatchers.IO) {
+            val finished = withContext(Dispatchers.IO) {
                 AiGameGate.check(epoch)
                 val owner = currentCoroutineContext()
-                val started = System.nanoTime()
-                var initial = -1
-                var nextNetworkCheck = 0L
-                HighQualityAiModel.transfer(ctx, candidate, checkpoint = {
-                    owner.ensureActive()
-                    if (checkOnly && android.os.SystemClock.elapsedRealtime() >= nextNetworkCheck) {
-                        if (cm.activeNetwork == null || cm.isActiveNetworkMetered)
-                            throw CancellationException("비종량제 연결 종료")
-                        nextNetworkCheck = android.os.SystemClock.elapsedRealtime() + 1000L
+                if (verifySaved) {
+                    step = AppEventLog.Step.VERIFY
+                    verifying(VerificationStep.FILE)
+                    val file = AiGameGate.work {
+                        HighQualityAiModel.verifiedFile(ctx, candidate) { owner.ensureActive(); AiGameGate.check(epoch) }
                     }
-                }) { pct ->
-                    owner.ensureActive()
-                    if (initial < 0) initial = pct
-                    val seconds = (System.nanoTime() - started).coerceAtLeast(1L) / 1e9
-                    val speed = (pct - initial) * candidate.size / 100.0 / seconds / 1048576
-                    status(aiModelProgressText(pct, candidate.size, speed), progress = true)
+                    if (file == null) throw AppEventLog.ModelFailure(AppEventLog.Hint.MODEL_FILE)
+                } else {
+                    val cm = ctx.getSystemService(Context.CONNECTIVITY_SERVICE) as ConnectivityManager
+                    if (checkOnly && (cm.activeNetwork == null || cm.isActiveNetworkMetered)) {
+                        status("자동 다운로드는 비종량제 연결에서만 진행합니다."); return@withContext false
+                    }
+                    step = AppEventLog.Step.DOWNLOAD
+                    status("${candidate.name} 다운로드 및 검증 중")
+                    val started = System.nanoTime()
+                    var initial = -1
+                    var nextNetworkCheck = 0L
+                    HighQualityAiModel.transfer(ctx, candidate, checkpoint = {
+                        owner.ensureActive()
+                        if (checkOnly && android.os.SystemClock.elapsedRealtime() >= nextNetworkCheck) {
+                            if (cm.activeNetwork == null || cm.isActiveNetworkMetered)
+                                throw CancellationException("비종량제 연결 종료")
+                            nextNetworkCheck = android.os.SystemClock.elapsedRealtime() + 1000L
+                        }
+                    }) { pct ->
+                        owner.ensureActive()
+                        if (initial < 0) initial = pct
+                        val seconds = (System.nanoTime() - started).coerceAtLeast(1L) / 1e9
+                        val speed = (pct - initial) * candidate.size / 100.0 / seconds / 1048576
+                        status(aiModelProgressText(pct, candidate.size, speed), progress = true)
+                    }
                 }
                 owner.ensureActive()
                 AiGameGate.check(epoch)
                 step = AppEventLog.Step.VERIFY
-                status("다운로드 완료 · 모델 검증 중", progress = true)
-                val peakRss = OfflineAi.testCandidate(ctx, candidate) { owner.ensureActive() }
+                verifying(VerificationStep.PREPARE)
+                val peakRss = OfflineAi.testCandidate(ctx, candidate, { verifying(it) }) { owner.ensureActive() }
+                verifying(VerificationStep.SAVE)
                 owner.ensureActive()
                 AiGameGate.check(epoch)
                 synchronized(SessionState.startLock) {
@@ -141,7 +184,9 @@ internal object ModelDownloads {
                     }
                 }
                 AiGameGate.check(epoch)
+                true
             }
+            if (!finished) return
             val peak = HighQualityAiModel.measuredPeak(ctx, candidate)
             status("모델 시험 완료 · 최대 관측 RSS %.2f GB · 게임 실행 시 추론 중지".format(peak / 1_000_000_000.0))
             AppEventLog.record(ctx, AppEventLog.Work.MODEL, step, AppEventLog.Result.DONE)
@@ -182,11 +227,21 @@ internal fun AiModelPanel(sessionRunning: Boolean, onReadyChanged: (Boolean) -> 
         Text("AI 업데이트는 이전 모델 파일을 자동 삭제하지 않습니다.")
         Text("고성능 모델 자동 설치 및 업데이트 (비종량제 인터넷에서 AI 화면을 열 때)")
         Switch(automatic, { automatic = it; prefs.edit().putBoolean("automatic", it).apply() }, enabled = !busy && !sessionRunning)
+        if (!installed && HighQualityAiModel.installed(ctx, selected)) {
+            TextButton(enabled = !busy && !sessionRunning, onClick = {
+                ModelDownloads.start(ctx, checkOnly = false, verifySaved = true)
+            }) { Text("저장된 모델만 다시 검증") }
+        }
         TextButton(enabled = !busy && !sessionRunning, onClick = { ModelDownloads.start(ctx, false) }) {
             Text("고성능 모델 설치 / 업데이트 확인")
         }
         if (busy) { LinearProgressIndicator(); TextButton(onClick = { ModelDownloads.pause() }) { Text("일시중지") } }
         val status = if (state.paused) listOfNotNull(state.progress, state.message).joinToString("\n") else state.progress ?: state.message
-        if (status.isNotBlank()) Text(status)
+        val verification = state.verification
+        when {
+            state.paused && busy -> Text("작업을 중지하고 있어요.")
+            verification != null -> VerificationStatus(verification)
+            status.isNotBlank() -> Text(status)
+        }
     }
 }

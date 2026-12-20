@@ -79,4 +79,32 @@ class ModelTransferTest {
 
     private fun digestOf(bytes: ByteArray) = java.security.MessageDigest.getInstance("SHA-256")
         .digest(bytes).joinToString("") { "%02x".format(it.toInt() and 255) }
+
+    @Test fun verificationContinuesWhileTabIsAbsentWithoutSecondJob() = runBlocking {
+        val owner = ModelTransfer(this)
+        val next = CompletableDeferred<Unit>()
+        val close = CompletableDeferred<Unit>()
+        val attached = launch { owner.state.collect { } }
+        val job = requireNotNull(owner.start(false) {
+            verifying(VerificationStep.NAME, 1000L)
+            next.await()
+            verifying(VerificationStep.COUNT, 6000L)
+            close.await()
+            verifying(VerificationStep.EDIT, 9000L)
+        })
+        yield()
+        assertEquals(VerificationStep.NAME, owner.state.value.verification?.step)
+        attached.cancelAndJoin()
+        next.complete(Unit)
+        yield()
+        val resumed = requireNotNull(owner.state.value.verification)
+        assertEquals(VerificationStep.COUNT, resumed.step)
+        assertEquals(1000L, resumed.started)
+        assertEquals(6000L, resumed.since)
+        assertNull(owner.start(true) { error("duplicate verification") })
+        close.complete(Unit)
+        job.join()
+        assertNull(owner.state.value.verification)
+        assertFalse(owner.state.value.busy)
+    }
 }

@@ -16,6 +16,34 @@ import java.util.concurrent.CountDownLatch
 import java.util.concurrent.TimeUnit
 import kotlinx.coroutines.CancellationException
 
+// The worker is never shared with a later request. STOP targets this binding only.
+internal class VerificationWatch(
+    private val checkpoint: () -> Unit,
+    private val stopWorker: () -> Unit,
+    private val timeoutMs: Long = 210_000L
+) : AutoCloseable {
+    private val done = CountDownLatch(1)
+    @Volatile var timedOut = false
+        private set
+    private val watcher = Thread({
+        val limit = System.nanoTime() + TimeUnit.MILLISECONDS.toNanos(timeoutMs)
+        while (!done.await(200, TimeUnit.MILLISECONDS)) {
+            try { checkpoint() }
+            catch (_: CancellationException) { stopWorker(); break }
+            if (System.nanoTime() >= limit) {
+                timedOut = true
+                stopWorker()
+                break
+            }
+        }
+    }, "ai-verify-watch").apply { isDaemon = true; start() }
+
+    override fun close() {
+        done.countDown()
+        try { watcher.join() } catch (_: InterruptedException) { Thread.currentThread().interrupt() }
+    }
+}
+
 internal object AiWorkerClient {
     data class Result(val output: ByteArray?, val peakRss: Long, val error: String?)
 
@@ -63,8 +91,18 @@ internal object AiWorkerClient {
     fun cancel() { active?.stopAsync() }
     fun awaitStopped(timeoutMs: Long): Boolean = active?.stopped(timeoutMs) ?: true
 
+    fun interface Request {
+        fun generate(path: File, prompt: ByteArray, contextSize: Int, quantized: Boolean): Result
+    }
+
+    fun generate(context: Context, path: File, prompt: ByteArray, contextSize: Int, quantized: Boolean): Result =
+        withWorker(context, null) { it.generate(path, prompt, contextSize, quantized) }
+
+    fun verify(context: Context, checkpoint: () -> Unit, samples: (Request) -> Long): Long =
+        withWorker(context, checkpoint, samples)
+
     @Synchronized
-    fun generate(context: Context, path: File, prompt: ByteArray, contextSize: Int, quantized: Boolean): Result {
+    private fun <T> withWorker(context: Context, verificationCheck: (() -> Unit)?, block: (Request) -> T): T {
         check(Looper.myLooper() != Looper.getMainLooper()) { "AI inference must run off the main thread" }
         if (active?.stopped(0) == false) throw ModelFailure(Hint.WORKER_STOP)
         val app = context.applicationContext
@@ -80,23 +118,15 @@ internal object AiWorkerClient {
             if (!worker.ready.await(15, TimeUnit.SECONDS)) throw ModelFailure(Hint.WORKER_TIMEOUT)
             if (worker.cancelled || SessionState.running) throw CancellationException("게임 실행으로 AI 중지")
             val binder = worker.endpoint ?: throw ModelFailure(Hint.WORKER_LOST)
-            val request = Parcel.obtain()
-            val response = Parcel.obtain()
-            try {
-                request.writeInterfaceToken(AiWorkerProtocol.DESCRIPTOR)
-                request.writeString(path.absolutePath)
-                request.writeByteArray(prompt)
-                request.writeInt(contextSize)
-                request.writeInt(if (quantized) 1 else 0)
-                if (!binder.transact(AiWorkerProtocol.GENERATE, request, response, 0)) throw ModelFailure(Hint.WORKER_LOST)
-                response.readException()
-                val peak = response.readLong()
-                val error = response.readString()
-                val output = response.createByteArray()
+            val thread = Thread.currentThread()
+            return block(Request { path, prompt, contextSize, quantized ->
+                check(Thread.currentThread() === thread && active === worker)
                 if (worker.cancelled || SessionState.running) throw CancellationException("게임 실행으로 AI 중지")
-                return Result(output, peak, error)
-            } finally { request.recycle(); response.recycle() }
+                if (worker.endpoint !== binder || !binder.isBinderAlive) throw ModelFailure(Hint.WORKER_LOST)
+                send(worker, binder, path, prompt, contextSize, quantized, verificationCheck)
+            })
         } catch (e: Exception) {
+            if (e is ModelFailure && e.reason == Hint.VERIFY_TIMEOUT) throw e
             if (worker.cancelled || SessionState.running) throw CancellationException("게임 실행으로 AI 중지")
             if (e is android.os.DeadObjectException) throw ModelFailure(Hint.WORKER_LOST)
             throw e
@@ -107,6 +137,43 @@ internal object AiWorkerClient {
                 if (worker.stopped(5_000)) active = null
                 else throw ModelFailure(Hint.WORKER_STOP)
             }
+        }
+    }
+
+    private fun send(worker: Worker, binder: IBinder, path: File, prompt: ByteArray, contextSize: Int,
+                     quantized: Boolean, verificationCheck: (() -> Unit)?): Result {
+        var watch: VerificationWatch? = null
+        try {
+            val request = Parcel.obtain()
+            val response = Parcel.obtain()
+            try {
+                request.writeInterfaceToken(AiWorkerProtocol.DESCRIPTOR)
+                request.writeString(path.absolutePath)
+                request.writeByteArray(prompt)
+                request.writeInt(contextSize)
+                request.writeInt(if (quantized) 1 else 0)
+                request.writeInt(if (verificationCheck != null) 1 else 0)
+                verificationCheck?.let {
+                    it()
+                    watch = VerificationWatch(it, worker::stopAsync)
+                }
+                if (!binder.transact(AiWorkerProtocol.GENERATE, request, response, 0)) throw ModelFailure(Hint.WORKER_LOST)
+                watch?.close()
+                if (watch?.timedOut == true) throw ModelFailure(Hint.VERIFY_TIMEOUT)
+                response.readException()
+                val peak = response.readLong()
+                val error = response.readString()
+                val output = response.createByteArray()
+                if (worker.cancelled || SessionState.running) throw CancellationException("게임 실행으로 AI 중지")
+                return Result(output, peak, error)
+            } finally { request.recycle(); response.recycle() }
+        } catch (e: Exception) {
+            if (watch?.timedOut == true && !SessionState.running) throw ModelFailure(Hint.VERIFY_TIMEOUT)
+            if (worker.cancelled || SessionState.running) throw CancellationException("게임 실행으로 AI 중지")
+            if (e is android.os.DeadObjectException) throw ModelFailure(Hint.WORKER_LOST)
+            throw e
+        } finally {
+            watch?.close()
         }
     }
 }
