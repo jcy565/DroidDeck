@@ -19,6 +19,22 @@ std::once_flag backend_once;
 std::atomic<bool> cancelled{false};
 std::atomic<int64_t> last_peak_rss{0};
 constexpr int64_t rss_budget = 6000000000LL;
+constexpr std::string_view low_memory_file = "13e6af49c47760a4f05cb438ca6d0828ff351f937e9f3fd78ae87a54b23c67d8.gguf";
+constexpr bool low_memory_weights(std::string_view path) {
+    const auto slash = path.find_last_of('/');
+    return path.substr(slash == std::string_view::npos ? 0 : slash + 1) == low_memory_file;
+}
+static_assert(low_memory_weights(low_memory_file));
+static_assert(!low_memory_weights("unrelated.gguf"));
+
+// Restrict format only, never suggest or hard-code an INI section, key or value.
+constexpr const char* edit_probe_grammar = R"gbnf(root ::= ws "{" ws "\"section\"" ws ":" ws ident ws "," ws "\"updates\"" ws ":" ws "{" ws (pair (ws "," ws pair)*)? ws "}" ws "}"
+ident ::= "\"" [A-Za-z0-9_-]+ "\""
+value ::= "\"" [A-Za-z0-9_. +-]* "\""
+pair ::= ident ws ":" ws value
+ws ::= [ \t\r\n]*
+)gbnf";
+
 
 // Preserve the caller's input and full output allowance; fit only unused KV capacity.
 constexpr int fitted_context(int requested, int prompt_tokens, int output_tokens) {
@@ -162,6 +178,8 @@ std::string infer(const std::string& path, const std::string& prompt, int contex
         auto mp = llama_model_default_params();
         mp.load_mode = LLAMA_LOAD_MODE_MMAP;
         mp.n_gpu_layers = 0;
+        // This name is derived from the SHA-256 already verified by the app catalog.
+        if (low_memory_weights(path)) mp.use_extra_bufts = false;
         mp.progress_callback = [](float, void* data) -> bool {
             return !cancelled.load() && !static_cast<MemoryGuard*>(data)->failed();
         };
@@ -236,9 +254,9 @@ std::string infer(const std::string& path, const std::string& prompt, int contex
     std::unique_ptr<llama_sampler, decltype(&llama_sampler_free)> sampler(
         llama_sampler_chain_init(llama_sampler_chain_default_params()), llama_sampler_free);
     if (!sampler) throw std::runtime_error("Cannot initialize sampler");
-    if (resource_selection) {
-        auto* grammar = llama_sampler_init_grammar(vocab, "root ::= [0-8]", "root");
-        if (!grammar) throw std::runtime_error("Cannot initialize resource selection grammar");
+    if (resource_selection || (edit_probe && low_memory_weights(path))) {
+        auto* grammar = llama_sampler_init_grammar(vocab, resource_selection ? "root ::= [0-8]" : edit_probe_grammar, "root");
+        if (!grammar) throw std::runtime_error("Cannot initialize constrained output grammar");
         llama_sampler_chain_add(sampler.get(), grammar);
     }
     llama_sampler_chain_add(sampler.get(), llama_sampler_init_greedy());
