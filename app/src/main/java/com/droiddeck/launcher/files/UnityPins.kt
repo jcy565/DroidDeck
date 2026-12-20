@@ -18,6 +18,16 @@ internal object UnityPins {
         "BepInEx/core/MonoMod.RuntimeDetour.dll" to "40e49bb314391cd7bddc2644f8553eeba92c194b940836b103df16955c464e0c",
         "BepInEx/core/MonoMod.Utils.dll" to "9d1495f147ac93c4f81f84538c1a326e8f8a6aefc78d6289d798f3ce1162c5e9",
     )
+    val distribution = loader + mapOf(
+        ".doorstop_version" to "aab86e1db7618ee7d82b374862d73b7494e0267fa201410012a775de66f5eaba",
+        "changelog.txt" to "27280de198d9aa0f081b2d6863c289f81e009505a832b957bf6b58dddc652bea",
+        "BepInEx/core/0Harmony.xml" to "d1f02fc3ada3a13da307de421225bfe56ebe24064370980979391c4be021672f",
+        "BepInEx/core/BepInEx.Harmony.xml" to "a04fedf08f7c81f5d01aba6f2840a7ffce50b79bbd24587d8dbe69ab73971d29",
+        "BepInEx/core/BepInEx.Preloader.xml" to "750278b44f796f71935ffe4cfe0fda30f943d46ea7057d1d392b1035e6363b53",
+        "BepInEx/core/BepInEx.xml" to "7ba2266061b9f8a9f146218a312bfdd0d7f2b53a99a7e66c957215c6b66ca0d7",
+        "BepInEx/core/MonoMod.RuntimeDetour.xml" to "54887808960d156550b37d602d08847607aa9e908d039f2765fb0b5e79394aa4",
+        "BepInEx/core/MonoMod.Utils.xml" to "0577b362023a3432d6e8d7934c5eddc3e08fdbb19e191af083e341562c5ede38",
+    )
     const val GOOGLE = "BepInEx/plugins/XUnity.AutoTranslator/Translators/GoogleTranslate.dll"
     val plugin = mapOf(
         GOOGLE to "7dd4d4a900ebf4a272671fa86af239ea527e08d89300b951f3fafe0a41a8c044",

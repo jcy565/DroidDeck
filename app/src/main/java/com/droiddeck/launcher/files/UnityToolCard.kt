@@ -51,7 +51,7 @@ internal fun HanpaToolCard(root: File, title: String, guide: UnityToolGuide) {
             if (installed) Text("DroidDeck에서 추가한 파일을 확인한 뒤 제거할 수 있어요.")
             else if (release == null) Text("Mono와 IL2CPP를 구분할 수 없어요. 자동 선택·설치 없이 공식 안내를 확인하세요.")
             else {
-                Text(if (release == UnityRelease.MONO) "Mono · Windows BepInEx 5 필요 · 자동 설정은 64비트만 지원" else
+                Text(if (release == UnityRelease.MONO) "Mono · Windows BepInEx 5 필요 · 함께 설치는 64비트만 지원" else
                     "IL2CPP · BepInEx 6 IL2CPP 필요 · ZIP 저장 및 수동 안내만 지원")
                 Text(release.filename)
                 if (Build.VERSION.SDK_INT >= 29) TextButton(enabled = !busy, onClick = {
@@ -72,9 +72,9 @@ internal fun HanpaToolCard(root: File, title: String, guide: UnityToolGuide) {
                     }
                 }) { Text("Unity 번역 도구 받기") }
             }
-            if (installed || (release == UnityRelease.MONO && zip != null && !guide.demoLayout)) {
+            if (installed || (release == UnityRelease.MONO && !guide.demoLayout)) {
                 if (!installed) {
-                    Text("선택 설치 · 기존 BepInEx 5.4.23.6 x64와 정상 시작 기록이 필요해요.")
+                    Text("지원되는 Windows x64 Mono 게임은 승인 후 공식 ZIP을 받아 설치해요. 로더가 없으면 BepInEx 5.4.23.6도 함께 준비해요.")
                     Text("기본값은 한국어 번역 파일만 사용하는 오프라인 설정이에요.")
                     Text("선택 · GoogleTranslateV2 사용 시 게임 실행 중 대사와 화면 문구가 Google로 전송돼요. 서비스가 불안정할 수 있어요.")
                     Switch(checked = google, onCheckedChange = { google = it }, enabled = !busy)
@@ -87,7 +87,7 @@ internal fun HanpaToolCard(root: File, title: String, guide: UnityToolGuide) {
                         else "로더·실행 기록·안전 조건 또는 파일 충돌 확인 실패. 자동 설치하지 않아요. 공식 안내를 확인하세요.") {
                         plan = withContext(Dispatchers.IO) { UnitySetup.review(root, ctx.filesDir, source, google) }
                     }
-                }) { Text(if (installed) "설치 파일 제거 검토" else "한국어 설정 검토") }
+                }) { Text(if (installed) "설치 파일 제거 검토" else "자동 설치 검토") }
             }
             if (message.isNotEmpty()) Text(message)
             TextButton(onClick = { open(HanpaTools.Link.RELEASES) }) { Text("공식 GitHub 릴리스") }
@@ -105,6 +105,12 @@ internal fun HanpaToolCard(root: File, title: String, guide: UnityToolGuide) {
                 Column(Modifier.verticalScroll(rememberScrollState())) {
                     Text(title)
                     Text(reviewed.game.path)
+                    Text(if (reviewed.clean) "BepInEx 5.4.23.6 x64 + XUnity 5.6.4" else "기존 BepInEx 유지 · XUnity 5.6.4")
+                    if (reviewed.recovering) Text("중단된 작업에서 남은 파일만 확인 후 제거해요.")
+                    if (!reviewed.removing) {
+                        Text("승인하면 GitHub에서 필요한 공식 ZIP을 받아 검증해요. 게임은 실행하지 않아요.")
+                        if (reviewed.clean) Text("Proton은 추가 Wine 설정이 필요할 수 있어요. 실행 설정은 변경하지 않으며 작동 여부는 확인되지 않았어요.")
+                    }
                     Text(if (reviewed.removing) "설치 당시와 일치하는 아래 파일만 제거해요." else
                         "새 파일만 추가합니다. 기존 파일이 있으면 중단해요. 다음 실행부터 외부 플러그인이 로드될 수 있어요.")
                     Text("${reviewed.source.title} → 한국어")
@@ -125,9 +131,19 @@ internal fun HanpaToolCard(root: File, title: String, guide: UnityToolGuide) {
                 Button(enabled = !busy && (reviewed.removing || (confirmed && (!reviewed.google || transfer))), onClick = {
                     action("파일 작업 실패 · 게임 상태와 변경된 파일을 확인하세요.") {
                         plan = null
-                        withContext(Dispatchers.IO) { UnitySetup.approve(root, ctx.filesDir, reviewed, zip, confirmed, transfer) }
+                        val cached = zip
+                        val offline = confirmed
+                        val allowTransfer = transfer
+                        withContext(Dispatchers.IO) {
+                            val job = currentCoroutineContext()
+                            fun fetch(asset: UnityRelease) = asset.fetch({ job.ensureActive() }) { percent ->
+                                scope.launch { message = "${asset.filename} · $percent%" }
+                            }
+                            UnitySetup.execute(root, ctx.filesDir, reviewed, cached, offline, allowTransfer,
+                                { job.ensureActive() }, ::fetch)
+                        }
                         installed = !reviewed.removing
-                        message = if (installed) "설치 파일을 검증했어요. 직접 실행해 작동을 확인하세요." else "설치한 파일을 제거했어요."
+                        message = if (installed) "설치 파일 검증 완료 · 게임 실행과 번역 작동은 아직 확인하지 않았어요." else "설치한 파일을 제거했어요."
                     }
                 }) { Text(if (reviewed.removing) "제거 승인" else "설치 승인") }
             },

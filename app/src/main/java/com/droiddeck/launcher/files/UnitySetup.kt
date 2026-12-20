@@ -14,11 +14,15 @@ internal object UnitySetup {
     private val baseDirs = listOf("BepInEx/plugins/XUnity.AutoTranslator", "BepInEx/plugins/XUnity.ResourceRedirector")
     private val unsafe = Regex("anti.?cheat|battleye|easyanticheat|multiplayer|online|gameguard|denuvo|xigncode|nprotect|\\beac\\b", RegexOption.IGNORE_CASE)
     enum class Source(val title: String) { en("영어"), ja("일본어") }
-    data class Plan(val game: File, val source: Source, val removing: Boolean, val google: Boolean) {
-        val directories get() = if (google) baseDirs + UnityPins.GOOGLE.substringBeforeLast('/') else baseDirs
+    data class Plan(val game: File, val source: Source, val removing: Boolean, val google: Boolean,
+                    val clean: Boolean = false, val recovering: Boolean = false, val identity: String = "") {
+        val directories get() = (if (clean) listOf("BepInEx", "BepInEx/core", "BepInEx/config", "BepInEx/plugins")
+            else emptyList()) + baseDirs + (if (google) listOf(UnityPins.GOOGLE.substringBeforeLast('/')) else emptyList())
         val plugins get() = if (google) UnityPins.plugin else UnityPins.plugin - UnityPins.GOOGLE
         val config get() = "[Service]\r\nEndpoint=${if (google) "GoogleTranslateV2" else ""}\r\nFallbackEndpoint=\r\n\r\n[General]\r\nLanguage=ko\r\nFromLanguage=${source.name}\r\n"
-        val files get() = listOf(CONFIG) + plugins.keys
+        val hashes get() = mapOf(CONFIG to UnityRelease.sha(config.toByteArray())) + plugins +
+            (if (clean) UnityPins.distribution else emptyMap())
+        val files get() = hashes.keys.sortedBy { it == "winhttp.dll" }
     }
 
     private fun checked(root: File, path: String): File {
@@ -39,34 +43,54 @@ internal object UnitySetup {
         File(files, "xunity-564-" + UnityRelease.sha(game.canonicalPath.toByteArray()))
 
     fun installed(root: File, files: File): Plan? {
-        val record = receipt(files, root)
+        val final = receipt(files, root)
+        val pending = File(final.path + ".pending")
+        val record = if (pending.exists()) pending else final
         if (!record.exists()) return null
-        require(record.length() == 3L && !Files.isSymbolicLink(record.toPath()))
+        require(record.length() in 3L..4L && !Files.isSymbolicLink(record.toPath()))
         val value = record.readText()
-        require(value.last() in "01")
-        return Plan(root, Source.valueOf(value.take(2)), true, value.last() == '1')
+        require(value.matches(Regex("(en|ja)[01]L?")))
+        return Plan(root, Source.valueOf(value.take(2)), true, value[2] == '1', value.endsWith("L"), record == pending)
     }
 
     private fun verifyInstalled(plan: Plan) {
-        require(matches(checked(plan.game, CONFIG), UnityRelease.sha(plan.config.toByteArray())))
-        for ((path, digest) in plan.plugins) require(matches(checked(plan.game, path), digest))
+        for ((path, hash) in plan.hashes) {
+            val file = checked(plan.game, path)
+            if (plan.recovering && !file.exists()) continue
+            require(matches(file, hash))
+        }
         for (dir in plan.directories) {
-            val names = requireNotNull(checked(plan.game, dir).list()).toSet()
-            val children = plan.plugins.keys.filter { it.startsWith("$dir/") }
-                .map { it.removePrefix("$dir/").substringBefore('/') }.toSet()
-            require(names == children)
+            val folder = checked(plan.game, dir)
+            if (plan.recovering && !folder.exists()) continue
+            val expected = (plan.directories + plan.files).filter { it.substringBeforeLast('/', "") == dir }
+                .map { it.substringAfterLast('/') }.toSet()
+            val generated = if (!plan.removing || !plan.clean) emptySet() else when (dir) {
+                "BepInEx" -> setOf("LogOutput.log", "cache", "Translation", "patchers")
+                "BepInEx/config" -> setOf("BepInEx.cfg")
+                else -> emptySet()
+            }
+            val actual = requireNotNull(folder.list()).toSet() - generated
+            require(if (plan.recovering) expected.containsAll(actual) else actual == expected)
         }
     }
 
-    private fun isWindows64(file: File): Boolean {
+    private fun validImage(file: File, managed: Boolean = false): Boolean {
         if (!file.isFile || file.length() < 128) return false
         return java.io.RandomAccessFile(file, "r").use {
             if (it.readUnsignedShort() != 0x4d5a) return false
             it.seek(60)
             val header = Integer.reverseBytes(it.readInt())
-            if (header !in 64..(it.length() - 6)) return false
+            if (header !in 64..(it.length() - 264)) return false
             it.seek(header.toLong())
-            it.readInt() == 0x50450000 && it.readUnsignedShort() == 0x6486
+            if (it.readInt() != 0x50450000) return false
+            val machine = it.readUnsignedShort()
+            it.seek(header + 24L)
+            val magic = it.readUnsignedShort()
+            val x64 = machine == 0x6486 && magic == 0x0b02
+            if (!managed) return x64
+            if (!x64 && !(machine == 0x4c01 && magic == 0x0b01)) return false
+            it.seek(header + 24L + (if (x64) 112 else 96) + 14 * 8)
+            it.readInt() != 0 && Integer.reverseBytes(it.readInt()) >= 72
         }
     }
 
@@ -85,10 +109,24 @@ internal object UnitySetup {
                 require(++count <= 20000 && !Files.isSymbolicLink(path) && !unsafe.containsMatchIn(path.fileName.toString()))
             }
         }
-        require(isWindows64(checked(root, "UnityPlayer.dll")))
-        require(isWindows64(checked(root, "MonoBleedingEdge/EmbedRuntime/mono-2.0-bdwgc.dll")))
+        require(validImage(checked(root, "UnityPlayer.dll")))
+        require(validImage(checked(root, "MonoBleedingEdge/EmbedRuntime/mono-2.0-bdwgc.dll")))
         val data = requireNotNull(root.listFiles()).single { it.isDirectory && it.name.endsWith("_Data") }
-        require(isWindows64(checked(root, data.name.removeSuffix("_Data") + ".exe")))
+        val exe = checked(root, data.name.removeSuffix("_Data") + ".exe")
+        val assembly = checked(root, data.name + "/Managed/Assembly-CSharp.dll")
+        require(validImage(exe) && validImage(assembly, managed = true))
+        val identity = listOf(exe, assembly, checked(root, "UnityPlayer.dll"),
+            checked(root, "MonoBleedingEdge/EmbedRuntime/mono-2.0-bdwgc.dll")).joinToString("|") {
+            "${it.name}:${it.length()}:${it.lastModified()}"
+        }
+        val names = requireNotNull(root.list()).map { it.lowercase(java.util.Locale.ROOT) }.toSet()
+        if ("bepinex" !in names) {
+            val reserved = UnityPins.distribution.keys.map { it.substringBefore('/').lowercase(java.util.Locale.ROOT) } +
+                listOf("version.dll", "dinput8.dll", "dxgi.dll", "doorstop_libs", "melonloader", "mods", "plugins")
+            require(reserved.none { it in names })
+            require(names.count { it.endsWith(".exe") } == 1)
+            return plan.copy(clean = true, identity = identity)
+        }
         for ((path, digest) in UnityPins.loader) require(matches(checked(root, path), digest))
         val log = checked(root, "BepInEx/LogOutput.log")
         require(log.isFile && log.length() in 1..1048576)
@@ -103,12 +141,13 @@ internal object UnitySetup {
             val file = checked(root, path)
             require(!file.exists() && file.parentFile?.list()?.none { it.equals(file.name, true) } != false)
         }
-        return plan
+        return plan.copy(identity = identity)
     }
 
     // The exact archive digest pins its central directory, entry attributes and compression methods.
-    fun stage(zip: ByteArray): Map<String, ByteArray> {
-        UnityRelease.MONO.verify(zip)
+    fun stage(zip: ByteArray, loader: Boolean = false): Map<String, ByteArray> {
+        val pins = if (loader) UnityPins.distribution else UnityPins.plugin
+        (if (loader) UnityRelease.LOADER else UnityRelease.MONO).verify(zip)
         val staged = linkedMapOf<String, ByteArray>()
         val seen = mutableSetOf<String>()
         var total = 0
@@ -116,7 +155,7 @@ internal object UnitySetup {
             while (true) {
                 val entry = stream.nextEntry ?: break
                 val name = entry.name
-                require(name.startsWith("BepInEx/") && seen.size < 64 && seen.add(name.lowercase()))
+                require((if (loader) name in pins else name.startsWith("BepInEx/")) && seen.size < 64 && seen.add(name.lowercase()))
                 require(name.removeSuffix("/").split('/').all { it !in setOf("", ".", "..") && '\\' !in it && ':' !in it })
                 val bytes = java.io.ByteArrayOutputStream()
                 val buffer = ByteArray(8192)
@@ -127,29 +166,55 @@ internal object UnitySetup {
                     require(total <= 3_000_000 && bytes.size() + n <= 1_000_000)
                     bytes.write(buffer, 0, n)
                 }
-                if (name in UnityPins.plugin) {
+                if (name in pins) {
                     val data = bytes.toByteArray()
-                    require(UnityRelease.sha(data) == UnityPins.plugin.getValue(name))
+                    require(UnityRelease.sha(data) == pins.getValue(name))
                     staged[name] = data
                 }
             }
         }
-        require(staged.keys == UnityPins.plugin.keys)
+        require(staged.keys == pins.keys)
         return staged
     }
 
-    fun approve(root: File, files: File, plan: Plan, zip: ByteArray?, offlineConfirmed: Boolean, transferConfirmed: Boolean = false) {
+    fun execute(root: File, files: File, plan: Plan, cached: ByteArray?, offlineConfirmed: Boolean,
+                transferConfirmed: Boolean, checkActive: () -> Unit, download: (UnityRelease) -> ByteArray) {
+        require(plan.removing || (offlineConfirmed && (!plan.google || transferConfirmed)))
+        checkActive()
+        check(!SessionState.running && SessionState.phase in setOf(SessionPhase.IDLE, SessionPhase.FAILED))
+        require(review(root, files, plan.source, plan.google) == plan)
+        val plugin = if (plan.removing) null else cached ?: download(UnityRelease.MONO)
+        checkActive()
+        val loader = if (plan.clean && !plan.removing) download(UnityRelease.LOADER) else null
+        checkActive()
+        approve(root, files, plan, plugin, offlineConfirmed, transferConfirmed, loader)
+    }
+
+    fun approve(root: File, files: File, plan: Plan, zip: ByteArray?, offlineConfirmed: Boolean, transferConfirmed: Boolean = false,
+                loaderZip: ByteArray? = null) {
         require(!plan.google || plan.removing || transferConfirmed)
         require(offlineConfirmed || plan.removing)
-        val staged = if (plan.removing) emptyMap() else stage(requireNotNull(zip))
+        val staged = if (plan.removing) emptyMap() else stage(requireNotNull(zip)) +
+            (if (plan.clean) stage(requireNotNull(loaderZip), loader = true) else emptyMap())
         synchronized(SessionState.startLock) {
             check(!SessionState.running && SessionState.phase in setOf(SessionPhase.IDLE, SessionPhase.FAILED))
             require(review(root, files, plan.source, plan.google) == plan)
             val record = receipt(files, root)
+            val pending = File(record.path + ".pending")
             if (plan.removing) {
-                for (path in plan.files.asReversed()) Files.delete(checked(root, path).toPath())
-                for (dir in plan.directories.asReversed()) Files.delete(checked(root, dir).toPath())
-                Files.delete(record.toPath())
+                if (!plan.recovering) Files.move(record.toPath(), pending.toPath())
+                for (path in plan.files.asReversed()) {
+                    val file = checked(root, path)
+                    if (file.exists()) {
+                        require(matches(file, plan.hashes.getValue(path)))
+                        Files.delete(file.toPath())
+                    }
+                }
+                for (dir in plan.directories.asReversed()) {
+                    val folder = checked(root, dir)
+                    if (folder.list()?.isEmpty() == true) Files.delete(folder.toPath())
+                }
+                Files.delete(pending.toPath())
                 return
             }
             val created = mutableListOf<File>()
@@ -159,20 +224,25 @@ internal object UnitySetup {
                     it.write(data)
                 }
             }
+            val value = plan.source.name + (if (plan.google) "1" else "0") + (if (plan.clean) "L" else "")
+            Files.newOutputStream(pending.toPath(), CREATE_NEW).use { it.write(value.toByteArray()) }
             try {
                 for (dir in plan.directories) {
                     val file = checked(root, dir)
                     Files.createDirectory(file.toPath())
                     created.add(file)
                 }
-                write(checked(root, CONFIG), plan.config.toByteArray())
-                for (path in plan.plugins.keys) write(checked(root, path), staged.getValue(path))
+                for (path in plan.files) {
+                    val data = if (path == CONFIG) plan.config.toByteArray() else staged.getValue(path)
+                    write(checked(root, path), data)
+                }
                 verifyInstalled(plan)
-                write(record, (plan.source.name + if (plan.google) "1" else "0").toByteArray())
+                Files.move(pending.toPath(), record.toPath())
             } catch (failure: Exception) {
                 created.asReversed().forEach { file ->
                     try { Files.deleteIfExists(file.toPath()) } catch (e: Exception) { failure.addSuppressed(e) }
                 }
+                if (failure.suppressed.isEmpty()) Files.deleteIfExists(pending.toPath())
                 throw failure
             }
         }

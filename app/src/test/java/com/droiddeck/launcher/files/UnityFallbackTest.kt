@@ -51,6 +51,9 @@ class UnityFallbackTest {
         assertEquals(listOf("https://github.com/bbepis/XUnity.AutoTranslator/releases",
             "https://github.com/bbepis/XUnity.AutoTranslator#bepinex-plugin",
             "https://docs.bepinex.dev/articles/user_guide/installation/index.html"), HanpaTools.Link.values().map { it.url })
+        assertEquals("https://github.com/BepInEx/BepInEx/releases/download/v5.4.23.6/BepInEx_win_x64_5.4.23.6.zip",
+            UnityRelease.LOADER.url)
+        assertEquals(22, UnityPins.distribution.size)
         val prefix = "https://github.com/bbepis/XUnity.AutoTranslator/releases/download/v5.6.4/"
         assertEquals(prefix + "XUnity.AutoTranslator-BepInEx-5.6.4.zip", UnityRelease.MONO.url)
         assertEquals(prefix + "XUnity.AutoTranslator-BepInEx-IL2CPP-5.6.4.zip", UnityRelease.IL2CPP.url)
@@ -60,6 +63,26 @@ class UnityFallbackTest {
             assertFalse(UnityRelease.trustedRedirect(URL(url)))
         for (release in UnityRelease.values()) assertTrue(runCatching { release.verify(ByteArray(release.size)) }.isFailure)
         assertTrue(runCatching { UnitySetup.stage(ByteArray(42)) }.isFailure)
+    }
+
+    @Test fun cleanReviewCannotDownloadWithoutConsentOrWithStaleEvidence() {
+        val root = temp.newFolder("clean")
+        val files = temp.newFolder("receipts")
+        val plan = UnitySetup.Plan(root, UnitySetup.Source.en, false, false, clean = true)
+        assertEquals(30, plan.files.size)
+        assertEquals("winhttp.dll", plan.files.last())
+        var downloads = 0
+        for ((offline, online) in listOf(false to false, true to true, true to false)) {
+            assertTrue(runCatching {
+                UnitySetup.execute(root, files, plan.copy(google = online), null, offline, false, {}) {
+                    downloads++
+                    error("unexpected download")
+                }
+            }.isFailure)
+        }
+        assertEquals(0, downloads)
+        assertTrue(root.listFiles()!!.isEmpty())
+        assertTrue(files.listFiles()!!.isEmpty())
     }
 
     @Test fun offlineDefaultAndSeparateApprovals() {

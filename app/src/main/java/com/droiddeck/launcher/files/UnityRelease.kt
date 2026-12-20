@@ -6,12 +6,16 @@ import java.net.URL
 import java.security.MessageDigest
 
 internal enum class UnityRelease(val filename: String, val size: Int, private val digest: String) {
+    LOADER("BepInEx_win_x64_5.4.23.6.zip", 642076,
+        "6c57a714a892efb4e9e1fef63d608a3391f30ec984031c465404e4ee381a0755"),
     MONO("XUnity.AutoTranslator-BepInEx-5.6.4.zip", 760364,
         "95e242dc842f09ef1fda87c2d3092fcae5e79141c030f32b7a1fb570065865d7"),
     IL2CPP("XUnity.AutoTranslator-BepInEx-IL2CPP-5.6.4.zip", 764228,
         "0f3419c7c68bb0aa664bb594efeae15ad7c557e912f9d079f59d184282e7af6d");
 
-    val url get() = "${UnityToolGuide.RELEASES}/download/v5.6.4/$filename"
+    val url get() = if (this == LOADER)
+        "https://github.com/BepInEx/BepInEx/releases/download/v5.4.23.6/$filename"
+    else "${UnityToolGuide.RELEASES}/download/v5.6.4/$filename"
 
     fun verify(bytes: ByteArray) {
         require(bytes.size == size && sha(bytes) == digest) { "공식 ZIP 검증 실패" }

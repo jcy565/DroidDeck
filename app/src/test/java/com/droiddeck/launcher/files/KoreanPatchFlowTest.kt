@@ -102,7 +102,8 @@ class KoreanPatchFlowTest {
         tap("한패 만들기")
         awaitText("Unity 번역 도구 받기")
         awaitText("XUnity.AutoTranslator-BepInEx-5.6.4.zip")
-        compose.onNodeWithText("한국어 설정 검토").assertDoesNotExist()
+        tap("자동 설치 검토")
+        awaitText("로더·실행 기록·안전 조건 또는 파일 충돌 확인 실패. 자동 설치하지 않아요. 공식 안내를 확인하세요.")
         compose.onNodeWithText("설치 승인").assertDoesNotExist()
         assertEquals(files.sorted(), root.walk().filter { it.isFile }.map { it.relativeTo(root).path }.toList().sorted())
     }
