@@ -1,0 +1,27 @@
+name: Preview 37 authenticated transport check
+on:
+  push:
+    branches: [dot-preview37-download-live]
+permissions:
+  contents: read
+  actions: read
+jobs:
+  route:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 8
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+          sparse-checkout: |
+            tools/offline-ai/preview-download-live
+            app/src/main/java/com/droiddeck/launcher/update/PreviewDownload.kt
+          sparse-checkout-cone-mode: false
+      - name: Compile the same Kotlin transport used in the app
+        run: |
+          kotlinc app/src/main/java/com/droiddeck/launcher/update/PreviewDownload.kt \
+            tools/offline-ai/preview-download-live/PreviewDownloadLive.kt -include-runtime -d /tmp/preview-download-live.jar
+      - name: Download and verify canonical Preview 36 using GitHub directly
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: java -jar /tmp/preview-download-live.jar
