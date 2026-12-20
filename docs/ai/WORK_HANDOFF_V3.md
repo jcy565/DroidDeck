@@ -4,6 +4,8 @@
 
 ## 최신 인계 · 2026-12-20 KST
 
+- **19:16 KST 이전 워커 복구 후보 수신:** [7884852717](https://github.com/jcy565/DroidDeck/pull/4#issuecomment-7884852717) 처리. APK Build 50609682399·Native 50609682406·Model 50609682411 성공, Unit 50609682398 실패(결과 ZIP 17360215101). 고정 모드 포함으로 이미 승격 금지된 SHA라 이 수신에서 결과만 기록하고 재실행하지 않음. 모드 제외 후속 SHA 22b711e5e5ad0c8090c818deaa306db4996f79fb의 재검사가 배포 기준. Galaxy 및 XUnity 호환성 주장 없음.
+
 - **모드 제외 Preview 39 격리 CI 사전 등록:** 클린 `e1dea8b0cfe6c06c7329edea0ef3bb36f004d2e9`는 고정 모드 UI·전용 코드/테스트만 제거, 한패·최적화·AI 연결 복구·versionCode 39 유지(호스트 60개 통과 보고). 격리 `22b711e5e5ad0c8090c818deaa306db4996f79fb`/`dot-preview39-nomod-check`는 클린 대비 워크플로 4개만 수정. Build **50612060940**, Unit **50612061044**, Native **50612060950**, Model **50612061031**, PR #4 수신 사전 등록. 이전 고정 모드 포함 후보는 영구 승격 금지. 이번 배치 검사·APK 검증 전 새 후보 배포 금지. 기존 복구 후보 단위 검사 실패는 새 후보에서 비교 확인 필요.
 
 - **분리된 후속 기능 브랜치:** 한패 검토·게임별 해상도 비교/복구 `c9b2be2229498585be33cac04cff797efb94d0bc`, 비암호화 Unity SerializedFile TextAsset 처리 `1b38cc0d8c448cf2dde17d42f7e4d529c451e378`, 직접 한패 우선 및 XUnity 공식 ZIP/조건부 설치·한국어 설정·복구 `45f2a3d57a12d3a607db535f44ccc16bf6963a8d`. 호스트 67개 및 공식 ZIP 검증 보고. 외부 후보는 자동 번역 도구만, 편집기는 제외. 외부 서비스는 기본 꺼짐. 호환 BepInEx가 이미 확인된 Windows x64 Mono의 승인된 오프라인 게임만 설치 후보. Android UI, Crying Suns, Proton 및 Galaxy 검증 미완료. 이번 39 후보에는 넣지 않음.
