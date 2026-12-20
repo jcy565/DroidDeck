@@ -183,10 +183,10 @@ std::string infer(const std::string& path, const std::string& prompt, int contex
         return true;
     };
     if (!load_prompt(nanbeige_cache)) {
-        // Retry an engine rejection once, before output. Never retry memory, cancellation
+        // Retry a null context once, before output. Never retry decode, memory, cancellation
         // or deadline failures. Release the old context before allocating another.
         ctx.reset();
-        if (!nanbeige_cache || actual_context != 1024 || !load_prompt(false))
+        if (initialized || !nanbeige_cache || actual_context != 1024 || !load_prompt(false))
             throw std::runtime_error(initialized ? "Prompt evaluation failed" : "Cannot initialize inference context");
     }
     std::unique_ptr<llama_sampler, decltype(&llama_sampler_free)> sampler(
