@@ -4,6 +4,8 @@
 
 ## 최신 인계 · 2026-12-20 KST
 
+- **경량 모델 선택·원복 UI 구현 및 Android 검사:** `acfe536ac5da74287f4d1b52672f0ef706cf6166`에 Q4_K_M 명시 선택, 파일 기존 보존, 현재 모델과 슬롯 분리, 검증 통과 후에만 활성화, 이전 모델로 복귀, 파일 크기 표시, OOM 후 작은 화면 재생 중지/경량 모델 안내. 기존 서명 카탈로그 인증과 기존 기본 모델 유지; 명시 선택 전 경량 파일 자동 다운로드 없음. 격리 `9be99baeee21aabe4355e3a9317afd82d25b1477`의 집중 Unit **50619214465**, 공식 경량 모델 **50618734988** 검사 진행. 합치거나 배포하기 전에 양쪽 통과 및 독립 앱/실기기 검증. 사용자는 최근 검증 당시 백그라운드 동영상 재생이 있었다고 알렸으나 원인 단정하지 않음.
+
 - **20:22 KST 실제 기기 Preview 39 검증:** 첫 이름 번역 단계 75초에 `DD-MODEL-VERIFY-NAME-WORKER_LOW_MEMORY`. Android가 해당 실행에서 메모리 부족으로 워커를 종료한 기록. 38 COUNT 타임아웃과 별개이며 앞선 연결 유실을 전부 같은 원인으로 단정하지 않음. 대응으로 제작사 공식 Q4_K_M 고정 원본을 선택 후보로 시험(2,793,675,360 B, SHA-256 `13e6af49c47760a4f05cb438ca6d0828ff351f937e9f3fd78ae87a54b23c67d8`, 파일 용량 약 0.93 GB 감소). 격리 `735a661de19094aa1989f580efda3155439eb29e`/`dot-low-memory-model-evaluation` Model **50618734988** 사전 등록. PR #4 봇 고정 본문은 DROIDDECK_CI_COMPLETE_V1, commit, model 순이며 다른 검사 필드 없음. 3.5 GB 미만 호스트 RSS 목표·실제 NAME/COUNT/EDIT·일반 대화 품질 유지. 성공해도 휴대폰 성공 보장 없음. 기본 모델, 서명된 카탈로그, 출시 버전, 기존 모델 데이터 미변경. 성공 후 선택형 별도 승인·다운로드·검증으로 기존 모델과 공존하는 방안을 추가 검토.
 
 - **20:18 KST Preview 39 배포 확인·사용자 안내 완료:** 정식 GitHub artifact [17362806949](https://github.com/jcy565/DroidDeck/actions/runs/50614819670/artifacts/17362806949), suite 136770694605. [공식 생산 다운로드 검증 50618204398](https://github.com/jcy565/DroidDeck/actions/runs/50618204398) 성공. ZIP SHA-256 acd933e88e3d150aa61561cc3626a63d1d884bc46646d033339d32e293927637, APK SHA-256 afaec8acbc3bc9e5c9159e391b430092378af5980f881a5362a3672f87cccd29 및 버전 39·ARM64·CI v2/v3 서명 확인. 정식 앱 내 GitHub 다운로드와 미압축 ZIP 선택 방법 전달. Galaxy 설치, 기기 AI 검증 및 COUNT 해결은 확인되지 않음(COUNT는 40 후보). 일반 모드 없음, XUnity와 고급 그래픽은 후속 후보. 수신 재생 시 안내 중복 금지.
