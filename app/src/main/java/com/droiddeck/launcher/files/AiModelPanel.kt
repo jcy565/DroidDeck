@@ -196,8 +196,12 @@ internal object ModelDownloads {
             throw e
         } catch (e: Exception) {
             val hint = AppEventLog.hint(e)
-            AppEventLog.record(ctx, AppEventLog.Work.MODEL, step, AppEventLog.Result.FAILED, hint)
-            status("${step.title} 실패 · ${hint.title} 설정의 앱 로그에서 확인할 수 있어요.")
+            val progress = state.value.verification.takeIf { step == AppEventLog.Step.VERIFY }
+            val phase = progress?.let { AppEventLog.ModelPhase.valueOf(it.step.name) }
+            val seconds = progress?.let { (android.os.SystemClock.elapsedRealtime() - it.since).coerceAtLeast(0) / 1000 }
+            val code = AppEventLog.errorCode(AppEventLog.Work.MODEL, step, AppEventLog.Result.FAILED, hint, phase)
+            AppEventLog.record(ctx, AppEventLog.Work.MODEL, step, AppEventLog.Result.FAILED, hint, phase, seconds)
+            status("${step.title} 실패 [$code] · ${hint.title} 설정의 앱 로그에서 확인할 수 있어요.")
         }
     }
 }

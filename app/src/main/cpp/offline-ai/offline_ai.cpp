@@ -19,6 +19,18 @@ std::atomic<bool> cancelled{false};
 std::atomic<int64_t> last_peak_rss{0};
 constexpr int64_t rss_budget = 6000000000LL;
 
+// Preserve the caller's input and full output allowance; fit only unused KV capacity.
+constexpr int fitted_context(int requested, int prompt_tokens, int output_tokens) {
+    const int room = prompt_tokens + output_tokens + 32;
+    if (room <= 1024) return std::min(requested, 1024);
+    if (room <= 2048) return std::min(requested, 2048);
+    return requested;
+}
+static_assert(fitted_context(4096, 608, 384) == 1024);
+static_assert(fitted_context(4096, 609, 384) == 2048);
+static_assert(fitted_context(4096, 1633, 384) == 4096);
+static_assert(fitted_context(1024, 400, 384) == 1024);
+
 int64_t current_rss() {
     auto* file = std::fopen("/proc/self/status", "r");
     if (!file) return -1;
@@ -97,7 +109,12 @@ std::string infer(const std::string& path, const std::string& prompt, int contex
     auto& memory = session.memory;
     auto& model = session.model;
     if (++session.uses > 3) throw std::runtime_error("Verification session exhausted");
-    memory.check();
+    const auto check_running = [&] {
+        memory.check();
+        if (cancelled.load()) throw std::runtime_error("Inference cancelled");
+        if (Clock::now() >= deadline) throw std::runtime_error("Offline inference deadline elapsed");
+    };
+    check_running();
     if (!model) {
         session.path = path;
         auto mp = llama_model_default_params();
@@ -108,8 +125,8 @@ std::string infer(const std::string& path, const std::string& prompt, int contex
         };
         mp.progress_callback_user_data = &memory;
         model.reset(llama_model_load_from_file(path.c_str(), mp));
-        memory.check();
-        if (!model || cancelled.load()) throw std::runtime_error("Model load failed or cancelled");
+        check_running();
+        if (!model) throw std::runtime_error("Model load failed or cancelled");
     } else if (session.path != path) {
         throw std::runtime_error("Verification model changed");
     }
@@ -120,32 +137,58 @@ std::string infer(const std::string& path, const std::string& prompt, int contex
     const bool resource_selection = prompt.rfind("<|im_start|>system\nDROIDDECK_RESOURCE_SELECTION\n", 0) == 0;
     const int max_output = resource_selection ? 4 : 384;
     const int max_prompt = context_size - max_output - 32;
-    const int batch_size = context_size >= 4096 ? 128 : 64;
     std::vector<llama_token> tokens(max_prompt);
     const int n = llama_tokenize(vocab, prompt.data(), static_cast<int32_t>(prompt.size()),
                                  tokens.data(), max_prompt, false, true);
     if (n <= 0 || n > max_prompt) throw std::runtime_error("Input too long; shorten the excerpt");
-    auto cp = llama_context_default_params();
-    cp.n_ctx = context_size;
-    cp.n_batch = batch_size;
-    cp.n_ubatch = batch_size;
-    cp.n_threads = 4;
-    cp.n_threads_batch = 4;
-    if (nanbeige_cache) {
-        cp.flash_attn_type = LLAMA_FLASH_ATTN_TYPE_ENABLED;
-        cp.type_k = GGML_TYPE_Q8_0;
-        cp.type_v = GGML_TYPE_Q5_1;
-    }
+    const int actual_context = fitted_context(context_size, n, max_output);
+    const int batch_size = actual_context >= 4096 ? 128 : 64;
     struct AbortState { Clock::time_point deadline; MemoryGuard* memory; };
     AbortState abort_state{deadline, &memory};
-    std::unique_ptr<llama_context, decltype(&llama_free)> ctx(
-        llama_init_from_model(model.get(), cp), llama_free);
-    memory.check();
-    if (!ctx) throw std::runtime_error("Cannot initialize inference context");
-    llama_set_abort_callback(ctx.get(), [](void* data) -> bool {
-        const auto& state = *static_cast<AbortState*>(data);
-        return cancelled.load() || state.memory->failed() || Clock::now() >= state.deadline;
-    }, &abort_state);
+    using ContextPtr = std::unique_ptr<llama_context, decltype(&llama_free)>;
+    ContextPtr ctx(nullptr, llama_free);
+    bool initialized = false;
+    const auto load_prompt = [&](bool quantized) -> bool {
+        check_running();
+        auto cp = llama_context_default_params();
+        cp.n_ctx = actual_context;
+        cp.n_batch = batch_size;
+        cp.n_ubatch = batch_size;
+        cp.n_threads = 4;
+        cp.n_threads_batch = 4;
+        if (quantized) {
+            cp.flash_attn_type = LLAMA_FLASH_ATTN_TYPE_ENABLED;
+            cp.type_k = GGML_TYPE_Q8_0;
+            cp.type_v = GGML_TYPE_Q5_1;
+        } else if (nanbeige_cache) {
+            // For this bounded compatibility attempt use standard K/V and no flash attention.
+            cp.flash_attn_type = LLAMA_FLASH_ATTN_TYPE_DISABLED;
+        }
+        ctx.reset(llama_init_from_model(model.get(), cp));
+        check_running();
+        initialized = ctx != nullptr;
+        if (!ctx) return false;
+        llama_set_abort_callback(ctx.get(), [](void* data) -> bool {
+            const auto& state = *static_cast<AbortState*>(data);
+            return cancelled.load() || state.memory->failed() || Clock::now() >= state.deadline;
+        }, &abort_state);
+        for (int offset = 0; offset < n; offset += batch_size) {
+            check_running();
+            const int count = std::min(batch_size, n - offset);
+            if (llama_decode(ctx.get(), llama_batch_get_one(tokens.data() + offset, count)) != 0) {
+                check_running();
+                return false;
+            }
+        }
+        return true;
+    };
+    if (!load_prompt(nanbeige_cache)) {
+        // Retry an engine rejection once, before output. Never retry memory, cancellation
+        // or deadline failures. Release the old context before allocating another.
+        ctx.reset();
+        if (!nanbeige_cache || actual_context != 1024 || !load_prompt(false))
+            throw std::runtime_error(initialized ? "Prompt evaluation failed" : "Cannot initialize inference context");
+    }
     std::unique_ptr<llama_sampler, decltype(&llama_sampler_free)> sampler(
         llama_sampler_chain_init(llama_sampler_chain_default_params()), llama_sampler_free);
     if (!sampler) throw std::runtime_error("Cannot initialize sampler");
@@ -156,20 +199,11 @@ std::string infer(const std::string& path, const std::string& prompt, int contex
     }
     llama_sampler_chain_add(sampler.get(), llama_sampler_init_greedy());
 
-    for (int offset = 0; offset < n; offset += batch_size) {
-        memory.check();
-        if (cancelled.load()) throw std::runtime_error("Inference cancelled");
-        const int count = std::min(batch_size, n - offset);
-        if (llama_decode(ctx.get(), llama_batch_get_one(tokens.data() + offset, count)) != 0)
-            throw std::runtime_error("Prompt evaluation failed");
-    }
-
     const bool brief = prompt.rfind("<|im_start|>system\n한 문단으로 답하세요.\n", 0) == 0;
     const bool translation_line = prompt.rfind("<|im_start|>system\nDROIDDECK_TRANSLATION_LINE\n", 0) == 0;
     std::string result;
     for (int i = 0; i < max_output; ++i) {
-        memory.check();
-        if (cancelled.load() || Clock::now() >= deadline) throw std::runtime_error("Offline inference cancelled or timed out");
+        check_running();
         llama_token token = llama_sampler_sample(sampler.get(), ctx.get(), -1);
         if (llama_vocab_is_eog(vocab, token)) break;
         char small[256];
@@ -197,11 +231,12 @@ std::string infer(const std::string& path, const std::string& prompt, int contex
                 break;
             }
         }
-        if (llama_decode(ctx.get(), llama_batch_get_one(&token, 1)) != 0)
+        if (llama_decode(ctx.get(), llama_batch_get_one(&token, 1)) != 0) {
+            check_running();
             throw std::runtime_error("Generation failed");
+        }
     }
-    if (cancelled.load() || Clock::now() >= deadline) throw std::runtime_error("Offline inference cancelled or timed out");
-    memory.check();
+    check_running();
     return result;
 }
 }

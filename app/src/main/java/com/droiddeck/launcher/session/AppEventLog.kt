@@ -26,6 +26,8 @@ internal object AppEventLog {
         DONE("완료"), FAILED("실패"), PARTIAL("일부 완료"), STOPPED("중단"), WAIT("대기")
     }
 
+    enum class ModelPhase { FILE, PREPARE, NAME, COUNT, EDIT, SAVE }
+
     enum class Hint(val title: String) {
         NONE(""), TIMEOUT("서버 응답이 늦어 작업을 중단했어요."),
         CONNECTION("서버에 연결할 수 없었어요."),
@@ -42,7 +44,14 @@ internal object AppEventLog {
         WORKER_LOST("AI 프로세스와 연결이 끊겼어요. 다른 앱을 닫고 다시 확인하세요."),
         WORKER_STOP("AI 프로세스 종료를 확인하지 못했어요. 잠시 후 다시 확인하세요."),
         NATIVE("내장 AI 실행 모듈을 불러오지 못했어요. 앱 업데이트를 확인하세요."),
-        INFERENCE("내장 AI 실행에 실패했어요. 다른 앱을 닫고 다시 확인하세요."),
+        INFERENCE("내장 AI 실행에 실패했지만 엔진의 세부 원인은 확인하지 못했어요."),
+        ENGINE_LOAD("AI 엔진이 저장된 모델을 열지 못했어요."),
+        ENGINE_CONTEXT("AI 엔진이 추론 환경을 초기화하지 못했어요."),
+        ENGINE_INPUT("AI 엔진이 입력을 처리하지 못했어요."),
+        ENGINE_GENERATE("AI 엔진이 답을 생성하는 중 실패했어요."),
+        ENGINE_DEADLINE("AI 엔진이 180초 안에 이 요청을 끝내지 못했어요."),
+        ENGINE_RSS("AI 엔진이 메모리 측정 또는 제한 검사에서 중단됐어요."),
+        ENGINE_CANCELLED("AI 엔진이 실행을 중단했어요."),
         MODEL_FILE("모델 파일 검증에 실패했어요. 모델 설치에서 다시 확인하세요."),
         MODEL_OUTPUT("내장 AI가 유효한 답을 반환하지 않았어요. 모델 업데이트를 확인하세요."),
         PEAK("최대 메모리 측정값을 확인할 수 없어요. 앱 업데이트를 확인하세요."),
@@ -84,11 +93,19 @@ internal object AppEventLog {
         }
     }
 
+    // Enum names in these IDs are support identifiers; keep them stable.
+    internal fun errorCode(work: Work, step: Step, result: Result, hint: Hint, phase: ModelPhase? = null): String? =
+        if (result != Result.FAILED && result != Result.WAIT && result != Result.PARTIAL) null
+        else listOfNotNull("DD", work.name, step.name, phase?.name, if (hint == Hint.NONE) "UNKNOWN" else hint.name).joinToString("-")
+
     @Synchronized
-    fun record(context: Context, work: Work, step: Step, result: Result, hint: Hint = Hint.NONE) {
+    fun record(context: Context, work: Work, step: Step, result: Result, hint: Hint = Hint.NONE,
+               phase: ModelPhase? = null, stageSeconds: Long? = null) {
         runCatching {
             val stamp = SimpleDateFormat("MM-dd HH:mm:ss", Locale.ROOT).format(Date())
             val line = "[$stamp · 버전 ${BuildConfig.VERSION_CODE}] ${work.title} → ${step.title} · ${result.title}" +
+                errorCode(work, step, result, hint, phase)?.let { " · [$it]" }.orEmpty() +
+                stageSeconds?.let { " · 이번 단계 ${it.coerceAtLeast(0)}초" }.orEmpty() +
                 hint.title.takeIf { it.isNotEmpty() }?.let { "\n$it" }.orEmpty()
             val prefs = context.getSharedPreferences("dd_local_app_events", Context.MODE_PRIVATE)
             val old = prefs.getString("recent", "").orEmpty().split("\n\n").filter { it.isNotBlank() }
