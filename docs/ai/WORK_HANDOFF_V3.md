@@ -4,6 +4,8 @@
 
 ## 최신 인계 · 2026-12-20 KST
 
+- **19:42 KST 모드 제외 Preview 39 정식 채널 검사 시작:** [격리 수신 7885197031](https://github.com/jcy565/DroidDeck/pull/4#issuecomment-7885197031)과 [APK 격리 검증 50614772626](https://github.com/jcy565/DroidDeck/actions/runs/50614772626) 성공. ZIP 해시·버전 39·ARM64·CI 서명 v2/v3 확인, APK SHA-256 `5ddb9b66512840832395fc164ae7d8df2b30ee2a1e1f582b627d8268420a50e0`. 클린 `e1dea8b0cfe6c06c7329edea0ef3bb36f004d2e9`를 기존 38에서 `ai-quality-apk-check`로 fast-forward, main·release 불변. 정식 Build **50614819670**, Unit **50614819678**, Native **50614819722**, Model **50614819667** 사전 등록. PR #4 봇 수신 후 정확한 정식 artifact와 생산 Kotlin 다운로드 경로 검증을 거쳐 준비 완료 통지. 빌드 생성 전 다운로드 가능하다고 안내하지 않음. Galaxy 및 XUnity 미검증.
+
 - **19:41 KST 모드 제외 Preview 39 검사 통과:** 격리 50612060940·50612061044·50612060950·50612061031 성공. 공식 GitHub artifact 17361083676, 125299858 바이트, ZIP SHA-256 e1a5a3c4c573e7e7862d517b10d224c087b9cc622cd188e5f5fcc2b7f5928d7f. 격리 검증 `25f92267a9a8ed8e488016cc3a515a1d9bb61090`/`dot-preview39-nomod-isolated-verify` 이미 실행 시작했으니 수신 시 중복 생성하지 말고 결과 확인. 정식 채널은 여전히 38, 실기기 및 후속 XUnity 미검증.
 
 - **별도 XUnity 원터치 설치 구현:** `dot-unity-one-approval` `1f35a8d5d99db48d73e5c93f82c48e176209afd4`. 호환되는 Windows x64 Unity Mono 오프라인 게임에서 사용자 1회 승인으로 공식 BepInEx와 XUnity 다운로드/무결성 확인/설치/한국어 설정/제거·중단 복구를 수행. 기존 로더 호환 확인, 외부 번역 별도 동의, 내장 한패 우선 유지. 호스트 68개·공식 ZIP 3개 확인, 합성 디렉터리 정확한 복원. Android 런타임에서 Wine/Proton 전제조건과 Crying Suns 표시 동작은 미검증, 실행 설정 변경 없음. Preview 39 무변경.
