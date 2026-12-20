@@ -217,9 +217,12 @@ internal object PreviewSource {
                 require(uri.scheme == "content")
                 requireNotNull(context.contentResolver.openInputStream(uri)).use { copy(it,archive,offer.size,progress) }
             } else {
-                request("https://nightly.link/$repo/suites/${offer.suite}/artifacts/${offer.artifact}",false) {
-                    copy(it,archive,offer.size,progress)
-                }
+                PreviewDownload.read(
+                    offer.artifact, offer.suite, GitHubPreviewLogin.token(context),
+                    connect = { AiGameGate.track(it.openConnection() as HttpURLConnection) },
+                    release = { AiGameGate.release(it) },
+                    checkActive = { AiGameGate.check() },
+                ) { copy(it, archive, offer.size, progress) }
             }
             require(Hashes.sha256(archive) == offer.digest) { "GitHub ZIP 해시 불일치" }
             ZipFile(archive).use { zip ->

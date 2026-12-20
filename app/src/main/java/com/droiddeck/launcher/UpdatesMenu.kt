@@ -1,6 +1,7 @@
 package com.droiddeck.launcher
 
 import com.droiddeck.launcher.update.DeviceKey
+import com.droiddeck.launcher.update.PreviewDownload
 import com.droiddeck.launcher.update.PreviewSource
 import android.app.Activity
 import android.content.BroadcastReceiver
@@ -188,7 +189,11 @@ internal class UpdatesMenu(private val activity: Activity, private val ui: Handl
                 }
             }.onFailure { e -> ui.post {
                 stage = null
-                error = "Preview 확인 실패 (${e.javaClass.simpleName}) · 저장 공간과 네트워크를 확인하거나 같은 빌드의 ZIP을 선택하세요."
+                error = if (e is PreviewDownload.Unavailable) {
+                    "Preview 다운로드 서버에 연결하지 못했어요. 같은 빌드의 ZIP을 직접 선택하세요. [${e.message}]"
+                } else {
+                    "Preview 확인 실패 (${e.javaClass.simpleName}) · 저장 공간과 네트워크를 확인하거나 같은 빌드의 ZIP을 선택하세요."
+                }
             } }
         }, "ai-preview-fetch").start()
     }

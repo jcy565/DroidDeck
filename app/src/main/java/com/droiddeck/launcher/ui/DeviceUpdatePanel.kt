@@ -146,7 +146,7 @@ internal fun DeviceUpdatePanel(u: UpdatesState, actions: UpdatesActions, running
         } else {
             candidate?.let { offer ->
                 Text("Preview ${offer.code} · ${offer.size / 1048576} MiB · ${offer.sha.take(10)}")
-                Text("네 검사 통과 · 공개 ZIP은 nightly.link를 통해 받습니다. GitHub의 SHA-256과 대조한 후 기기 인증을 요청합니다.")
+                Text("네 검사 통과 · 연결된 GitHub에서 먼저 받습니다. 파일을 검증한 뒤 기기 인증을 요청합니다.")
                 Button(enabled=enabled,onClick={ actions.onLocalPreview(offer.artifact,null) }) {
                     Text("다운로드하고 서명")
                 }
