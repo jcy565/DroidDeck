@@ -23,6 +23,27 @@ internal object PackedLanguage {
         return out.filter { item -> out.count { it.name==item.name }==1 }
     }
 
+    fun unityTables(root: File, candidates: List<String>, check: () -> Unit): List<String> {
+        val found = mutableListOf<String>()
+        var remaining = ContentTransactions.maxSize.toLong()
+        for (path in candidates.take(4)) {
+            check()
+            if (!path.endsWith(".assets", true)) continue
+            try {
+                val file = ContentTransactions.target(root, path)
+                if (file.length() !in 44L..remaining) continue
+                val bytes = ContentTransactions.read(file, remaining.toInt())
+                remaining -= bytes.size
+                val pack = EnginePack.read(bytes)
+                if (pack.kind == "Unity SerializedFile" && sources(pack).any {
+                    LanguageTable.koreanCompanion(it.name) != null
+                }) found += path
+            } catch (cancel: java.util.concurrent.CancellationException) { throw cancel }
+            catch (_: Exception) { continue }
+        }
+        return found
+    }
+
     data class Preview(val edit: ContentTransactions.Edit, val lines: List<String>)
     fun generate(storage: File,path: String,original: ByteArray,source: Source,check: ()->Unit,
                  progress: (String)->Unit,translate: (String)->String): Preview {
@@ -31,7 +52,9 @@ internal object PackedLanguage {
         require((dir.isDirectory || dir.mkdirs()) && !java.nio.file.Files.isSymbolicLink(dir.toPath()))
         val staging=File(dir,"table")
         require(staging.isDirectory || staging.mkdir())
-        val leaf="strings."+source.name.substringAfterLast('.')
+        val filename = source.name.substringAfterLast('/')
+        val leaf = if (LanguageTable.koreanCompanion(filename) != null) filename
+            else "strings." + filename.substringAfterLast('.')
         File(staging,leaf).writeBytes(source.data)
         val result=KoreanBuild.draft(staging,dir,leaf,check,progress,translate)
         check()

@@ -8,7 +8,8 @@ import java.nio.file.attribute.BasicFileAttributes
 internal object FolderUsage {
     data class Report(val files: Int, val bytes: Long, val temporaryBytes: Long,
                       val candidates: List<String>, val partial: Boolean, val inputs: List<String>,
-                      val languages: List<String> = emptyList(), val engines: Set<String> = emptySet())
+                      val languages: List<String> = emptyList(), val engines: Set<String> = emptySet(),
+                      val assets: List<String> = emptyList())
 
     fun inspect(root: File, limit: Int = 10000, checkActive: () -> Unit = {}): Report {
         val start = root.toPath()
@@ -22,6 +23,7 @@ internal object FolderUsage {
         val candidates = mutableListOf<String>()
         val languages = mutableListOf<String>()
         val engines = linkedSetOf<String>()
+        val assets = mutableListOf<String>()
         val inputs = mutableListOf<String>()
         fun next(): FileVisitResult {
             checkActive()
@@ -42,6 +44,8 @@ internal object FolderUsage {
                     name.substringAfterLast('.').lowercase() in setOf("ini", "cfg", "json") &&
                     listOf("token", "secret", "password", "account", "credential", "auth", "license", "save").none { it in name.lowercase() }
                 val rel = relative.toString()
+                if (!protected && assets.size < 5 && name.endsWith(".assets", true) &&
+                    attrs.size() in 44L..ContentTransactions.maxSize.toLong() && GameAgent.safe(rel)) assets.add(rel)
                 val language = !protected && GameAgent.safe(rel) && LanguageTable.candidate(rel)
                 if (language) {
                     if (languages.size < 256) languages.add(rel) else partial = true
@@ -75,6 +79,6 @@ internal object FolderUsage {
                 return FileVisitResult.CONTINUE
             }
         })
-        return Report(files, bytes, temporary, candidates, partial, inputs.sorted(), languages.sorted(), engines)
+        return Report(files, bytes, temporary, candidates, partial, inputs.sorted(), languages.sorted(), engines, assets.sorted())
     }
 }

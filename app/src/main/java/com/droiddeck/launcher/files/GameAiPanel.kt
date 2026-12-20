@@ -136,6 +136,13 @@ internal fun GameAiPanel(title: String, root: File, sessionRunning: Boolean, ide
                     journal.write(task, TaskState.SUCCEEDED)
                     return@launch
                 }
+                if (automatic && projects.isEmpty() && scan.unityTables.isNotEmpty()) {
+                    checkActive()
+                    patchNotice = "Unity 언어 표를 찾았어요. 번역할 원문과 적용 전 변경 내용을 확인하세요."
+                    resources = StudioTool.PACK to scan.unityTables.joinToString("\n")
+                    journal.write(task, TaskState.WAITING_APPROVAL)
+                    return@launch
+                }
                 if (projects.isEmpty()) {
                     patchNotice = "지원하는 언어 표를 찾지 못했어요. AI 설정에서 검사 기록을 확인하세요."
                     record("도구 $task","편집 가능한 언어 표를 찾지 못했습니다. 압축·암호화 자산은 변경하지 않았습니다.")
