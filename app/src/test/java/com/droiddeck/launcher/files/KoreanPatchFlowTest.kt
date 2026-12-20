@@ -1085,8 +1085,18 @@ class KoreanPatchFlowTest {
             runCatching { compose.onNodeWithText("게임 최적화").assertIsEnabled() }.isSuccess
         }
         assertEquals("16× → 8×", requireNotNull(GameTextureReview.choices(context, id).balanced).label)
+        compose.onNodeWithText("텍스처 필터링 복원 승인").assertDoesNotExist()
         tap("게임 최적화")
-        tap("균형 · 필터링 16× → 8×")
+        awaitText("게임 그래픽 · Direct")
+        val balanced = compose.onNodeWithTag("game_texture_balanced")
+        try {
+            compose.waitUntil(10_000) { runCatching { balanced.assertExists() }.isSuccess }
+        } catch (e: Throwable) {
+            throw AssertionError(compose.onAllNodes(isRoot()).fetchSemanticsNodes().indices.joinToString("\n") {
+                compose.onAllNodes(isRoot())[it].printToString()
+            }, e)
+        }
+        balanced.performScrollTo().assertIsDisplayed().assertIsEnabled().performClick()
         awaitText("16× → 8×")
         assertEquals(original, options(scope))
         compose.onNodeWithText("텍스처 필터링 적용 승인").assertIsEnabled().performClick()

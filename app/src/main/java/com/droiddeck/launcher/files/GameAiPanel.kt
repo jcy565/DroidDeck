@@ -4,6 +4,7 @@ import com.droiddeck.launcher.ui.tabPanel
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.platform.LocalContext
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.Job
@@ -80,6 +81,7 @@ internal fun GameAiPanel(title: String, root: File, sessionRunning: Boolean, ide
     var lastResolution by remember(root, steamId) { mutableStateOf<GameRenderReview.Plan?>(null) }
     var restoreRequested by remember(root, steamId) { mutableStateOf(false) }
     var optimize by remember(root) { mutableStateOf(false) }
+    var optimizationOpen by remember(root) { mutableStateOf(0) }
     var showAdvanced by remember(root) { mutableStateOf(false) }
     var showModel by remember(root) { mutableStateOf(false) }
     val transfer by ModelDownloads.state.collectAsState()
@@ -319,12 +321,13 @@ internal fun GameAiPanel(title: String, root: File, sessionRunning: Boolean, ide
             Spacer(Modifier.height(8.dp))
             Actions {
                 PrimaryButton(text = "한패 만들기", enabled = canStart, onClick = { makeKorean("", automatic = true) })
-                SecondaryButton(text = "게임 최적화", enabled = canStart && fpsKey != null, onClick = { restoreRequested = false; optimize = true })
+                SecondaryButton(text = "게임 최적화", enabled = canStart && fpsKey != null, onClick = { restoreRequested = false; optimizationOpen++; optimize = true })
             }
             lastResolution?.let { applied ->
                 Text(if (applied.restoring) "해상도 복원 완료 · ${applied.label}" else "해상도 저장 완료 · ${applied.label}")
                 if (!applied.restoring) TextButton(enabled = canStart && fpsKey != null, onClick = {
                     restoreRequested = true
+                    optimizationOpen++
                     optimize = true
                 }) { Text("방금 변경한 해상도 되돌리기 검토") }
             }
@@ -344,14 +347,14 @@ internal fun GameAiPanel(title: String, root: File, sessionRunning: Boolean, ide
             Spacer(Modifier.height(12.dp))
         } else if (sessionRunning) Text("게임 세션을 종료하면 AI를 사용할 수 있어요.")
         if (optimize && canStart && fpsKey != null) {
-            var arenaPlans by remember(root,steamId) { mutableStateOf(emptyList<ArenaGraphics.Plan>()) }
-            var graphics by remember(root,steamId) { mutableStateOf<ArenaGraphics.Plan?>(null) }
-            var render by remember(root,steamId) { mutableStateOf<GameRenderReview.Plan?>(null) }
-            var filters by remember(root,steamId) { mutableStateOf(GameTextureReview.Choices()) }
-            var reviewingTexture by remember(root,steamId) { mutableStateOf<GameTextureReview.Plan?>(null) }
-            var checked by remember(root,steamId) { mutableStateOf(false) }
-            var reviewing by remember(root,steamId) { mutableStateOf(false) }
-            LaunchedEffect(root,steamId) {
+            var arenaPlans by remember(root,steamId,optimizationOpen) { mutableStateOf(emptyList<ArenaGraphics.Plan>()) }
+            var graphics by remember(root,steamId,optimizationOpen) { mutableStateOf<ArenaGraphics.Plan?>(null) }
+            var render by remember(root,steamId,optimizationOpen) { mutableStateOf<GameRenderReview.Plan?>(null) }
+            var filters by remember(root,steamId,optimizationOpen) { mutableStateOf(GameTextureReview.Choices()) }
+            var reviewingTexture by remember(root,steamId,optimizationOpen) { mutableStateOf<GameTextureReview.Plan?>(null) }
+            var checked by remember(root,steamId,optimizationOpen) { mutableStateOf(false) }
+            var reviewing by remember(root,steamId,optimizationOpen) { mutableStateOf(false) }
+            LaunchedEffect(root,steamId,optimizationOpen) {
                 if (steamId == 2200) arenaPlans = withContext(Dispatchers.IO) {
                     runCatching { ArenaGraphics.preview(root, context.filesDir, steamId, true) }.getOrNull()
                         ?.let { listOf(it) } ?: GraphicsGoal.entries.mapNotNull { goal ->
@@ -509,7 +512,7 @@ internal fun GameAiPanel(title: String, root: File, sessionRunning: Boolean, ide
                             }, onClick = { graphics = plan; reviewing = true })
                         }
                         filters.balanced?.let { plan ->
-                            SecondaryButton(text = "균형 · 필터링 ${plan.label}", onClick = { reviewingTexture = plan })
+                            SecondaryButton(text = "균형 · 필터링 ${plan.label}", modifier = Modifier.testTag("game_texture_balanced"), onClick = { reviewingTexture = plan })
                         }
                         filters.standard?.let { plan ->
                             Text("DXVK · " + (if (plan.restoring) "복원" else "성능 우선") + " · ${plan.label}")
