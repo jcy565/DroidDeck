@@ -187,6 +187,47 @@ internal object KoreanDrafts {
      */
     internal class Memory(private val path: String) {
         private val saved = mutableMapOf<String, String?>()
+        private val terms = linkedMapOf<String, String?>()
+        private val noun = Regex("(?i)(?:^|[./_-])(?:items?|skills?|locations?|names?|terms?|npc|weapons?)(?:[./_-]|$)")
+        private val shortName = Regex("[A-Za-z][A-Za-z '-]{2,35}")
+        private val koreanName = Regex("[가-힣][가-힣 ]{0,23}")
+        private val adjacent = Regex("[A-Za-z0-9 ,.!?'-]{1,60}")
+
+        // Only a current, validated row in this game's project can supply a term.
+        // Never include keys, paths, arbitrary file contents or model tool instructions.
+        fun term(entry: KoreanProperties.Entry, value: String) {
+            if (!noun.containsMatchIn(entry.key) || !shortName.matches(entry.source) ||
+                !koreanName.matches(value) || !reusable(path, entry.source, value)) return
+            if (terms.containsKey(entry.source)) {
+                if (terms[entry.source] != value) terms[entry.source] = null
+            } else if (terms.size < 128) terms[entry.source] = value
+        }
+
+        fun notes(entries: List<KoreanProperties.Entry>, index: Int): String {
+            val entry = entries[index]
+            if (entry.source.length > 512) return ""
+            val group = entry.key.substringBeforeLast('.', "")
+            val role = when (group.substringBefore('.').lowercase()) {
+                "menu", "ui", "button", "hud" -> "UI label"
+                "dialogue", "dialog", "talk", "speech" -> "Dialogue"
+                "quest", "quests" -> "Quest"
+                else -> ""
+            }
+            val hints = mutableListOf<String>()
+            if (role.isNotEmpty()) hints.add(role)
+            val previous = entries.getOrNull(index - 1)
+            if (role.isNotEmpty() && previous != null && previous.key.substringBeforeLast('.', "") == group &&
+                adjacent.matches(previous.source)) hints.add("Previous: " + previous.source)
+            val matches = terms.entries.asSequence().filter { (word, value) ->
+                value != null && entry.source.contains(word) &&
+                    Regex("(?<![A-Za-z])" + Regex.escape(word) + "(?![A-Za-z])").containsMatchIn(entry.source)
+            }.sortedByDescending { it.key.length }.take(2)
+            for ((word, value) in matches) {
+                val hint = "Term: $word = $value"
+                if (hints.joinToString(" | ").length + hint.length + 3 <= 180) hints.add(hint)
+            }
+            return hints.joinToString(" | ")
+        }
 
         fun remember(source: String, value: String) {
             if (!reusable(path, source, value)) return

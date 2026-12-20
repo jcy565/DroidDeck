@@ -101,8 +101,12 @@ internal object KoreanBuild {
         fun describe() = "$path · 검토할 초안 $ready / $total · 신규 $added (용어집·재사용 $reused) · 실패 $failed · 게임 파일 변경 없음"
     }
 
-    @Synchronized fun draft(root: File, dir: File, path: String, check: () -> Unit,
-                            trace: (String) -> Unit, translate: (String) -> String): Summary {
+    fun draft(root: File, dir: File, path: String, check: () -> Unit,
+                            trace: (String) -> Unit, translate: (String) -> String): Summary =
+        draftWithContext(root, dir, path, check, trace) { source, _ -> translate(source) }
+
+    @Synchronized fun draftWithContext(root: File, dir: File, path: String, check: () -> Unit,
+                                       trace: (String) -> Unit, translate: (String, String) -> String): Summary {
         require(GameAgent.safe(path) && LanguageTable.candidate(path))
         val source = GamePatchStore.source(root,path)
         val original = GamePatchStore.readTarget(source)
@@ -114,7 +118,10 @@ internal object KoreanBuild {
         val review = KoreanDrafts.review(entries,project)
         val memory = KoreanDrafts.Memory(path)
         for (entry in entries) {
-            review.ready[entry.key]?.let { memory.remember(entry.source, it.value) }
+            review.ready[entry.key]?.let {
+                memory.remember(entry.source, it.value)
+                memory.term(entry, it.value)
+            }
         }
         var failed = 0
         var consecutive = 0
@@ -128,7 +135,7 @@ internal object KoreanBuild {
             val hint = memory.suggest(item.source)
             trace("$path · 초안 ${review.ready.size + added} / ${entries.size} · ${item.key}")
             val value = try {
-                val v = hint ?: KoreanAiTranslator.translate(item.source,{ translate(item.source) }).text
+                val v = hint ?: KoreanAiTranslator.translate(item.source,{ translate(item.source, memory.notes(entries, pos)) }).text
                 LanguageTable.validateReplacement(path,item.source,v)
                 require(v.any { it in '가'..'힣' })
                 v
