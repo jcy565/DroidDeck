@@ -93,6 +93,10 @@ constexpr std::string_view edit_marker = "<|im_start|>system\nDROIDDECK_VERIFY_E
 constexpr bool is_edit_probe(bool verification, std::string_view prompt) {
     return verification && prompt.substr(0, edit_marker.size()) == edit_marker;
 }
+constexpr std::string_view count_marker = "<|im_start|>system\nDROIDDECK_VERIFY_COUNT\n";
+constexpr bool is_count_probe(bool verification, std::string_view prompt) {
+    return verification && prompt.substr(0, count_marker.size()) == count_marker;
+}
 constexpr int output_limit(bool selection, bool probe) {
     return selection ? 4 : probe ? 48 : 384;
 }
@@ -101,6 +105,10 @@ static_assert(output_limit(false, is_edit_probe(false, edit_marker)) == 384);
 static_assert(output_limit(false, is_edit_probe(true, "<|im_start|>system\nDROIDDECK_TRANSLATION_LINE\n")) == 384);
 static_assert(output_limit(false, is_edit_probe(true, "data <|im_start|>system\nDROIDDECK_VERIFY_EDIT\n")) == 384);
 static_assert(output_limit(true, false) == 4);
+static_assert(output_limit(false, is_count_probe(true, count_marker)) == 48);
+static_assert(output_limit(false, is_count_probe(false, count_marker)) == 384);
+static_assert(output_limit(false, is_count_probe(true, "<|im_start|>system\nDROIDDECK_TRANSLATION_LINE\n")) == 384);
+static_assert(output_limit(false, is_count_probe(true, "data <|im_start|>system\nDROIDDECK_VERIFY_COUNT\n")) == 384);
 
 // For the small edit probe only: stop at a complete object, not after asking
 // the model for an extra end token. Kotlin still parses and validates the edit.
@@ -170,7 +178,8 @@ std::string infer(const std::string& path, const std::string& prompt, int contex
         throw std::runtime_error("Invalid context size");
     const bool resource_selection = prompt.rfind("<|im_start|>system\nDROIDDECK_RESOURCE_SELECTION\n", 0) == 0;
     const bool edit_probe = is_edit_probe(shared != nullptr, prompt);
-    const int max_output = output_limit(resource_selection, edit_probe);
+    const bool count_probe = is_count_probe(shared != nullptr, prompt);
+    const int max_output = output_limit(resource_selection, edit_probe || count_probe);
     const int max_prompt = context_size - max_output - 32;
     std::vector<llama_token> tokens(max_prompt);
     const int n = llama_tokenize(vocab, prompt.data(), static_cast<int32_t>(prompt.size()),
@@ -235,12 +244,16 @@ std::string infer(const std::string& path, const std::string& prompt, int contex
     llama_sampler_chain_add(sampler.get(), llama_sampler_init_greedy());
 
     const bool brief = prompt.rfind("<|im_start|>system\n한 문단으로 답하세요.\n", 0) == 0;
-    const bool translation_line = prompt.rfind("<|im_start|>system\nDROIDDECK_TRANSLATION_LINE\n", 0) == 0;
+    const bool translation_line = count_probe || prompt.rfind("<|im_start|>system\nDROIDDECK_TRANSLATION_LINE\n", 0) == 0;
     std::string result;
+    bool count_reply_complete = false;
     for (int i = 0; i < max_output; ++i) {
         check_running();
         llama_token token = llama_sampler_sample(sampler.get(), ctx.get(), -1);
-        if (llama_vocab_is_eog(vocab, token)) break;
+        if (llama_vocab_is_eog(vocab, token)) {
+            count_reply_complete = true;
+            break;
+        }
         char small[256];
         int len = llama_token_to_piece(vocab, token, small, sizeof(small), 0, false);
         if (len >= 0) {
@@ -264,6 +277,7 @@ std::string infer(const std::string& path, const std::string& prompt, int contex
             const auto cut = result.find_first_of("\r\n", start);
             if (cut != std::string::npos) {
                 result.resize(cut);
+                count_reply_complete = true;
                 break;
             }
         }
@@ -273,6 +287,7 @@ std::string infer(const std::string& path, const std::string& prompt, int contex
         }
     }
     check_running();
+    if (count_probe && !count_reply_complete) throw std::runtime_error("Count probe output limit reached");
     return result;
 }
 }
