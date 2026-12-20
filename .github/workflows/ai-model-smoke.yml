@@ -1,15 +1,15 @@
-name: AI model inference smoke test
+name: Low-memory model inference evaluation without CPU repacking
 on:
   workflow_dispatch:
   push:
-    branches: [ai-quality-first-models, ai-quality-apk-check]
+    branches: [ dot-low-memory-no-repack-check ]
     paths-ignore:
       - "**/*.md"
       - "docs/**"
 permissions:
   contents: read
 concurrency:
-  group: ai-model-smoke
+  group: ai-model-smoke-low-memory-evaluation
   cancel-in-progress: true
 jobs:
   model-smoke:
@@ -30,11 +30,9 @@ jobs:
           python3 - <<'PY'
           import hashlib, os, re, subprocess
           from pathlib import Path
-          code = Path('app/src/main/java/com/droiddeck/launcher/files/AiModelCatalog.kt').read_text()
-          match = re.search(r'val initial = Model\(\d+,\s*"[^"]+",\s*"(https://huggingface\.co/[^"]+)",\s*"([a-f0-9]{64})",\s*(\d+)L,', code)
-          if not match:
-              raise SystemExit('Unable to read pinned default model')
-          url, expected, size = match.groups()
+          url = 'https://huggingface.co/Nanbeige/Nanbeige4.3-3B-GGUF/resolve/fe50591c889c2beeb957f0bc39a9bec23783846f/Nanbeige4.3-3B-Q4_K_M.gguf'
+          expected = '13e6af49c47760a4f05cb438ca6d0828ff351f937e9f3fd78ae87a54b23c67d8'
+          size = 2793675360
           path = Path(os.environ['RUNNER_TEMP']) / 'model.gguf'
           subprocess.run(['curl','-fSL','--proto','=https','--proto-redir','=https','--retry','2','--connect-timeout','20','--max-time','900','-o',str(path),url], check=True)
           assert path.stat().st_size == int(size), 'Model size mismatch'
@@ -65,6 +63,25 @@ jobs:
           #include <iterator>
           int main(int argc, char** argv) {
               if (argc < 2) return 2;
+              if (argc == 5) {
+                  if (!complete_probe_object(R"json( {"k":{"v":"a}b\"c"}} )json") ||
+                      complete_probe_object(R"json({"k":{"v":"not done"})json") ||
+                      complete_probe_object("{} extra") ||
+                      complete_probe_object("words {}")) return 9;
+                  VerificationModel shared;
+                  for (int i = 2; i < 5; ++i) {
+                      std::ifstream file(argv[i]);
+                      const std::string input((std::istreambuf_iterator<char>(file)), std::istreambuf_iterator<char>());
+                      if (input.empty()) return 5;
+                      const auto started = std::chrono::steady_clock::now();
+                      auto output = infer(argv[1], input, 4096, true, &shared);
+                      auto elapsed = std::chrono::duration_cast<std::chrono::milliseconds>(
+                          std::chrono::steady_clock::now() - started).count();
+                      std::cout << "DEVICE_SAMPLE_" << i-1 << "=" << output << "\n"
+                                << "METRIC_" << i-1 << "=" << elapsed << "," << last_peak_rss.load() << "\n";
+                  }
+                  return 0;
+              }
               if (argc == 3) {
                   std::ifstream file(argv[2]);
                   const std::string input((std::istreambuf_iterator<char>(file)), std::istreambuf_iterator<char>());
@@ -83,7 +100,8 @@ jobs:
           }
           CPP
           cp app/src/main/cpp/offline-ai/offline_ai.cpp "$RUNNER_TEMP/ai-host/"
-          cmake -S "$RUNNER_TEMP/ai-host" -B "$RUNNER_TEMP/ai-host-build" -DCMAKE_BUILD_TYPE=Release
+          cmake -S "$RUNNER_TEMP/ai-host" -B "$RUNNER_TEMP/ai-host-build" -DCMAKE_BUILD_TYPE=Release -DGGML_CPU_REPACK=OFF
+          grep -qx 'GGML_CPU_REPACK:BOOL=OFF' "$RUNNER_TEMP/ai-host-build/CMakeCache.txt"
           cmake --build "$RUNNER_TEMP/ai-host-build" --target ai_smoke --parallel 2
       - name: Run real inference and assert translation and RSS
         shell: bash
@@ -104,3 +122,44 @@ jobs:
       - name: Exercise empty inventory chat and a structured tool call on the pinned model
         run: |
           python3 tools/offline-ai/chat_smoke.py "$RUNNER_TEMP/ai-host-build/ai_smoke" "$RUNNER_TEMP/model.gguf"
+      - name: Run exact three device validation prompts on one host worker
+        shell: bash
+        run: |
+          set -euo pipefail
+          python3 - <<'PY'
+          import json, os, re, subprocess
+          from pathlib import Path
+          kt = Path('app/src/main/java/com/droiddeck/launcher/files')
+          translation = (kt / 'OfflineAi.kt').read_text().split('const val TRANSLATION_SYSTEM = "',1)[1].split('"',1)[0].replace(r'\n','\n')
+          edit = (kt / 'OfflineAi.kt').read_text().split('const val VERIFY_EDIT_SYSTEM = "',1)[1].split('"',1)[0].replace(r'\n','\n')
+          def prompt(system, source):
+              return '<|im_start|>system\n'+system+'<|im_end|>\n<|im_start|>user\n'+source+'<|im_end|>\n<|im_start|>assistant\n<think>\n\n</think>\n\n'
+          p = Path(os.environ['RUNNER_TEMP'])
+          samples = [
+              prompt(translation, 'Start game {name}'),
+              prompt('DROIDDECK_VERIFY_COUNT\n'+translation, 'Save failed. Try again in %d seconds.'),
+              prompt(edit, 'Set price to 200 and do not change health.\n--- Game data ---\n[game]\nprice=100\nhealth=50\n')
+          ]
+          paths = []
+          for i, sample in enumerate(samples):
+              path = p / ('device-sample-'+str(i))
+              path.write_text(sample)
+              paths.append(path)
+          raw = subprocess.run([p/'ai-host-build/ai_smoke', p/'model.gguf', *paths],
+                               check=True, stdout=subprocess.PIPE, text=True, timeout=550).stdout
+          for i, token in enumerate(('{name}', '%d', None), 1):
+              match = re.search(rf'DEVICE_SAMPLE_{i}=(.*?)\nMETRIC_{i}=(\d+),(\d+)\n', raw, re.S)
+              assert match, f'Sample {i}: missing output'
+              answer, ms, rss = match.groups()
+              print(f'Sample {i}: {ms} ms, peak RSS {rss} bytes', flush=True)
+              assert 0 < int(rss) < 3_500_000_000, f'Sample {i}: low-memory host target exceeded'
+              if token:
+                  assert answer.count(token) == 1 and re.search(r'[가-힣]', answer), f'Sample {i}: Korean or placeholder failure'
+                  assert 'NEED_EXTERNAL_AI' not in answer.upper(), f'Sample {i}: fallback output'
+                  if i == 2:
+                      assert '실패' in answer and '초' in answer and ('다시' in answer or '재시도' in answer), 'COUNT meaning lost'
+              else:
+                  obj = json.loads(answer)
+                  assert set(obj) == {'section','updates'} and obj['section'] == 'game' and obj['updates'] in ({'price':'200'},{'price':'200','health':'50'}), 'Unexpected configuration changes'
+              print(f'Sample {i} passed: {ms} ms, peak RSS {rss} bytes')
+          PY
