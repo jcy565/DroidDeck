@@ -3,7 +3,7 @@ run-name: ${{ github.event_name == 'pull_request' && format('building pr {0} on 
 
 on:
   push:
-    branches: [ main, ai-simple-rebuild, ai-quality-apk-check ]
+    branches: [ dot-preview37-package-check ]
     paths-ignore:
       - '**/*.md'
       - 'LICENSE'
@@ -738,7 +738,24 @@ jobs:
           set -o pipefail
           python3 tools/powervr/fetch.py
           python3 tools/release/runtime_inputs.py record
-          ./gradlew assembleRelease --console=plain -PndkVersion="$NDK_VERSION" 2>&1 | tee /tmp/build.log
+          cat > "$RUNNER_TEMP/central.gradle" <<'EOF'
+          def replaceCentral = { repos ->
+              repos.withType(org.gradle.api.artifacts.repositories.MavenArtifactRepository).all { repo ->
+                  if (repo.url.host in ['repo.maven.apache.org','repo1.maven.org']) {
+                      repo.url = 'https://maven-central.storage-download.googleapis.com/maven2/'
+                  }
+              }
+          }
+          beforeSettings { s ->
+              replaceCentral(s.pluginManagement.repositories)
+              replaceCentral(s.dependencyResolutionManagement.repositories)
+          }
+          beforeProject { p ->
+              replaceCentral(p.buildscript.repositories)
+              replaceCentral(p.repositories)
+          }
+          EOF
+          ./gradlew -I "$RUNNER_TEMP/central.gradle" assembleRelease --console=plain -PndkVersion="$NDK_VERSION" 2>&1 | tee /tmp/build.log
           python3 tools/release/check_session_assets.py app/build/outputs/apk/release/app-release.apk
           python3 tools/release/runtime_inputs.py apk app/build/outputs/apk/release/app-release.apk
 
