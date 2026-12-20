@@ -86,6 +86,27 @@ class KoreanPatchFlowTest {
         assertArrayEquals(korean.toByteArray(), ko.readBytes())
     }
 
+    @Test fun noLanguageResourceOffersOptionalUnityDownloadOnlyAfterHanpaTap() {
+        val root = temp.newFolder("unity-example")
+        val files = listOf("UnityPlayer.dll", "Sample_Data/Managed/Assembly-CSharp.dll",
+            "MonoBleedingEdge/EmbedRuntime/mono-2.0-bdwgc.dll")
+        files.forEach { root.resolve(it).apply { parentFile!!.mkdirs(); writeText("fixture") } }
+        compose.setContent {
+            DroidDeckTheme {
+                Column(Modifier.verticalScroll(rememberScrollState())) {
+                    GameAiPanel("Sample", root, false, localKorean = { error("No source") })
+                }
+            }
+        }
+        compose.onNodeWithText("Unity 번역 도구 받기").assertDoesNotExist()
+        tap("한패 만들기")
+        awaitText("Unity 번역 도구 받기")
+        awaitText("XUnity.AutoTranslator-BepInEx-5.6.4.zip")
+        compose.onNodeWithText("한국어 설정 검토").assertDoesNotExist()
+        compose.onNodeWithText("설치 승인").assertDoesNotExist()
+        assertEquals(files.sorted(), root.walk().filter { it.isFile }.map { it.relativeTo(root).path }.toList().sorted())
+    }
+
     @Test fun manualRepairInsertsExactVariablesAndSkipsCompletedRows() {
         val root = temp.newFolder("repair")
         val path = "en.properties"

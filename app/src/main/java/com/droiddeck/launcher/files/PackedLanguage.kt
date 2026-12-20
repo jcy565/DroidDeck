@@ -35,9 +35,7 @@ internal object PackedLanguage {
                 val bytes = ContentTransactions.read(file, remaining.toInt())
                 remaining -= bytes.size
                 val pack = EnginePack.read(bytes)
-                if (pack.kind == "Unity SerializedFile" && sources(pack).any {
-                    LanguageTable.koreanCompanion(it.name) != null
-                }) found += path
+                if (pack.kind == "Unity SerializedFile" && sources(pack).isNotEmpty()) found += path
             } catch (cancel: java.util.concurrent.CancellationException) { throw cancel }
             catch (_: Exception) { continue }
         }

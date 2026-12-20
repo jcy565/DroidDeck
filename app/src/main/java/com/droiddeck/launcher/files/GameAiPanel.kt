@@ -67,6 +67,7 @@ internal fun GameAiPanel(title: String, root: File, sessionRunning: Boolean, ide
     var projects by remember(store) { mutableStateOf<List<KoreanBuild.Table>>(emptyList()) }
     var resources by remember(store) { mutableStateOf<Pair<StudioTool,String>?>(null) }
     var reviewQueue by remember(store) { mutableStateOf<List<String>>(emptyList()) }
+    var patchTools by remember(store) { mutableStateOf<UnityToolGuide?>(null) }
     var patchNotice by remember(store) { mutableStateOf("") }
     var studio by remember(store) { mutableStateOf<String?>(null) }
     var modStudio by remember { mutableStateOf<String?>(null) }
@@ -115,6 +116,7 @@ internal fun GameAiPanel(title: String, root: File, sessionRunning: Boolean, ide
         val task = java.util.UUID.randomUUID().toString().take(8)
         taskId = task
         busy = true
+        patchTools = null
         patchNotice = ""
         projects = emptyList()
         reviewQueue = emptyList()
@@ -136,7 +138,7 @@ internal fun GameAiPanel(title: String, root: File, sessionRunning: Boolean, ide
                     journal.write(task, TaskState.SUCCEEDED)
                     return@launch
                 }
-                if (automatic && projects.isEmpty() && scan.unityTables.isNotEmpty()) {
+                if (!reviewOnly && projects.isEmpty() && scan.unityTables.isNotEmpty()) {
                     checkActive()
                     patchNotice = "Unity 언어 표를 찾았어요. 번역할 원문과 적용 전 변경 내용을 확인하세요."
                     resources = StudioTool.PACK to scan.unityTables.joinToString("\n")
@@ -144,6 +146,7 @@ internal fun GameAiPanel(title: String, root: File, sessionRunning: Boolean, ide
                     return@launch
                 }
                 if (projects.isEmpty()) {
+                    if (!reviewOnly) patchTools = scan.tools
                     patchNotice = "지원하는 언어 표를 찾지 못했어요. AI 설정에서 검사 기록을 확인하세요."
                     record("도구 $task","편집 가능한 언어 표를 찾지 못했습니다. 압축·암호화 자산은 변경하지 않았습니다.")
                     journal.write(task,TaskState.FAILED)
@@ -324,6 +327,10 @@ internal fun GameAiPanel(title: String, root: File, sessionRunning: Boolean, ide
                     restoreRequested = true
                     optimize = true
                 }) { Text("방금 변경한 해상도 되돌리기 검토") }
+            }
+            if (!busy && !sessionRunning) {
+                if (patchNotice.isNotBlank()) Text(patchNotice)
+                patchTools?.let { options -> key(root) { HanpaToolCard(root, title, options) } }
             }
             val note = when {
                 sessionRunning -> "게임을 종료하면 한패와 최적화를 사용할 수 있어요."
@@ -681,7 +688,6 @@ internal fun GameAiPanel(title: String, root: File, sessionRunning: Boolean, ide
                 OfflineAi.cancelForGame()
             }) { Text("중지") }
         }
-        if (!busy && !sessionRunning && patchNotice.isNotBlank()) Text(patchNotice)
         if (!busy && !sessionRunning && reviewQueue.isNotEmpty()) {
             SecondaryButton(text = "다음 초안 검토 · ${reviewQueue.size}개 남음", onClick = {
                 studio = reviewQueue.first()
@@ -753,6 +759,16 @@ internal fun GameAiPanel(title: String, root: File, sessionRunning: Boolean, ide
         @Composable fun settingsContent() {
         if (!general) {
             AiModelPanel(sessionRunning || busy) { modelReady = it }
+            val managedTool by produceState(false, root) {
+                value = withContext(Dispatchers.IO) {
+                    runCatching { UnitySetup.installed(root, context.filesDir) != null }.getOrDefault(false)
+                }
+            }
+            if (managedTool) TextButton(enabled = canStart, onClick = {
+                showAdvanced = false
+                patchNotice = ""
+                patchTools = UnityToolGuide(UnityToolGuide.Runtime.UNKNOWN, false)
+            }) { Text("설치한 XUnity 관리 · 제거") }
             TextButton(enabled = canStart, onClick = { showAdvanced = false; makeKorean("", reviewOnly = true) }) {
                 Text("기존 한패 검토 · 가져오기")
             }

@@ -24,6 +24,7 @@ internal object KoreanBuild {
         val koreanTextFound: Boolean = false,
         val incomplete: Boolean = false,
         val unityTables: List<String> = emptyList(),
+        val tools: UnityToolGuide? = null,
     )
     fun scan(root: File, question: String, backups: File? = null, check: () -> Unit): Scan {
         val result = FolderUsage.inspect(root,20000,check)
@@ -69,8 +70,12 @@ internal object KoreanBuild {
                 koreanTextFound = false
             }
         }
-        val unity = if (question.isBlank() && tables.isEmpty() && existing.isEmpty())
+        val unity = if (!named && tables.isEmpty() && existing.isEmpty())
             PackedLanguage.unityTables(root, result.assets, check) else emptyList()
+        val tools = if (!named && tables.isEmpty() && existing.isEmpty() && unity.isEmpty() && files.size <= 64)
+            try { HanpaTools.fallback(root, result) } catch (_: java.io.IOException) { null }
+            catch (_: SecurityException) { null }
+        else null
         val hints = result.engines.joinToString().ifEmpty { "식별 근거 부족" }
         val detail = "엔진 단서 · $hints\n검사한 파일 ${result.files}개 · 언어 표 ${tables.size}개 · 읽기 또는 형식 오류 ${rejected}개" +
             (if (result.partial || files.size > 64) " · 일부만 검색" else "") +
@@ -78,7 +83,7 @@ internal object KoreanBuild {
         // Do not guess between paths with the same explicitly requested filename,
         // even if only one could be parsed. The caller can show the valid options.
         return Scan(tables, existing, detail, requiresSelection = named && specified.size > 1,
-            koreanTextFound = koreanTextFound, incomplete = result.partial || files.size > 64, unityTables = unity)
+            koreanTextFound = koreanTextFound, incomplete = result.partial || files.size > 64, unityTables = unity, tools = tools)
     }
 
     // A bounded group of English tables from the same locale directory. Never merge projects.
