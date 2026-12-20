@@ -88,6 +88,26 @@ std::string read_bytes(JNIEnv* env, jbyteArray bytes) {
     return result;
 }
 
+// For the small edit probe only: stop at a complete object, not after asking
+// the model for an extra end token. Kotlin still parses and validates the edit.
+bool complete_probe_object(const std::string& s) {
+    const auto first = s.find_first_not_of(" \t\r\n");
+    if (first == std::string::npos || s[first] != '{') return false;
+    unsigned depth = 0;
+    bool quoted = false, escaped = false;
+    for (auto i = first; i < s.size(); ++i) {
+        const char c = s[i];
+        if (quoted) {
+            if (escaped) escaped = false;
+            else if (c == '\\') escaped = true;
+            else if (c == '"') quoted = false;
+        } else if (c == '"') quoted = true;
+        else if (c == '{') ++depth;
+        else if (c == '}' && --depth == 0) return s.find_first_not_of(" \t\r\n", i + 1) == std::string::npos;
+    }
+    return false;
+}
+
 // Owned only by the isolated verification worker. The callback's guard must
 // outlive the mapped model. Every sample still gets a fresh context and sampler.
 struct VerificationModel {
@@ -135,7 +155,8 @@ std::string infer(const std::string& path, const std::string& prompt, int contex
     if (context_size != 4096 && context_size != 2048 && context_size != 1024)
         throw std::runtime_error("Invalid context size");
     const bool resource_selection = prompt.rfind("<|im_start|>system\nDROIDDECK_RESOURCE_SELECTION\n", 0) == 0;
-    const int max_output = resource_selection ? 4 : 384;
+    const bool edit_probe = shared && prompt.rfind("<|im_start|>system\nDROIDDECK_VERIFY_EDIT\n", 0) == 0;
+    const int max_output = resource_selection ? 4 : edit_probe ? 48 : 384;
     const int max_prompt = context_size - max_output - 32;
     std::vector<llama_token> tokens(max_prompt);
     const int n = llama_tokenize(vocab, prompt.data(), static_cast<int32_t>(prompt.size()),
@@ -216,6 +237,7 @@ std::string infer(const std::string& path, const std::string& prompt, int contex
             if (len < 0) throw std::runtime_error("Token conversion failed");
             result.append(large.data(), len);
         }
+        if (edit_probe && complete_probe_object(result)) break;
         if (brief) {
             const auto cut = result.find("\n\n", 1);
             if (cut != std::string::npos && cut >= 1) {

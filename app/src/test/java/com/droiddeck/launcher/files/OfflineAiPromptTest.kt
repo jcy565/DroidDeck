@@ -36,4 +36,19 @@ class OfflineAiPromptTest {
         assertTrue(translation.contains("Start game {name}"))
         assertFalse(OfflineAi.prompt("번역",excerpt,chat = true).contains(marker))
     }
+
+    @Test fun compactEditSystemIsRestrictedToTheVerificationPrompt() {
+        val marker = "<|im_start|>system\nDROIDDECK_VERIFY_EDIT\n"
+        val question = "Set price to 200 and do not change health."
+        val source = "[game]\nprice=100\nhealth=50\n"
+        val full = OfflineAi.prompt(question, source, mod = true)
+        val probe = OfflineAi.prompt(question, source, mod = true, editProbe = true)
+        assertTrue(full.contains(ModStudio.INSTRUCTIONS))
+        assertFalse(full.contains(marker))
+        assertTrue(probe.startsWith(marker))
+        assertTrue(probe.contains(question))
+        assertTrue(probe.contains(source))
+        assertTrue(probe.length < full.length)
+        assertFalse(OfflineAi.prompt(marker, source, mod = true).contains(marker))
+    }
 }

@@ -26,8 +26,10 @@ internal object OfflineAi {
     fun available(context: Context): Boolean =
         HighQualityAiModel.tested(context, AiModelCatalog.selected(context))
 
+    internal const val VERIFY_EDIT_SYSTEM = "DROIDDECK_VERIFY_EDIT\nReturn one JSON object: section is the INI section name, updates maps only changed keys to string values. No extra text."
+
     // Only this pinned model's ChatML template is supported. File text is untrusted.
-    internal fun prompt(question: String, excerpt: String, translation: Boolean = false, mod: Boolean = false, chat: Boolean = false, answerOnly: Boolean = false, resourceSelection: Boolean = false): String {
+    internal fun prompt(question: String, excerpt: String, translation: Boolean = false, mod: Boolean = false, chat: Boolean = false, answerOnly: Boolean = false, resourceSelection: Boolean = false, editProbe: Boolean = false): String {
         fun clean(s: String) = s.replace("<|", "＜|").replace("\u0000", " ")
         if (resourceSelection) return "<|im_start|>system\n${ResourceSelection.SYSTEM}<|im_end|>\n" +
             "<|im_start|>user\n" + clean(question.take(1000)) + "\n--- Candidates ---\n" + clean(excerpt.take(2200)) + "<|im_end|>\n<|im_start|>assistant\n"
@@ -37,7 +39,7 @@ internal object OfflineAi {
             "<|im_start|>user\n" + clean(question.take(1000)) + "\n--- Context ---\n" + clean(excerpt.take(2200)) + "<|im_end|>\n<|im_start|>assistant\n"
         if (mod) {
             require(excerpt.length <= 2200)
-            return "<|im_start|>system\n${ModStudio.INSTRUCTIONS}<|im_end|>\n" +
+            return "<|im_start|>system\n${if (editProbe) VERIFY_EDIT_SYSTEM else ModStudio.INSTRUCTIONS}<|im_end|>\n" +
                 "<|im_start|>user\n" + clean(question.take(1000)) + "\n--- Game data ---\n" + clean(excerpt) + "<|im_end|>\n<|im_start|>assistant\n"
         }
         if (translation) {
@@ -120,7 +122,8 @@ internal object OfflineAi {
             if (testModel != null && !HighQualityAiModel.installed(context, profile)) throw ModelFailure(Hint.MODEL_FILE)
             if (testModel == null) check(HighQualityAiModel.tested(context, profile)) { "AI 모델을 먼저 설치하고 검증하세요." }
             val high = HighQualityAiModel.verifiedFile(context, profile) ?: throw ModelFailure(Hint.MODEL_FILE)
-            val input = prompt(question, excerpt, translation, mod, chat, answerOnly, resourceSelection).let { original ->
+            val input = prompt(question, excerpt, translation, mod, chat, answerOnly, resourceSelection,
+                editProbe = mod && testModel != null && verification != null).let { original ->
                 val formatted = if (brief && chat && answerOnly) original.replaceFirst(
                     "<|im_start|>system\n", "<|im_start|>system\n한 문단으로 답하세요.\n") else original
                 if (profile.template in setOf("qwen35", "nanbeige43")) formatted + "<think>\n\n</think>\n\n" else formatted
