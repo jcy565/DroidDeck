@@ -353,6 +353,7 @@ internal fun GameAiPanel(title: String, root: File, sessionRunning: Boolean, ide
             var filters by remember(root,steamId,optimizationOpen) { mutableStateOf(GameTextureReview.Choices()) }
             var reviewingTexture by remember(root,steamId,optimizationOpen) { mutableStateOf<GameTextureReview.Plan?>(null) }
             var checked by remember(root,steamId,optimizationOpen) { mutableStateOf(false) }
+            var filtersUnavailable by remember(root,steamId,optimizationOpen) { mutableStateOf(false) }
             var reviewing by remember(root,steamId,optimizationOpen) { mutableStateOf(false) }
             LaunchedEffect(root,steamId,optimizationOpen) {
                 if (steamId == 2200) arenaPlans = withContext(Dispatchers.IO) {
@@ -361,9 +362,13 @@ internal fun GameAiPanel(title: String, root: File, sessionRunning: Boolean, ide
                             runCatching { ArenaGraphics.preview(root, context.filesDir, steamId, false, goal) }.getOrNull()
                         }.distinctBy { it.after }
                 }
-                filters = withContext(Dispatchers.IO) {
-                    runCatching { GameTextureReview.choices(context, steamId) }.getOrDefault(GameTextureReview.Choices())
+                val filterResult = withContext(Dispatchers.IO) {
+                    try { Result.success(GameTextureReview.choices(context, steamId)) }
+                    catch (cancelled: CancellationException) { throw cancelled }
+                    catch (failure: Exception) { Result.failure<GameTextureReview.Choices>(failure) }
                 }
+                filtersUnavailable = filterResult.isFailure
+                filters = filterResult.getOrDefault(GameTextureReview.Choices())
                 render = withContext(Dispatchers.IO) { runCatching { GameRenderReview.preview(context,steamId) }.getOrNull() }
                 if (restoreRequested) {
                     val applied = lastResolution
@@ -518,13 +523,16 @@ internal fun GameAiPanel(title: String, root: File, sessionRunning: Boolean, ide
                             Text("DXVK · " + (if (plan.restoring) "복원" else "성능 우선") + " · ${plan.label}")
                             SecondaryButton(
                                 text = if (plan.restoring) "텍스처 필터링 복원 검토" else "텍스처 필터링 검토",
+                                modifier = Modifier.testTag(if (plan.restoring) "game_texture_restore" else "game_texture_performance"),
                                 onClick = { reviewingTexture = plan },
                             )
                         }
                         filters.quality?.let { plan ->
-                            SecondaryButton(text = "화질 우선 · 필터링 ${plan.label}", onClick = { reviewingTexture = plan })
+                            SecondaryButton(text = "화질 우선 · 필터링 ${plan.label}", modifier = Modifier.testTag("game_texture_quality"), onClick = { reviewingTexture = plan })
                         }
-                        if (checked && resolutionPlan == null && arenaPlans.isEmpty() && filters.balanced == null && filters.standard == null && filters.quality == null)
+                        if (!checked) Text("게임 그래픽 설정을 확인하는 중이에요.")
+                        if (filtersUnavailable) Text("텍스처 설정을 읽지 못했어요. 닫았다 다시 열어 주세요.")
+                        if (checked && !filtersUnavailable && resolutionPlan == null && arenaPlans.isEmpty() && filters.balanced == null && filters.standard == null && filters.quality == null)
                             Text("변경할 수 있는 게임 그래픽 설정이 없어요.")
                         Text("FPS 설정")
                         Text("FPS 제한은 별도로 변경해요. 드라이버·렌더러는 세션 공유 설정이라 여기서 변경하지 않아요.")
