@@ -101,7 +101,7 @@ internal object KoreanBuild {
         fun describe() = "$path · 검토할 초안 $ready / $total · 신규 $added (용어집·재사용 $reused) · 실패 $failed · 게임 파일 변경 없음"
     }
 
-    @Synchronized fun draft(root: File, dir: File, path: String, check: () -> Unit,
+    fun draft(root: File, dir: File, path: String, check: () -> Unit,
                             trace: (String) -> Unit, translate: (String) -> String): Summary {
         require(GameAgent.safe(path) && LanguageTable.candidate(path))
         val source = GamePatchStore.source(root,path)
@@ -114,7 +114,10 @@ internal object KoreanBuild {
         val review = KoreanDrafts.review(entries,project)
         val memory = KoreanDrafts.Memory(path)
         for (entry in entries) {
-            review.ready[entry.key]?.let { memory.remember(entry.source, it.value) }
+            review.ready[entry.key]?.let {
+                memory.remember(entry.source, it.value)
+                memory.term(entry, it.value)
+            }
         }
         var failed = 0
         var consecutive = 0
@@ -125,10 +128,18 @@ internal object KoreanBuild {
             val item = entries[pos]
             if (item.source.any { it in '가'..'힣' } || item.source.none { it.isLetter() }) continue
             val hash = KoreanProperties.digest(item.source)
-            val hint = memory.suggest(item.source)
+            val line = memory.line(entries, pos)
+            val hint = memory.suggest(item.source) ?: line.suggestion
             trace("$path · 초안 ${review.ready.size + added} / ${entries.size} · ${item.key}")
             val value = try {
-                val v = hint ?: KoreanAiTranslator.translate(item.source,{ translate(item.source) }).text
+                val v = hint ?: KoreanAiTranslator.translate(item.source, {
+                    val output = translate(line.input)
+                    require(line.required.all { output.contains(it) })
+                    if (line.required.isNotEmpty() && line.input.any { it in 'A'..'Z' || it in 'a'..'z' }) {
+                        require(output.trim() != line.input)
+                    }
+                    output
+                }).text
                 LanguageTable.validateReplacement(path,item.source,v)
                 require(v.any { it in '가'..'힣' })
                 v
@@ -145,7 +156,7 @@ internal object KoreanBuild {
             val next = project.copy(rows = project.rows + (item.key to KoreanProperties.Translation(hash,value)))
             KoreanProperties.save(file,next)
             project = next
-            memory.remember(item.source, value)
+            if (line.suggestion == null) memory.remember(item.source, value)
             consecutive = 0
             if (hint != null) reused++
             added++
