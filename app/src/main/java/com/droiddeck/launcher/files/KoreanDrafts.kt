@@ -187,6 +187,90 @@ internal object KoreanDrafts {
      */
     internal class Memory(private val path: String) {
         private val saved = mutableMapOf<String, String?>()
+        private val terms = linkedMapOf<String, String?>()
+        private val noun = Regex("(?i)(?:^|[./_-])(?:items?|skills?|locations?|names?|terms?|npc|weapons?)(?:[./_-]|$)")
+        private val shortName = Regex("[A-Za-z][A-Za-z '-]{2,35}")
+        private val koreanName = Regex("[가-힣][가-힣 ]{0,23}")
+        private val adjacent = Regex("[A-Za-z0-9 ,.!?'-]{1,60}")
+
+        // Only a current, validated row in this game's project can supply a term.
+        // Never include keys, paths, arbitrary file contents or model tool instructions.
+        fun term(entry: KoreanProperties.Entry, value: String) {
+            if (!noun.containsMatchIn(entry.key) || !shortName.matches(entry.source) ||
+                !koreanName.matches(value) || value != value.trim() || !reusable(path, entry.source, value)) return
+            if (terms.containsKey(entry.source)) {
+                if (terms[entry.source] != value) terms[entry.source] = null
+            } else if (terms.size < 128) terms[entry.source] = value
+        }
+
+        data class Line(val input: String, val suggestion: String?, val required: List<String> = emptyList())
+
+        fun line(entries: List<KoreanProperties.Entry>, index: Int): Line {
+            val entry = entries[index]
+            if (entry.source.length > 512) return Line(entry.source, null)
+            val group = entry.key.substringBeforeLast('.', "")
+            val previous = entries.getOrNull(index - 1)?.takeIf {
+                it.key.substringBeforeLast('.', "") == group && adjacent.matches(it.source)
+            }?.source.orEmpty()
+            // Only pass a fixed category, never the previous row or its key.
+            val role = when (group.substringBefore('.').lowercase()) {
+                "menu", "ui", "button", "hud" -> when {
+                    !adjacent.matches(entry.source) || entry.source.endsWith(".") -> ""
+                    previous.lowercase() in setOf("attack", "defend", "parry", "dodge") -> "combat"
+                    else -> "label"
+                }
+                "dialogue", "dialog", "talk", "speech" ->
+                    if (Regex("(?i)\\b(arrows|ammo|bullets|ammunition)\\b").containsMatchIn(previous) &&
+                        Regex("(?i)\\b(left|remaining|more)\\b").containsMatchIn(previous)) "ammo" else "dialogue"
+                else -> ""
+            }
+            val matches = terms.entries.asSequence().filter { (word, value) ->
+                value != null && entry.source.contains(word) &&
+                    Regex("(?<![A-Za-z])" + Regex.escape(word) + "(?![A-Za-z])").containsMatchIn(entry.source)
+            }.sortedByDescending { it.key.length }.take(2)
+            var input = entry.source
+            val required = mutableListOf<String>()
+            for ((word, value) in matches) {
+                val pattern = Regex("(?<![A-Za-z])" + Regex.escape(word) + "(?![A-Za-z])")
+                val replacement = requireNotNull(value)
+                val candidate = pattern.replace(input, replacement)
+                // Reject changes inside placeholders or tags, even on an otherwise valid row.
+                if (candidate != input && candidate.length <= 600 &&
+                    runCatching { LanguageTable.validateReplacement(path, entry.source, candidate) }.isSuccess) {
+                    input = candidate
+                    required.add(replacement)
+                }
+            }
+            val phrase = when (role) {
+                "combat" -> when (entry.source.lowercase()) {
+                    "charge" -> "돌진"
+                    "block" -> "방어"
+                    "attack" -> "공격"
+                    "retreat" -> "후퇴"
+                    else -> null
+                }
+                "ammo" -> when (entry.source.lowercase()) {
+                    "i'm out.", "none left.", "all gone." -> "다 떨어졌어."
+                    "just one." -> "하나만 남았어."
+                    else -> null
+                }
+                else -> null
+            }
+            val quest = if (group.substringBefore('.').lowercase() in setOf("quest", "quests") &&
+                required.size == 1) {
+                val name = required.single()
+                val obj = name + if ((name.last() - '가') % 28 == 0) "를" else "을"
+                when (input) {
+                    "Find the $name.", "Find $name." -> "$obj 찾으세요."
+                    "Collect the $name.", "Collect $name." -> "$obj 수집하세요."
+                    "Bring the $name to the gate." -> "$obj 성문으로 가져가세요."
+                    "Bring the $name to the village." -> "$obj 마을로 가져가세요."
+                    "Bring the $name to the camp." -> "$obj 야영지로 가져가세요."
+                    else -> null
+                }
+            } else null
+            return Line(input, phrase ?: quest, required)
+        }
 
         fun remember(source: String, value: String) {
             if (!reusable(path, source, value)) return
