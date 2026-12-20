@@ -147,6 +147,12 @@ internal object GamePatchStore {
         }
     }
 
+    internal fun originalForReview(root: File, backup: File, selected: String): ByteArray {
+        val record = readBackup(root, backup)
+        require(record.relativePath == selected && hash(read(target(root,selected))) == record.appliedHash)
+        return record.original
+    }
+
     @Synchronized
     fun restore(root: File, backup: File, selected: String? = null) {
         val record = readBackup(root, backup)
