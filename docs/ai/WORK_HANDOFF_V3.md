@@ -4,6 +4,8 @@
 
 ## 최신 인계 · 2026-12-20 KST
 
+- **20:18 KST Preview 39 배포 확인·사용자 안내 완료:** 정식 GitHub artifact [17362806949](https://github.com/jcy565/DroidDeck/actions/runs/50614819670/artifacts/17362806949), suite 136770694605. [공식 생산 다운로드 검증 50618204398](https://github.com/jcy565/DroidDeck/actions/runs/50618204398) 성공. ZIP SHA-256 acd933e88e3d150aa61561cc3626a63d1d884bc46646d033339d32e293927637, APK SHA-256 afaec8acbc3bc9e5c9159e391b430092378af5980f881a5362a3672f87cccd29 및 버전 39·ARM64·CI v2/v3 서명 확인. 정식 앱 내 GitHub 다운로드와 미압축 ZIP 선택 방법 전달. Galaxy 설치, 기기 AI 검증 및 COUNT 해결은 확인되지 않음(COUNT는 40 후보). 일반 모드 없음, XUnity와 고급 그래픽은 후속 후보. 수신 재생 시 안내 중복 금지.
+
 - **20:17 KST 정식 Preview 39 재빌드 성공:** [attempt 2 수신 7885678063](https://github.com/jcy565/DroidDeck/pull/4#issuecomment-7885678063) 검증. 정식 ZIP 17362806949, 125299858 바이트, SHA-256 acd933e88e3d150aa61561cc3626a63d1d884bc46646d033339d32e293927637. 실제 업데이트 경로 검증 [50618204398](https://github.com/jcy565/DroidDeck/actions/runs/50618204398), `f3d84ffcda0fc70f7366da178f3b3dd5494a2009` 진행 중. 테스트 성공 전 앱 다운로드 확인이라고 말하지 않음. 폰 AI/COUNT는 여전히 미확인.
 
 - **Preview 40 통합 격리 검사 사전 등록:** 클린 `cf2a52a61200af4c87d30fc7f5c6f56fedd84656`/`dot-preview40-feature-candidate`는 한패 검토·Unity 리소스/XUnity 준비와 게임별 최적화 `788eb84c9df1a1e18885f9ed605b489ffb7bc6d0`에 통과한 COUNT 검사 수정/회귀 테스트 및 versionCode 40을 추가. 격리 `3fd685347b9afb87f17ab0ce33031916549ca92c`/`dot-preview40-feature-check`는 워크플로 4개만 변경. Build **50617878691**, Unit **50617878753**, Native **50617878652**, Model **50617878663**, PR #4 고정 수신 순서 build/unit_tests/native/model. Preview 39 설치 가능 검증 및 안내 전 이 순서 건너뛰지 말고, 40은 격리 성공/검증 뒤에 별도 배포 판단. 기기 검증 복구, 게임 성능, XUnity 표시 및 Wine/Proton 미확인. 공유 드라이버 쓰기와 일반 모드 제작 없음.
