@@ -20,6 +20,11 @@ internal object AiModelCatalog {
         "5d89fb9600b8ffa82a5291f13b5f1f7f6a3ff38d1c6158668621fbbff4bfca1c",
         3722832480L, 5500000000L, "nanbeige43")
 
+    val light = Model(1, "Nanbeige4.3-3B Q4_K_M",
+        "https://huggingface.co/Nanbeige/Nanbeige4.3-3B-GGUF/resolve/fe50591c889c2beeb957f0bc39a9bec23783846f/Nanbeige4.3-3B-Q4_K_M.gguf",
+        "13e6af49c47760a4f05cb438ca6d0828ff351f937e9f3fd78ae87a54b23c67d8",
+        2793675360L, 4200000000L, "nanbeige43")
+
     private const val ENDPOINT = "https://raw.githubusercontent.com/jcy565/DroidDeck/ai-model-catalog/catalog.json"
     private fun prefs(c: Context) = c.getSharedPreferences("ai_model_catalog_single_v2", Context.MODE_PRIVATE)
 
@@ -56,12 +61,22 @@ internal object AiModelCatalog {
         return parse(JSONObject(String(payload, Charsets.UTF_8)), BuildConfig.VERSION_CODE)
     }
 
-    fun selected(c: Context): Model = prefs(c).getString("active", null)?.let { raw ->
+    fun standard(c: Context): Model = prefs(c).getString("active", null)?.let { raw ->
         runCatching { verify(raw) }.getOrDefault(initial)
     } ?: initial
 
+    fun selected(c: Context): Model =
+        if (prefs(c).getBoolean("prefer_light", false)) light else standard(c)
+
+    fun selectTestedProfile(c: Context, useLight: Boolean, tested: Model) {
+        require(tested == if (useLight) light else standard(c))
+        require(HighQualityAiModel.tested(c, tested))
+        check(prefs(c).edit().putBoolean("prefer_light", useLight).commit())
+    }
+
     fun candidate(c: Context): Pair<Model, String?> = AiGameGate.work {
         val current = selected(c)
+        if (current == light) return@work current to null
         val connection = AiGameGate.track(URL(ENDPOINT).openConnection() as HttpURLConnection)
         try {
             connection.instanceFollowRedirects = false
