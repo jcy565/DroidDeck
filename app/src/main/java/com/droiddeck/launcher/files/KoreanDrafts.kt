@@ -212,11 +212,15 @@ internal object KoreanDrafts {
             val previous = entries.getOrNull(index - 1)?.takeIf {
                 it.key.substringBeforeLast('.', "") == group && adjacent.matches(it.source)
             }?.source.orEmpty()
+            val next = entries.getOrNull(index + 1)?.takeIf {
+                it.key.substringBeforeLast('.', "") == group && adjacent.matches(it.source)
+            }?.source.orEmpty()
             // Only pass a fixed category, never the previous row or its key.
             val role = when (group.substringBefore('.').lowercase()) {
                 "menu", "ui", "button", "hud" -> when {
                     !adjacent.matches(entry.source) || entry.source.endsWith(".") -> ""
                     previous.lowercase() in setOf("attack", "defend", "parry", "dodge") -> "combat"
+                    previous.isEmpty() && next.lowercase() in setOf("defend", "parry", "dodge") -> "combat"
                     else -> "label"
                 }
                 "dialogue", "dialog", "talk", "speech" ->

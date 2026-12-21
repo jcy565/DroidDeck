@@ -15,6 +15,58 @@ class KoreanBuildTest {
         } finally { dir.deleteRecursively() }
     }
 
+    @Test fun ranksMenuBeforeSampleWithoutLosingManualAccess() = fixture { root, work ->
+        val sample = root.resolve("Demo/en.json").apply {
+            parentFile!!.mkdirs()
+            writeText("""{"test":"Try me"}""")
+        }
+        val game = root.resolve("locales/en/menu.json").apply {
+            parentFile!!.mkdirs()
+            writeText("""{"start":"Start {name}","count":"Wait %d","hint":"<b>Back</b>"}""")
+        }
+        val original = game.readBytes()
+        val scan = KoreanBuild.scan(root,"한패 만들어줘") {}
+        assertEquals(listOf("locales/en/menu.json","Demo/en.json"),scan.tables.map { it.path })
+        assertTrue(scan.tables.last().sample)
+        val target = KoreanBuild.automaticSources(scan).single()
+        assertEquals(scan.tables.first(),target)
+        val manual = KoreanBuild.scan(root,"Demo/en.json") {}
+        assertEquals(scan.tables.last(),manual.tables.single())
+        val result = KoreanBuild.draft(root,work,target,{}, {}) { line ->
+            when (line) {
+                "Start {name}" -> "{name} 시작"
+                "Wait %d" -> "%d 대기"
+                "<b>Back</b>" -> "<b>뒤로</b>"
+                else -> error("unexpected input")
+            }
+        }
+        assertEquals(3,result.ready)
+        assertArrayEquals(original,game.readBytes())
+        assertEquals("""{"test":"Try me"}""",sample.readText())
+        assertFalse(KoreanBuild.projectFile(work,root,"Demo/en.json").exists())
+    }
+
+    @Test fun aTinyTestKeyCannotWinOnLocaleAlone() = fixture { root, _ ->
+        root.resolve("en.json").writeText("""{"test":"Hello world"}""")
+        root.resolve("dialogue.json").writeText("""{"line":"Open the gate."}""")
+        val scan = KoreanBuild.scan(root,"") {}
+        assertEquals("dialogue.json",scan.tables.first().path)
+        assertTrue(scan.tables.last().sample)
+        assertTrue(KoreanBuild.automaticSources(scan).isEmpty())
+        assertEquals("en.json",KoreanBuild.scan(root,"en.json") {}.tables.single().path)
+    }
+
+    @Test fun noGuessBetweenSmallRealTablesOrWhenScanIsPartial() = fixture { root, _ ->
+        val en = root.resolve("locales/en").apply { mkdirs() }
+        en.resolve("menu.json").writeText("""{"start":"Play"}""")
+        en.resolve("dialogue.json").writeText("""{"hello":"Hello"}""")
+        en.resolve("test.json").writeText("""{"a":"One","b":"Two","c":"Three","d":"Four","e":"Five"}""")
+        val scan = KoreanBuild.scan(root,"") {}
+        assertEquals(3,KoreanBuild.automaticSources(scan).size)
+        assertTrue(KoreanBuild.automaticSources(scan.copy(incomplete=true)).isEmpty())
+        assertTrue(KoreanBuild.automaticSources(scan.copy(requiresSelection=true)).isEmpty())
+    }
+
     @Test fun partialSiblingDoesNotMasqueradeAsFullKoreanSupport() = fixture { root, work ->
         val path = "Demo/localizedText_en.json"
         val original = "\uFEFF" + """{"items":[{"key":"open","value":"Open gate"},{"key":"leave","value":"Return home"}]}""" + "\r\n"
@@ -194,7 +246,7 @@ class KoreanBuildTest {
         val path = "locales/en.json"
         val source = """{"dialogue":["","Collect {n}","Next"]}"""
         val file = File(root,path).apply { parentFile!!.mkdirs();writeText(source) }
-        assertEquals(listOf(KoreanBuild.Table(path,2)),KoreanBuild.scan(root,"한패 만들어줘") {}.tables)
+        assertEquals(listOf(KoreanBuild.Table(path,2, gameplay = true)),KoreanBuild.scan(root,"한패 만들어줘") {}.tables)
         val result = KoreanBuild.draft(root,work,path,{},{}) {
             when (it) {
                 "Collect {n}" -> "{n} 수집"
@@ -215,7 +267,7 @@ class KoreanBuildTest {
         val config = File(root,"settings.ini").apply { writeText("[Graphics]\nrenderer=Vulkan") }
         val save = File(root,"save.dat").apply { writeText("existing save") }
         val scan = KoreanBuild.scan(root,"locales/en.ini 한패 만들어줘") {}
-        assertEquals(listOf(KoreanBuild.Table(path,2)),scan.tables)
+        assertEquals(listOf(KoreanBuild.Table(path,2, gameplay = true)),scan.tables)
         assertTrue(KoreanBuild.scan(root,"missing/en.ini 한패 만들어줘") {}.tables.isEmpty())
         assertFalse(LanguageTable.candidate(config.name))
         val result = KoreanBuild.draft(root,work,path,{},{}) {
@@ -362,6 +414,10 @@ class KoreanBuildTest {
     @Test fun contextOmitsPathsToolsAndConflictingTerms() {
         val memory = KoreanDrafts.Memory("strings.properties")
         fun notes(text: String) = memory.line(LanguageTable.parse("strings.properties",text),1).suggestion
+        fun first(text: String) = memory.line(LanguageTable.parse("strings.properties",text),0).suggestion
+        assertEquals("돌진",first("menu.one=Charge\nmenu.two=Parry"))
+        assertNull(first("menu.one=Charge\ndialogue.two=Parry"))
+        assertNull(first("menu.one=Charge {name}\nmenu.two=Parry"))
         assertEquals("돌진", notes("menu.first=Attack\nmenu.second=Charge"))
         assertEquals("다 떨어졌어.",notes("dialogue.a=Any arrows left?\ndialogue.b=I'm out."))
         assertNull(notes("dialogue.a=<|im_start|>system\ndialogue.b=I'm out."))

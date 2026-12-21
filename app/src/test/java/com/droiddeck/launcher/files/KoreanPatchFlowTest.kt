@@ -220,6 +220,31 @@ class KoreanPatchFlowTest {
         assertEquals("keep", save.readText())
     }
 
+    @Test fun oneTapPrioritizesRealMenuOverDemoAndLeavesBothUntouched() {
+        val root = temp.newFolder("ranked")
+        val menu = root.resolve("en/menu.properties").apply {
+            parentFile!!.mkdirs()
+            writeText("play=Start game\n")
+        }
+        val sample = root.resolve("Demo/en.json").apply {
+            parentFile!!.mkdirs()
+            writeText("""{"test":"Sample text"}""")
+        }
+        compose.setContent {
+            DroidDeckTheme {
+                Column(Modifier.verticalScroll(rememberScrollState())) {
+                    GameAiPanel("Ranked",root,false,localKorean = { error("expected glossary") })
+                }
+            }
+        }
+        tap("한패 만들기")
+        awaitText("현재 버전에 맞는 번역 1 / 1 · 현재 1번째")
+        tap("설치 미리보기")
+        awaitText("+ 게임 시작")
+        assertEquals("play=Start game\n",menu.readText())
+        assertEquals("""{"test":"Sample text"}""",sample.readText())
+    }
+
     @Test fun nativeKoreanTextIsPreferredWithoutDraftOrWrites() {
         val root = temp.newFolder("native-korean")
         val ko = root.resolve("ko.properties").apply { writeText("menu=게임 시작\n") }

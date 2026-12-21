@@ -171,6 +171,8 @@ internal fun GameAiPanel(title: String, root: File, sessionRunning: Boolean, ide
                         journal.write(task, TaskState.WAITING_APPROVAL)
                         return@launch
                     }
+                    if (projects.any { it.sample && it !in batch })
+                        patchNotice = "작은 예제 후보는 자동 제작에서 제외했어요. 기존 한패 검토 · 가져오기에서 확인할 수 있어요."
                     projects = emptyList()
                     if (!modelReady && localKorean == null) {
                         journal.write(task, TaskState.WAITING_APPROVAL)
@@ -811,6 +813,8 @@ internal fun GameAiPanel(title: String, root: File, sessionRunning: Boolean, ide
             var page by remember(projects) { mutableIntStateOf(0) }
             projects.drop(page*4).take(4).forEach { table ->
                 Text("${table.path} · ${table.count}개")
+                if (table.sample) Text("작은 예제 후보 · 직접 확인 가능")
+                else if (table.gameplay) Text("대사·메뉴 후보")
                 Row {
                     if (!table.applied) TextButton(enabled = !sessionRunning, onClick = { makeKorean("한글 패치 제작",table) }) { Text("제작·이어하기") }
                     TextButton(enabled = !sessionRunning, onClick = { studio = table.path; projects = emptyList() }) { Text(if (table.applied) "적용됨 · 원본 복원 검토" else "검토·가져오기") }

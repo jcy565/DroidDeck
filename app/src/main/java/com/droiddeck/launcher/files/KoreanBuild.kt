@@ -17,7 +17,19 @@ internal object KoreanBuild {
     fun projectFile(dir: File, root: File, path: String) =
         File(dir,"ko-" + KoreanProperties.digest(root.absolutePath + "/" + path))
 
-    data class Table(val path: String, val count: Int, val applied: Boolean = false, val reference: String? = null)
+    private val sampleName = Regex("""(?i)(?:^|[/_.-])(?:demos?|samples?|examples?|tests?|fixtures?)(?:[/_.-]|$)""")
+    private val gameText = Regex("""(?i)(?:^|[/_.-])(?:dialogues?|dialogs?|menus?|quests?|subtitles?|speech|hud|ui)(?:[/_.-]|$)""")
+
+    data class Table(val path: String, val count: Int, val applied: Boolean = false, val reference: String? = null,
+                     val gameplay: Boolean = false, val exampleKeys: Boolean = false) {
+        val sample get() = count <= 4 && (sampleName.containsMatchIn(path) || exampleKeys)
+    }
+
+    // Path alone is insufficient. Preserve a lone candidate and never demote a backed-up file.
+    private fun preferred(tables: List<Table>): List<Table> =
+        if (tables.any { !it.sample && it.gameplay })
+            tables.filterNot { it.sample && !it.applied && it.reference == null }
+        else tables
     data class Scan(
         val tables: List<Table>, val existing: List<String>, val details: String,
         val requiresSelection: Boolean = false,
@@ -41,7 +53,10 @@ internal object KoreanBuild {
         val tables = mutableListOf<Table>()
         var rejected = 0
         var koreanTextFound = false
-        val files = (if (named) specified else candidates).sortedByDescending { english.containsMatchIn(it) }
+        val files = (if (named) specified else candidates).sortedWith(
+            compareBy<String> { sampleName.containsMatchIn(it) }
+                .thenByDescending { english.containsMatchIn(it) }
+                .thenByDescending { gameText.containsMatchIn(it) })
         for (path in files.take(64)) {
             check()
             try {
@@ -55,11 +70,14 @@ internal object KoreanBuild {
                     if (rows.isNotEmpty() && rows.all { r -> r.source.any { it in '가'..'힣' } })
                         koreanTextFound = true
                 }
-                else tables += Table(path,rows.size)
+                else tables += Table(path,rows.size, gameplay = gameText.containsMatchIn(path) ||
+                    rows.take(32).count { gameText.containsMatchIn(it.key) } >= 2,
+                    exampleKeys = rows.size in 1..4 && rows.all { sampleName.containsMatchIn(it.key) })
             } catch (e: CancellationException) { throw e }
             catch (_: Exception) { rejected++ }
         }
-        val source = tables.filter { english.containsMatchIn(it.path) }.singleOrNull()
+        tables.sortWith(compareBy<Table> { it.sample }.thenByDescending { it.gameplay })
+        val source = preferred(tables).filter { english.containsMatchIn(it.path) }.singleOrNull()
         val sibling = existing.singleOrNull()
         if (!named && !result.partial && files.size <= 64 && rejected == 0 && tables.none { it.applied } &&
             source != null && sibling != null && LanguageTable.koreanCompanion(source.path) == sibling) {
@@ -90,11 +108,12 @@ internal object KoreanBuild {
     fun automaticSources(scan: Scan): List<Table> {
         if (scan.requiresSelection || scan.incomplete ||
             scan.tables.any { it.applied }) return emptyList()
-        val sources = scan.tables.filter { english.containsMatchIn(it.path) }
+        val sources = preferred(scan.tables).filter { english.containsMatchIn(it.path) }
         if (scan.existing.isNotEmpty() && (sources.singleOrNull()?.reference == null ||
             sources.single().reference != scan.existing.singleOrNull())) return emptyList()
         if (sources.size == 1) return sources
         if (scan.tables.size == 1) return scan.tables
+        // Without a confirmed source locale, keep the ranked list for manual review.
         if (sources.size !in 2..8 || sources.sumOf { it.count } > 512) return emptyList()
         val directory = sources.first().path.substringBeforeLast('/', "")
         if (directory.substringAfterLast('/').lowercase() !in setOf("en", "english", "enus") ||
@@ -104,7 +123,7 @@ internal object KoreanBuild {
 
     fun select(scan: Scan, infer: (String) -> String): Table? {
         if (scan.requiresSelection) return null
-        val options = scan.tables.filterNot { it.applied }.take(12)
+        val options = preferred(scan.tables).filterNot { it.applied }.take(12)
         if (options.isEmpty()) return null
         val ids = options.mapIndexed { i,t -> "${i+1}=${t.path} (${t.count})" }.joinToString("\n")
         val response = infer("Validated language files. Select one source using propose_translation.\n$ids")
