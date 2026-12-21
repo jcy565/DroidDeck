@@ -1,0 +1,52 @@
+name: Preview 44 chat, Hanpa, translation tool and graphics isolated verification
+on:
+  push:
+    branches: [dot-preview44-isolated-apk-verify]
+permissions:
+  actions: read
+jobs:
+  verify:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - name: Check public suite artifact and Android package
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          test "$(gh api repos/jcy565/DroidDeck/branches/dot-preview44-package-recheck --jq .commit.sha)" = '2699059e0d41b6bf92725a374f7d44bb12be95ba'
+          export SUITE=$(gh api repos/jcy565/DroidDeck/actions/runs/50830687805 | jq -er '. | select(.head_sha=="2699059e0d41b6bf92725a374f7d44bb12be95ba" and .head_branch=="dot-preview44-package-recheck" and .conclusion=="success") | .check_suite_id')
+          gh api repos/jcy565/DroidDeck/actions/artifacts/17452801312/zip > github-artifact.zip
+          python3 - <<'PY'
+          import hashlib, json, urllib.request, urllib.parse, zipfile, shutil, os
+          print('Verified suite', int(os.environ['SUITE']))
+          with open('github-artifact.zip','rb') as f:
+              data = f.read(125381779)
+          digest = hashlib.sha256(data).hexdigest()
+          assert len(data) == 125381778 and digest == '4eed3f816aadda92f51006815d3f9ff58bd4ea9523e3438761f8e3d144c5d8dc'
+          print('Verified artifact ZIP', digest)
+          import io
+          with zipfile.ZipFile(io.BytesIO(data)) as z:
+              assert 2 <= len(z.namelist()) <= 32 and z.testzip() is None
+              m = json.loads(z.read('build-info.json'))
+              assert m['commit'] == '2699059e0d41b6bf92725a374f7d44bb12be95ba' and str(m['run']) == '50830687805'
+              assert m['versionCode'] == 44 and m['package'] == 'com.droiddeck.launcher.ai' and m['status'] == 'awaiting-local-signature'
+              assert 'lib/arm64-v8a/libdroiddeck_offline_ai.so' in zipfile.ZipFile(io.BytesIO(z.read('app-release.apk'))).namelist()
+              with z.open('app-release.apk') as f, open('app.apk','wb') as output:
+                  shutil.copyfileobj(f,output)
+              with open('app.apk','rb') as f:
+                  actual = hashlib.file_digest(f,'sha256').hexdigest()
+              assert actual == m['sha256'] == z.read('apk.sha256').decode().split()[0]
+              print('Verified APK', actual, m['status'])
+          PY
+          TOOLS=$(find "$ANDROID_HOME/build-tools" -name apksigner | sort -V | tail -1 | xargs dirname)
+          "$TOOLS/aapt" dump badging app.apk > manifest.txt
+          grep -q "^package: name='com.droiddeck.launcher.ai' versionCode='44'" manifest.txt
+          grep -q "^native-code:.*arm64-v8a" manifest.txt
+          grep -E "^package: name='com\.droiddeck\.launcher\.ai' versionCode='44'|^native-code:" manifest.txt
+          "$TOOLS/apksigner" verify --min-sdk-version 21 --verbose --print-certs app.apk > signature.txt
+          grep 'Verified using' signature.txt
+          grep -q 'Verified using v2 scheme .*: true' signature.txt
+          grep -q 'Verified using v3 scheme .*: true' signature.txt
+          grep -qi 'a40da80a59d170caa950cf15c18c454d47a39b26989d8b640ecd745ba71bf5dc' signature.txt
