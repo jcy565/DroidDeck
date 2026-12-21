@@ -4,6 +4,8 @@
 
 ## 최신 인계 · 2026-12-20 KST
 
+- **2026-12-21 21:05 KST 사용자 승인 Codex 한패 후보 구분 완료/다음 작업 시작:** 클린 [75cdd416](https://github.com/jcy565/DroidDeck/commit/75cdd416a3776f0ab6ea8f1276d36e11e85aef64)과 격리 `ab9b8f1c009e3a3c52d560ee0ec7ec0cc7e26296`/`dot-after42-arena-hanpa-check`는 Unit workflow만 차이. 정확한 push [50795388182](https://github.com/jcy565/DroidDeck/actions/runs/50795388182) 성공. Codex 보고 Android 74개, 호스트 71개. 파일 단위 완료/게임의 다른 후보 구분, 기존 한국어 재사용, 예제 파일 수동 검토 가능, 문맥·변수 보존. 후속 같은 Codex에서 위쳐 3의 안전한 읽기 전후 비교/직접 설정 검증 경로 개발 재개. 위쳐 내부 설정 자동 변경·FPS·실기기 번역 품질 검증 없음. 정식 42에 합치지 않음.
+
 - **2026-12-21 21:02 KST Dot 직접 코딩한 오류 코드 복사 확인:** [등록 수신 7911345048](https://github.com/jcy565/DroidDeck/pull/4#issuecomment-7911345048)의 정확한 `0da3c1ac9294518157cb00ebc6d612ed46468a08`/`dot-after42-chat-error-copy-check` push [50795025139](https://github.com/jcy565/DroidDeck/actions/runs/50795025139) 성공. 클린 `c292113a3b071d2121ae653b27807b45a120760d`: 실제 메모리 오류 고정 코드 보존·코드만 복사, 질문/파일/비밀 정보는 제외. 42 배치 변경 없음.
 - **후속 직접 코딩 등록:** 클린 `9c595a528eec7b0f9c0b885fc52ce5dee880af1e`에 모델 화면의 저장공간 여유·현재 RAM·모델 추론 제한·이전 검증 최대 RAM을 분리하고 수동 새로고침 추가. 모델·실행·검증 정책·다운로드·기기 변경 없음. 격리 `3627948fe422c6f94d9b7df6e3829e18c3fb6b23`/`dot-after42-model-memory-labels-check`, Android **50796377445**. PR #4 고정 수신 DROIDDECK_CI_COMPLETE_V1, commit, unit_tests=50796377445:<결론>. 정확한 push 대조. 이 후속은 42를 막거나 대체하지 않고 Codex 원문 탐색과도 분리.
 
