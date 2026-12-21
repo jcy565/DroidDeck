@@ -1,6 +1,7 @@
 package com.droiddeck.launcher.files
 
 import com.droiddeck.launcher.core.GameResolution.Fixed
+import com.droiddeck.launcher.session.SessionState
 import org.junit.Assert.*
 import org.junit.Rule
 import org.junit.Test
@@ -26,9 +27,11 @@ seta r_dynamiclight "1"
         val hd = Fixed(1280,720)
         val launcher = object : ArenaBundle.Launcher {
             var value = full
+            var interrupt = false
             var fail = true
             override fun read() = value
             override fun write(size: Fixed) {
+                if (interrupt) throw AssertionError("simulate process stop")
                 value = size
                 if (fail) { fail = false; error("publish failed after save") }
             }
@@ -40,6 +43,12 @@ seta r_dynamiclight "1"
         assertTrue(plan.changes.contains("그림자  1 → 0"))
         assertArrayEquals(bytes,cfg.readBytes())
         assertFalse(ArenaBundle.active(dir))
+        val running = SessionState.running
+        try {
+            SessionState.running = true
+            assertThrows(IllegalStateException::class.java) { apply(plan) }
+            assertFalse(ArenaBundle.active(dir))
+        } finally { SessionState.running = running }
         assertThrows(IllegalArgumentException::class.java) { ArenaBundle.apply(root,dir,292030,launcher,plan) }
         assertThrows(IllegalStateException::class.java) { apply(plan) }
         assertEquals(full,launcher.read())
@@ -59,6 +68,18 @@ seta r_dynamiclight "1"
         assertArrayEquals(bytes,cfg.readBytes())
         assertEquals(full,launcher.read())
         assertEquals("unchanged",save.readText())
+        assertFalse(ArenaBundle.active(dir))
+        launcher.interrupt = true
+        assertThrows(AssertionError::class.java) { apply(choices().single()) }
+        assertTrue(ArenaBundle.active(dir))
+        assertEquals(full,launcher.read())
+        assertEquals(plan.after.cfg,cfg.readText(Charsets.ISO_8859_1))
+        launcher.interrupt = false
+        val recovery = choices().single()
+        assertNull(recovery.goal)
+        apply(recovery)
+        assertArrayEquals(bytes,cfg.readBytes())
+        assertEquals(full,launcher.read())
         assertFalse(ArenaBundle.active(dir))
     }
 }

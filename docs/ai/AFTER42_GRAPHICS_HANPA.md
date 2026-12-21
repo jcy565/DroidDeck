@@ -1,0 +1,17 @@
+# Development checks after Preview 42
+
+Base b6c0953ec354e6b15228b165f665b62d47080a63 on dot-after42-combined-graphics-hanpa. No release changes.
+
+## Selected game → AI → 게임 최적화
+
+Original Windows Quake III Arena, Steam 2200. The fixture in ArenaBundleTest is synthetic and follows the generated config format documented in ArenaGraphics at id Software revision dbe4ddb10315479fc00086f08e25d968b4b43c49. No game binary is included. The combined review requires an explicit fixed direct Proton 720p or 1080p profile and a valid writable baseq3/q3config.cfg without autoexec.cfg. Review the cvar differences and launcher size together. Only a goal changing both is offered. Renderer and shared GPU settings remain untouched.
+
+A private journal binds the selected installation and preserves the original bytes and launch size. The app checks the approved state again under the stopped-session and store locks. It verifies file contents, the private profile and guest size on publication. If publication fails, it attempts compensating writes. Process interruption can leave a partial change until the user returns to the combined restore review. Conflicting edits block restoration. Test recovery before launching the game. Check the actual renderer and engine-written config after exit on authorized hardware. No FPS measurements.
+
+Witcher 3 Steam 292030 has no verified in-game adapter here. Require separate authorized fixtures for 4.04 DX11 and Remastered 5.x, reliable version and executable identification, evidence of the active prefix/config and exact changes made through each game's graphics menu, plus relaunch and restore checks. Do not infer one version from the other.
+
+## Selected game → AI → 한패 만들기
+
+Inspect up to 64 parsed candidates from the bounded folder scan. Menu/dialogue paths or two matching keys within the first 32 rows provide positive evidence. At most four entries and an example path or exclusively example keys mark a possible sample. The review list retains these candidates. Use 기존 한패 검토 · 가져오기 to inspect them. With no clear English locale, an example alone cannot override stronger dialogue evidence. The neighboring combat-label hint stays within the same key group and does not send nearby text to a provider.
+
+Remaining checks include KoreanPatchFlowTest on Android CI, device navigation and restart recovery, engine acceptance of the applied settings, and bilingual review of real dialogue. Fixture translations exercise extraction and preservation only.

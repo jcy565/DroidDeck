@@ -166,6 +166,10 @@ object GameEnvironmentStore {
     }
 
     @Synchronized
+    internal fun publishedResolution(context: Context, scope: String) =
+        GameEnvironment.gameResolution(decode(JSONObject(File(LinuxRuntime.rootDir(context), GUEST_FILE).readText())), scope)
+
+    @Synchronized
     fun publishGameCores(context: Context) {
         val file = File(LinuxRuntime.rootDir(context), GAME_CORES_FILE)
         val pending = File(file.path + ".new")

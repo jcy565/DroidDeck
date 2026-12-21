@@ -3,11 +3,15 @@ package com.droiddeck.launcher.files
 import android.content.Context
 import com.droiddeck.launcher.core.GameEnvironment
 import com.droiddeck.launcher.core.GameResolution.Fixed
-import com.droiddeck.launcher.session.*
+import com.droiddeck.launcher.session.GameEnvironmentStore
+import com.droiddeck.launcher.session.NoSteamLaunch
+import com.droiddeck.launcher.session.SessionPhase
+import com.droiddeck.launcher.session.SessionState
 import java.io.File
 import java.nio.file.Files
 import java.nio.file.LinkOption.NOFOLLOW_LINKS
-import java.nio.file.StandardCopyOption.*
+import java.nio.file.StandardCopyOption.ATOMIC_MOVE
+import java.nio.file.StandardCopyOption.REPLACE_EXISTING
 import java.security.MessageDigest
 import org.json.JSONObject
 
@@ -32,7 +36,13 @@ internal object ArenaBundle {
             check(NoSteamLaunch.resolution(config,scope,1920 to 1080) == (size.width to size.height))
             return size
         }
-        override fun write(size: Fixed) { GameEnvironmentStore.setGameResolution(context,scope,size) }
+        override fun write(size: Fixed) {
+            val before = GameEnvironmentStore.inspect(context)
+            val expected = GameEnvironment.withGameResolution(before,scope,size)
+            GameEnvironmentStore.setGameResolution(context,scope,size)
+            check(GameEnvironmentStore.inspect(context) == expected)
+            check(GameEnvironmentStore.publishedResolution(context,scope) == size)
+        }
     }
 
     data class Snapshot(val cfg: String, val size: Fixed)
@@ -119,7 +129,9 @@ internal object ArenaBundle {
                     try {
                         if (from.cfg != to.cfg) GamePatchStore.replaceArena(root,from.cfg,to.cfg)
                         check(launcher.read() == from.size)
-                        if (from.size != to.size) { attempted = true; launcher.write(to.size) }
+                        // Recovery may be reopening a private save interrupted before guest publication.
+                        attempted = true
+                        launcher.write(to.size)
                         check(launcher.read() == to.size && current() == to.cfg)
                         if (approved.goal == null) Files.delete(file.toPath()) else save(file,record(approved,false))
                     } catch (failure: Exception) {
