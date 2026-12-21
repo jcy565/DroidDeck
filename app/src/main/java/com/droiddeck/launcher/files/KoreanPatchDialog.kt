@@ -24,6 +24,7 @@ import java.io.File
 internal fun KoreanPatchDialog(root: File, path: String, localKorean: (String) -> String,
                                localReady: () -> Boolean = { true },
                                coverage: String? = null,
+                               inspection: String? = null,
                                onVerified: (Boolean) -> Unit = {}, close: () -> Unit) {
     val ctx = LocalContext.current
     val scope = rememberCoroutineScope()
@@ -164,6 +165,7 @@ internal fun KoreanPatchDialog(root: File, path: String, localKorean: (String) -
         Column(Modifier.fillMaxWidth().verticalScroll(scroll)) {
             Text(if (coverage == null) path.substringAfterLast('/') else path, style = MaterialTheme.typography.titleMedium)
             coverage?.let { Text(it) }
+            inspection?.let { Text(it) }
             TextButton(onClick = { showDetails = !showDetails }) {
                 Text(if (showDetails) "파일 세부 정보 접기" else "파일 세부 정보")
             }
@@ -384,9 +386,9 @@ internal fun KoreanPatchDialog(root: File, path: String, localKorean: (String) -
                         if (page > 0) TextButton(onClick = { page-- }) { Text("이전 변경") }
                         if ((page+1)*5 < changed.size) TextButton(onClick = { page++ }) { Text("다음 변경") }
                     }
+                    val total = changed.size + proposed.retained
+                    Text("이 파일의 전체 ${total}개 중 ${changed.size}개가 바뀌고 ${proposed.retained}개는 원문으로 남습니다.")
                     proposed.firstRetained?.let { position ->
-                        val total = changed.size + proposed.retained
-                        Text("전체 ${total}개 중 ${changed.size}개가 바뀌고 ${proposed.retained}개는 원문으로 남습니다.")
                         Text(proposed.reasons)
                         TextButton(enabled = !busy, onClick = {
                             edit(position)

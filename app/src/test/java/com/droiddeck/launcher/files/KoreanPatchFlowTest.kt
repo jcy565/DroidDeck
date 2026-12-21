@@ -68,6 +68,47 @@ class KoreanPatchFlowTest {
         control.performScrollTo().assertIsDisplayed().assertIsEnabled().performClick()
     }
 
+    @Test fun fourRowExportRemainsReviewableBesideLargerDialogue() {
+        val root = temp.newFolder("tiny-export")
+        val path = "StreamingAssets/localizedText_en.json"
+        val original = """{"items":[{"key":"play","value":"Find {name}"},{"key":"options","value":"Options"},{"key":"back","value":"Back"},{"key":"quit","value":"Exit"}]}"""
+        val tiny = root.resolve(path).apply { parentFile!!.mkdirs(); writeText(original) }
+        val lines = (1..16).joinToString("\n") { "line$it=Wait $it %d" }
+        val dialogue = root.resolve("locales/en/dialogue.properties").apply { parentFile!!.mkdirs(); writeText(lines) }
+        val dir = org.robolectric.RuntimeEnvironment.getApplication().filesDir
+        val file = KoreanBuild.projectFile(dir, root, path)
+        val rows = LanguageTable.parse(path,original).zip(listOf("{name} 찾기","설정","뒤로","종료"))
+            .associate { (entry,value) -> entry.key to KoreanProperties.Translation(KoreanProperties.digest(entry.source), value) }
+        KoreanProperties.save(file,KoreanProperties.Project(path,rows))
+        val saved = file.readBytes()
+        compose.setContent {
+            DroidDeckTheme {
+                Column(Modifier.verticalScroll(rememberScrollState())) {
+                    GameAiPanel("Export",root,false)
+                }
+            }
+        }
+        tap("한패 만들기")
+        awaitText("locales/en/dialogue.properties")
+        awaitText("경로나 항목 이름이 대사·메뉴와 관련돼요. 이 파일에서 16개를 읽었어요.")
+        val close = compose.onNodeWithText("닫기")
+        compose.waitUntil(10_000) { runCatching { close.assertIsEnabled() }.isSuccess }
+        close.performClick()
+        tap("검색한 언어 파일 모두 보기")
+        val warning = "이 파일에서 4개만 읽었어요. 게임 전체 분량은 알 수 없어요. 대사·메뉴 후보 locales/en/dialogue.properties에서 16개를 읽었어요."
+        awaitText(warning)
+        compose.onAllNodesWithText("검토·가져오기")[1].performScrollTo().performClick()
+        awaitText(path)
+        awaitText(warning)
+        awaitText("현재 버전에 맞는 번역 4 / 4 · 현재 1번째")
+        awaitText("이 파일의 초안이 모두 준비됐어요. 게임 전체 번역 여부는 확인되지 않았어요.")
+        tap("설치 미리보기")
+        awaitText("이 파일의 전체 4개 중 4개가 바뀌고 0개는 원문으로 남습니다.")
+        assertArrayEquals(saved,file.readBytes())
+        assertEquals(original,tiny.readText())
+        assertEquals(lines,dialogue.readText())
+    }
+
     @Test fun oneTapShowsFileCompletionAndRemainingGameCandidates() {
         val root = temp.newFolder("multi")
         val en = root.resolve("locales/en").apply { mkdirs() }
@@ -678,7 +719,7 @@ class KoreanPatchFlowTest {
         assertArrayEquals(ferryTable(1), root.resolve("locales/en.ini").readBytes())
     }
 
-    private val partialSummary = "전체 12개 중 11개가 바뀌고 1개는 원문으로 남습니다."
+    private val partialSummary = "이 파일의 전체 12개 중 11개가 바뀌고 1개는 원문으로 남습니다."
     private val reviewRetained = "원문으로 남는 항목 검토"
 
     @Test fun nightFerryPartialPreviewReturnsToChoiceThenInstallsOnlyElevenRows() {
@@ -736,7 +777,7 @@ class KoreanPatchFlowTest {
         compose.onNodeWithText("백업 후 설치").assertDoesNotExist()
         verifyFiles(root, updated.toByteArray())
         tap("설치 미리보기")
-        val summary = "전체 12개 중 10개가 바뀌고 2개는 원문으로 남습니다."
+        val summary = "이 파일의 전체 12개 중 10개가 바뀌고 2개는 원문으로 남습니다."
         awaitText(summary)
         awaitText("미번역 1개 · 원문 변경 1개")
         file.writeBytes(ferryTable(1))
@@ -761,7 +802,7 @@ class KoreanPatchFlowTest {
         tap(menu)
         awaitText("현재 버전에 맞는 번역 9 / 12 · 현재 1번째")
         tap("설치 미리보기")
-        awaitText("전체 12개 중 8개가 바뀌고 4개는 원문으로 남습니다.")
+        awaitText("이 파일의 전체 12개 중 8개가 바뀌고 4개는 원문으로 남습니다.")
         awaitText("미번역 1개 · 원문 변경 1개 · 형식 오류 1개 · 원문과 같은 번역 1개")
         compose.onNodeWithText("백업 후 설치").assertIsEnabled()
         tap(reviewRetained)
@@ -935,7 +976,7 @@ class KoreanPatchFlowTest {
         assertEquals(english,en.readText())
         assertEquals(korean,ko.readText())
         tap("설치 미리보기")
-        awaitText("전체 2개 중 1개가 바뀌고 1개는 원문으로 남습니다.")
+        awaitText("이 파일의 전체 2개 중 1개가 바뀌고 1개는 원문으로 남습니다.")
         tap("백업 후 설치")
         awaitText("패치를 적용했습니다. 게임에서 표시를 확인하세요.")
         assertEquals(english.replace("Open gate","문 열기"),en.readText())

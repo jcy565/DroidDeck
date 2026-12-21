@@ -319,7 +319,8 @@ internal fun GameAiPanel(title: String, root: File, sessionRunning: Boolean, ide
     }
     studio?.let { path ->
         val overview = examined?.takeIf { it.tables.size > 1 && it.tables.any { table -> table.path == path } }
-        KoreanPatchDialog(root, path, translateKorean, coverage = overview?.coverage(opened + path), localReady = { modelReady || localKorean != null }, onVerified = { applied ->
+        KoreanPatchDialog(root, path, translateKorean, coverage = overview?.coverage(opened + path),
+            inspection = examined?.inspection(path), localReady = { modelReady || localKorean != null }, onVerified = { applied ->
             projects = projects.map { if (it.path == path) it.copy(applied = applied) else it }
             record(if (applied) "적용 완료 $taskId" else "복원 완료 $taskId", "$path · 파일 대조 완료 · 게임 내 표시는 미확인")
         }) {
@@ -901,6 +902,7 @@ internal fun GameAiPanel(title: String, root: File, sessionRunning: Boolean, ide
             var page by remember(projects) { mutableIntStateOf(0) }
             projects.drop(page*4).take(4).forEach { table ->
                 Text("${table.path} · ${table.count}개")
+                examined?.inspection(table.path)?.let { Text(it) }
                 if (table.covered) Text("한국어 짝 파일 전체 일치 · 게임 언어 설정을 확인하세요.")
                 else if (table.reference != null) Text("한국어 짝 파일에서 ${table.matched}개 재사용 가능")
                 if (table.sample) Text("작은 예제 후보 · 직접 확인 가능")

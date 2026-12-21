@@ -22,15 +22,26 @@ internal object KoreanBuild {
 
     data class Table(val path: String, val count: Int, val applied: Boolean = false, val reference: String? = null,
                      val gameplay: Boolean = false, val exampleKeys: Boolean = false, val matched: Int = 0) {
+        val tinyExport get() = count in 1..4 && path.substringAfterLast('/').equals("localizedText_en.json", true)
         val covered get() = reference != null && matched == count && count > 0
         val sample get() = count <= 4 && (sampleName.containsMatchIn(path) || exampleKeys)
     }
 
     // Path alone is insufficient. Preserve a lone candidate and never demote a backed-up file.
-    private fun preferred(tables: List<Table>): List<Table> =
-        if (tables.any { !it.sample && it.gameplay })
-            tables.filterNot { it.sample && !it.applied && it.reference == null }
-        else tables
+    private fun largerDialogue(tables: List<Table>) = tables.filter {
+        it.gameplay && !it.sample && !it.applied && !it.covered &&
+            english.containsMatchIn(it.path) && it.count >= 16
+    }.maxByOrNull { it.count }
+
+    private fun preferred(tables: List<Table>): List<Table> {
+        if (tables.none { !it.sample && it.gameplay }) return tables
+        val larger = largerDialogue(tables)
+        return tables.filterNot {
+            !it.applied && it.reference == null &&
+                (it.sample || (larger != null && it.tinyExport && !it.gameplay))
+        }
+    }
+
     data class Scan(
         val tables: List<Table>, val existing: List<String>, val details: String,
         val requiresSelection: Boolean = false,
@@ -42,6 +53,19 @@ internal object KoreanBuild {
         val fingerprints: Map<String,String> = emptyMap(),
         val installation: String? = null,
     ) {
+        fun inspection(path: String): String? {
+            val table = tables.find { it.path == path } ?: return null
+            if (table.applied) return null
+            if (table.tinyExport) {
+                val larger = largerDialogue(tables)
+                return "이 파일에서 ${table.count}개만 읽었어요. 게임 전체 분량은 알 수 없어요." +
+                    (if (larger != null) " 대사·메뉴 후보 ${larger.path}에서 ${larger.count}개를 읽었어요." else "")
+            }
+            return if (table.gameplay && !table.sample)
+                "경로나 항목 이름이 대사·메뉴와 관련돼요. 이 파일에서 ${table.count}개를 읽었어요."
+            else null
+        }
+
         fun coverage(opened: Set<String>): String {
             val candidates = tables.filterNot { it.sample || it.covered || it.applied }
             val remaining = candidates.count { it.path !in opened }

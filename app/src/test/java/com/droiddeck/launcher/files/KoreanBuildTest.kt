@@ -15,6 +15,22 @@ class KoreanBuildTest {
         } finally { dir.deleteRecursively() }
     }
 
+    @Test fun tinyExportNeedsStrongerEvidenceAndNeverLosesSiblingOrExplicitSelection() = fixture { root,_ ->
+        val path = "StreamingAssets/localizedText_en.json"
+        val tiny = root.resolve(path).apply { parentFile!!.mkdirs() }
+        tiny.writeText("""{"items":[{"key":"play","value":"Find {name}"}]}""")
+        fun scan() = KoreanBuild.scan(root,"") {}
+        assertEquals(path,KoreanBuild.automaticSources(scan()).single().path)
+        val dialogue = root.resolve("locales/en/dialogue.properties").apply { parentFile!!.mkdirs() }
+        dialogue.writeText((1..15).joinToString("\n") { "line$it=Wait $it" })
+        assertTrue(KoreanBuild.automaticSources(scan()).isEmpty())
+        dialogue.appendText("\nline16=Wait %d")
+        assertEquals(16,KoreanBuild.automaticSources(scan()).single().count)
+        assertEquals(path,KoreanBuild.automaticSources(KoreanBuild.scan(root,path) {}).single().path)
+        tiny.resolveSibling("localizedText_ko.json").writeText("""{"items":[{"key":"play","value":"{name} 찾기"}]}""")
+        assertTrue(scan().tables.single { it.path == path }.covered)
+    }
+
     @Test fun withoutInferenceGlossaryStillFillsOnlyKnownLines() = fixture { root,work ->
         val file = root.resolve("en.ini")
         val original = "[Menu]\r\nstart=Start game\r\ngreet=Hello, {name}!\r\nunknown=Wait %d\r\n"
