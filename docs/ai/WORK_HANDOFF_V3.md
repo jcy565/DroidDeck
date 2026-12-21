@@ -4,6 +4,8 @@
 
 ## 최신 인계 · 2026-12-20 KST
 
+- **2026-12-21 23:16 KST Dot XUnity 설치 이전 로그 검사 통과:** [사전 등록 수신 7915023902](https://github.com/jcy565/DroidDeck/pull/4#issuecomment-7915023902) 및 [정확한 push 50818770550](https://github.com/jcy565/DroidDeck/actions/runs/50818770550) Android 성공. 클린 `16a740407defa18c0d8bd288f16cfb8e7ceeaf05`에서 현재 설치보다 오래된 기록은 최신 실행으로 판정하지 않음. 실제 한국어 표시 검증 아님. Preview 43에는 미포함. Codex 01:21 KST 1회 재개 유지.
+
 - **2026-12-21 23:10 KST Preview 43 설치 안내 발송 완료:** [사전 등록 수신 7914747588](https://github.com/jcy565/DroidDeck/pull/4#issuecomment-7914747588)과 검증 push [50818364604](https://github.com/jcy565/DroidDeck/actions/runs/50818364604), 작업 156834158253 로그로 생산 Kotlin GitHub 직접 전송, suite 137289272554, canonical ZIP, APK `a6e956e4fcb8e453298481ca7c5f109ca78057814007db70528c8b7f69509258`, 버전코드 43 ARM64, CI 인증서 v2/v3 대조 확인. [공식 ZIP](https://github.com/jcy565/DroidDeck/actions/runs/50812955534/artifacts/17444024035)과 설치 및 01:21 KST 재개 예약을 개인 ChatGPT `Sentinel_574cd4d19468819190df7309e0097703`로 안내 승인됨. 실기기 AI 응답, 실제 게임 번역 및 FPS는 미확인.
 
 - **Codex 한도 대기 중 Dot 직접 오래된 XUnity 로그 구분 개발:** 깨끗한 `16a740407defa18c0d8bd288f16cfb8e7ceeaf05`/`dot-after43-xunity-stale-log`은 안정된 설치 기록의 수정시각보다 이전 로그를 현재 로딩 결과로 표시하지 않음. 제거 복구 중에는 현재 로그로 판정하지 않고, 로그는 여전히 로컬 128 KiB 한정, 재실행/쓰기/전송 없음. 로그 수정시각만으로 실제 한국어 번역은 증명하지 않음. 격리 `3873f6dea365953fc97d4b3504efd821c6332251`/`dot-after43-xunity-stale-log-check` 정확한 Unit [50818770550](https://github.com/jcy565/DroidDeck/actions/runs/50818770550) 등록. PR #4 고정 수신 DROIDDECK_CI_COMPLETE_V1, commit=3873f6dea365953fc97d4b3504efd821c6332251, unit_tests=50818770550:<결론>. Codex 재개 한패 작업과 별개이며, 43 미포함.
