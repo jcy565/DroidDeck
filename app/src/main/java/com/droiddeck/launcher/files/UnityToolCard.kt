@@ -21,6 +21,7 @@ internal fun HanpaToolCard(root: File, title: String, guide: UnityToolGuide) {
     val scope = rememberCoroutineScope()
     val release = guide.runtime.release
     var message by remember(root, guide) { mutableStateOf("") }
+    var launchStatus by remember(root, guide) { mutableStateOf<UnityLaunchStatus.Result?>(null) }
     var busy by remember(root, guide) { mutableStateOf(false) }
     var zip by remember(root, guide) { mutableStateOf<ByteArray?>(null) }
     var plan by remember(root, guide) { mutableStateOf<UnitySetup.Plan?>(null) }
@@ -49,7 +50,15 @@ internal fun HanpaToolCard(root: File, title: String, guide: UnityToolGuide) {
             Text("선택 사항 · Unity 외부 번역 도구", style = MaterialTheme.typography.titleMedium)
             Text("XUnity.AutoTranslator · 게임 실행 중 텍스트 번역용 플러그인입니다. Android·Proton에서의 작동은 확인되지 않았어요.")
             if (guide.demoLayout) Text("Demo 폴더 기준이에요. 정식판의 실행 방식은 확인되지 않았어요.")
-            if (installed) Text("DroidDeck에서 추가한 파일을 확인한 뒤 제거할 수 있어요.")
+            if (installed) {
+                Text("DroidDeck에서 추가한 파일을 확인한 뒤 제거할 수 있어요.")
+                TextButton(enabled = !busy, onClick = {
+                    action("로더 실행 기록을 확인하지 못했어요. [DD-XUNITY-LOG]") {
+                        launchStatus = withContext(Dispatchers.IO) { UnityLaunchStatus.inspect(root) }
+                    }
+                }) { Text("번역 도구 실행 기록 확인") }
+                launchStatus?.let { Text(it.label) }
+            }
             else if (release == null) Text("Mono와 IL2CPP를 구분할 수 없어요. 자동 선택·설치 없이 공식 안내를 확인하세요.")
             else {
                 Text(if (release == UnityRelease.MONO) "Mono · Windows BepInEx 5 필요 · 함께 설치는 64비트만 지원" else
@@ -174,6 +183,7 @@ internal fun HanpaToolCard(root: File, title: String, guide: UnityToolGuide) {
                                 { job.ensureActive() }, ::fetch)
                         }
                         installed = !reviewed.removing
+                        launchStatus = null
                         message = if (installed) "설치 파일 검증 완료 · 게임 실행과 번역 작동은 아직 확인하지 않았어요." else "설치한 파일을 제거했어요."
                     }
                 }) { Text(if (reviewed.removing) "제거 승인" else "설치 승인") }
