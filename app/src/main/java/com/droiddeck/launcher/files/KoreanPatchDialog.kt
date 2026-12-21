@@ -23,6 +23,7 @@ import java.io.File
 @Composable
 internal fun KoreanPatchDialog(root: File, path: String, localKorean: (String) -> String,
                                localReady: () -> Boolean = { true },
+                               coverage: String? = null,
                                onVerified: (Boolean) -> Unit = {}, close: () -> Unit) {
     val ctx = LocalContext.current
     val scope = rememberCoroutineScope()
@@ -76,7 +77,7 @@ internal fun KoreanPatchDialog(root: File, path: String, localKorean: (String) -
         }
     }
     suspend fun persist(next: KoreanProperties.Project) {
-        withContext(Dispatchers.IO) { KoreanProperties.save(projectFile, next) }
+        withContext(Dispatchers.IO) { KoreanProperties.saveCurrent(projectFile, project, next) }
         project = next
         preview = null
     }
@@ -161,7 +162,8 @@ internal fun KoreanPatchDialog(root: File, path: String, localKorean: (String) -
     val scroll = rememberScrollState()
     PatchReviewWindow(busy, close) {
         Column(Modifier.fillMaxWidth().verticalScroll(scroll)) {
-            Text(path.substringAfterLast('/'), style = MaterialTheme.typography.titleMedium)
+            Text(if (coverage == null) path.substringAfterLast('/') else path, style = MaterialTheme.typography.titleMedium)
+            coverage?.let { Text(it) }
             TextButton(onClick = { showDetails = !showDetails }) {
                 Text(if (showDetails) "파일 세부 정보 접기" else "파일 세부 정보")
             }
@@ -178,6 +180,8 @@ internal fun KoreanPatchDialog(root: File, path: String, localKorean: (String) -
                 val saved = project.rows[entry.key]?.takeIf { it.fingerprint == KoreanProperties.digest(entry.source) }?.value.orEmpty()
                 val dirty = draft != saved
                 Text("현재 버전에 맞는 번역 $completed / ${entries.size} · 현재 ${index + 1}번째")
+                if (completed == entries.size && !dirty && review.englishNotes.isEmpty() && review.translationHeadings.isEmpty())
+                    Text("이 파일의 초안이 모두 준비됐어요. 게임 전체 번역 여부는 확인되지 않았어요.")
                 if (showDetails) Text("원문 변경 ${review.changed.size}개 · 신규 또는 미번역 ${review.untranslated.size}개 · 남은 분량 ${review.characters}자")
                 if (review.removed.isNotEmpty()) {
                     Text("현재 파일에서 사라진 항목 ${review.removed.size}개는 프로젝트에 보관하고 패치에서 제외합니다.")

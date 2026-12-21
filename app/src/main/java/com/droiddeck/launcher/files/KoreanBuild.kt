@@ -21,7 +21,8 @@ internal object KoreanBuild {
     private val gameText = Regex("""(?i)(?:^|[/_.-])(?:dialogues?|dialogs?|menus?|quests?|subtitles?|speech|hud|ui)(?:[/_.-]|$)""")
 
     data class Table(val path: String, val count: Int, val applied: Boolean = false, val reference: String? = null,
-                     val gameplay: Boolean = false, val exampleKeys: Boolean = false) {
+                     val gameplay: Boolean = false, val exampleKeys: Boolean = false, val matched: Int = 0) {
+        val covered get() = reference != null && matched == count && count > 0
         val sample get() = count <= 4 && (sampleName.containsMatchIn(path) || exampleKeys)
     }
 
@@ -37,7 +38,19 @@ internal object KoreanBuild {
         val incomplete: Boolean = false,
         val unityTables: List<String> = emptyList(),
         val tools: UnityToolGuide? = null,
-    )
+        val rejected: Int = 0,
+        val fingerprints: Map<String,String> = emptyMap(),
+        val installation: String? = null,
+    ) {
+        fun coverage(opened: Set<String>): String {
+            val candidates = tables.filterNot { it.sample || it.covered || it.applied }
+            val remaining = candidates.count { it.path !in opened }
+            return "검색한 원문 후보 ${tables.size}개 · 아직 안 연 일반 후보 ${remaining}개" +
+                (if (tables.any { it.covered }) " · 한국어 일치 ${tables.count { it.covered }}개" else "") +
+                (if (tables.any { it.sample }) " · 예제 후보 ${tables.count { it.sample }}개" else "") +
+                (if (incomplete || rejected > 0) " · 일부만 확인" else "")
+        }
+    }
     fun scan(root: File, question: String, backups: File? = null, check: () -> Unit): Scan {
         val result = FolderUsage.inspect(root,20000,check)
         val candidates = result.languages.filter(GameAgent::safe)
@@ -51,6 +64,7 @@ internal object KoreanBuild {
         val named = namedFile.containsMatchIn(question) || specified.isNotEmpty()
         val existing = mutableListOf<String>()
         val tables = mutableListOf<Table>()
+        val fingerprints = mutableMapOf<String,String>()
         var rejected = 0
         var koreanTextFound = false
         val files = (if (named) specified else candidates).sortedWith(
@@ -62,7 +76,9 @@ internal object KoreanBuild {
             try {
                 val file = GamePatchStore.source(root,path)
                 require(file.length() in 1L..1048576L)
-                val rows = LanguageTable.parse(path,LocalGameAdvisor.decode(GamePatchStore.readTarget(file)))
+                val text = LocalGameAdvisor.decode(GamePatchStore.readTarget(file))
+                val rows = LanguageTable.parse(path,text)
+                fingerprints[path] = KoreanProperties.digest(text)
                 if (backups != null && GamePatchStore.findMatchingBackup(root, path, backups) != null) {
                     tables += Table(path, rows.size, applied = true)
                 } else if (korean.containsMatchIn(path) || rows.all { r -> r.source.any { it in '가'..'힣' } }) {
@@ -77,16 +93,19 @@ internal object KoreanBuild {
             catch (_: Exception) { rejected++ }
         }
         tables.sortWith(compareBy<Table> { it.sample }.thenByDescending { it.gameplay })
-        val source = preferred(tables).filter { english.containsMatchIn(it.path) }.singleOrNull()
-        val sibling = existing.singleOrNull()
-        if (!named && !result.partial && files.size <= 64 && rejected == 0 && tables.none { it.applied } &&
-            source != null && sibling != null && LanguageTable.koreanCompanion(source.path) == sibling) {
-            check()
-            val seeded = reference(root, source.path, sibling, KoreanProperties.Project(source.path, emptyMap()))
-            if (seeded.rows.size in 1 until source.count) {
-                tables[tables.indexOf(source)] = source.copy(reference = sibling)
-                koreanTextFound = false
+        if (!named && !result.partial && files.size <= 64 && rejected == 0) {
+            // An exact sibling is evidence for its own source only. Never pair by basename alone.
+            for ((index, source) in tables.withIndex()) {
+                if (source.applied) continue
+                val sibling = LanguageTable.koreanCompanion(source.path) ?: continue
+                if (sibling !in existing) continue
+                check()
+                val seeded = reference(root, source.path, sibling, KoreanProperties.Project(source.path, emptyMap()))
+                if (seeded.rows.isNotEmpty())
+                    tables[index] = source.copy(reference = sibling, matched = seeded.rows.size)
             }
+            tables.sortByDescending { it.reference != null && !it.covered }
+            if (tables.any { it.reference != null && !it.covered }) koreanTextFound = false
         }
         val unity = if (!named && tables.isEmpty() && existing.isEmpty())
             PackedLanguage.unityTables(root, result.assets, check) else emptyList()
@@ -101,16 +120,16 @@ internal object KoreanBuild {
         // Do not guess between paths with the same explicitly requested filename,
         // even if only one could be parsed. The caller can show the valid options.
         return Scan(tables, existing, detail, requiresSelection = named && specified.size > 1,
-            koreanTextFound = koreanTextFound, incomplete = result.partial || files.size > 64, unityTables = unity, tools = tools)
+            koreanTextFound = koreanTextFound, incomplete = result.partial || files.size > 64, unityTables = unity, tools = tools, rejected = rejected, fingerprints = fingerprints, installation = root.canonicalPath)
     }
 
     // A bounded group of English tables from the same locale directory. Never merge projects.
     fun automaticSources(scan: Scan): List<Table> {
         if (scan.requiresSelection || scan.incomplete ||
             scan.tables.any { it.applied }) return emptyList()
-        val sources = preferred(scan.tables).filter { english.containsMatchIn(it.path) }
-        if (scan.existing.isNotEmpty() && (sources.singleOrNull()?.reference == null ||
-            sources.single().reference != scan.existing.singleOrNull())) return emptyList()
+        val sources = preferred(scan.tables).filter { !it.covered && english.containsMatchIn(it.path) }
+        if (scan.existing.any { path -> scan.tables.none { it.reference == path } }) return emptyList()
+        if (scan.tables.any { it.covered } && sources.isEmpty()) return emptyList()
         if (sources.size == 1) return sources
         if (scan.tables.size == 1) return scan.tables
         // Without a confirmed source locale, keep the ranked list for manual review.
@@ -123,7 +142,7 @@ internal object KoreanBuild {
 
     fun select(scan: Scan, infer: (String) -> String): Table? {
         if (scan.requiresSelection) return null
-        val options = preferred(scan.tables).filterNot { it.applied }.take(12)
+        val options = preferred(scan.tables).filterNot { it.applied || it.covered }.take(12)
         if (options.isEmpty()) return null
         val ids = options.mapIndexed { i,t -> "${i+1}=${t.path} (${t.count})" }.joinToString("\n")
         val response = infer("Validated language files. Select one source using propose_translation.\n$ids")
@@ -151,28 +170,39 @@ internal object KoreanBuild {
         draft(root, dir, Table(path, 0), check, trace, translate)
 
     fun draft(root: File, dir: File, table: Table, check: () -> Unit,
-                            trace: (String) -> Unit, translate: (String) -> String): Summary {
+              trace: (String) -> Unit, translate: (String) -> String): Summary =
+        draftFromScan(root,dir,null,table,check,trace,translate)
+
+    fun draftFromScan(root: File, dir: File, scan: Scan?, table: Table, check: () -> Unit,
+                      trace: (String) -> Unit, translate: ((String) -> String)?): Summary {
+        if (scan != null) require(root.canonicalPath == scan.installation && table in scan.tables && !table.applied)
         val path = table.path
         require(GameAgent.safe(path) && LanguageTable.candidate(path))
         val source = GamePatchStore.source(root,path)
         val original = GamePatchStore.readTarget(source)
         val text = LocalGameAdvisor.decode(original)
+        if (scan != null) require(scan.fingerprints[path] == KoreanProperties.digest(text))
         val entries = LanguageTable.parse(path,text)
         val file = projectFile(dir,root,path)
         var project = if (file.exists()) file.inputStream().use { KoreanProperties.decode(it,path) }
             else KoreanProperties.Project(path,emptyMap())
+        val initial = project
         val prior = project.rows.size
         table.reference?.let { sibling ->
             check()
-            project = reference(root, path, sibling, project)
+            val korean = LocalGameAdvisor.decode(GamePatchStore.readTarget(GamePatchStore.source(root,sibling)))
+            if (scan != null) require(scan.fingerprints[sibling] == KoreanProperties.digest(korean))
+            project = KoreanDrafts.fillReference(text,project,sibling,korean)
             if (project.rows.size > prior) {
                 check()
                 require(GamePatchStore.readTarget(GamePatchStore.source(root,path)).contentEquals(original))
-                KoreanProperties.save(file, project)
+                KoreanProperties.saveCurrent(file,initial,project)
             }
         }
         val imported = project.rows.size - prior
         val review = KoreanDrafts.review(entries,project)
+        // A verified sibling needs no inference. Leave every other row for explicit review.
+        if (translate == null) return Summary(path,entries.size,review.ready.size,imported,0,imported)
         val memory = KoreanDrafts.Memory(path)
         for ((index, entry) in entries.withIndex()) {
             review.ready[entry.key]?.let {
@@ -216,7 +246,7 @@ internal object KoreanBuild {
                 "제작 중 원문이 변경됐습니다. 이전 초안은 보관했습니다."
             }
             val next = project.copy(rows = project.rows + (item.key to KoreanProperties.Translation(hash,value)))
-            KoreanProperties.save(file,next)
+            KoreanProperties.saveCurrent(file,project,next)
             project = next
             if (line.suggestion == null) memory.remember(item.source, value, sense)
             consecutive = 0

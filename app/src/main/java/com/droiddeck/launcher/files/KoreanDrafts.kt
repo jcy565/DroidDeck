@@ -208,9 +208,15 @@ internal object KoreanDrafts {
         private val ambiguous = setOf("charge", "block", "attack", "retreat",
             "i'm out.", "none left.", "all gone.", "just one.")
 
+        // Only an exact, single presentation wrapper can contribute a short label.
+        private val styled = Regex("""<(b|i)>([a-zA-Z]{1,10})</\1>""")
+        private fun label(source: String) = styled.matchEntire(source)?.groupValues?.get(2) ?: source
+
         fun sense(entries: List<KoreanProperties.Entry>, index: Int): String {
             val entry = entries[index]
-            if (entry.source.length > 16 || entry.source.lowercase() !in ambiguous) return ""
+            if (entry.source.length > 20) return ""
+            val word = label(entry.source)
+            if (word.lowercase() !in ambiguous) return ""
             val group = entry.key.substringBeforeLast('.', "")
             val previous = entries.getOrNull(index - 1)?.takeIf {
                 it.key.substringBeforeLast('.', "") == group && adjacent.matches(it.source)
@@ -221,7 +227,7 @@ internal object KoreanDrafts {
             // Only pass a fixed category, never the previous row or its key.
             return when (group.substringBefore('.').lowercase()) {
                 "menu", "ui", "button", "hud" -> when {
-                    !adjacent.matches(entry.source) || entry.source.endsWith(".") -> ""
+                    !adjacent.matches(word) || word.endsWith(".") -> ""
                     previous.lowercase() in setOf("attack", "defend", "parry", "dodge") -> "combat"
                     previous.isEmpty() && next.lowercase() in setOf("defend", "parry", "dodge") -> "combat"
                     else -> "label"
@@ -256,7 +262,7 @@ internal object KoreanDrafts {
                 }
             }
             val phrase = when (role) {
-                "combat" -> when (entry.source.lowercase()) {
+                "combat" -> when (label(entry.source).lowercase()) {
                     "charge" -> "돌진"
                     "block" -> "방어"
                     "attack" -> "공격"
@@ -283,7 +289,12 @@ internal object KoreanDrafts {
                     else -> null
                 }
             } else null
-            return Line(input, phrase ?: quest, required)
+            val wrapper = styled.matchEntire(entry.source)
+            val hint = if (phrase != null && wrapper != null) {
+                val tag = wrapper.groupValues[1]
+                "<$tag>$phrase</$tag>".takeIf { reusable(path,entry.source,it) }
+            } else phrase
+            return Line(input, hint ?: quest, required)
         }
 
         fun remember(source: String, value: String, sense: String = "") {

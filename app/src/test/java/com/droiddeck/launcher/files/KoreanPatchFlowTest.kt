@@ -68,6 +68,70 @@ class KoreanPatchFlowTest {
         control.performScrollTo().assertIsDisplayed().assertIsEnabled().performClick()
     }
 
+    @Test fun oneTapShowsFileCompletionAndRemainingGameCandidates() {
+        val root = temp.newFolder("multi")
+        val en = root.resolve("locales/en").apply { mkdirs() }
+        val menu = en.resolve("menu.properties").apply { writeText("a=Start game") }
+        val dialogue = en.resolve("dialogue.properties").apply { writeText("b=Find {name}") }
+        val sample = en.resolve("demo.json").apply { writeText("""{"test":"Example"}""") }
+        val calls = java.util.concurrent.CopyOnWriteArrayList<String>()
+        compose.setContent {
+            DroidDeckTheme {
+                Column(Modifier.verticalScroll(rememberScrollState())) {
+                    GameAiPanel("Multiple",root,false,localKorean = { calls.add(it); "{name} 찾기" })
+                }
+            }
+        }
+        fun closeReview() {
+            val button = compose.onNodeWithText("닫기")
+            compose.waitUntil(10_000) { runCatching { button.assertIsEnabled() }.isSuccess }
+            button.performClick()
+        }
+        tap("한패 만들기")
+        awaitText("locales/en/dialogue.properties")
+        awaitText("이 파일의 초안이 모두 준비됐어요. 게임 전체 번역 여부는 확인되지 않았어요.")
+        awaitText("검색한 원문 후보 3개 · 아직 안 연 일반 후보 1개 · 예제 후보 1개")
+        closeReview()
+        tap("다음 초안 검토 · 1개 남음")
+        awaitText("locales/en/menu.properties")
+        awaitText("검색한 원문 후보 3개 · 아직 안 연 일반 후보 0개 · 예제 후보 1개")
+        closeReview()
+        tap("검색한 언어 파일 모두 보기")
+        awaitText("locales/en/demo.json · 1개")
+        awaitText("작은 예제 후보 · 직접 확인 가능")
+        assertEquals(listOf("Find {name}"),calls)
+        assertEquals("a=Start game",menu.readText())
+        assertEquals("b=Find {name}",dialogue.readText())
+        assertEquals("""{"test":"Example"}""",sample.readText())
+    }
+
+    @Test fun fullKoreanMenuDoesNotMaskPartialDialogueWithoutModel() {
+        val root = temp.newFolder("paired")
+        val en = """{"items":[{"key":"a","value":"Find {name}"},{"key":"b","value":"Wait %d"}]}"""
+        val full = """{"items":[{"key":"a","value":"{name} 찾기"},{"key":"b","value":"%d 대기"}]}"""
+        val partial = """{"items":[{"key":"a","value":"{name} 찾기"}]}"""
+        for (dir in listOf("Menu","Dialogue")) {
+            val folder = root.resolve(dir).apply { mkdirs() }
+            folder.resolve("localizedText_en.json").writeText(en)
+            folder.resolve("localizedText_ko.json").writeText(if (dir == "Menu") full else partial)
+        }
+        compose.setContent {
+            DroidDeckTheme {
+                Column(Modifier.verticalScroll(rememberScrollState())) {
+                    GameAiPanel("Paired",root,false)
+                }
+            }
+        }
+        tap("한패 만들기")
+        awaitText("Dialogue/localizedText_en.json")
+        awaitText("검색한 원문 후보 2개 · 아직 안 연 일반 후보 0개 · 한국어 일치 1개")
+        awaitText("현재 버전에 맞는 번역 1 / 2 · 현재 2번째")
+        awaitText("Wait %d")
+        assertEquals(full,root.resolve("Menu/localizedText_ko.json").readText())
+        assertEquals(partial,root.resolve("Dialogue/localizedText_ko.json").readText())
+        assertEquals(en,root.resolve("Dialogue/localizedText_en.json").readText())
+    }
+
     @Test fun oneTapReusesPartialSiblingThenReviewsInstallsAndRestores() {
         val root = temp.newFolder("partial-sibling")
         val path = "Demo/localizedText_en.json"
