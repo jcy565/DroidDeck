@@ -45,12 +45,12 @@ internal object RuntimeReview {
         val key = requireNotNull(SessionPrefs.fpsLimitKey(SessionService.MODE_RUN,id)) { "게임 ID 확인 불가" }
         val current = SessionPrefs.savedFpsLimit(context,key)
         val prefs = context.getSharedPreferences("session", Context.MODE_PRIVATE)
-        val next = target ?: run {
-            check(prefs.getInt("ai.after.$key", -1) == current) { "복원할 기록이 없거나 게임 설정이 바뀌었습니다." }
-            prefs.getInt("ai.before.$key", -1)
-        }
-        require(next in 0..500 && next != current && (target == null || next in setOf(30,40,45,60,90,120))) {
-            "같은 값이거나 지원하지 않는 FPS 제한입니다."
+        val next = if (target == null) {
+            checkNotNull(FpsLimitHistory.restoreTarget(current, prefs.getInt("ai.before.$key", -1),
+                prefs.getInt("ai.after.$key", -1))) { "복원할 기록이 없거나 게임 설정이 바뀌었습니다." }
+        } else {
+            require(FpsLimitHistory.canChoose(current, target)) { "같은 값이거나 지원하지 않는 FPS 제한입니다." }
+            target
         }
         return Limit(key,current,next,target == null)
     }
@@ -58,9 +58,14 @@ internal object RuntimeReview {
     fun apply(context: Context, id: String?, plan: Limit) = synchronized(SessionState.startLock) {
         check(!SessionState.running && SessionState.phase in setOf(SessionPhase.IDLE,SessionPhase.FAILED))
         require(preview(context,id,plan.after.takeUnless { plan.restoring }) == plan)
-        val editor = context.getSharedPreferences("session",Context.MODE_PRIVATE).edit()
-        if (plan.restoring) editor.remove("ai.before.${plan.key}").remove("ai.after.${plan.key}")
-        else editor.putInt("ai.before.${plan.key}",plan.before).putInt("ai.after.${plan.key}",plan.after)
+        val prefs = context.getSharedPreferences("session", Context.MODE_PRIVATE)
+        val beforeKey = "ai.before.${plan.key}"
+        val afterKey = "ai.after.${plan.key}"
+        val editor = prefs.edit()
+        val original = FpsLimitHistory.nextOriginal(plan.before, plan.after,
+            prefs.getInt(beforeKey, -1), prefs.getInt(afterKey, -1), plan.restoring)
+        if (original == null) editor.remove(beforeKey).remove(afterKey)
+        else editor.putInt(beforeKey, original).putInt(afterKey, plan.after)
         if (plan.after == 0) editor.remove(plan.key) else editor.putInt(plan.key,plan.after)
         check(editor.commit() && SessionPrefs.savedFpsLimit(context,plan.key) == plan.after)
     }

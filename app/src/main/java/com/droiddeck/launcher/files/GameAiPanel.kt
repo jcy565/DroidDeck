@@ -491,17 +491,7 @@ internal fun GameAiPanel(title: String, root: File, sessionRunning: Boolean, ide
                 title = { Text("게임 그래픽 · $title") },
                 text = {
                     Column(Modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                        val available = buildSet {
-                            arenaPlans.filter { it.backup == null }.forEach { add(it.goal) }
-                            if (filters.standard?.restoring == false) add(GraphicsGoal.PERFORMANCE)
-                            if (filters.quality != null) add(GraphicsGoal.QUALITY)
-                            if (filters.balanced != null) add(GraphicsGoal.BALANCED)
-                            if (resolutionPlan != null && !resolutionPlan.restoring)
-                                add(if (resolutionPlan.higherQuality) GraphicsGoal.QUALITY else GraphicsGoal.PERFORMANCE)
-                        }
-                        val metrics = context.resources.displayMetrics
-                        val lowRam = context.getSystemService(android.app.ActivityManager::class.java)?.isLowRamDevice == true
-                        GraphicsGoal.suggestion(lowRam, minOf(metrics.widthPixels, metrics.heightPixels), available)?.let { Text(it) }
+                        Text("실측 FPS 없음 · 아래는 저장된 설정과 바뀔 값이에요.")
                         if (resolutionPlan != null) {
                             Text("직접 실행 · ${resolutionPlan.label} · " + when {
                                 resolutionPlan.restoring -> "복원"
@@ -537,11 +527,11 @@ internal fun GameAiPanel(title: String, root: File, sessionRunning: Boolean, ide
                         if (checked && !filtersUnavailable && resolutionPlan == null && arenaPlans.isEmpty() && filters.balanced == null && filters.standard == null && filters.quality == null)
                             Text("변경할 수 있는 게임 그래픽 설정이 없어요.")
                         Text("FPS 설정")
-                        Text("FPS 제한은 별도로 변경해요. 드라이버·렌더러는 세션 공유 설정이라 여기서 변경하지 않아요.")
+                        Text("FPS 제한은 최대 목표값이에요. 실제 프레임을 높이거나 보장하지 않아요. 공유 드라이버·렌더러는 변경하지 않아요.")
                         Text("현재: " + if (current == 0) "제한 없음" else "$current FPS")
                         Actions {
-                            for (fps in listOf(30, 40, 45, 60, 90, 120)) {
-                                SecondaryButton(text = "$fps FPS", compact = true, enabled = fps != current,
+                            for (fps in listOf(0, 30, 40, 45, 60, 90, 120)) {
+                                SecondaryButton(text = if (fps == 0) "제한 해제" else "$fps FPS", compact = true, enabled = fps != current,
                                     onClick = { reviewTarget(fps) })
                             }
                         }
@@ -552,7 +542,7 @@ internal fun GameAiPanel(title: String, root: File, sessionRunning: Boolean, ide
             )
         }
         limit?.let { plan ->
-            Text("게임 FPS 제한 · ${plan.before} → ${plan.after} (0은 제한 해제)")
+            Text("게임 FPS 제한 · ${FpsLimitHistory.label(plan.before)} → ${FpsLimitHistory.label(plan.after)}")
             Actions {
             PrimaryButton(text = if (plan.restoring) "이전 제한 복원 승인" else "제한 변경 승인", enabled = !sessionRunning && !busy, onClick = {
                 busy = true
