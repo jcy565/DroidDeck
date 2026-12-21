@@ -1,0 +1,66 @@
+package com.droiddeck.launcher.files
+
+import java.io.File
+import java.nio.ByteBuffer
+import java.nio.file.StandardOpenOption.READ
+import java.nio.file.Files
+import java.nio.file.LinkOption.NOFOLLOW_LINKS
+
+/** Read a bounded local BepInEx log excerpt and return a fixed status, never raw game or log text. */
+internal object UnityLaunchStatus {
+    private const val MAX_BYTES = 128 * 1024
+    private val startup = Regex("""^\[\s*(?:Message|Info)\s*:\s*BepInEx\s*]\s+BepInEx 5\.""", RegexOption.IGNORE_CASE)
+    private val loading = Regex("""^\[\s*Info\s*:\s*BepInEx\s*]\s+Loading \[XUnity Auto Translator(?:\s|])""", RegexOption.IGNORE_CASE)
+    private val issue = Regex("""^\[\s*(?:Error|Fatal)\s*:\s*(?:XUnity\.AutoTranslator|XUnity Auto Translator)\s*]""", RegexOption.IGNORE_CASE)
+    private val chainloader = Regex("""^\[\s*(?:Message|Info)\s*:\s*BepInEx\s*]\s+Chainloader startup complete\b""", RegexOption.IGNORE_CASE)
+
+    enum class Result(val label: String) {
+        NO_LOG("실행 기록이 아직 없어요. 게임을 한 번 켰다가 종료한 뒤 다시 확인해 보세요."),
+        UNREADABLE("실행 기록을 읽을 수 없어요. [DD-XUNITY-LOG]"),
+        LOADER_ONLY("로더 시작 기록은 있어요. 확인한 로그 구간에서 번역 도구 로딩은 찾지 못했어요."),
+        NO_EVIDENCE("확인한 로그 구간에 로더 또는 번역 도구 기록이 없어요."),
+        LOAD_ATTEMPT("번역 도구를 불러오려 한 기록이 있어요. 실제로 문구가 번역됐는지는 게임 화면에서 확인하세요."),
+        TRANSLATOR_ERROR("번역 도구 오류가 실행 기록에 있어요. [DD-XUNITY-TRANSLATOR]"),
+    }
+
+    fun inspect(root: File): Result = runCatching {
+        if (root.absoluteFile != root.canonicalFile || !Files.isDirectory(root.toPath(), NOFOLLOW_LINKS)) {
+            return Result.UNREADABLE
+        }
+        val parent = File(root, "BepInEx")
+        val file = File(parent, "LogOutput.log")
+        if (Files.isSymbolicLink(parent.toPath()) || Files.isSymbolicLink(file.toPath())) return Result.UNREADABLE
+        if (!file.exists()) return Result.NO_LOG
+        if (!Files.isRegularFile(file.toPath(), NOFOLLOW_LINKS)) return Result.UNREADABLE
+        Files.newByteChannel(file.toPath(), READ, NOFOLLOW_LINKS).use { input ->
+            val size = input.size()
+            if (size <= 0) return Result.NO_LOG
+            val offset = (size - MAX_BYTES).coerceAtLeast(0)
+            input.position(offset)
+            val bytes = ByteBuffer.allocate((size - offset).toInt())
+            while (bytes.hasRemaining()) check(input.read(bytes) > 0)
+            val excerpt = bytes.array().toString(Charsets.UTF_8)
+            classify(if (offset > 0) excerpt.substringAfter('\n', "") else excerpt)
+        }
+    }.getOrDefault(Result.UNREADABLE)
+
+    internal fun classify(log: String): Result {
+        var loaded = false
+        var hasError = false
+        var loader = false
+        for (line in log.lineSequence()) {
+            when {
+                startup.containsMatchIn(line) -> { loaded = false; hasError = false; loader = false }
+                issue.containsMatchIn(line) -> hasError = true
+                loading.containsMatchIn(line) -> loaded = true
+                chainloader.containsMatchIn(line) -> loader = true
+            }
+        }
+        return when {
+            hasError -> Result.TRANSLATOR_ERROR
+            loaded -> Result.LOAD_ATTEMPT
+            loader -> Result.LOADER_ONLY
+            else -> Result.NO_EVIDENCE
+        }
+    }
+}
