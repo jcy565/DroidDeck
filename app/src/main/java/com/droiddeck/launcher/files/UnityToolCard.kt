@@ -54,7 +54,11 @@ internal fun HanpaToolCard(root: File, title: String, guide: UnityToolGuide) {
                 Text("DroidDeck에서 추가한 파일을 확인한 뒤 제거할 수 있어요.")
                 TextButton(enabled = !busy, onClick = {
                     action("로더 실행 기록을 확인하지 못했어요. [DD-XUNITY-LOG]") {
-                        launchStatus = withContext(Dispatchers.IO) { UnityLaunchStatus.inspect(root) }
+                        launchStatus = withContext(Dispatchers.IO) {
+                            val installedAt = UnitySetup.launchRecordNotBefore(root, ctx.filesDir)
+                            if (installedAt == null) UnityLaunchStatus.Result.UNREADABLE
+                            else UnityLaunchStatus.inspect(root, installedAt)
+                        }
                     }
                 }) { Text("번역 도구 실행 기록 확인") }
                 launchStatus?.let { Text(it.label) }

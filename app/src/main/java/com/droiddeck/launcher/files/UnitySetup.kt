@@ -63,6 +63,13 @@ internal object UnitySetup {
     private fun receipt(files: File, game: File) =
         File(files, "xunity-564-" + UnityRelease.sha(game.canonicalPath.toByteArray()))
 
+    fun launchRecordNotBefore(root: File, files: File): Long? {
+        val plan = installed(root, files) ?: return null
+        if (plan.recovering) return null
+        return Files.getLastModifiedTime(receipt(files, root).toPath(), NOFOLLOW_LINKS)
+            .toMillis().takeIf { it > 0 }
+    }
+
     fun installed(root: File, files: File): Plan? {
         val final = receipt(files, root)
         val pending = File(final.path + ".pending")

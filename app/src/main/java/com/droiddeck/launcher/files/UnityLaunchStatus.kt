@@ -16,6 +16,7 @@ internal object UnityLaunchStatus {
 
     enum class Result(val label: String) {
         NO_LOG("실행 기록이 아직 없어요. 게임을 한 번 켰다가 종료한 뒤 다시 확인해 보세요."),
+        OLD_LOG("마지막 설치보다 오래된 기록이에요. 게임을 한 번 켰다가 종료한 뒤 다시 확인해 보세요."),
         UNREADABLE("실행 기록을 읽을 수 없어요. [DD-XUNITY-LOG]"),
         LOADER_ONLY("로더 시작 기록은 있어요. 확인한 로그 구간에서 번역 도구 로딩은 찾지 못했어요."),
         NO_EVIDENCE("확인한 로그 구간에 로더 또는 번역 도구 기록이 없어요."),
@@ -23,7 +24,7 @@ internal object UnityLaunchStatus {
         TRANSLATOR_ERROR("번역 도구 오류가 실행 기록에 있어요. [DD-XUNITY-TRANSLATOR]"),
     }
 
-    fun inspect(root: File): Result = runCatching {
+    fun inspect(root: File, notBeforeMillis: Long? = null): Result = runCatching {
         if (root.absoluteFile != root.canonicalFile || !Files.isDirectory(root.toPath(), NOFOLLOW_LINKS)) {
             return Result.UNREADABLE
         }
@@ -32,6 +33,9 @@ internal object UnityLaunchStatus {
         if (Files.isSymbolicLink(parent.toPath()) || Files.isSymbolicLink(file.toPath())) return Result.UNREADABLE
         if (!file.exists()) return Result.NO_LOG
         if (!Files.isRegularFile(file.toPath(), NOFOLLOW_LINKS)) return Result.UNREADABLE
+        if (notBeforeMillis != null &&
+            Files.getLastModifiedTime(file.toPath(), NOFOLLOW_LINKS).toMillis() < notBeforeMillis
+        ) return Result.OLD_LOG
         Files.newByteChannel(file.toPath(), READ, NOFOLLOW_LINKS).use { input ->
             val size = input.size()
             if (size <= 0) return Result.NO_LOG

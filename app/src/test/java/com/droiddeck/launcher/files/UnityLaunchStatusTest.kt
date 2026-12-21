@@ -46,4 +46,15 @@ class UnityLaunchStatusTest {
         log.appendText("$ready\n")
         assertEquals(UnityLaunchStatus.Result.LOADER_ONLY, UnityLaunchStatus.inspect(root))
     }
+
+    @Test fun preInstallLogCannotBeReportedAsACurrentLoadAttempt() {
+        val root = temp.newFolder("old-game").canonicalFile
+        val log = root.resolve("BepInEx").apply { mkdirs() }.resolve("LogOutput.log")
+        log.writeText("$start\n$load\n")
+        val install = 1_735_000_000_000L
+        Files.setLastModifiedTime(log.toPath(), java.nio.file.attribute.FileTime.fromMillis(install - 5000))
+        assertEquals(UnityLaunchStatus.Result.OLD_LOG, UnityLaunchStatus.inspect(root, install))
+        Files.setLastModifiedTime(log.toPath(), java.nio.file.attribute.FileTime.fromMillis(install + 5000))
+        assertEquals(UnityLaunchStatus.Result.LOAD_ATTEMPT, UnityLaunchStatus.inspect(root, install))
+    }
 }
