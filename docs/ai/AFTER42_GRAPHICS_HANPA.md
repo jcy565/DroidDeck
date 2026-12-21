@@ -15,3 +15,9 @@ Witcher 3 Steam 292030 has no verified in-game adapter here. Require separate au
 Inspect up to 64 parsed candidates from the bounded folder scan. Menu/dialogue paths or two matching keys within the first 32 rows provide positive evidence. At most four entries and an example path or exclusively example keys mark a possible sample. The review list retains these candidates. Use 기존 한패 검토 · 가져오기 to inspect them. With no clear English locale, an example alone cannot override stronger dialogue evidence. The neighboring combat-label hint stays within the same key group and does not send nearby text to a provider.
 
 Remaining checks include KoreanPatchFlowTest on Android CI, device navigation and restart recovery, engine acceptance of the applied settings, and bilingual review of real dialogue. Fixture translations exercise extraction and preservation only.
+
+## Recovery and contextual retry
+
+On the selected Arena AI panel, an interrupted two-store operation now shows a recovery notice. Reopen 게임 최적화 and review the original settings before approving restore. The app independently attempts both compensations and retains the pending journal when either fails. A missing, externally edited or mismatched file still blocks automatic writes. The notice does not intercept external launches. Transaction revisions prevent an old restore approval being reused after another identical apply.
+
+For the fixed ambiguous combat and ammunition phrases, automatic drafting and offline review now separate translations by context inferred from neighboring labels within a group. Only the current entry is sent for inference. Removed rows remain in the project and cannot seed batch retries. The test fixture includes a combat and dialogue use of Charge, existing Korean, tags, a name placeholder, a rejected printf substitution and a successful retry. This tests routing and preservation with synthetic translations.
