@@ -174,9 +174,9 @@ internal object KoreanBuild {
         val imported = project.rows.size - prior
         val review = KoreanDrafts.review(entries,project)
         val memory = KoreanDrafts.Memory(path)
-        for (entry in entries) {
+        for ((index, entry) in entries.withIndex()) {
             review.ready[entry.key]?.let {
-                memory.remember(entry.source, it.value)
+                memory.remember(entry.source, it.value, memory.sense(entries,index))
                 memory.term(entry, it.value)
             }
         }
@@ -190,7 +190,8 @@ internal object KoreanBuild {
             if (item.source.any { it in '가'..'힣' } || item.source.none { it.isLetter() }) continue
             val hash = KoreanProperties.digest(item.source)
             val line = memory.line(entries, pos)
-            val hint = memory.suggest(item.source) ?: line.suggestion
+            val sense = memory.sense(entries,pos)
+            val hint = memory.suggest(item.source,sense) ?: line.suggestion
             trace("$path · 초안 ${review.ready.size + added} / ${entries.size} · ${item.key}")
             val value = try {
                 val v = hint ?: KoreanAiTranslator.translate(item.source, {
@@ -217,7 +218,7 @@ internal object KoreanBuild {
             val next = project.copy(rows = project.rows + (item.key to KoreanProperties.Translation(hash,value)))
             KoreanProperties.save(file,next)
             project = next
-            if (line.suggestion == null) memory.remember(item.source, value)
+            if (line.suggestion == null) memory.remember(item.source, value, sense)
             consecutive = 0
             if (hint != null) reused++
             added++

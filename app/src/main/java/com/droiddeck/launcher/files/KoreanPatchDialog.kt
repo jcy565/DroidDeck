@@ -197,7 +197,7 @@ internal fun KoreanPatchDialog(root: File, path: String, localKorean: (String) -
                         currentCoroutineContext().ensureActive()
                         message = "오프라인 번역 ${i + 1} / ${pending.size}"
                         val translated = try {
-                            val candidate = KoreanDrafts.suggest(item.source, project)?.let { KoreanAiTranslator.Draft(it, "번역 메모리 · 용어집") }
+                            val candidate = KoreanDrafts.suggest(entries, position, project)?.let { KoreanAiTranslator.Draft(it, "번역 메모리 · 용어집") }
                                 ?: if (localReady()) translate(item, false, false, "") else error("내장 모델 준비 필요")
                             LanguageTable.validateReplacement(path, item.source, candidate.text)
                             candidate
@@ -304,7 +304,7 @@ internal fun KoreanPatchDialog(root: File, path: String, localKorean: (String) -
                 if (dirty) TextButton(enabled = !busy, onClick = { edit(index) }) { Text("편집 취소") }
                 TextButton(enabled = !busy && !dirty && index > 0, onClick = { edit(index - 1) }) { Text("이전 항목") }
                 TextButton(enabled = !busy && !dirty && index < entries.lastIndex, onClick = { edit(index + 1) }) { Text("다음 항목") }
-                val suggestion = remember(entry, project) { KoreanDrafts.suggest(entry.source, project) }
+                val suggestion = remember(entries, index, project) { KoreanDrafts.suggest(entries, index, project) }
                 if (suggestion != null && !dirty && suggestion != saved) {
                     TextButton(enabled = !busy, onClick = {
                         draft = suggestion
