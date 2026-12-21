@@ -134,7 +134,11 @@ class KoreanPatchFlowTest {
             DroidDeckTheme { KoreanPatchDialog(root, path, { error("manual") }, close = {}) }
         }
         awaitText("Find {name}")
-        compose.onNode(hasSetTextAction()).performTextReplacement("찾기 ")
+        val editableTranslation = hasSetTextAction() and isEnabled()
+        compose.waitUntil(10_000) {
+            compose.onAllNodes(editableTranslation).fetchSemanticsNodes().size == 1
+        }
+        compose.onNode(editableTranslation).assertIsDisplayed().performTextReplacement("찾기 ")
         tap("끝에 추가 · {name}")
         tap("저장 후 다음 미완료 항목")
         awaitText("현재 버전에 맞는 번역 2 / 3 · 현재 3번째")
