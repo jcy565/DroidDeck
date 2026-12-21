@@ -4,6 +4,8 @@
 
 ## 최신 인계 · 2026-12-20 KST
 
+- **2026-12-21 23:18 KST Dot 모델 RAM 안내 개발 및 Android 등록:** 클린 `0d488528597112e82a0ef0e66a378f715bfe8144`/`dot-after43-model-ram-guidance`는 Android가 인식한 기기 전체 RAM을 가용 RAM·저장공간과 별도 표시. Android가 실제로 저메모리라고 보고한 경우에만 앱 종료·새로 확인·경량 모델 안내를 표시. RAM 숫자로 설치/검증 성공 여부를 가정하지 않고 엔진 한도·모델 선택·다운로드·검증·저장 정책은 그대로. 격리 `e05e5340e5cc0e4b8c43fca8bc359357efa1013b`/`dot-after43-model-ram-guidance-check` 정확한 Unit [50820319304](https://github.com/jcy565/DroidDeck/actions/runs/50820319304) 등록. PR #4 고정 수신 DROIDDECK_CI_COMPLETE_V1, commit=e05e5340e5cc0e4b8c43fca8bc359357efa1013b, unit_tests=50820319304:<결론>. Preview 43과 예약한 Codex 한패 경로에는 변경 없음.
+
 - **2026-12-21 23:16 KST Dot XUnity 설치 이전 로그 검사 통과:** [사전 등록 수신 7915023902](https://github.com/jcy565/DroidDeck/pull/4#issuecomment-7915023902) 및 [정확한 push 50818770550](https://github.com/jcy565/DroidDeck/actions/runs/50818770550) Android 성공. 클린 `16a740407defa18c0d8bd288f16cfb8e7ceeaf05`에서 현재 설치보다 오래된 기록은 최신 실행으로 판정하지 않음. 실제 한국어 표시 검증 아님. Preview 43에는 미포함. Codex 01:21 KST 1회 재개 유지.
 
 - **2026-12-21 23:10 KST Preview 43 설치 안내 발송 완료:** [사전 등록 수신 7914747588](https://github.com/jcy565/DroidDeck/pull/4#issuecomment-7914747588)과 검증 push [50818364604](https://github.com/jcy565/DroidDeck/actions/runs/50818364604), 작업 156834158253 로그로 생산 Kotlin GitHub 직접 전송, suite 137289272554, canonical ZIP, APK `a6e956e4fcb8e453298481ca7c5f109ca78057814007db70528c8b7f69509258`, 버전코드 43 ARM64, CI 인증서 v2/v3 대조 확인. [공식 ZIP](https://github.com/jcy565/DroidDeck/actions/runs/50812955534/artifacts/17444024035)과 설치 및 01:21 KST 재개 예약을 개인 ChatGPT `Sentinel_574cd4d19468819190df7309e0097703`로 안내 승인됨. 실기기 AI 응답, 실제 게임 번역 및 FPS는 미확인.
