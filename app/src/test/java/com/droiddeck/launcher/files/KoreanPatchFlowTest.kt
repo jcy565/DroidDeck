@@ -601,7 +601,7 @@ class KoreanPatchFlowTest {
         assertMissingChoice()
         assertEquals(listOf(choice), calls)
         tap(batch)
-        awaitText("저장된 초안이 없어요. ‘이 항목 AI 번역’으로 한 줄을 시험하거나 직접 입력하세요.")
+        awaitText("이번 작업 · AI 생성 0개 · 새로 저장 0개 · 실패 1개\n이 파일 · 유효한 저장본 11개 · 검토 필요 1개\n실패한 항목은 다시 시도하거나 직접 편집하세요.")
         assertMissingChoice()
         assertEquals(listOf(choice, choice), calls)
         assertArrayEquals(KoreanProperties.encode(manual), saved.readBytes())
@@ -640,6 +640,32 @@ class KoreanPatchFlowTest {
         assertEquals(List(3) { choice }, calls)
     }
 
+    @Test fun resumedBatchLeavesExistingKoreanAndNumbersForManualReview() {
+        val root = temp.newFolder("mixed-dialogue")
+        val path = "dialogue.properties"
+        val original = "ko=기존 대사 {name}\nnum=123\na=Find {name}\nb=Wait %d"
+        val source = root.resolve(path).apply { writeText(original) }
+        val calls = java.util.concurrent.CopyOnWriteArrayList<String>()
+        compose.setContent {
+            DroidDeckTheme {
+                KoreanPatchDialog(root, path, { line ->
+                    calls.add(line)
+                    if (line == "Find {name}") "{name} 찾기" else if (calls.size == 2) "기다리기" else "%d 대기"
+                }, close = {})
+            }
+        }
+        tap(batch)
+        awaitText("이번 작업 · AI 생성 1개 · 새로 저장 1개 · 실패 1개\n이 파일 · 유효한 저장본 1개 · 검토 필요 3개\n실패한 항목은 다시 시도하거나 직접 편집하세요.")
+        tap(batch)
+        awaitText("남은 항목은 한국어가 포함됐거나 글자가 없어 자동 번역에서 제외했어요. 직접 검토할 수 있어요.")
+        compose.onNodeWithText(batch).assertIsNotEnabled()
+        assertEquals(listOf("Find {name}", "Wait %d", "Wait %d"), calls)
+        val dir = org.robolectric.RuntimeEnvironment.getApplication().filesDir
+        val saved = KoreanBuild.projectFile(dir,root,path).inputStream().use { KoreanProperties.decode(it,path) }
+        assertEquals(mapOf("a" to "{name} 찾기", "b" to "%d 대기"), saved.rows.mapValues { it.value.value })
+        assertArrayEquals(original.toByteArray(), source.readBytes())
+    }
+
     @Test fun chatInterruptionOpensMissingLineAndOfflineBatchFillsOnlyThatLine() {
         val raw = interrupted()
         val byHash = raw.rows.values.associateBy { it.fingerprint }
@@ -659,7 +685,7 @@ class KoreanPatchFlowTest {
         assertArrayEquals(ferryResource("interrupted.ddko"), saved.readBytes())
         verifyFiles(root)
         tap(batch)
-        awaitText("오프라인 초안 1개 저장 · 실패 0개. 설치 전에 번역 품질을 확인하세요.")
+        awaitText("이번 작업 · AI 생성 1개 · 새로 저장 1개 · 실패 0개\n이 파일 · 유효한 저장본 12개 · 검토 필요 0개\n설치 전에 번역 품질을 확인하세요.")
         awaitText("현재 버전에 맞는 번역 12 / 12 · 현재 7번째")
         compose.onNodeWithText(batch).assertIsNotEnabled()
         compose.onNodeWithText(recovery).assertDoesNotExist()

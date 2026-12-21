@@ -239,7 +239,7 @@ internal object KoreanBuild {
         for (pos in review.untranslated + review.changed + review.invalid) {
             check()
             val item = entries[pos]
-            if (item.source.any { it in '가'..'힣' } || item.source.none { it.isLetter() }) continue
+            if (!KoreanDrafts.automaticSource(item.source)) continue
             val hash = KoreanProperties.digest(item.source)
             val line = memory.line(entries, pos)
             val sense = memory.sense(entries,pos)

@@ -6,6 +6,13 @@ import org.junit.Test
 class KoreanDraftsTest {
     private val empty = KoreanProperties.Project("strings.properties", emptyMap())
 
+    @Test fun offlineBatchSkipsKoreanAndNonTextBeforeTakingTen() {
+        val entries = KoreanProperties.parse("ko=기존 대사 {name}\nnum=123\n" +
+            (1..12).joinToString("\n") { "item$it=Dialogue $it %d" })
+        assertEquals((2..11).toList(), KoreanDrafts.pending(entries, empty, 0, automatic = true))
+        assertEquals(0, KoreanDrafts.pending(entries, empty, 0).first())
+    }
+
     @Test fun importFillsSafeGapsWithoutReplacingLocalOrOutdatedEdits() {
         fun row(source: String, value: String) = KoreanProperties.Translation(KoreanProperties.digest(source), value)
         val original = "kept=Keep\nstale=New\nsame=Same\nnew=Open\nbad=Find {name}\nold=Moved"

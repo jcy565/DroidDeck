@@ -174,11 +174,14 @@ internal object KoreanDrafts {
         return words.size >= 3 && words.count { it.length >= 3 && it.first().isLowerCase() } >= 2
     }
 
-    fun pending(entries: List<KoreanProperties.Entry>, project: KoreanProperties.Project, start: Int): List<Int> {
+    fun automaticSource(source: String) = source.none { it in '가'..'힣' } && source.any { it.isLetter() }
+
+    fun pending(entries: List<KoreanProperties.Entry>, project: KoreanProperties.Project, start: Int,
+                automatic: Boolean = false): List<Int> {
         if (entries.isEmpty()) return emptyList()
         val ready = review(entries, project).ready
         return entries.indices.asSequence().map { (it + start) % entries.size }
-            .filter { entries[it].key !in ready }.take(10).toList()
+            .filter { entries[it].key !in ready && (!automatic || automaticSource(entries[it].source)) }.take(10).toList()
     }
 
     /**
