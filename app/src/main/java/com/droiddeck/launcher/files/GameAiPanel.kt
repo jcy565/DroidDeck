@@ -967,13 +967,16 @@ internal fun GameAiPanel(title: String, root: File, sessionRunning: Boolean, ide
 }
 
 @Composable
-internal fun GeneralChatButton() {
-    var open by rememberSaveable { mutableStateOf(false) }
-    TextButton(onClick = { open = true }) { Text("AI") }
-    if (open) androidx.compose.ui.window.Dialog(onDismissRequest = { open = false }) {
-        Surface(shape = MaterialTheme.shapes.large) {
+internal fun GeneralChatButton(onOpen: () -> Unit) {
+    TextButton(onClick = onOpen, modifier = Modifier.testTag("general_chat_open")) { Text("AI") }
+}
+
+@Composable
+internal fun GeneralChatDialog(onDismiss: () -> Unit) {
+    androidx.compose.ui.window.Dialog(onDismissRequest = onDismiss) {
+        Surface(shape = MaterialTheme.shapes.large, modifier = Modifier.testTag("general_chat_dialog")) {
             Column(Modifier.imePadding().verticalScroll(rememberScrollState()).padding(12.dp)) {
-                TextButton(onClick = { open = false }) { Text("닫기") }
+                TextButton(onClick = onDismiss, modifier = Modifier.testTag("general_chat_close")) { Text("닫기") }
                 GameAiPanel("DroidDeck AI", File(LocalContext.current.noBackupFilesDir, "general-chat"),
                     SessionState.running, "general", general = true)
             }

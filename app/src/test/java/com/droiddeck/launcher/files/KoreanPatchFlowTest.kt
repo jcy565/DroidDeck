@@ -115,7 +115,7 @@ class KoreanPatchFlowTest {
         tap("한패 만들기")
         awaitText("Unity 번역 도구 받기")
         awaitText("XUnity.AutoTranslator-BepInEx-5.6.4.zip")
-        tap("자동 설치 검토")
+        tap("이 게임에 번역 도구 설치")
         awaitText("Windows 64비트 Unity 실행 파일과 라이브러리를 확인하지 못했어요. [DD-XUNITY-BINARY]")
         compose.onNodeWithText("설치 승인").assertDoesNotExist()
         assertEquals(files.sorted(), root.walk().filter { it.isFile }.map { it.relativeTo(root).path }.toList().sorted())

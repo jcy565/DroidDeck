@@ -338,6 +338,11 @@ internal fun LibraryPage(s: FrontEndState, a: FrontEndActions, selected: String,
     remember { LibraryFavorites.load(ctx) }
     rememberHiddenSync()
     val soundMode = selected == "soundtracks" || selected.startsWith("sound:")
+    var chatOpen by androidx.compose.runtime.saveable.rememberSaveable { mutableStateOf(false) }
+    val openAiChat: () -> Unit = { chatOpen = true }
+    if (chatOpen && !soundMode && !s.shortcutPicker) {
+        com.droiddeck.launcher.files.GeneralChatDialog(onDismiss = { chatOpen = false })
+    }
     val favorites = if (soundMode) emptySet() else LibraryFavorites.keys
     val concealed: (LibraryEntry) -> Boolean = { !soundMode && LibraryHidden.isHidden(it) }
     val stores = !s.shortcutPicker && !soundMode
@@ -559,7 +564,7 @@ internal fun LibraryPage(s: FrontEndState, a: FrontEndActions, selected: String,
         focusWithinFrames({ ff.last?.startsWith("card:") == true }) { if (ff.firstTileAttached > 0) ff.firstTile else FocusRequester.Default }
     }
     if (!soundMode && s.shortcutPicker && all.isEmpty() && open == null && !itchSignedIn && !gameJoltSignedIn) {
-        LibraryEmpty(s, a, modifier)
+        LibraryEmpty(s, a, modifier, openAiChat)
         return
     }
     val grid = remember { LazyGridState() }
@@ -595,6 +600,7 @@ internal fun LibraryPage(s: FrontEndState, a: FrontEndActions, selected: String,
                     else { focusManager.clearFocus(force = true); onSelect(it) }
                 },
                 searchCleared = open != null,
+                onOpenAiChat = openAiChat,
                 onFocus = {},
                 soundMode = soundMode,
                 wallArt = { wallTiles(all.filterNot(concealed).mapNotNull { entryArt(it, tall = true) }) },
@@ -623,7 +629,7 @@ internal fun LibraryPage(s: FrontEndState, a: FrontEndActions, selected: String,
 }
 
 @Composable
-private fun LibraryEmpty(s: FrontEndState, a: FrontEndActions, modifier: Modifier) {
+private fun LibraryEmpty(s: FrontEndState, a: FrontEndActions, modifier: Modifier, onOpenAiChat: () -> Unit) {
     val narrow = LocalNarrowPane.current
     Column(modifier = modifier.padding(horizontal = if (narrow) 16.dp else 22.dp, vertical = if (narrow) 12.dp else 18.dp)) {
         Rise(0) {
@@ -637,7 +643,7 @@ private fun LibraryEmpty(s: FrontEndState, a: FrontEndActions, modifier: Modifie
         }
         Rise(1) { Note(stringResource(if (s.shortcutPicker && s.shortcutLibraryScanning) R.string.game_shortcut_scanning else R.string.games_empty)) }
         if (!s.shortcutPicker) Rise(2) {
-            com.droiddeck.launcher.files.GeneralChatButton()
+            com.droiddeck.launcher.files.GeneralChatButton(onOpenAiChat)
             Actions {
                 PrimaryButton(stringResource(R.string.games_play_steam), enabled = !s.busy, main = true, icon = Icons.Filled.PlayArrow, modifier = Modifier.padding(top = 12.dp).testTag("play-steam"), onClick = a.onPlay)
             }
@@ -652,6 +658,7 @@ private fun LibraryGrid(
     sources: List<String>, source: String, sortPending: Boolean, syncing: List<Pair<Store, String>>,
     showUninstalled: Boolean?, onShowUninstalled: (Boolean) -> Unit, hiddenUninstalled: Int,
     onSource: (String) -> Unit, onCycle: (Int) -> Unit, onOpen: (String) -> Unit, onFocus: (Boolean) -> Unit, searchCleared: Boolean,
+    onOpenAiChat: () -> Unit,
     soundMode: Boolean = false, emptyText: Int = R.string.stores_nothing_matches, onAddSoundtrack: () -> Unit = {},
     onCollections: () -> Unit = {}, trackHits: List<SoundtrackIndex.Hit> = emptyList(), onPlayHit: (SoundtrackIndex.Hit) -> Unit = {},
     signInStore: Store? = null, wallArt: () -> List<Any> = { emptyList() },
@@ -802,7 +809,7 @@ private fun LibraryGrid(
     ) {
         val header: @Composable () -> Unit = {
             LibraryHeader(s, a, if (soundMode) total else visible.size + hiddenUninstalled, searchCleared, source == Store.XBOX.id, showUninstalled, onShowUninstalled, collections = Store.byId(source)?.takeIf { it == Store.ITCH || it == Store.GAMEJOLT }, soundMode = soundMode, onAddSoundtrack = onAddSoundtrack, onCollections = onCollections, source = source,
-                canRandom = random.isNotEmpty(), onRandom = { random.randomOrNull()?.let { onOpen(it.key) } })
+                onOpenAiChat = onOpenAiChat, canRandom = random.isNotEmpty(), onRandom = { random.randomOrNull()?.let { onOpen(it.key) } })
         }
         val filters: @Composable () -> Unit = { LibraryFilters(sources, source, onSource, manage) }
         item(key = if (soundMode) "header" else "filters", span = { GridItemSpan(maxLineSpan) }) {
@@ -908,7 +915,7 @@ private fun LibraryHeader(
     s: FrontEndState, a: FrontEndActions, total: Int, searchCleared: Boolean, xbox: Boolean,
     showUninstalled: Boolean?, onShowUninstalled: (Boolean) -> Unit, collections: Store?,
     soundMode: Boolean = false, onAddSoundtrack: () -> Unit = {}, onCollections: () -> Unit = {}, source: String = LIBRARY_ALL,
-    canRandom: Boolean = false, onRandom: () -> Unit = {},
+    onOpenAiChat: () -> Unit, canRandom: Boolean = false, onRandom: () -> Unit = {},
 ) {
     val colors = MaterialTheme.colorScheme
     val narrow = LocalNarrowPane.current
@@ -932,7 +939,7 @@ private fun LibraryHeader(
                 compact = true, modifier = Modifier.testTag("library-battlenet-open"), onClick = a.onBattleNet,
             )
         }
-        if (!soundMode && !s.shortcutPicker) com.droiddeck.launcher.files.GeneralChatButton()
+        if (!soundMode && !s.shortcutPicker) com.droiddeck.launcher.files.GeneralChatButton(onOpenAiChat)
         if (soundMode) HeaderIconButton(stringResource(R.string.soundtracks_saved), Icons.Filled.BookmarkBorder, "collections", onClick = onCollections)
         if (!soundMode && DeveloperTools.on && DevPreview.shortcuts) LibraryPreviewButton()
         if (!soundMode && !s.shortcutPicker && DevPreview.library == LibraryPreview.OFF) HeaderIconButton(

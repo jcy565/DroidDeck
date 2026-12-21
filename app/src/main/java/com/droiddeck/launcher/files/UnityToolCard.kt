@@ -78,7 +78,9 @@ internal fun HanpaToolCard(root: File, title: String, guide: UnityToolGuide) {
             if (installed || (release == UnityRelease.MONO && !guide.demoLayout)) {
                 if (!installed) {
                     Text("지원되는 Windows x64 Mono 게임은 승인 후 공식 ZIP을 받아 설치해요. 로더가 없으면 BepInEx 5.4.23.6도 함께 준비해요.")
-                    Text("기본값은 한국어 번역 파일만 사용하는 오프라인 설정이에요.")
+                    Text("버튼을 누르면 이 게임에 공식 ZIP을 받아 설치하고 한국어로 설정해요. 기존 파일은 덮어쓰지 않아요.")
+                    Text("기본값은 외부 전송 없음 · 자동으로 번역문을 만들지 않으므로 한국어 자료가 따로 필요해요.")
+                    Text("오프라인 싱글플레이 게임이고 파일 변경 권한이 있는 경우에만 설치를 선택하세요. Proton에서 플러그인이 로드되는지는 실제 실행 후 확인해야 해요.")
                     Text("선택 · GoogleTranslateV2 사용 시 게임 실행 중 대사와 화면 문구가 Google로 전송돼요. 서비스가 불안정할 수 있어요.")
                     Switch(checked = google, onCheckedChange = { google = it }, enabled = !busy)
                     TextButton(enabled = !busy, onClick = {
@@ -89,10 +91,34 @@ internal fun HanpaToolCard(root: File, title: String, guide: UnityToolGuide) {
                     action(if (installed) "설치 파일이 달라 자동 제거할 수 없어요. 원본을 확인하세요."
                         else "게임 파일을 읽지 못해 자동 설치하지 않았어요. [DD-XUNITY-READ]") {
                         message = "설치 호환성 확인 중이에요."
-                        plan = withContext(Dispatchers.IO) { UnitySetup.review(root, ctx.filesDir, source, google) }
-                        message = ""
+                        val requestedSource = source
+                        val requestedGoogle = google
+                        val reviewed = withContext(Dispatchers.IO) {
+                            UnitySetup.review(root, ctx.filesDir, requestedSource, requestedGoogle)
+                        }
+                        if (installed || requestedGoogle) {
+                            plan = reviewed
+                            message = ""
+                        } else {
+                            check(!reviewed.removing && !reviewed.google)
+                            val cached = zip
+                            withContext(Dispatchers.IO) {
+                                val job = currentCoroutineContext()
+                                fun fetch(asset: UnityRelease) = asset.fetch({ job.ensureActive() }) { percent ->
+                                    scope.launch { message = "${asset.filename} · $percent%" }
+                                }
+                                UnitySetup.execute(root, ctx.filesDir, reviewed, cached,
+                                    true, false, { job.ensureActive() }, ::fetch)
+                            }
+                            installed = true
+                            message = "게임 폴더 설치와 한국어 설정 완료 · 실제 게임에서 번역이 표시되는지는 아직 확인되지 않았어요."
+                        }
                     }
-                }) { Text(if (installed) "설치 파일 제거 검토" else "자동 설치 검토") }
+                }) { Text(when {
+                    installed -> "설치 파일 제거 검토"
+                    google -> "온라인 번역 설치 및 전송 검토"
+                    else -> "이 게임에 번역 도구 설치"
+                }) }
             }
             if (message.isNotEmpty()) Text(message)
             TextButton(onClick = { open(HanpaTools.Link.RELEASES) }) { Text("공식 GitHub 릴리스") }

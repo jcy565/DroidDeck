@@ -5,6 +5,7 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.ui.Modifier
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.ui.test.*
 import com.droiddeck.launcher.ui.DroidDeckTheme
 import com.droiddeck.launcher.ui.createRobolectricComposeRule
@@ -29,6 +30,24 @@ class GeneralAiChatFlowTest {
         compose.waitUntil(10_000) {
             compose.onAllNodesWithText(text, substring = substring).fetchSemanticsNodes().isNotEmpty()
         }
+    }
+
+    @Test fun libraryButtonOpensIndependentDialogAndDismisses() {
+        val open = mutableStateOf(false)
+        val headerVisible = mutableStateOf(true)
+        compose.setContent {
+            DroidDeckTheme {
+                if (headerVisible.value) GeneralChatButton { open.value = true }
+                if (open.value) GeneralChatDialog { open.value = false }
+            }
+        }
+        compose.onNodeWithTag("general_chat_open").performClick()
+        awaitText("AI 대화")
+        compose.runOnIdle { headerVisible.value = false }
+        compose.onNodeWithTag("general_chat_dialog").assertExists()
+        compose.onNodeWithTag("general_chat_input").assertExists()
+        compose.onNodeWithTag("general_chat_close").performClick()
+        compose.onNodeWithTag("general_chat_dialog").assertDoesNotExist()
     }
 
     @Test fun unpreparedChatKeepsDraftWithoutSending() {
