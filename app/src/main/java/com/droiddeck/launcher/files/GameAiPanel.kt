@@ -80,6 +80,7 @@ internal fun GameAiPanel(title: String, root: File, sessionRunning: Boolean, ide
     var recovery by remember(root) { mutableStateOf<List<String>?>(null) }
     var command by rememberSaveable(identity) { mutableStateOf("") }
     var chatError by rememberSaveable(identity) { mutableStateOf("") }
+    var chatErrorCode by rememberSaveable(identity) { mutableStateOf("") }
     var routed by remember(root) { mutableStateOf<GameCommandRouter.Route?>(null) }
     var prefill by remember(root) { mutableStateOf("") }
     var lastResolution by remember(root, steamId) { mutableStateOf<GameRenderReview.Plan?>(null) }
@@ -601,9 +602,17 @@ internal fun GameAiPanel(title: String, root: File, sessionRunning: Boolean, ide
             }
         }
         }
-        if (general && chatError.isNotBlank()) Text(chatError,
-            color = MaterialTheme.colorScheme.error,
-            modifier = Modifier.semantics { liveRegion = LiveRegionMode.Polite })
+        if (general && chatError.isNotBlank()) {
+            Text(chatError, color = MaterialTheme.colorScheme.error,
+                modifier = Modifier.semantics { liveRegion = LiveRegionMode.Polite })
+            if (chatErrorCode.isNotBlank()) {
+                Text(chatErrorCode, style = MaterialTheme.typography.bodySmall)
+                TextButton(onClick = {
+                    context.getSystemService(android.content.ClipboardManager::class.java)
+                        ?.setPrimaryClip(android.content.ClipData.newPlainText("DroidDeck 오류 코드", chatErrorCode))
+                }) { Text("오류 코드 복사") }
+            }
+        }
         OutlinedTextField(command, { command = it.take(1000); routed = null },
             label = { Text(if (general) "DroidDeck AI에게 질문" else "AI에게 원하는 작업을 말하세요") },
             placeholder = { Text(if (general) "예: 이 게임 초반에 뭘 하면 좋아?"
@@ -619,6 +628,7 @@ internal fun GameAiPanel(title: String, root: File, sessionRunning: Boolean, ide
                 val previous = GeneralAiChat.context(history)
                 busy = true
                 chatError = ""
+                chatErrorCode = ""
                 progress = "기기에서 답변을 만들고 있어요."
                 chatJob = scope.launch {
                     try {
@@ -640,9 +650,13 @@ internal fun GameAiPanel(title: String, root: File, sessionRunning: Boolean, ide
                         chatError = "대화가 중지됐어요. 입력한 질문은 그대로 남아 있어요."
                         throw e
                     } catch (e: Exception) {
-                        val hint = if (!OfflineAi.available(context)) AppEventLog.Hint.NO_MODEL else AppEventLog.hint(e)
+                        val cause = AppEventLog.hint(e)
+                        val hint = if (cause == AppEventLog.Hint.UNKNOWN && localChat == null &&
+                            !OfflineAi.available(context)) AppEventLog.Hint.NO_MODEL else cause
                         AppEventLog.record(context, AppEventLog.Work.CHAT, AppEventLog.Step.REPLY, AppEventLog.Result.FAILED, hint)
-                        chatError = hint.title + " 질문은 그대로 남아 있어요. 설정의 앱 로그에서 확인할 수 있어요."
+                        chatErrorCode = AppEventLog.errorCode(AppEventLog.Work.CHAT, AppEventLog.Step.REPLY,
+                            AppEventLog.Result.FAILED, hint).orEmpty()
+                        chatError = hint.title + " 질문은 그대로 남아 있어요."
                     } finally { busy = false }
                 }
                 return@Button
@@ -863,7 +877,7 @@ internal fun GameAiPanel(title: String, root: File, sessionRunning: Boolean, ide
             Text("이미지·압축 한패 / 모드 / 창작마당 / 복원")
         }
         Row {
-            TextButton(enabled = !busy, onClick = { history.clear(); journal.clear(); store.clear(); limit = null; draft = null; command = ""; chatError = "" }) { Text("새 대화 · 삭제") }
+            TextButton(enabled = !busy, onClick = { history.clear(); journal.clear(); store.clear(); limit = null; draft = null; command = ""; chatError = ""; chatErrorCode = "" }) { Text("새 대화 · 삭제") }
             TextButton(enabled = !busy && history.any { it.first == "나" }, onClick = {
                 command = history.last { it.first == "나" }.second
             }) { Text("다시 질문") }
