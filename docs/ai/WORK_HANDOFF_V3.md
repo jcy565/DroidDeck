@@ -4,6 +4,9 @@
 
 ## 최신 인계 · 2026-12-20 KST
 
+- **2026-12-21 20:09 KST 42 AI 열기 실패 집중 수정:** 기존 출발 후보 `79ac865d802679d0d5434d80c23b6ede5dc883b5`의 정확한 Android 50783748724 결과 ZIP 17430253988 digest 검증. 유일한 실패는 GeneralAiChatFlowTest.libraryButtonOpensIndependentDialogAndDismisses에서 AI를 누른 직후 Compose 별도 Dialog의 첫 “AI 대화” 확인 대기(45행) 중 60초 동안 UI가 안정되지 않는 것. 입력 보존·재시도와 모델 미준비 차단 UI 테스트는 성공. Galaxy 원인 확정 아님. 테스트 시간을 늘리지 않고 클린 `b6c0953ec354e6b15228b165f665b62d47080a63`에서 라이브러리가 직접 스크롤 가능한 일반 대화 화면을 표시하게 해 별도 Dialog 윈도우를 제거; 버튼→화면·입력창→닫기→라이브러리 회귀 검사는 그대로 실제 UI로 진행. 직접 Unity 설치·최적화 기존 변경 유지. 새 격리 `7331f1311b67af32a9c736d5f83ae57bf8a78cef`/`dot-preview42-embedded-chat-check`: Build **50787450211**, Unit **50787450161**, Native **50787450270**, Model **50787450206**. PR #4 고정 수신 DROIDDECK_CI_COMPLETE_V1, commit, build, unit_tests, native, model. 정확한 push 및 각 실행 확인. 이전 50783748870/50783748724/50783748763/50783748688 묶음은 대체되었으므로 승격 금지. 실제 Galaxy/Proton 및 FPS 미검증. Preview 41 변경 없음.
+- **20:08 KST 대체된 이전 후보의 등록 수신 [7910052987](https://github.com/jcy565/DroidDeck/pull/4#issuecomment-7910052987):** `e42f4339a450ab7a629eb9b26f953df8c0f44b3e`의 이전 Build/Android/Native 성공, 기본 모델 검사 cancelled를 정확한 push에서 대조. 이미 대체된 후보로 재실행·승격·안내하지 않음.
+
 - **2026-12-21 20:05 KST 보류 항목 수신 정리:** [등록 수신 7909972284](https://github.com/jcy565/DroidDeck/pull/4#issuecomment-7909972284)과 독립 고정 push 완료를 대조. 일반 모드 다운로드 안내 검사 50785275652 성공, 하지만 소유자 보류로 미병합·미배포·알림 없음. 최신 Preview 42와 별개.
 - **후속 최적화 완료 기준:** 게임 내부 옵션과 DroidDeck 해당 게임 실행 옵션을 하나의 검토/승인으로 적용하고 양쪽을 함께 복원한다. 먼저 테스트 가능한 위쳐 3 4.04의 실제 Windows 설정 경로·키를 동일 Proton prefix에서 인게임 변경 전후 대조로 확인한 뒤 개별 실행 옵션 하나와 묶어야 한다. 재실행에서 읽힌 값, 반복 적용 뒤 최초값, 두 번째 쓰기 실패 롤백, 다른 게임·공유 드라이버·세이브 불변을 확인. 실기기/게임 재현 없이 경로나 성능 개선을 단정하지 말고 42 출시는 이 별도 단계로 지연하지 않는다.
 
