@@ -32,22 +32,24 @@ class GeneralAiChatFlowTest {
         }
     }
 
-    @Test fun libraryButtonOpensIndependentDialogAndDismisses() {
+    @Test fun libraryButtonOpensChatScreenAndDismisses() {
         val open = mutableStateOf(false)
         val headerVisible = mutableStateOf(true)
         compose.setContent {
             DroidDeckTheme {
-                if (headerVisible.value) GeneralChatButton { open.value = true }
-                if (open.value) GeneralChatDialog { open.value = false }
+                if (open.value) GeneralChatScreen { open.value = false }
+                else if (headerVisible.value) GeneralChatButton { open.value = true }
             }
         }
         compose.onNodeWithTag("general_chat_open").performClick()
         awaitText("AI 대화")
         compose.runOnIdle { headerVisible.value = false }
-        compose.onNodeWithTag("general_chat_dialog").assertExists()
+        compose.onNodeWithTag("general_chat_screen").assertExists()
         compose.onNodeWithTag("general_chat_input").assertExists()
         compose.onNodeWithTag("general_chat_close").performClick()
-        compose.onNodeWithTag("general_chat_dialog").assertDoesNotExist()
+        compose.onNodeWithTag("general_chat_screen").assertDoesNotExist()
+        compose.runOnIdle { headerVisible.value = true }
+        compose.onNodeWithTag("general_chat_open").assertExists()
     }
 
     @Test fun unpreparedChatKeepsDraftWithoutSending() {

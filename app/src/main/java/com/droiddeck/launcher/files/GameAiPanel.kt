@@ -972,14 +972,16 @@ internal fun GeneralChatButton(onOpen: () -> Unit) {
 }
 
 @Composable
-internal fun GeneralChatDialog(onDismiss: () -> Unit) {
-    androidx.compose.ui.window.Dialog(onDismissRequest = onDismiss) {
-        Surface(shape = MaterialTheme.shapes.large, modifier = Modifier.testTag("general_chat_dialog")) {
-            Column(Modifier.imePadding().verticalScroll(rememberScrollState()).padding(12.dp)) {
-                TextButton(onClick = onDismiss, modifier = Modifier.testTag("general_chat_close")) { Text("닫기") }
-                GameAiPanel("DroidDeck AI", File(LocalContext.current.noBackupFilesDir, "general-chat"),
-                    SessionState.running, "general", general = true)
-            }
+internal fun GeneralChatScreen(modifier: Modifier = Modifier, onDismiss: () -> Unit) {
+    androidx.activity.compose.BackHandler(onBack = onDismiss)
+    Surface(
+        modifier = modifier.fillMaxSize().testTag("general_chat_screen"),
+        color = MaterialTheme.colorScheme.background,
+    ) {
+        Column(Modifier.imePadding().verticalScroll(rememberScrollState()).padding(16.dp)) {
+            TextButton(onClick = onDismiss, modifier = Modifier.testTag("general_chat_close")) { Text("닫기") }
+            GameAiPanel("DroidDeck AI", File(LocalContext.current.noBackupFilesDir, "general-chat"),
+                SessionState.running, "general", general = true)
         }
     }
 }

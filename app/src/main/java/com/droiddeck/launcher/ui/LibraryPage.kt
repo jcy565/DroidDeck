@@ -341,7 +341,8 @@ internal fun LibraryPage(s: FrontEndState, a: FrontEndActions, selected: String,
     var chatOpen by androidx.compose.runtime.saveable.rememberSaveable { mutableStateOf(false) }
     val openAiChat: () -> Unit = { chatOpen = true }
     if (chatOpen && !soundMode && !s.shortcutPicker) {
-        com.droiddeck.launcher.files.GeneralChatDialog(onDismiss = { chatOpen = false })
+        com.droiddeck.launcher.files.GeneralChatScreen(modifier, onDismiss = { chatOpen = false })
+        return
     }
     val favorites = if (soundMode) emptySet() else LibraryFavorites.keys
     val concealed: (LibraryEntry) -> Boolean = { !soundMode && LibraryHidden.isHidden(it) }
