@@ -351,6 +351,9 @@ internal fun GameAiPanel(title: String, root: File, sessionRunning: Boolean, ide
             Spacer(Modifier.height(12.dp))
         } else if (sessionRunning) Text("게임 세션을 종료하면 AI를 사용할 수 있어요.")
         if (optimize && canStart && fpsKey != null) {
+            var bundles by remember(root,steamId,optimizationOpen) { mutableStateOf(emptyList<ArenaBundle.Plan>()) }
+            var combined by remember(root,steamId,optimizationOpen) { mutableStateOf<ArenaBundle.Plan?>(null) }
+            var blocked by remember(root,steamId,optimizationOpen) { mutableStateOf(false) }
             var arenaPlans by remember(root,steamId,optimizationOpen) { mutableStateOf(emptyList<ArenaGraphics.Plan>()) }
             var graphics by remember(root,steamId,optimizationOpen) { mutableStateOf<ArenaGraphics.Plan?>(null) }
             var render by remember(root,steamId,optimizationOpen) { mutableStateOf<GameRenderReview.Plan?>(null) }
@@ -360,7 +363,14 @@ internal fun GameAiPanel(title: String, root: File, sessionRunning: Boolean, ide
             var filtersUnavailable by remember(root,steamId,optimizationOpen) { mutableStateOf(false) }
             var reviewing by remember(root,steamId,optimizationOpen) { mutableStateOf(false) }
             LaunchedEffect(root,steamId,optimizationOpen,graphicsIo) {
-                if (steamId == 2200) arenaPlans = withContext(graphicsIo) {
+                if (steamId == 2200) {
+                    bundles = withContext(graphicsIo) {
+                        runCatching { ArenaBundle.choices(root,context.filesDir,steamId,ArenaBundle.launcher(context)) }
+                            .getOrDefault(emptyList())
+                    }
+                    blocked = withContext(graphicsIo) { ArenaBundle.active(context.filesDir) }
+                }
+                if (steamId == 2200 && !blocked) arenaPlans = withContext(graphicsIo) {
                     runCatching { ArenaGraphics.preview(root, context.filesDir, steamId, true) }.getOrNull()
                         ?.let { listOf(it) } ?: GraphicsGoal.entries.mapNotNull { goal ->
                             runCatching { ArenaGraphics.preview(root, context.filesDir, steamId, false, goal) }.getOrNull()
@@ -387,6 +397,7 @@ internal fun GameAiPanel(title: String, root: File, sessionRunning: Boolean, ide
             }
             val texturePlan = reviewingTexture
             val resolutionPlan = render
+            val bundle = combined
             val proposed = graphics
             val current = SessionPrefs.savedFpsLimit(context, fpsKey)
             val restorePlan = remember(current, gameId) { runCatching { RuntimeReview.preview(context, gameId, null) }.getOrNull() }
@@ -437,14 +448,19 @@ internal fun GameAiPanel(title: String, root: File, sessionRunning: Boolean, ide
                         )
                     },
                 )
-            } else if (reviewing && (proposed != null || resolutionPlan != null)) {
-                val restoring = resolutionPlan?.restoring ?: (proposed?.backup != null)
+            } else if (reviewing && (bundle != null || proposed != null || resolutionPlan != null)) {
+                val restoring = if (bundle != null) bundle.goal == null else resolutionPlan?.restoring ?: (proposed?.backup != null)
                 AlertDialog(
                     onDismissRequest = { reviewing = false },
                     title = { Text(if (resolutionPlan == null) "Quake III Arena · 게임 그래픽" else "실행 프로필 · 게임 해상도") },
                     text = {
                         Column(Modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                            if (resolutionPlan != null) {
+                            if (bundle != null) {
+                                Text("Steam 2200 · baseq3/q3config.cfg + 이 게임의 직접 실행 해상도")
+                                Text(bundle.changes)
+                                Text(if (restoring) "두 설정을 최초 적용 전으로 복원해요."
+                                    else "두 설정을 함께 저장해요. 화질을 높이면 부하가 늘 수 있어요. FPS 미측정.")
+                            } else if (resolutionPlan != null) {
                                 Text(resolutionPlan.label)
                                 Text(resolutionPlan.pixelComparison)
                                 Text("설정값으로 계산한 픽셀 수예요. 실제 FPS와 GPU 부하는 게임마다 달라요.")
@@ -475,7 +491,8 @@ internal fun GameAiPanel(title: String, root: File, sessionRunning: Boolean, ide
                             scope.launch {
                                 try {
                                     withContext(graphicsIo) {
-                                        if (resolutionPlan != null) GameRenderReview.apply(context,steamId,resolutionPlan)
+                                        if (bundle != null) ArenaBundle.apply(root,context.filesDir,steamId,ArenaBundle.launcher(context),bundle)
+                                        else if (resolutionPlan != null) GameRenderReview.apply(context,steamId,resolutionPlan)
                                         else ArenaGraphics.apply(root,context.filesDir,steamId,requireNotNull(proposed))
                                     }
                                     if (resolutionPlan != null) lastResolution = resolutionPlan
@@ -503,12 +520,21 @@ internal fun GameAiPanel(title: String, root: File, sessionRunning: Boolean, ide
                             SecondaryButton(text = if (resolutionPlan.restoring) "게임 해상도 복원 검토" else "게임 해상도 검토",
                                 onClick = { reviewing = true })
                         }
+                        if (steamId == 292030)
+                            Text("위쳐 3 · 4.04 DX11과 리마스터 5.x의 게임 내부 설정은 각각 검증이 필요해요. 버전과 게임 파일은 바꾸지 않아요.")
+                        if (blocked && bundles.isEmpty())
+                            Text("기존 통합 백업과 게임 경로·설정 또는 직접 실행 프로필이 맞지 않아 변경을 보류했어요.")
+                        bundles.forEach { plan ->
+                            SecondaryButton(text = plan.goal?.let { "${it.title} · 그래픽과 해상도 함께 검토" }
+                                ?: "그래픽과 해상도 함께 복원 검토",
+                                onClick = { combined = plan; graphics = null; reviewing = true })
+                        }
                         arenaPlans.forEach { plan ->
                             SecondaryButton(text = when {
                                 plan.backup != null -> "게임 그래픽 복원 검토"
                                 plan.goal == GraphicsGoal.PERFORMANCE -> "게임 그래픽 검토"
                                 else -> "${plan.goal.title} · 게임 그래픽 검토"
-                            }, onClick = { graphics = plan; reviewing = true })
+                            }, onClick = { combined = null; graphics = plan; reviewing = true })
                         }
                         filters.balanced?.let { plan ->
                             SecondaryButton(text = "균형 · 필터링 ${plan.label}", modifier = Modifier.testTag("game_texture_balanced"), onClick = { reviewingTexture = plan })
@@ -526,7 +552,7 @@ internal fun GameAiPanel(title: String, root: File, sessionRunning: Boolean, ide
                         }
                         if (!checked) Text("게임 그래픽 설정을 확인하는 중이에요.")
                         if (filtersUnavailable) Text("텍스처 설정을 읽지 못했어요. 닫았다 다시 열어 주세요.")
-                        if (checked && !filtersUnavailable && resolutionPlan == null && arenaPlans.isEmpty() && filters.balanced == null && filters.standard == null && filters.quality == null)
+                        if (checked && !filtersUnavailable && resolutionPlan == null && bundles.isEmpty() && arenaPlans.isEmpty() && filters.balanced == null && filters.standard == null && filters.quality == null)
                             Text("변경할 수 있는 게임 그래픽 설정이 없어요.")
                         Text("FPS 설정")
                         Text("FPS 제한은 최대 목표값이에요. 실제 프레임을 높이거나 보장하지 않아요. 공유 드라이버·렌더러는 변경하지 않아요.")

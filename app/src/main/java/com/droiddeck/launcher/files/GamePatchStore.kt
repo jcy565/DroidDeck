@@ -52,6 +52,13 @@ internal object GamePatchStore {
         return out.toByteArray()
     }
 
+    @Synchronized
+    internal fun replaceArena(root: File, before: String, after: String) {
+        val file = source(root, ArenaGraphics.path)
+        replace(file, before.toByteArray(Charsets.ISO_8859_1), after.toByteArray(Charsets.ISO_8859_1))
+        check(read(file).toString(Charsets.ISO_8859_1) == after)
+    }
+
     private fun replace(file: File, expected: ByteArray, bytes: ByteArray) {
         require(bytes.size <= LIMIT)
         require(Files.isRegularFile(file.toPath(), NOFOLLOW_LINKS)) { "Invalid target file" }
