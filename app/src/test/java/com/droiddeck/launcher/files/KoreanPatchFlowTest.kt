@@ -103,7 +103,7 @@ class KoreanPatchFlowTest {
         awaitText("현재 버전에 맞는 번역 4 / 4 · 현재 1번째")
         awaitText("이 파일의 초안이 모두 준비됐어요. 게임 전체 번역 여부는 확인되지 않았어요.")
         tap("설치 미리보기")
-        awaitText("이 파일의 전체 4개 중 4개가 바뀌고 0개는 원문으로 남습니다.")
+        awaitText("이 파일의 4개 항목이 모두 바뀝니다.")
         assertArrayEquals(saved,file.readBytes())
         assertEquals(original,tiny.readText())
         assertEquals(lines,dialogue.readText())
