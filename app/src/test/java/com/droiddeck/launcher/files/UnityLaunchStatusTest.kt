@@ -34,4 +34,16 @@ class UnityLaunchStatusTest {
         Files.createSymbolicLink(parent.resolve("LogOutput.log").toPath(), external.toPath())
         assertEquals(UnityLaunchStatus.Result.UNREADABLE, UnityLaunchStatus.inspect(root))
     }
+
+    @Test fun regularLogReportsLoadEvidenceButNeverReadsBeyondTheBoundedTail() {
+        val root = temp.newFolder("regular-game").canonicalFile
+        val log = root.resolve("BepInEx").apply { mkdirs() }.resolve("LogOutput.log")
+        log.writeText("$start\n$load\n$ready\n")
+        assertEquals(UnityLaunchStatus.Result.LOAD_ATTEMPT, UnityLaunchStatus.inspect(root))
+
+        log.appendText("ordinary output\n".repeat(10000))
+        assertEquals(UnityLaunchStatus.Result.NO_EVIDENCE, UnityLaunchStatus.inspect(root))
+        log.appendText("$ready\n")
+        assertEquals(UnityLaunchStatus.Result.LOADER_ONLY, UnityLaunchStatus.inspect(root))
+    }
 }
