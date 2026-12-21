@@ -13,6 +13,27 @@ internal object UnitySetup {
     const val CONFIG = "BepInEx/config/AutoTranslatorConfig.ini"
     private val baseDirs = listOf("BepInEx/plugins/XUnity.AutoTranslator", "BepInEx/plugins/XUnity.ResourceRedirector")
     private val unsafe = Regex("anti.?cheat|battleye|easyanticheat|multiplayer|online|gameguard|denuvo|xigncode|nprotect|\\beac\\b", RegexOption.IGNORE_CASE)
+    enum class BlockReason(val detail: String) {
+        FOLDER("게임 설치 폴더를 안전하게 확인할 수 없어요."),
+        IL2CPP("이 게임은 Unity IL2CPP예요. 이 버전의 자동 설치는 Windows x64 Mono만 지원해요."),
+        RUNTIME("정식 Windows Unity Mono 게임을 확인하지 못했어요."),
+        LINK("게임 폴더에 연결 파일이 있어 자동 설치하지 않아요."),
+        SCAN_LIMIT("파일이 너무 많아 안전 검사를 끝내지 못했어요."),
+        ONLINE("온라인 또는 보호 구성의 가능성이 있는 파일이 있어 자동 설치하지 않아요."),
+        BINARY("Windows 64비트 Unity 실행 파일과 라이브러리를 확인하지 못했어요."),
+        MULTIPLE_EXE("게임 실행 파일이 여러 개라 설치 대상을 특정할 수 없어요."),
+        COLLISION("기존 로더나 플러그인 파일과 충돌할 수 있어 자동 설치하지 않아요."),
+        LOADER("기존 BepInEx가 지원하는 공식 5.4.23.6 파일과 일치하지 않아요."),
+        LOG("기존 BepInEx의 정상 실행 기록을 확인하지 못했어요."),
+        MODIFIED("설치 기록과 현재 파일이 일치하지 않아요. 기존 파일을 보존했어요."),
+    }
+    class Blocked(val reason: BlockReason) : IllegalArgumentException(reason.name) {
+        val userText get() = "${reason.detail} [DD-XUNITY-${reason.name}]"
+    }
+
+    private fun ensure(condition: Boolean, reason: BlockReason) {
+        if (!condition) throw Blocked(reason)
+    }
     enum class Source(val title: String) { en("영어"), ja("일본어") }
     data class Plan(val game: File, val source: Source, val removing: Boolean, val google: Boolean,
                     val clean: Boolean = false, val recovering: Boolean = false, val identity: String = "") {
@@ -95,26 +116,33 @@ internal object UnitySetup {
     }
 
     fun review(root: File, files: File, source: Source, google: Boolean = false): Plan {
-        require(root.absoluteFile == root.canonicalFile && root.isDirectory)
-        val previous = installed(root, files)
+        ensure(root.absoluteFile == root.canonicalFile && root.isDirectory, BlockReason.FOLDER)
+        val previous = try { installed(root, files) }
+        catch (_: IllegalArgumentException) { throw Blocked(BlockReason.MODIFIED) }
         val plan = previous ?: Plan(root, source, false, google)
         if (previous != null) {
-            verifyInstalled(plan)
+            try { verifyInstalled(plan) }
+            catch (_: IllegalArgumentException) { throw Blocked(BlockReason.MODIFIED) }
             return plan
         }
-        require(UnityToolGuide.detect(root) == UnityToolGuide(UnityToolGuide.Runtime.MONO, false))
+        val runtime = UnityToolGuide.detect(root)
+        ensure(runtime?.runtime != UnityToolGuide.Runtime.IL2CPP, BlockReason.IL2CPP)
+        ensure(runtime == UnityToolGuide(UnityToolGuide.Runtime.MONO, false), BlockReason.RUNTIME)
         Files.walk(root.toPath()).use { paths ->
             var count = 0
             paths.forEach { path ->
-                require(++count <= 20000 && !Files.isSymbolicLink(path) && !unsafe.containsMatchIn(path.fileName.toString()))
+                ensure(++count <= 20000, BlockReason.SCAN_LIMIT)
+                ensure(!Files.isSymbolicLink(path), BlockReason.LINK)
+                ensure(!unsafe.containsMatchIn(path.fileName.toString()), BlockReason.ONLINE)
             }
         }
-        require(validImage(checked(root, "UnityPlayer.dll")))
-        require(validImage(checked(root, "MonoBleedingEdge/EmbedRuntime/mono-2.0-bdwgc.dll")))
-        val data = requireNotNull(root.listFiles()).single { it.isDirectory && it.name.endsWith("_Data") }
+        ensure(validImage(checked(root, "UnityPlayer.dll")), BlockReason.BINARY)
+        ensure(validImage(checked(root, "MonoBleedingEdge/EmbedRuntime/mono-2.0-bdwgc.dll")), BlockReason.BINARY)
+        val data = root.listFiles()?.singleOrNull { it.isDirectory && it.name.endsWith("_Data") }
+            ?: throw Blocked(BlockReason.RUNTIME)
         val exe = checked(root, data.name.removeSuffix("_Data") + ".exe")
         val assembly = checked(root, data.name + "/Managed/Assembly-CSharp.dll")
-        require(validImage(exe) && validImage(assembly, managed = true))
+        ensure(validImage(exe) && validImage(assembly, managed = true), BlockReason.BINARY)
         val identity = listOf(exe, assembly, checked(root, "UnityPlayer.dll"),
             checked(root, "MonoBleedingEdge/EmbedRuntime/mono-2.0-bdwgc.dll")).joinToString("|") {
             "${it.name}:${it.length()}:${it.lastModified()}"
@@ -123,23 +151,23 @@ internal object UnitySetup {
         if ("bepinex" !in names) {
             val reserved = UnityPins.distribution.keys.map { it.substringBefore('/').lowercase(java.util.Locale.ROOT) } +
                 listOf("version.dll", "dinput8.dll", "dxgi.dll", "doorstop_libs", "melonloader", "mods", "plugins")
-            require(reserved.none { it in names })
-            require(names.count { it.endsWith(".exe") } == 1)
+            ensure(reserved.none { it in names }, BlockReason.COLLISION)
+            ensure(names.count { it.endsWith(".exe") } == 1, BlockReason.MULTIPLE_EXE)
             return plan.copy(clean = true, identity = identity)
         }
-        for ((path, digest) in UnityPins.loader) require(matches(checked(root, path), digest))
+        for ((path, digest) in UnityPins.loader) ensure(matches(checked(root, path), digest), BlockReason.LOADER)
         val log = checked(root, "BepInEx/LogOutput.log")
-        require(log.isFile && log.length() in 1..1048576)
+        ensure(log.isFile && log.length() in 1..1048576, BlockReason.LOG)
         val logText = log.readText()
-        require("BepInEx 5.4.23.6" in logText && "Chainloader startup complete" in logText &&
-            !Regex("(?i)\\[(error|fatal)").containsMatchIn(logText))
-        require(checked(root, "BepInEx/config/BepInEx.cfg").isFile)
-        require(checked(root, "BepInEx/plugins").list()?.isEmpty() == true)
+        ensure("BepInEx 5.4.23.6" in logText && "Chainloader startup complete" in logText &&
+            !Regex("(?i)\\[(error|fatal)").containsMatchIn(logText), BlockReason.LOG)
+        ensure(checked(root, "BepInEx/config/BepInEx.cfg").isFile, BlockReason.LOADER)
+        ensure(checked(root, "BepInEx/plugins").list()?.isEmpty() == true, BlockReason.COLLISION)
         val patchers = checked(root, "BepInEx/patchers")
-        require(!patchers.exists() || patchers.list()?.isEmpty() == true)
+        ensure(!patchers.exists() || patchers.list()?.isEmpty() == true, BlockReason.COLLISION)
         for (path in plan.files) {
             val file = checked(root, path)
-            require(!file.exists() && file.parentFile?.list()?.none { it.equals(file.name, true) } != false)
+            ensure(!file.exists() && file.parentFile?.list()?.none { it.equals(file.name, true) } != false, BlockReason.COLLISION)
         }
         return plan.copy(identity = identity)
     }

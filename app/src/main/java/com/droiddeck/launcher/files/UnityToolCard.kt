@@ -20,13 +20,13 @@ internal fun HanpaToolCard(root: File, title: String, guide: UnityToolGuide) {
     val ctx = LocalContext.current.applicationContext
     val scope = rememberCoroutineScope()
     val release = guide.runtime.release
-    var message by remember { mutableStateOf("") }
-    var busy by remember { mutableStateOf(false) }
-    var zip by remember { mutableStateOf<ByteArray?>(null) }
-    var plan by remember { mutableStateOf<UnitySetup.Plan?>(null) }
-    var installed by remember { mutableStateOf(false) }
-    var google by remember { mutableStateOf(false) }
-    var source by remember { mutableStateOf(UnitySetup.Source.en) }
+    var message by remember(root, guide) { mutableStateOf("") }
+    var busy by remember(root, guide) { mutableStateOf(false) }
+    var zip by remember(root, guide) { mutableStateOf<ByteArray?>(null) }
+    var plan by remember(root, guide) { mutableStateOf<UnitySetup.Plan?>(null) }
+    var installed by remember(root, guide) { mutableStateOf(false) }
+    var google by remember(root, guide) { mutableStateOf(false) }
+    var source by remember(root, guide) { mutableStateOf(UnitySetup.Source.en) }
     fun open(link: HanpaTools.Link) {
         if (runCatching { browser.openUri(link.url) }.isFailure) message = "브라우저를 열 수 없어요. ${link.url}"
     }
@@ -36,11 +36,12 @@ internal fun HanpaToolCard(root: File, title: String, guide: UnityToolGuide) {
         scope.launch {
             try { block() }
             catch (cancel: CancellationException) { throw cancel }
+            catch (blocked: UnitySetup.Blocked) { message = blocked.userText }
             catch (_: Exception) { message = error }
             finally { busy = false }
         }
     }
-    LaunchedEffect(root) {
+    LaunchedEffect(root, guide) {
         installed = withContext(Dispatchers.IO) { runCatching { UnitySetup.installed(root, ctx.filesDir) != null }.getOrDefault(false) }
     }
     Card {
@@ -54,6 +55,8 @@ internal fun HanpaToolCard(root: File, title: String, guide: UnityToolGuide) {
                 Text(if (release == UnityRelease.MONO) "Mono · Windows BepInEx 5 필요 · 함께 설치는 64비트만 지원" else
                     "IL2CPP · BepInEx 6 IL2CPP 필요 · ZIP 저장 및 수동 안내만 지원")
                 Text(release.filename)
+                if (release == UnityRelease.IL2CPP) Text("자동 설치는 이 게임에서 지원하지 않아요. [DD-XUNITY-IL2CPP]")
+                else Text("‘Unity 번역 도구 받기’는 ZIP만 저장해요. 게임에 넣으려면 아래 ‘자동 설치 검토’를 선택하세요.")
                 if (Build.VERSION.SDK_INT >= 29) TextButton(enabled = !busy, onClick = {
                     action("다운로드 또는 검증 실패 · 공식 GitHub에서 확인하세요.") {
                         message = "공식 ZIP 확인 중"
@@ -84,8 +87,10 @@ internal fun HanpaToolCard(root: File, title: String, guide: UnityToolGuide) {
                 }
                 TextButton(enabled = !busy, onClick = {
                     action(if (installed) "설치 파일이 달라 자동 제거할 수 없어요. 원본을 확인하세요."
-                        else "로더·실행 기록·안전 조건 또는 파일 충돌 확인 실패. 자동 설치하지 않아요. 공식 안내를 확인하세요.") {
+                        else "게임 파일을 읽지 못해 자동 설치하지 않았어요. [DD-XUNITY-READ]") {
+                        message = "설치 호환성 확인 중이에요."
                         plan = withContext(Dispatchers.IO) { UnitySetup.review(root, ctx.filesDir, source, google) }
+                        message = ""
                     }
                 }) { Text(if (installed) "설치 파일 제거 검토" else "자동 설치 검토") }
             }

@@ -39,7 +39,8 @@ import androidx.compose.ui.semantics.semantics
 @Composable
 internal fun GameAiPanel(title: String, root: File, sessionRunning: Boolean, identity: String = title, general: Boolean = false, gameId: String? = null, prefix: File? = null, steamId: Int? = null,
                          localKorean: ((String) -> String)? = null,
-                         graphicsIo: CoroutineDispatcher = Dispatchers.IO) {
+                         graphicsIo: CoroutineDispatcher = Dispatchers.IO,
+                         localChat: ((String, String) -> String)? = null) {
     val context = LocalContext.current.applicationContext
     val translateKorean = localKorean ?: { source: String ->
         OfflineAi.analyze(context, KoreanAiTranslator.QUESTION, source, translation = true)
@@ -78,6 +79,7 @@ internal fun GameAiPanel(title: String, root: File, sessionRunning: Boolean, ide
     var planRequest by remember(store) { mutableStateOf("") }
     var recovery by remember(root) { mutableStateOf<List<String>?>(null) }
     var command by rememberSaveable(identity) { mutableStateOf("") }
+    var chatError by rememberSaveable(identity) { mutableStateOf("") }
     var routed by remember(root) { mutableStateOf<GameCommandRouter.Route?>(null) }
     var prefill by remember(root) { mutableStateOf("") }
     var lastResolution by remember(root, steamId) { mutableStateOf<GameRenderReview.Plan?>(null) }
@@ -299,7 +301,7 @@ internal fun GameAiPanel(title: String, root: File, sessionRunning: Boolean, ide
         }) { studio = null }
         return
     }
-    val conversation = if (general) history.toList() else history.filter { (role, _) ->
+    val conversation = if (general) GeneralAiChat.messages(history) else history.filter { (role, _) ->
         role == "나" || role == "DroidDeck AI" || role == "AI" ||
             role.startsWith("DroidDeck AI ·") || role == "AI 제안 · 미적용"
     }
@@ -491,17 +493,7 @@ internal fun GameAiPanel(title: String, root: File, sessionRunning: Boolean, ide
                 title = { Text("게임 그래픽 · $title") },
                 text = {
                     Column(Modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                        val available = buildSet {
-                            arenaPlans.filter { it.backup == null }.forEach { add(it.goal) }
-                            if (filters.standard?.restoring == false) add(GraphicsGoal.PERFORMANCE)
-                            if (filters.quality != null) add(GraphicsGoal.QUALITY)
-                            if (filters.balanced != null) add(GraphicsGoal.BALANCED)
-                            if (resolutionPlan != null && !resolutionPlan.restoring)
-                                add(if (resolutionPlan.higherQuality) GraphicsGoal.QUALITY else GraphicsGoal.PERFORMANCE)
-                        }
-                        val metrics = context.resources.displayMetrics
-                        val lowRam = context.getSystemService(android.app.ActivityManager::class.java)?.isLowRamDevice == true
-                        GraphicsGoal.suggestion(lowRam, minOf(metrics.widthPixels, metrics.heightPixels), available)?.let { Text(it) }
+                        Text("실측 FPS 없음 · 아래는 저장된 설정과 바뀔 값이에요.")
                         if (resolutionPlan != null) {
                             Text("직접 실행 · ${resolutionPlan.label} · " + when {
                                 resolutionPlan.restoring -> "복원"
@@ -537,11 +529,11 @@ internal fun GameAiPanel(title: String, root: File, sessionRunning: Boolean, ide
                         if (checked && !filtersUnavailable && resolutionPlan == null && arenaPlans.isEmpty() && filters.balanced == null && filters.standard == null && filters.quality == null)
                             Text("변경할 수 있는 게임 그래픽 설정이 없어요.")
                         Text("FPS 설정")
-                        Text("FPS 제한은 별도로 변경해요. 드라이버·렌더러는 세션 공유 설정이라 여기서 변경하지 않아요.")
+                        Text("FPS 제한은 최대 목표값이에요. 실제 프레임을 높이거나 보장하지 않아요. 공유 드라이버·렌더러는 변경하지 않아요.")
                         Text("현재: " + if (current == 0) "제한 없음" else "$current FPS")
                         Actions {
-                            for (fps in listOf(30, 40, 45, 60, 90, 120)) {
-                                SecondaryButton(text = "$fps FPS", compact = true, enabled = fps != current,
+                            for (fps in listOf(0, 30, 40, 45, 60, 90, 120)) {
+                                SecondaryButton(text = if (fps == 0) "제한 해제" else "$fps FPS", compact = true, enabled = fps != current,
                                     onClick = { reviewTarget(fps) })
                             }
                         }
@@ -552,7 +544,7 @@ internal fun GameAiPanel(title: String, root: File, sessionRunning: Boolean, ide
             )
         }
         limit?.let { plan ->
-            Text("게임 FPS 제한 · ${plan.before} → ${plan.after} (0은 제한 해제)")
+            Text("게임 FPS 제한 · ${FpsLimitHistory.label(plan.before)} → ${FpsLimitHistory.label(plan.after)}")
             Actions {
             PrimaryButton(text = if (plan.restoring) "이전 제한 복원 승인" else "제한 변경 승인", enabled = !sessionRunning && !busy, onClick = {
                 busy = true
@@ -571,11 +563,17 @@ internal fun GameAiPanel(title: String, root: File, sessionRunning: Boolean, ide
             SecondaryButton(text = "취소", enabled = !busy, onClick = { journal.write(taskId,TaskState.CANCELED); record("취소 $taskId","FPS 제한"); limit = null })
             }
         }
+        val chatReady = modelReady || localChat != null
         if (general) {
         Text("AI 대화", style = MaterialTheme.typography.titleMedium)
-        if (!modelReady || showModel) TextButton(onClick = { showModel = !showModel }) {
-            Text(if (showModel) "모델 설정 닫기" else "AI 모델 설치")
-        } else Text("내장 모델 준비됨", style = MaterialTheme.typography.bodySmall)
+        TextButton(onClick = { showModel = !showModel }) {
+            Text(if (showModel) "모델 설정 닫기" else if (chatReady) "모델 설정" else "AI 모델 준비")
+        }
+        Text(when {
+            transfer.busy -> "모델을 준비 중이에요. 입력한 질문은 그대로 남아요."
+            !chatReady -> "내장 모델 설치와 기기 검증이 끝나면 질문을 보낼 수 있어요."
+            else -> "기기에서만 처리 · 인터넷으로 질문을 보내지 않아요."
+        }, style = MaterialTheme.typography.bodySmall)
         if (showModel) AiModelPanel(sessionRunning || busy) { modelReady = it }
         } else if (!modelReady && localKorean == null) {
             Text(if (transfer.busy) "AI 모델 준비 중 · AI 설정에서 진행 상황을 확인하세요."
@@ -603,11 +601,52 @@ internal fun GameAiPanel(title: String, root: File, sessionRunning: Boolean, ide
             }
         }
         }
+        if (general && chatError.isNotBlank()) Text(chatError,
+            color = MaterialTheme.colorScheme.error,
+            modifier = Modifier.semantics { liveRegion = LiveRegionMode.Polite })
         OutlinedTextField(command, { command = it.take(1000); routed = null },
-            label = { Text("AI에게 원하는 작업을 말하세요") },
-            placeholder = { Text("예: 30 FPS 최적화, 한글 패치 만들기") }, enabled = !sessionRunning && !busy, maxLines = 4, modifier = Modifier.fillMaxWidth())
-        Button(enabled = !sessionRunning && !busy && command.isNotBlank(), onClick = {
+            label = { Text(if (general) "DroidDeck AI에게 질문" else "AI에게 원하는 작업을 말하세요") },
+            placeholder = { Text(if (general) "예: 이 게임 초반에 뭘 하면 좋아?"
+                else "예: 30 FPS 최적화, 한글 패치 만들기") },
+            enabled = !sessionRunning && !busy, maxLines = 4,
+            modifier = Modifier.fillMaxWidth().then(if (general) Modifier.testTag("general_chat_input") else Modifier))
+        val sendEnabled = if (general) GeneralAiChat.canSend(command, chatReady, transfer.busy, sessionRunning, busy)
+            else !sessionRunning && !busy && command.isNotBlank()
+        Button(enabled = sendEnabled, onClick = {
             val question = command.trim()
+            if (general) {
+                if (!GeneralAiChat.canSend(question, chatReady, transfer.busy, sessionRunning, busy)) return@Button
+                val previous = GeneralAiChat.context(history)
+                busy = true
+                chatError = ""
+                progress = "기기에서 답변을 만들고 있어요."
+                chatJob = scope.launch {
+                    try {
+                        val job = coroutineContext[Job]!!
+                        val answer = withContext(Dispatchers.IO) {
+                            AiGameGate.work {
+                                job.ensureActive()
+                                GeneralAiChat.reply(question, previous) { request, contextText ->
+                                    if (localChat != null) localChat(request, contextText)
+                                    else OfflineAi.analyze(context, request, contextText,
+                                        chat = true, answerOnly = true, brief = brief)
+                                }.also { job.ensureActive() }
+                            }
+                        }
+                        record("나", question)
+                        record("DroidDeck AI · 답변", answer)
+                        command = ""
+                    } catch (e: CancellationException) {
+                        chatError = "대화가 중지됐어요. 입력한 질문은 그대로 남아 있어요."
+                        throw e
+                    } catch (e: Exception) {
+                        val hint = if (!OfflineAi.available(context)) AppEventLog.Hint.NO_MODEL else AppEventLog.hint(e)
+                        AppEventLog.record(context, AppEventLog.Work.CHAT, AppEventLog.Step.REPLY, AppEventLog.Result.FAILED, hint)
+                        chatError = hint.title + " 질문은 그대로 남아 있어요. 설정의 앱 로그에서 확인할 수 있어요."
+                    } finally { busy = false }
+                }
+                return@Button
+            }
             val transaction = history.lastOrNull { it.first.startsWith("적용 완료 ") || it.first.startsWith("복원 완료 ") }
             val previous = history.filterNot { it.first.startsWith("작업 ") }.takeLast(8).joinToString("\n") { (role, body) -> role + ": " + body.take(350) }.takeLast(1000) +
                 (transaction?.let { "\n최근 검증 결과 ${it.first}: ${it.second.take(300)}" } ?: "")
@@ -824,7 +863,7 @@ internal fun GameAiPanel(title: String, root: File, sessionRunning: Boolean, ide
             Text("이미지·압축 한패 / 모드 / 창작마당 / 복원")
         }
         Row {
-            TextButton(enabled = !busy, onClick = { history.clear(); journal.clear(); store.clear(); limit = null; draft = null; command = "" }) { Text("새 대화 · 삭제") }
+            TextButton(enabled = !busy, onClick = { history.clear(); journal.clear(); store.clear(); limit = null; draft = null; command = ""; chatError = "" }) { Text("새 대화 · 삭제") }
             TextButton(enabled = !busy && history.any { it.first == "나" }, onClick = {
                 command = history.last { it.first == "나" }.second
             }) { Text("다시 질문") }

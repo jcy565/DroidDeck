@@ -1,0 +1,35 @@
+package com.droiddeck.launcher.files
+
+import org.junit.Assert.*
+import org.junit.Test
+
+class GeneralAiChatTest {
+    @Test fun sendingRequiresPreparedModelAndIdleSession() {
+        assertTrue(GeneralAiChat.canSend("안녕", true, false, false, false))
+        assertFalse(GeneralAiChat.canSend(" ", true, false, false, false))
+        assertFalse(GeneralAiChat.canSend("안녕", false, false, false, false))
+        assertFalse(GeneralAiChat.canSend("안녕", true, true, false, false))
+        assertFalse(GeneralAiChat.canSend("안녕", true, false, true, false))
+        assertFalse(GeneralAiChat.canSend("안녕", true, false, false, true))
+    }
+
+    @Test fun onlyChatTurnsReachInference() {
+        val context = GeneralAiChat.context(listOf("나" to "첫 질문", "작업 123" to "PRIVATE_TASK",
+            "도구 123" to "PRIVATE_FILE", "DroidDeck AI · 답변" to "첫 답변", "오류 123" to "PRIVATE_ERROR"))
+        assertEquals("사용자: 첫 질문\nAI: 첫 답변", context)
+        assertTrue(GeneralAiChat.context(List(12) { "나" to "x".repeat(400) }).length <= 1000)
+        var calls = 0
+        assertEquals("새 답변", GeneralAiChat.reply(" 다음 질문 ", context) { question, previous ->
+            calls++
+            assertEquals("다음 질문", question)
+            assertEquals(context, previous)
+            " 새 답변 "
+        })
+        assertEquals(1, calls)
+    }
+
+    @Test(expected = IllegalStateException::class)
+    fun toolOutputIsNotAcceptedAsChat() {
+        GeneralAiChat.reply("안녕", "") { _, _ -> "{\"tool\":\"read_text\",\"id\":1}" }
+    }
+}

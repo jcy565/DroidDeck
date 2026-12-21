@@ -1,0 +1,74 @@
+package com.droiddeck.launcher.files
+
+import android.app.Application
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.test.*
+import com.droiddeck.launcher.ui.DroidDeckTheme
+import com.droiddeck.launcher.ui.createRobolectricComposeRule
+import org.junit.Assert.*
+import org.junit.Rule
+import org.junit.Test
+import org.junit.rules.TemporaryFolder
+import org.junit.runner.RunWith
+import org.robolectric.RobolectricTestRunner
+import org.robolectric.annotation.Config
+import org.robolectric.annotation.GraphicsMode
+import java.util.concurrent.CopyOnWriteArrayList
+
+@RunWith(RobolectricTestRunner::class)
+@Config(sdk = [34], application = Application::class, qualifiers = "w420dp-h860dp-port")
+@GraphicsMode(GraphicsMode.Mode.NATIVE)
+class GeneralAiChatFlowTest {
+    @get:Rule val compose = createRobolectricComposeRule()
+    @get:Rule val temp = TemporaryFolder()
+
+    private fun awaitText(text: String, substring: Boolean = false) {
+        compose.waitUntil(10_000) {
+            compose.onAllNodesWithText(text, substring = substring).fetchSemanticsNodes().isNotEmpty()
+        }
+    }
+
+    @Test fun unpreparedChatKeepsDraftWithoutSending() {
+        val root = temp.newFolder("no-model")
+        compose.setContent {
+            DroidDeckTheme {
+                Column(Modifier.verticalScroll(rememberScrollState())) {
+                    GameAiPanel("DroidDeck AI", root, false, general = true)
+                }
+            }
+        }
+        compose.onNodeWithTag("general_chat_input").performScrollTo().performTextReplacement("질문 보존")
+        compose.onNodeWithText("AI에게 보내기").assertIsNotEnabled()
+        compose.onNodeWithTag("general_chat_input").assertTextContains("질문 보존")
+    }
+
+    @Test fun failedSendPreservesDraftAndRetryReturnsReadOnlyAnswer() {
+        val root = temp.newFolder("retry")
+        val calls = CopyOnWriteArrayList<Pair<String, String>>()
+        val question = "안녕"
+        compose.setContent {
+            DroidDeckTheme {
+                Column(Modifier.verticalScroll(rememberScrollState())) {
+                    GameAiPanel("DroidDeck AI", root, false, general = true, localChat = { input, history ->
+                        calls.add(input to history)
+                        if (calls.size == 1) error("fixture failure")
+                        "반가워요."
+                    })
+                }
+            }
+        }
+        val send = compose.onNodeWithText("AI에게 보내기")
+        val input = compose.onNodeWithTag("general_chat_input")
+        input.performScrollTo().performTextReplacement(question)
+        send.performScrollTo().assertIsEnabled().performClick()
+        awaitText("질문은 그대로 남아 있어요.", substring = true)
+        input.assertTextContains(question)
+        send.performScrollTo().assertIsEnabled().performClick()
+        awaitText("반가워요.")
+        assertEquals(listOf(question to "", question to ""), calls.toList())
+        assertTrue(root.listFiles().isNullOrEmpty())
+    }
+}
