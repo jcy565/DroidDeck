@@ -242,6 +242,7 @@ internal fun AiModelPanel(sessionRunning: Boolean, onReadyChanged: (Boolean) -> 
                 storageBytes = runCatching { ctx.noBackupFilesDir.usableSpace }.getOrNull(),
                 availableRamBytes = memory?.availMem,
                 lowMemory = memory?.lowMemory == true,
+                totalRamBytes = memory?.totalMem,
             )
         }
     }
@@ -261,6 +262,8 @@ internal fun AiModelPanel(sessionRunning: Boolean, onReadyChanged: (Boolean) -> 
         resources?.let { info ->
             Text(info.storageLabel())
             Text(info.ramLabel())
+            info.totalRamLabel()?.let { Text(it) }
+            info.lowMemoryAdvice()?.let { Text(it) }
         }
         Text("AI 추론 상한: ${ModelResourceSummary.format(OfflineAi.RAM_BUDGET_BYTES)} 미만 · AI에 이만큼의 RAM을 미리 확보하는 것은 아니에요.")
         val measured = remember(state.revision, selected) { HighQualityAiModel.measuredPeak(ctx, selected) }

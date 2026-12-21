@@ -17,4 +17,14 @@ class ModelResourceSummaryTest {
         assertEquals("0.00 GB", ModelResourceSummary.format(0))
         assertEquals("확인 불가", ModelResourceSummary.format(-1))
     }
+
+    @Test fun deviceTotalAndSystemPressureAreReportedWithoutGuessingReadiness() {
+        val low = ModelResourceSummary(6_000_000_000, 700_000_000, true, 7_500_000_000)
+        assertEquals("Android가 인식한 전체 RAM: 7.50 GB", low.totalRamLabel())
+        assertEquals(true, low.lowMemoryAdvice()?.contains("경량 모델"))
+        val ordinary = low.copy(lowMemory = false)
+        assertEquals(null, ordinary.lowMemoryAdvice())
+        assertEquals(null, ordinary.copy(totalRamBytes = 0).totalRamLabel())
+        assertEquals(null, ordinary.copy(totalRamBytes = null).totalRamLabel())
+    }
 }
