@@ -230,6 +230,21 @@ internal fun AiModelPanel(sessionRunning: Boolean, onReadyChanged: (Boolean) -> 
     val busy = state.busy
     val selected = remember(state.revision) { AiModelCatalog.selected(ctx) }
     val installed = remember(state.revision) { HighQualityAiModel.tested(ctx, selected) }
+    var resourceRefresh by remember { mutableIntStateOf(0) }
+    val resources by produceState<ModelResourceSummary?>(null, ctx, state.revision, resourceRefresh) {
+        value = withContext(Dispatchers.IO) {
+            val memory = runCatching {
+                ctx.getSystemService(android.app.ActivityManager::class.java)?.let { manager ->
+                    android.app.ActivityManager.MemoryInfo().also(manager::getMemoryInfo)
+                }
+            }.getOrNull()
+            ModelResourceSummary(
+                storageBytes = runCatching { ctx.noBackupFilesDir.usableSpace }.getOrNull(),
+                availableRamBytes = memory?.availMem,
+                lowMemory = memory?.lowMemory == true,
+            )
+        }
+    }
     var automatic by remember { mutableStateOf(prefs.getBoolean("automatic", true)) }
     LaunchedEffect(installed) { onReadyChanged(installed) }
     LaunchedEffect(automatic, sessionRunning) {
@@ -243,7 +258,14 @@ internal fun AiModelPanel(sessionRunning: Boolean, onReadyChanged: (Boolean) -> 
             else -> " · 설치 필요"
         })
         Text("모든 내장 AI 작업에 동일한 모델을 사용합니다.")
-        Text("저장 공간은 기기 여유 용량 기준 · 추론 프로세스 RSS 목표 6 GB 미만")
+        resources?.let { info ->
+            Text(info.storageLabel())
+            Text(info.ramLabel())
+        }
+        Text("AI 추론 상한: ${ModelResourceSummary.format(OfflineAi.RAM_BUDGET_BYTES)} 미만 · AI에 이만큼의 RAM을 미리 확보하는 것은 아니에요.")
+        val measured = remember(state.revision, selected) { HighQualityAiModel.measuredPeak(ctx, selected) }
+        if (installed && measured > 0) Text("지난 기기 검증에서 AI가 사용한 최대 RAM: ${ModelResourceSummary.format(measured)}")
+        TextButton(enabled = !busy, onClick = { resourceRefresh++ }) { Text("여유 공간·RAM 다시 확인") }
         Text("AI 업데이트는 이전 모델 파일을 자동 삭제하지 않습니다.")
         val lightSelected = selected == AiModelCatalog.light
         Text(if (lightSelected) "경량 모델 사용 중 · 기존 모델 파일 유지"

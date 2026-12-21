@@ -75,7 +75,8 @@ class GeneralAiChatFlowTest {
                 Column(Modifier.verticalScroll(rememberScrollState())) {
                     GameAiPanel("DroidDeck AI", root, false, general = true, localChat = { input, history ->
                         calls.add(input to history)
-                        if (calls.size == 1) error("fixture failure")
+                        if (calls.size == 1) throw com.droiddeck.launcher.session.AppEventLog.ModelFailure(
+                            com.droiddeck.launcher.session.AppEventLog.Hint.WORKER_LOW_MEMORY)
                         "반가워요."
                     })
                 }
@@ -87,8 +88,15 @@ class GeneralAiChatFlowTest {
         send.performScrollTo().assertIsEnabled().performClick()
         awaitText("질문은 그대로 남아 있어요.", substring = true)
         input.assertTextContains(question)
+        val code = "DD-CHAT-REPLY-WORKER_LOW_MEMORY"
+        compose.onNodeWithText(code).assertExists()
+        compose.onNodeWithText("오류 코드 복사").performScrollTo().performClick()
+        val ctx = org.robolectric.RuntimeEnvironment.getApplication()
+        val clipboard = ctx.getSystemService(android.content.ClipboardManager::class.java)
+        assertEquals(code, clipboard?.primaryClip?.getItemAt(0)?.text?.toString())
         send.performScrollTo().assertIsEnabled().performClick()
         awaitText("반가워요.")
+        compose.onNodeWithText(code).assertDoesNotExist()
         assertEquals(listOf(question to "", question to ""), calls.toList())
         assertTrue(root.listFiles().isNullOrEmpty())
     }

@@ -70,6 +70,8 @@ internal fun GameAiPanel(title: String, root: File, sessionRunning: Boolean, ide
     var cloud by remember { mutableStateOf<String?>(null) }
     var projects by remember(store) { mutableStateOf<List<KoreanBuild.Table>>(emptyList()) }
     var resources by remember(store) { mutableStateOf<Pair<StudioTool,String>?>(null) }
+    var examined by remember(store) { mutableStateOf<KoreanBuild.Scan?>(null) }
+    var opened by remember(store) { mutableStateOf(emptySet<String>()) }
     var reviewQueue by remember(store) { mutableStateOf<List<String>>(emptyList()) }
     var patchTools by remember(store) { mutableStateOf<UnityToolGuide?>(null) }
     var patchNotice by remember(store) { mutableStateOf("") }
@@ -80,11 +82,13 @@ internal fun GameAiPanel(title: String, root: File, sessionRunning: Boolean, ide
     var recovery by remember(root) { mutableStateOf<List<String>?>(null) }
     var command by rememberSaveable(identity) { mutableStateOf("") }
     var chatError by rememberSaveable(identity) { mutableStateOf("") }
+    var chatErrorCode by rememberSaveable(identity) { mutableStateOf("") }
     var routed by remember(root) { mutableStateOf<GameCommandRouter.Route?>(null) }
     var prefill by remember(root) { mutableStateOf("") }
     var lastResolution by remember(root, steamId) { mutableStateOf<GameRenderReview.Plan?>(null) }
     var restoreRequested by remember(root, steamId) { mutableStateOf(false) }
     var optimize by remember(root) { mutableStateOf(false) }
+    var bundleStatus by remember(root,steamId) { mutableStateOf("") }
     var optimizationOpen by remember(root) { mutableStateOf(0) }
     var showAdvanced by remember(root) { mutableStateOf(false) }
     var showModel by remember(root) { mutableStateOf(false) }
@@ -125,6 +129,7 @@ internal fun GameAiPanel(title: String, root: File, sessionRunning: Boolean, ide
         patchTools = null
         patchNotice = ""
         projects = emptyList()
+        if (selected == null && !reviewOnly) opened = emptySet()
         reviewQueue = emptyList()
         progress = "번역할 내용을 확인하고 있어요."
         journal.write(task,TaskState.SCANNING)
@@ -136,9 +141,22 @@ internal fun GameAiPanel(title: String, root: File, sessionRunning: Boolean, ide
                 val scan = withContext(Dispatchers.IO) {
                     AiGameGate.work { KoreanBuild.scan(root, question, File(context.filesDir, "game-patch-backups"), ::checkActive) }
                 }
+                val previous = examined
+                opened = opened.filterTo(mutableSetOf()) { path ->
+                    previous?.installation == scan.installation && previous?.fingerprints?.get(path) == scan.fingerprints[path]
+                }
+                examined = scan
                 projects = scan.tables
+                if (selected != null && (selected !in projects || previous?.installation != scan.installation ||
+                    listOfNotNull(selected.path,selected.reference).any { previous?.fingerprints?.get(it) != scan.fingerprints[it] })) {
+                    patchNotice = "원문 후보가 변경됐어요. 목록을 다시 확인하세요."
+                    journal.write(task,TaskState.WAITING_APPROVAL)
+                    return@launch
+                }
                 record("분석 $task",scan.details)
-                if (automatic && scan.koreanTextFound && projects.none { it.applied }) {
+                if (automatic && scan.koreanTextFound && projects.none { it.applied } &&
+                    (projects.isEmpty() || projects.all { it.covered } ||
+                        (projects.size == 1 && scan.existing.size == 1 && projects.single().reference == null))) {
                     projects = emptyList()
                     patchNotice = "한국어 문장을 찾았어요. 게임 언어 설정에서 한국어를 확인하세요."
                     journal.write(task, TaskState.SUCCEEDED)
@@ -171,15 +189,18 @@ internal fun GameAiPanel(title: String, root: File, sessionRunning: Boolean, ide
                         journal.write(task, TaskState.WAITING_APPROVAL)
                         return@launch
                     }
+                    if (projects.any { it.sample && it !in batch })
+                        patchNotice = "작은 예제 후보는 자동 제작에서 제외했어요. 기존 한패 검토 · 가져오기에서 확인할 수 있어요."
                     projects = emptyList()
-                    if (!modelReady && localKorean == null) {
+                    val local = translateKorean.takeIf { modelReady || localKorean != null }
+                    if (local == null && batch.none { it.reference != null }) {
                         journal.write(task, TaskState.WAITING_APPROVAL)
                         if (batch.size == 1) studio = batch.single().path
-                        else patchNotice = "AI 설정에서 내장 모델을 설치한 뒤 다시 시도하세요."
+                        else projects = scan.tables
                         return@launch
                     }
                     journal.write(task, TaskState.PLANNING)
-                    val completed = mutableListOf<String>()
+                    val completed = mutableListOf<KoreanBuild.Summary>()
                     for ((index, target) in batch.withIndex()) {
                         checkActive()
                         val summary = withContext(Dispatchers.IO) {
@@ -187,21 +208,22 @@ internal fun GameAiPanel(title: String, root: File, sessionRunning: Boolean, ide
                                 checkActive()
                                 require(GamePatchStore.findMatchingBackup(root, target.path,
                                     File(context.filesDir, "game-patch-backups")) == null)
-                                KoreanBuild.draft(root, context.filesDir, target, ::checkActive,
+                                KoreanBuild.draftFromScan(root, context.filesDir, scan, target, ::checkActive,
                                     { line ->
                                         val count = line.substringAfterLast(" · 초안 ").substringBefore(" · ").takeIf { it.matches(Regex("[0-9]+ / [0-9]+")) }.orEmpty()
                                         scope.launch { if (taskId == task && busy)
                                             progress = "오프라인 초안 ${index + 1}/${batch.size} · $count" }
-                                    }, translateKorean)
+                                    }, local)
                             }
                         }
                         checkActive()
                         record("한글 패치 $task", summary.describe())
-                        completed += summary.path
+                        completed += summary
                     }
                     journal.write(task, TaskState.WAITING_APPROVAL)
-                    reviewQueue = completed.drop(1)
-                    studio = completed.first()
+                    val order = completed.sortedBy { it.ready == it.total }.map { it.path }
+                    reviewQueue = order.drop(1)
+                    studio = order.first()
                     return@launch
                 }
                 if (selected == null && scan.existing.isNotEmpty()) {
@@ -246,13 +268,14 @@ internal fun GameAiPanel(title: String, root: File, sessionRunning: Boolean, ide
                         require(GamePatchStore.findMatchingBackup(root,table.path,File(context.filesDir,"game-patch-backups")) == null) {
                             "이미 적용된 변경이 있습니다. 검토 화면에서 먼저 원본으로 복원하세요."
                         }
-                        KoreanBuild.draft(root,context.filesDir,table.path,::checkActive,
-                            { line -> scope.launch { if (taskId == task && busy) progress = "오프라인 초안 제작 중" } }, translateKorean)
+                        KoreanBuild.draftFromScan(root,context.filesDir,scan,table,::checkActive,
+                            { scope.launch { if (taskId == task && busy) progress = "오프라인 초안 제작 중" } },
+                            translateKorean.takeIf { modelReady || localKorean != null })
                     }
                 }
                 record("한글 패치 $task",summary.describe())
-                journal.write(task,if (summary.ready > 0) TaskState.WAITING_APPROVAL else TaskState.FAILED)
-                if (summary.ready == 0) record("도구 $task","검증을 통과한 번역이 없습니다. 모델 상태와 원문 형식을 확인하세요.")
+                journal.write(task,if (summary.failed == 0 || summary.ready > 0) TaskState.WAITING_APPROVAL else TaskState.FAILED)
+                if (summary.ready == 0 && summary.failed > 0) record("도구 $task","검증을 통과한 번역이 없습니다. 모델 상태와 원문 형식을 확인하세요.")
                 projects = emptyList()
                 studio = summary.path
             } catch (e: CancellationException) {
@@ -295,10 +318,16 @@ internal fun GameAiPanel(title: String, root: File, sessionRunning: Boolean, ide
         catch (_: Exception) { message = "설치 폴더를 읽을 수 없습니다. 게임 설치 상태와 저장소 권한을 확인하세요." }
     }
     studio?.let { path ->
-        KoreanPatchDialog(root, path, translateKorean, localReady = { modelReady || localKorean != null }, onVerified = { applied ->
+        val overview = examined?.takeIf { it.tables.size > 1 && it.tables.any { table -> table.path == path } }
+        KoreanPatchDialog(root, path, translateKorean, coverage = overview?.coverage(opened + path),
+            inspection = examined?.inspection(path), localReady = { modelReady || localKorean != null }, onVerified = { applied ->
             projects = projects.map { if (it.path == path) it.copy(applied = applied) else it }
             record(if (applied) "적용 완료 $taskId" else "복원 완료 $taskId", "$path · 파일 대조 완료 · 게임 내 표시는 미확인")
-        }) { studio = null }
+        }) {
+            opened = opened + path
+            reviewQueue = reviewQueue - path
+            studio = null
+        }
         return
     }
     val conversation = if (general) GeneralAiChat.messages(history) else history.filter { (role, _) ->
@@ -327,6 +356,16 @@ internal fun GameAiPanel(title: String, root: File, sessionRunning: Boolean, ide
                 PrimaryButton(text = "한패 만들기", enabled = canStart, onClick = { makeKorean("", automatic = true) })
                 SecondaryButton(text = "게임 최적화", enabled = canStart && fpsKey != null, onClick = { restoreRequested = false; optimizationOpen++; optimize = true })
             }
+            if (steamId == 2200) {
+                var interrupted by remember(root,steamId) { mutableStateOf(false) }
+                LaunchedEffect(root,steamId,busy,optimizationOpen) {
+                    if (!busy) interrupted = withContext(graphicsIo) {
+                        runCatching { ArenaBundle.pending(root,context.filesDir) }.getOrDefault(false)
+                    }
+                }
+                if (interrupted) Text("통합 설정 저장이 중단됐어요. 실행 전에 게임 최적화에서 복원을 검토하세요.")
+                else if (bundleStatus.isNotEmpty()) Text(bundleStatus)
+            }
             lastResolution?.let { applied ->
                 Text(if (applied.restoring) "해상도 복원 완료 · ${applied.label}" else "해상도 저장 완료 · ${applied.label}")
                 if (!applied.restoring) TextButton(enabled = canStart && fpsKey != null, onClick = {
@@ -351,6 +390,9 @@ internal fun GameAiPanel(title: String, root: File, sessionRunning: Boolean, ide
             Spacer(Modifier.height(12.dp))
         } else if (sessionRunning) Text("게임 세션을 종료하면 AI를 사용할 수 있어요.")
         if (optimize && canStart && fpsKey != null) {
+            var bundles by remember(root,steamId,optimizationOpen) { mutableStateOf(emptyList<ArenaBundle.Plan>()) }
+            var combined by remember(root,steamId,optimizationOpen) { mutableStateOf<ArenaBundle.Plan?>(null) }
+            var blocked by remember(root,steamId,optimizationOpen) { mutableStateOf(false) }
             var arenaPlans by remember(root,steamId,optimizationOpen) { mutableStateOf(emptyList<ArenaGraphics.Plan>()) }
             var graphics by remember(root,steamId,optimizationOpen) { mutableStateOf<ArenaGraphics.Plan?>(null) }
             var render by remember(root,steamId,optimizationOpen) { mutableStateOf<GameRenderReview.Plan?>(null) }
@@ -360,7 +402,14 @@ internal fun GameAiPanel(title: String, root: File, sessionRunning: Boolean, ide
             var filtersUnavailable by remember(root,steamId,optimizationOpen) { mutableStateOf(false) }
             var reviewing by remember(root,steamId,optimizationOpen) { mutableStateOf(false) }
             LaunchedEffect(root,steamId,optimizationOpen,graphicsIo) {
-                if (steamId == 2200) arenaPlans = withContext(graphicsIo) {
+                if (steamId == 2200) {
+                    bundles = withContext(graphicsIo) {
+                        runCatching { ArenaBundle.choices(root,context.filesDir,steamId,ArenaBundle.launcher(context)) }
+                            .getOrDefault(emptyList())
+                    }
+                    blocked = withContext(graphicsIo) { ArenaBundle.active(context.filesDir) }
+                }
+                if (steamId == 2200 && !blocked) arenaPlans = withContext(graphicsIo) {
                     runCatching { ArenaGraphics.preview(root, context.filesDir, steamId, true) }.getOrNull()
                         ?.let { listOf(it) } ?: GraphicsGoal.entries.mapNotNull { goal ->
                             runCatching { ArenaGraphics.preview(root, context.filesDir, steamId, false, goal) }.getOrNull()
@@ -387,6 +436,7 @@ internal fun GameAiPanel(title: String, root: File, sessionRunning: Boolean, ide
             }
             val texturePlan = reviewingTexture
             val resolutionPlan = render
+            val bundle = combined
             val proposed = graphics
             val current = SessionPrefs.savedFpsLimit(context, fpsKey)
             val restorePlan = remember(current, gameId) { runCatching { RuntimeReview.preview(context, gameId, null) }.getOrNull() }
@@ -437,14 +487,20 @@ internal fun GameAiPanel(title: String, root: File, sessionRunning: Boolean, ide
                         )
                     },
                 )
-            } else if (reviewing && (proposed != null || resolutionPlan != null)) {
-                val restoring = resolutionPlan?.restoring ?: (proposed?.backup != null)
+            } else if (reviewing && (bundle != null || proposed != null || resolutionPlan != null)) {
+                val restoring = if (bundle != null) bundle.goal == null else resolutionPlan?.restoring ?: (proposed?.backup != null)
                 AlertDialog(
                     onDismissRequest = { reviewing = false },
                     title = { Text(if (resolutionPlan == null) "Quake III Arena · 게임 그래픽" else "실행 프로필 · 게임 해상도") },
                     text = {
                         Column(Modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                            if (resolutionPlan != null) {
+                            if (bundle != null) {
+                                Text("Steam 2200 · baseq3/q3config.cfg + 이 게임의 직접 실행 해상도")
+                                if (bundle.recovery) Text("중단된 작업 · 현재 파일과 실행 설정을 다시 확인했어요. 최초 백업으로 복원하고 실행 설정을 다시 저장해요.")
+                                Text(bundle.changes)
+                                Text(if (restoring) "두 설정을 최초 적용 전으로 복원해요."
+                                    else "두 설정을 함께 저장해요. 화질을 높이면 부하가 늘 수 있어요. FPS 미측정.")
+                            } else if (resolutionPlan != null) {
                                 Text(resolutionPlan.label)
                                 Text(resolutionPlan.pixelComparison)
                                 Text("설정값으로 계산한 픽셀 수예요. 실제 FPS와 GPU 부하는 게임마다 달라요.")
@@ -475,13 +531,19 @@ internal fun GameAiPanel(title: String, root: File, sessionRunning: Boolean, ide
                             scope.launch {
                                 try {
                                     withContext(graphicsIo) {
-                                        if (resolutionPlan != null) GameRenderReview.apply(context,steamId,resolutionPlan)
+                                        if (bundle != null) ArenaBundle.apply(root,context.filesDir,steamId,ArenaBundle.launcher(context),bundle)
+                                        else if (resolutionPlan != null) GameRenderReview.apply(context,steamId,resolutionPlan)
                                         else ArenaGraphics.apply(root,context.filesDir,steamId,requireNotNull(proposed))
                                     }
+                                    if (bundle != null) bundleStatus = if (restoring) "게임 그래픽과 실행 해상도 복원 완료"
+                                        else "게임 그래픽과 실행 해상도 저장 완료"
                                     if (resolutionPlan != null) lastResolution = resolutionPlan
                                     record("게임 그래픽", if (restoring) "복원 완료" else "백업 및 설정 저장 완료")
                                 } catch (e: CancellationException) { throw e }
-                                catch (_: Exception) { record("게임 그래픽", "저장 확인 실패 · 게임 실행 상태와 설정을 다시 확인하세요.") }
+                                catch (_: Exception) {
+                                    if (bundle != null) bundleStatus = "통합 저장 확인 실패 · 게임 최적화에서 설정을 다시 확인하세요."
+                                    record("게임 그래픽", "저장 확인 실패 · 게임 실행 상태와 설정을 다시 확인하세요.")
+                                }
                                 finally { busy = false }
                             }
                         })
@@ -503,12 +565,49 @@ internal fun GameAiPanel(title: String, root: File, sessionRunning: Boolean, ide
                             SecondaryButton(text = if (resolutionPlan.restoring) "게임 해상도 복원 검토" else "게임 해상도 검토",
                                 onClick = { reviewing = true })
                         }
+                        if (steamId == WitcherCalibration.APP) {
+                            var evidence by remember(root,prefix) { mutableStateOf("") }
+                            var reading by remember(root,prefix) { mutableStateOf(false) }
+                            val reviewScope = rememberCoroutineScope()
+                            fun capture(compare: Boolean) {
+                                if (reading || sessionRunning) return
+                                reading = true
+                                reviewScope.launch {
+                                    try {
+                                        evidence = withContext(graphicsIo) {
+                                            WitcherCalibration.review(steamId,compare) {
+                                                val libraries = com.droiddeck.launcher.frontend.Library.steamLibraries(context).map { it.first }
+                                                val dirs = com.droiddeck.launcher.frontend.Library.compatdataDirs(context,libraries)
+                                                WitcherCalibration.Location(root,prefix,libraries,dirs)
+                                            }
+                                        }
+                                    } finally { reading = false }
+                                }
+                            }
+                            Text("위쳐 3 · 설정 파일 수동 비교")
+                            Text("Steam 빌드 번호만으로 4.04 DX11과 리마스터 5.x를 구분할 수 없어 자동 최적화는 지원하지 않아요.")
+                            Text("기준을 읽고 게임에서 그래픽 항목 하나를 바꾼 뒤 종료하고 비교하세요. user.settings의 일부 숫자만 앱 메모리에 보관해요. 게임이 실제로 사용한 파일인지는 확인되지 않아요.")
+                            SecondaryButton(text = "비교 기준 읽기", enabled = !reading, onClick = { capture(false) })
+                            SecondaryButton(text = "변경 후 설정 비교", enabled = !reading, onClick = { capture(true) })
+                            if (reading) Text("설정 확인 중") else if (evidence.isNotEmpty()) Text(evidence)
+                            TextButton(enabled = !reading, onClick = {
+                                WitcherCalibration.clear()
+                                evidence = "비교 기준을 지웠어요."
+                            }) { Text("비교 기준 지우기") }
+                        }
+                        if (blocked && bundles.isEmpty())
+                            Text("기존 통합 백업과 게임 경로·설정 또는 직접 실행 프로필이 맞지 않아 변경을 보류했어요.")
+                        bundles.forEach { plan ->
+                            SecondaryButton(text = plan.goal?.let { "${it.title} · 그래픽과 해상도 함께 검토" }
+                                ?: "그래픽과 해상도 함께 복원 검토",
+                                onClick = { combined = plan; graphics = null; reviewing = true })
+                        }
                         arenaPlans.forEach { plan ->
                             SecondaryButton(text = when {
                                 plan.backup != null -> "게임 그래픽 복원 검토"
                                 plan.goal == GraphicsGoal.PERFORMANCE -> "게임 그래픽 검토"
                                 else -> "${plan.goal.title} · 게임 그래픽 검토"
-                            }, onClick = { graphics = plan; reviewing = true })
+                            }, onClick = { combined = null; graphics = plan; reviewing = true })
                         }
                         filters.balanced?.let { plan ->
                             SecondaryButton(text = "균형 · 필터링 ${plan.label}", modifier = Modifier.testTag("game_texture_balanced"), onClick = { reviewingTexture = plan })
@@ -526,7 +625,7 @@ internal fun GameAiPanel(title: String, root: File, sessionRunning: Boolean, ide
                         }
                         if (!checked) Text("게임 그래픽 설정을 확인하는 중이에요.")
                         if (filtersUnavailable) Text("텍스처 설정을 읽지 못했어요. 닫았다 다시 열어 주세요.")
-                        if (checked && !filtersUnavailable && resolutionPlan == null && arenaPlans.isEmpty() && filters.balanced == null && filters.standard == null && filters.quality == null)
+                        if (checked && !filtersUnavailable && resolutionPlan == null && bundles.isEmpty() && arenaPlans.isEmpty() && filters.balanced == null && filters.standard == null && filters.quality == null)
                             Text("변경할 수 있는 게임 그래픽 설정이 없어요.")
                         Text("FPS 설정")
                         Text("FPS 제한은 최대 목표값이에요. 실제 프레임을 높이거나 보장하지 않아요. 공유 드라이버·렌더러는 변경하지 않아요.")
@@ -601,9 +700,17 @@ internal fun GameAiPanel(title: String, root: File, sessionRunning: Boolean, ide
             }
         }
         }
-        if (general && chatError.isNotBlank()) Text(chatError,
-            color = MaterialTheme.colorScheme.error,
-            modifier = Modifier.semantics { liveRegion = LiveRegionMode.Polite })
+        if (general && chatError.isNotBlank()) {
+            Text(chatError, color = MaterialTheme.colorScheme.error,
+                modifier = Modifier.semantics { liveRegion = LiveRegionMode.Polite })
+            if (chatErrorCode.isNotBlank()) {
+                Text(chatErrorCode, style = MaterialTheme.typography.bodySmall)
+                TextButton(onClick = {
+                    context.getSystemService(android.content.ClipboardManager::class.java)
+                        ?.setPrimaryClip(android.content.ClipData.newPlainText("DroidDeck 오류 코드", chatErrorCode))
+                }) { Text("오류 코드 복사") }
+            }
+        }
         OutlinedTextField(command, { command = it.take(1000); routed = null },
             label = { Text(if (general) "DroidDeck AI에게 질문" else "AI에게 원하는 작업을 말하세요") },
             placeholder = { Text(if (general) "예: 이 게임 초반에 뭘 하면 좋아?"
@@ -619,6 +726,7 @@ internal fun GameAiPanel(title: String, root: File, sessionRunning: Boolean, ide
                 val previous = GeneralAiChat.context(history)
                 busy = true
                 chatError = ""
+                chatErrorCode = ""
                 progress = "기기에서 답변을 만들고 있어요."
                 chatJob = scope.launch {
                     try {
@@ -640,9 +748,13 @@ internal fun GameAiPanel(title: String, root: File, sessionRunning: Boolean, ide
                         chatError = "대화가 중지됐어요. 입력한 질문은 그대로 남아 있어요."
                         throw e
                     } catch (e: Exception) {
-                        val hint = if (!OfflineAi.available(context)) AppEventLog.Hint.NO_MODEL else AppEventLog.hint(e)
+                        val cause = AppEventLog.hint(e)
+                        val hint = if (cause == AppEventLog.Hint.UNKNOWN && localChat == null &&
+                            !OfflineAi.available(context)) AppEventLog.Hint.NO_MODEL else cause
                         AppEventLog.record(context, AppEventLog.Work.CHAT, AppEventLog.Step.REPLY, AppEventLog.Result.FAILED, hint)
-                        chatError = hint.title + " 질문은 그대로 남아 있어요. 설정의 앱 로그에서 확인할 수 있어요."
+                        chatErrorCode = AppEventLog.errorCode(AppEventLog.Work.CHAT, AppEventLog.Step.REPLY,
+                            AppEventLog.Result.FAILED, hint).orEmpty()
+                        chatError = hint.title + " 질문은 그대로 남아 있어요."
                     } finally { busy = false }
                 }
                 return@Button
@@ -770,6 +882,10 @@ internal fun GameAiPanel(title: String, root: File, sessionRunning: Boolean, ide
                 OfflineAi.cancelForGame()
             }) { Text("중지") }
         }
+        if (!busy && !sessionRunning && projects.isEmpty()) examined?.takeIf { it.tables.size > 1 }?.let { overview ->
+            Text(overview.coverage(opened))
+            SecondaryButton(text = "검색한 언어 파일 모두 보기", onClick = { makeKorean("",reviewOnly = true) })
+        }
         if (!busy && !sessionRunning && reviewQueue.isNotEmpty()) {
             SecondaryButton(text = "다음 초안 검토 · ${reviewQueue.size}개 남음", onClick = {
                 studio = reviewQueue.first()
@@ -782,11 +898,17 @@ internal fun GameAiPanel(title: String, root: File, sessionRunning: Boolean, ide
             title = { Text("한글 패치 검토") },
             text = { Column(Modifier.verticalScroll(rememberScrollState())) {
             Text("한글 패치 · 언어 파일 ${projects.size}개")
+            examined?.let { Text(it.coverage(opened)) }
             var page by remember(projects) { mutableIntStateOf(0) }
             projects.drop(page*4).take(4).forEach { table ->
                 Text("${table.path} · ${table.count}개")
+                examined?.inspection(table.path)?.let { Text(it) }
+                if (table.covered) Text("한국어 짝 파일 전체 일치 · 게임 언어 설정을 확인하세요.")
+                else if (table.reference != null) Text("한국어 짝 파일에서 ${table.matched}개 재사용 가능")
+                if (table.sample) Text("작은 예제 후보 · 직접 확인 가능")
+                else if (table.gameplay) Text("대사·메뉴 후보")
                 Row {
-                    if (!table.applied) TextButton(enabled = !sessionRunning, onClick = { makeKorean("한글 패치 제작",table) }) { Text("제작·이어하기") }
+                    if (!table.applied && !table.covered) TextButton(enabled = !sessionRunning, onClick = { makeKorean("한글 패치 제작",table) }) { Text("제작·이어하기") }
                     TextButton(enabled = !sessionRunning, onClick = { studio = table.path; projects = emptyList() }) { Text(if (table.applied) "적용됨 · 원본 복원 검토" else "검토·가져오기") }
                 }
             }
@@ -863,7 +985,7 @@ internal fun GameAiPanel(title: String, root: File, sessionRunning: Boolean, ide
             Text("이미지·압축 한패 / 모드 / 창작마당 / 복원")
         }
         Row {
-            TextButton(enabled = !busy, onClick = { history.clear(); journal.clear(); store.clear(); limit = null; draft = null; command = ""; chatError = "" }) { Text("새 대화 · 삭제") }
+            TextButton(enabled = !busy, onClick = { history.clear(); journal.clear(); store.clear(); limit = null; draft = null; command = ""; chatError = ""; chatErrorCode = "" }) { Text("새 대화 · 삭제") }
             TextButton(enabled = !busy && history.any { it.first == "나" }, onClick = {
                 command = history.last { it.first == "나" }.second
             }) { Text("다시 질문") }

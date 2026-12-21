@@ -23,6 +23,8 @@ import java.io.File
 @Composable
 internal fun KoreanPatchDialog(root: File, path: String, localKorean: (String) -> String,
                                localReady: () -> Boolean = { true },
+                               coverage: String? = null,
+                               inspection: String? = null,
                                onVerified: (Boolean) -> Unit = {}, close: () -> Unit) {
     val ctx = LocalContext.current
     val scope = rememberCoroutineScope()
@@ -76,7 +78,7 @@ internal fun KoreanPatchDialog(root: File, path: String, localKorean: (String) -
         }
     }
     suspend fun persist(next: KoreanProperties.Project) {
-        withContext(Dispatchers.IO) { KoreanProperties.save(projectFile, next) }
+        withContext(Dispatchers.IO) { KoreanProperties.saveCurrent(projectFile, project, next) }
         project = next
         preview = null
     }
@@ -87,14 +89,18 @@ internal fun KoreanPatchDialog(root: File, path: String, localKorean: (String) -
     suspend fun refresh(current: String? = null) {
         preview = null
         val text = current ?: readSource()
-        entries = LanguageTable.parse(path, text)
-        source = text
-        backup = withContext(Dispatchers.IO) { GamePatchStore.findMatchingBackup(root, path, backups) }
-        hasReference = withContext(Dispatchers.IO) {
+        val parsed = LanguageTable.parse(path, text)
+        val matching = withContext(Dispatchers.IO) { GamePatchStore.findMatchingBackup(root, path, backups) }
+        val referenceAvailable = withContext(Dispatchers.IO) {
             referencePath?.let {
                 runCatching { GamePatchStore.source(root, it).isFile }.getOrDefault(false)
             } ?: false
         }
+        // Publish a coherent review only after the source and recovery checks have finished.
+        entries = parsed
+        source = text
+        backup = matching
+        hasReference = referenceAvailable
         if (entries.isNotEmpty()) resumeReview(0)
     }
     suspend fun checkPreviewSource(expected: String) {
@@ -157,7 +163,9 @@ internal fun KoreanPatchDialog(root: File, path: String, localKorean: (String) -
     val scroll = rememberScrollState()
     PatchReviewWindow(busy, close) {
         Column(Modifier.fillMaxWidth().verticalScroll(scroll)) {
-            Text(path.substringAfterLast('/'), style = MaterialTheme.typography.titleMedium)
+            Text(if (coverage == null) path.substringAfterLast('/') else path, style = MaterialTheme.typography.titleMedium)
+            coverage?.let { Text(it) }
+            inspection?.let { Text(it) }
             TextButton(onClick = { showDetails = !showDetails }) {
                 Text(if (showDetails) "파일 세부 정보 접기" else "파일 세부 정보")
             }
@@ -174,6 +182,8 @@ internal fun KoreanPatchDialog(root: File, path: String, localKorean: (String) -
                 val saved = project.rows[entry.key]?.takeIf { it.fingerprint == KoreanProperties.digest(entry.source) }?.value.orEmpty()
                 val dirty = draft != saved
                 Text("현재 버전에 맞는 번역 $completed / ${entries.size} · 현재 ${index + 1}번째")
+                if (completed == entries.size && !dirty && review.englishNotes.isEmpty() && review.translationHeadings.isEmpty())
+                    Text("이 파일의 초안이 모두 준비됐어요. 게임 전체 번역 여부는 확인되지 않았어요.")
                 if (showDetails) Text("원문 변경 ${review.changed.size}개 · 신규 또는 미번역 ${review.untranslated.size}개 · 남은 분량 ${review.characters}자")
                 if (review.removed.isNotEmpty()) {
                     Text("현재 파일에서 사라진 항목 ${review.removed.size}개는 프로젝트에 보관하고 패치에서 제외합니다.")
@@ -197,7 +207,7 @@ internal fun KoreanPatchDialog(root: File, path: String, localKorean: (String) -
                         currentCoroutineContext().ensureActive()
                         message = "오프라인 번역 ${i + 1} / ${pending.size}"
                         val translated = try {
-                            val candidate = KoreanDrafts.suggest(item.source, project)?.let { KoreanAiTranslator.Draft(it, "번역 메모리 · 용어집") }
+                            val candidate = KoreanDrafts.suggest(entries, position, project)?.let { KoreanAiTranslator.Draft(it, "번역 메모리 · 용어집") }
                                 ?: if (localReady()) translate(item, false, false, "") else error("내장 모델 준비 필요")
                             LanguageTable.validateReplacement(path, item.source, candidate.text)
                             candidate
@@ -304,7 +314,7 @@ internal fun KoreanPatchDialog(root: File, path: String, localKorean: (String) -
                 if (dirty) TextButton(enabled = !busy, onClick = { edit(index) }) { Text("편집 취소") }
                 TextButton(enabled = !busy && !dirty && index > 0, onClick = { edit(index - 1) }) { Text("이전 항목") }
                 TextButton(enabled = !busy && !dirty && index < entries.lastIndex, onClick = { edit(index + 1) }) { Text("다음 항목") }
-                val suggestion = remember(entry, project) { KoreanDrafts.suggest(entry.source, project) }
+                val suggestion = remember(entries, index, project) { KoreanDrafts.suggest(entries, index, project) }
                 if (suggestion != null && !dirty && suggestion != saved) {
                     TextButton(enabled = !busy, onClick = {
                         draft = suggestion
@@ -376,9 +386,10 @@ internal fun KoreanPatchDialog(root: File, path: String, localKorean: (String) -
                         if (page > 0) TextButton(onClick = { page-- }) { Text("이전 변경") }
                         if ((page+1)*5 < changed.size) TextButton(onClick = { page++ }) { Text("다음 변경") }
                     }
+                    val total = changed.size + proposed.retained
+                    if (proposed.retained == 0) Text("이 파일의 ${total}개 항목이 모두 바뀝니다.")
+                    else Text("이 파일의 전체 ${total}개 중 ${changed.size}개가 바뀌고 ${proposed.retained}개는 원문으로 남습니다.")
                     proposed.firstRetained?.let { position ->
-                        val total = changed.size + proposed.retained
-                        Text("전체 ${total}개 중 ${changed.size}개가 바뀌고 ${proposed.retained}개는 원문으로 남습니다.")
                         Text(proposed.reasons)
                         TextButton(enabled = !busy, onClick = {
                             edit(position)

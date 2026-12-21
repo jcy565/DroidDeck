@@ -68,6 +68,111 @@ class KoreanPatchFlowTest {
         control.performScrollTo().assertIsDisplayed().assertIsEnabled().performClick()
     }
 
+    @Test fun fourRowExportRemainsReviewableBesideLargerDialogue() {
+        val root = temp.newFolder("tiny-export")
+        val path = "StreamingAssets/localizedText_en.json"
+        val original = """{"items":[{"key":"play","value":"Find {name}"},{"key":"options","value":"Options"},{"key":"back","value":"Back"},{"key":"quit","value":"Exit"}]}"""
+        val tiny = root.resolve(path).apply { parentFile!!.mkdirs(); writeText(original) }
+        val lines = (1..16).joinToString("\n") { "line$it=Wait $it %d" }
+        val dialogue = root.resolve("locales/en/dialogue.properties").apply { parentFile!!.mkdirs(); writeText(lines) }
+        val dir = org.robolectric.RuntimeEnvironment.getApplication().filesDir
+        val file = KoreanBuild.projectFile(dir, root, path)
+        val rows = LanguageTable.parse(path,original).zip(listOf("{name} 찾기","설정","뒤로","종료"))
+            .associate { (entry,value) -> entry.key to KoreanProperties.Translation(KoreanProperties.digest(entry.source), value) }
+        KoreanProperties.save(file,KoreanProperties.Project(path,rows))
+        val saved = file.readBytes()
+        compose.setContent {
+            DroidDeckTheme {
+                Column(Modifier.verticalScroll(rememberScrollState())) {
+                    GameAiPanel("Export",root,false)
+                }
+            }
+        }
+        tap("한패 만들기")
+        awaitText("locales/en/dialogue.properties")
+        awaitText("경로나 항목 이름이 대사·메뉴와 관련돼요. 이 파일에서 16개를 읽었어요.")
+        val close = compose.onNodeWithText("닫기")
+        compose.waitUntil(10_000) { runCatching { close.assertIsEnabled() }.isSuccess }
+        close.performClick()
+        tap("검색한 언어 파일 모두 보기")
+        val warning = "이 파일에서 4개만 읽었어요. 게임 전체 분량은 알 수 없어요. 대사·메뉴 후보 locales/en/dialogue.properties에서 16개를 읽었어요."
+        awaitText(warning)
+        compose.onAllNodesWithText("검토·가져오기")[1].performScrollTo().performClick()
+        awaitText(path)
+        awaitText(warning)
+        awaitText("현재 버전에 맞는 번역 4 / 4 · 현재 1번째")
+        awaitText("이 파일의 초안이 모두 준비됐어요. 게임 전체 번역 여부는 확인되지 않았어요.")
+        tap("설치 미리보기")
+        awaitText("이 파일의 4개 항목이 모두 바뀝니다.")
+        assertArrayEquals(saved,file.readBytes())
+        assertEquals(original,tiny.readText())
+        assertEquals(lines,dialogue.readText())
+    }
+
+    @Test fun oneTapShowsFileCompletionAndRemainingGameCandidates() {
+        val root = temp.newFolder("multi")
+        val en = root.resolve("locales/en").apply { mkdirs() }
+        val menu = en.resolve("menu.properties").apply { writeText("a=Start game") }
+        val dialogue = en.resolve("dialogue.properties").apply { writeText("b=Find {name}") }
+        val sample = en.resolve("demo.json").apply { writeText("""{"test":"Example"}""") }
+        val calls = java.util.concurrent.CopyOnWriteArrayList<String>()
+        compose.setContent {
+            DroidDeckTheme {
+                Column(Modifier.verticalScroll(rememberScrollState())) {
+                    GameAiPanel("Multiple",root,false,localKorean = { calls.add(it); "{name} 찾기" })
+                }
+            }
+        }
+        fun closeReview() {
+            val button = compose.onNodeWithText("닫기")
+            compose.waitUntil(10_000) { runCatching { button.assertIsEnabled() }.isSuccess }
+            button.performClick()
+        }
+        tap("한패 만들기")
+        awaitText("locales/en/dialogue.properties")
+        awaitText("이 파일의 초안이 모두 준비됐어요. 게임 전체 번역 여부는 확인되지 않았어요.")
+        awaitText("검색한 원문 후보 3개 · 아직 안 연 일반 후보 1개 · 예제 후보 1개")
+        closeReview()
+        tap("다음 초안 검토 · 1개 남음")
+        awaitText("locales/en/menu.properties")
+        awaitText("검색한 원문 후보 3개 · 아직 안 연 일반 후보 0개 · 예제 후보 1개")
+        closeReview()
+        tap("검색한 언어 파일 모두 보기")
+        awaitText("locales/en/demo.json · 1개")
+        awaitText("작은 예제 후보 · 직접 확인 가능")
+        assertEquals(listOf("Find {name}"),calls)
+        assertEquals("a=Start game",menu.readText())
+        assertEquals("b=Find {name}",dialogue.readText())
+        assertEquals("""{"test":"Example"}""",sample.readText())
+    }
+
+    @Test fun fullKoreanMenuDoesNotMaskPartialDialogueWithoutModel() {
+        val root = temp.newFolder("paired")
+        val en = """{"items":[{"key":"a","value":"Find {name}"},{"key":"b","value":"Wait %d"}]}"""
+        val full = """{"items":[{"key":"a","value":"{name} 찾기"},{"key":"b","value":"%d 대기"}]}"""
+        val partial = """{"items":[{"key":"a","value":"{name} 찾기"}]}"""
+        for (dir in listOf("Menu","Dialogue")) {
+            val folder = root.resolve(dir).apply { mkdirs() }
+            folder.resolve("localizedText_en.json").writeText(en)
+            folder.resolve("localizedText_ko.json").writeText(if (dir == "Menu") full else partial)
+        }
+        compose.setContent {
+            DroidDeckTheme {
+                Column(Modifier.verticalScroll(rememberScrollState())) {
+                    GameAiPanel("Paired",root,false)
+                }
+            }
+        }
+        tap("한패 만들기")
+        awaitText("Dialogue/localizedText_en.json")
+        awaitText("검색한 원문 후보 2개 · 아직 안 연 일반 후보 0개 · 한국어 일치 1개")
+        awaitText("현재 버전에 맞는 번역 1 / 2 · 현재 2번째")
+        awaitText("Wait %d")
+        assertEquals(full,root.resolve("Menu/localizedText_ko.json").readText())
+        assertEquals(partial,root.resolve("Dialogue/localizedText_ko.json").readText())
+        assertEquals(en,root.resolve("Dialogue/localizedText_en.json").readText())
+    }
+
     @Test fun oneTapReusesPartialSiblingThenReviewsInstallsAndRestores() {
         val root = temp.newFolder("partial-sibling")
         val path = "Demo/localizedText_en.json"
@@ -222,6 +327,31 @@ class KoreanPatchFlowTest {
         awaitText("+ 게임 시작")
         assertEquals("menu=Start game\n", source.readText())
         assertEquals("keep", save.readText())
+    }
+
+    @Test fun oneTapPrioritizesRealMenuOverDemoAndLeavesBothUntouched() {
+        val root = temp.newFolder("ranked")
+        val menu = root.resolve("en/menu.properties").apply {
+            parentFile!!.mkdirs()
+            writeText("play=Start game\n")
+        }
+        val sample = root.resolve("Demo/en.json").apply {
+            parentFile!!.mkdirs()
+            writeText("""{"test":"Sample text"}""")
+        }
+        compose.setContent {
+            DroidDeckTheme {
+                Column(Modifier.verticalScroll(rememberScrollState())) {
+                    GameAiPanel("Ranked",root,false,localKorean = { error("expected glossary") })
+                }
+            }
+        }
+        tap("한패 만들기")
+        awaitText("현재 버전에 맞는 번역 1 / 1 · 현재 1번째")
+        tap("설치 미리보기")
+        awaitText("+ 게임 시작")
+        assertEquals("play=Start game\n",menu.readText())
+        assertEquals("""{"test":"Sample text"}""",sample.readText())
     }
 
     @Test fun nativeKoreanTextIsPreferredWithoutDraftOrWrites() {
@@ -591,7 +721,7 @@ class KoreanPatchFlowTest {
         assertArrayEquals(ferryTable(1), root.resolve("locales/en.ini").readBytes())
     }
 
-    private val partialSummary = "전체 12개 중 11개가 바뀌고 1개는 원문으로 남습니다."
+    private val partialSummary = "이 파일의 전체 12개 중 11개가 바뀌고 1개는 원문으로 남습니다."
     private val reviewRetained = "원문으로 남는 항목 검토"
 
     @Test fun nightFerryPartialPreviewReturnsToChoiceThenInstallsOnlyElevenRows() {
@@ -649,7 +779,7 @@ class KoreanPatchFlowTest {
         compose.onNodeWithText("백업 후 설치").assertDoesNotExist()
         verifyFiles(root, updated.toByteArray())
         tap("설치 미리보기")
-        val summary = "전체 12개 중 10개가 바뀌고 2개는 원문으로 남습니다."
+        val summary = "이 파일의 전체 12개 중 10개가 바뀌고 2개는 원문으로 남습니다."
         awaitText(summary)
         awaitText("미번역 1개 · 원문 변경 1개")
         file.writeBytes(ferryTable(1))
@@ -674,7 +804,7 @@ class KoreanPatchFlowTest {
         tap(menu)
         awaitText("현재 버전에 맞는 번역 9 / 12 · 현재 1번째")
         tap("설치 미리보기")
-        awaitText("전체 12개 중 8개가 바뀌고 4개는 원문으로 남습니다.")
+        awaitText("이 파일의 전체 12개 중 8개가 바뀌고 4개는 원문으로 남습니다.")
         awaitText("미번역 1개 · 원문 변경 1개 · 형식 오류 1개 · 원문과 같은 번역 1개")
         compose.onNodeWithText("백업 후 설치").assertIsEnabled()
         tap(reviewRetained)
@@ -848,7 +978,7 @@ class KoreanPatchFlowTest {
         assertEquals(english,en.readText())
         assertEquals(korean,ko.readText())
         tap("설치 미리보기")
-        awaitText("전체 2개 중 1개가 바뀌고 1개는 원문으로 남습니다.")
+        awaitText("이 파일의 전체 2개 중 1개가 바뀌고 1개는 원문으로 남습니다.")
         tap("백업 후 설치")
         awaitText("패치를 적용했습니다. 게임에서 표시를 확인하세요.")
         assertEquals(english.replace("Open gate","문 열기"),en.readText())
@@ -857,6 +987,84 @@ class KoreanPatchFlowTest {
         awaitText("원본으로 복원했습니다.")
         assertEquals(english,en.readText())
         assertEquals(korean,ko.readText())
+    }
+
+    @Test fun witcherManualBaselineAndComparisonAreReadOnly() {
+        val context = org.robolectric.RuntimeEnvironment.getApplication()
+        val library = com.droiddeck.launcher.session.SessionPrefs.activeSteamRoot(context)
+        val fixture = WitcherFixture(library)
+        val original = fixture.settings.readBytes()
+        val manifest = fixture.manifest.readBytes()
+        val save = fixture.folder.resolve("gamesaves").apply { mkdir() }.resolve("slot.sav").apply { writeText("keep") }
+        WitcherCalibration.clear()
+        compose.setContent {
+            DroidDeckTheme {
+                Column(Modifier.verticalScroll(rememberScrollState())) {
+                    GameAiPanel("Witcher fixture",fixture.root,false,gameId="292030",steamId=292030,
+                        prefix=fixture.prefix,graphicsIo=Dispatchers.Unconfined)
+                }
+            }
+        }
+        tap("게임 최적화")
+        tap("비교 기준 읽기")
+        awaitText("Steam 빌드 123456 · 기준 1개\nGrassDensity  2400")
+        assertArrayEquals(original,fixture.settings.readBytes())
+        compose.onNodeWithText("닫기").assertIsEnabled().performClick()
+        val change = "[Rendering]\nGrassDensity=1200\nUnknown=unchanged"
+        fixture.settings.writeText(change)
+        tap("게임 최적화")
+        tap("변경 후 설정 비교")
+        awaitText("Steam 빌드 123456 · 변경 1개\nGrassDensity  2400 → 1200")
+        tap("비교 기준 지우기")
+        awaitText("비교 기준을 지웠어요.")
+        tap("변경 후 설정 비교")
+        awaitText("기준과 설치·빌드·항목이 다르거나 기준이 없어요. 기준을 다시 읽으세요.")
+        assertEquals(change,fixture.settings.readText())
+        assertArrayEquals(manifest,fixture.manifest.readBytes())
+        assertEquals("keep",save.readText())
+    }
+
+    @Test fun arenaBundleNeedsOneApprovalForBothStoresAndRestoresBoth() {
+        val context = org.robolectric.RuntimeEnvironment.getApplication()
+        val root = temp.newFolder("combined")
+        root.resolve("Quake3.exe").writeText("fixture")
+        val file = root.resolve("baseq3").apply { mkdir() }.resolve("q3config.cfg")
+        val original = """// generated by quake, do not modify
+seta cg_shadows "1"
+seta r_picmip "0"
+seta r_dynamiclight "1"
+"""
+        file.writeText(original)
+        val full = GameResolution.Fixed(1920,1080)
+        GameEnvironmentStore.setGameNoSteam(context,"2200",true)
+        GameEnvironmentStore.setGameResolution(context,"440",full)
+        val before = GameEnvironmentStore.setGameResolution(context,"2200",full)
+        fun size() = NoSteamLaunch.resolution(GameEnvironmentStore.inspect(context),"2200",2560 to 1440)
+        compose.setContent {
+            DroidDeckTheme {
+                Column(Modifier.verticalScroll(rememberScrollState())) {
+                    GameAiPanel("Quake III Arena",root,false,gameId="2200",steamId=2200,graphicsIo=Dispatchers.Unconfined)
+                }
+            }
+        }
+        tap("게임 최적화")
+        tap("성능 우선 · 그래픽과 해상도 함께 검토")
+        awaitText("그래픽 적용 승인")
+        assertEquals(original,file.readText())
+        assertEquals(before, GameEnvironmentStore.inspect(context))
+        compose.onNodeWithText("그래픽 적용 승인").assertIsEnabled().performClick()
+        awaitText("게임 그래픽과 실행 해상도 저장 완료")
+        assertEquals(1280 to 720,size())
+        assertTrue(file.readText().contains("cg_shadows \"0\""))
+        assertEquals(full,GameEnvironment.gameResolution(GameEnvironmentStore.inspect(context),"440"))
+        tap("게임 최적화")
+        tap("그래픽과 해상도 함께 복원 검토")
+        awaitText("그래픽 복원 승인")
+        compose.onNodeWithText("그래픽 복원 승인").assertIsEnabled().performClick()
+        awaitText("게임 그래픽과 실행 해상도 복원 완료")
+        assertEquals(1920 to 1080,size())
+        assertEquals(original,file.readText())
+        assertEquals(before,GameEnvironmentStore.inspect(context))
     }
 
     @Test fun gameDetailArenaGraphicsReviewApplyAndRestore() {

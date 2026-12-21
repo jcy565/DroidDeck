@@ -14,7 +14,7 @@ import java.nio.file.LinkOption.NOFOLLOW_LINKS
  * The renderer may fall back. Never infer a measured frame rate from a cvar.
  */
 internal object ArenaGraphics {
-    private const val path = "baseq3/q3config.cfg"
+    internal const val path = "baseq3/q3config.cfg"
     private val fields = mapOf("r_picmip" to "텍스처 축소 단계", "cg_shadows" to "그림자",
         "r_dynamiclight" to "동적 조명", "r_customwidth" to "렌더 너비", "r_customheight" to "렌더 높이")
     private val numeric = Regex("""seta ([a-zA-Z0-9_]+) "(-?[0-9]+(?:\.[0-9]+)?)"""")
@@ -45,9 +45,14 @@ internal object ArenaGraphics {
         require(file.canWrite() && file.parentFile!!.canWrite())
         require(!Files.exists(File(file.parentFile,"autoexec.cfg").toPath(), NOFOLLOW_LINKS))
         val before = GamePatchStore.readTarget(file).toString(Charsets.ISO_8859_1)
+        return propose(root,dir,before,restore,goal)
+    }
+
+    internal fun propose(root: File, dir: File, before: String, restore: Boolean, goal: GraphicsGoal,
+                         original: String? = null): Plan {
         val old = values(before)
         val backup = if (restore) requireNotNull(GamePatchStore.findMatchingBackup(root,path,backups(dir))) else null
-        val after = if (backup != null) {
+        val after = original ?: if (backup != null) {
             GamePatchStore.originalForReview(root,backup,path).toString(Charsets.ISO_8859_1)
         } else {
             require(GamePatchStore.findMatchingBackup(root,path,backups(dir)) == null)
@@ -79,12 +84,13 @@ internal object ArenaGraphics {
         val changes = fields.filterKeys { old[it] != updated[it] }.map { (key,label) ->
             "$label  "+old.getValue(key)+" → "+updated.getValue(key)
         }
-        require(changes.isNotEmpty())
+        require(original != null || changes.isNotEmpty())
         return Plan(before, after, changes.joinToString("\n"), backup, goal)
     }
 
     fun apply(root: File, dir: File, appId: Int?, plan: Plan) = synchronized(SessionState.startLock) {
         check(!SessionState.running && SessionState.phase in setOf(SessionPhase.IDLE, SessionPhase.FAILED))
+        check(!ArenaBundle.active(dir))
         check(plan == preview(root,dir,appId,plan.backup != null,plan.goal))
         if (plan.backup != null) GamePatchStore.restore(root,plan.backup,path)
         else GamePatchStore.apply(root,path,plan.before.toByteArray(Charsets.ISO_8859_1),
