@@ -909,14 +909,16 @@ seta r_dynamiclight "1"
         assertEquals(original,file.readText())
         assertEquals(before, GameEnvironmentStore.inspect(context))
         compose.onNodeWithText("그래픽 적용 승인").assertIsEnabled().performClick()
-        compose.waitUntil(10000) { size() == (1280 to 720) }
+        awaitText("게임 그래픽과 실행 해상도 저장 완료")
+        assertEquals(1280 to 720,size())
         assertTrue(file.readText().contains("cg_shadows \"0\""))
         assertEquals(full,GameEnvironment.gameResolution(GameEnvironmentStore.inspect(context),"440"))
         tap("게임 최적화")
         tap("그래픽과 해상도 함께 복원 검토")
         awaitText("그래픽 복원 승인")
         compose.onNodeWithText("그래픽 복원 승인").assertIsEnabled().performClick()
-        compose.waitUntil(10000) { size() == (1920 to 1080) }
+        awaitText("게임 그래픽과 실행 해상도 복원 완료")
+        assertEquals(1920 to 1080,size())
         assertEquals(original,file.readText())
         assertEquals(before,GameEnvironmentStore.inspect(context))
     }

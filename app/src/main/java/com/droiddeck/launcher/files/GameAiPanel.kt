@@ -85,6 +85,7 @@ internal fun GameAiPanel(title: String, root: File, sessionRunning: Boolean, ide
     var lastResolution by remember(root, steamId) { mutableStateOf<GameRenderReview.Plan?>(null) }
     var restoreRequested by remember(root, steamId) { mutableStateOf(false) }
     var optimize by remember(root) { mutableStateOf(false) }
+    var bundleStatus by remember(root,steamId) { mutableStateOf("") }
     var optimizationOpen by remember(root) { mutableStateOf(0) }
     var showAdvanced by remember(root) { mutableStateOf(false) }
     var showModel by remember(root) { mutableStateOf(false) }
@@ -329,6 +330,16 @@ internal fun GameAiPanel(title: String, root: File, sessionRunning: Boolean, ide
                 PrimaryButton(text = "한패 만들기", enabled = canStart, onClick = { makeKorean("", automatic = true) })
                 SecondaryButton(text = "게임 최적화", enabled = canStart && fpsKey != null, onClick = { restoreRequested = false; optimizationOpen++; optimize = true })
             }
+            if (steamId == 2200) {
+                var interrupted by remember(root,steamId) { mutableStateOf(false) }
+                LaunchedEffect(root,steamId,busy,optimizationOpen) {
+                    if (!busy) interrupted = withContext(graphicsIo) {
+                        runCatching { ArenaBundle.pending(root,context.filesDir) }.getOrDefault(false)
+                    }
+                }
+                if (interrupted) Text("통합 설정 저장이 중단됐어요. 실행 전에 게임 최적화에서 복원을 검토하세요.")
+                else if (bundleStatus.isNotEmpty()) Text(bundleStatus)
+            }
             lastResolution?.let { applied ->
                 Text(if (applied.restoring) "해상도 복원 완료 · ${applied.label}" else "해상도 저장 완료 · ${applied.label}")
                 if (!applied.restoring) TextButton(enabled = canStart && fpsKey != null, onClick = {
@@ -459,6 +470,7 @@ internal fun GameAiPanel(title: String, root: File, sessionRunning: Boolean, ide
                         Column(Modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                             if (bundle != null) {
                                 Text("Steam 2200 · baseq3/q3config.cfg + 이 게임의 직접 실행 해상도")
+                                if (bundle.recovery) Text("중단된 작업 · 현재 파일과 실행 설정을 다시 확인했어요. 최초 백업으로 복원하고 실행 설정을 다시 저장해요.")
                                 Text(bundle.changes)
                                 Text(if (restoring) "두 설정을 최초 적용 전으로 복원해요."
                                     else "두 설정을 함께 저장해요. 화질을 높이면 부하가 늘 수 있어요. FPS 미측정.")
@@ -497,10 +509,15 @@ internal fun GameAiPanel(title: String, root: File, sessionRunning: Boolean, ide
                                         else if (resolutionPlan != null) GameRenderReview.apply(context,steamId,resolutionPlan)
                                         else ArenaGraphics.apply(root,context.filesDir,steamId,requireNotNull(proposed))
                                     }
+                                    if (bundle != null) bundleStatus = if (restoring) "게임 그래픽과 실행 해상도 복원 완료"
+                                        else "게임 그래픽과 실행 해상도 저장 완료"
                                     if (resolutionPlan != null) lastResolution = resolutionPlan
                                     record("게임 그래픽", if (restoring) "복원 완료" else "백업 및 설정 저장 완료")
                                 } catch (e: CancellationException) { throw e }
-                                catch (_: Exception) { record("게임 그래픽", "저장 확인 실패 · 게임 실행 상태와 설정을 다시 확인하세요.") }
+                                catch (_: Exception) {
+                                    if (bundle != null) bundleStatus = "통합 저장 확인 실패 · 게임 최적화에서 설정을 다시 확인하세요."
+                                    record("게임 그래픽", "저장 확인 실패 · 게임 실행 상태와 설정을 다시 확인하세요.")
+                                }
                                 finally { busy = false }
                             }
                         })
