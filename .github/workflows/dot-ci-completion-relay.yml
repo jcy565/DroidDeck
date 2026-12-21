@@ -1,0 +1,42 @@
+name: Witcher download guide verification receipt
+on:
+  push:
+    branches: [dot-witcher-mod-guide-ready]
+permissions: {}
+jobs:
+  relay:
+    if: github.repository == 'jcy565/DroidDeck'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 12
+    permissions:
+      actions: read
+      pull-requests: write
+    env:
+      GH_TOKEN: ${{ github.token }}
+      REPO: jcy565/DroidDeck
+    steps:
+      - name: Report only exact verification
+        shell: bash
+        run: |
+          set -euo pipefail
+          gh api "repos/$REPO/pulls/4" | jq -e --arg repo "$REPO" '
+            .state == "open" and .draft == true and .head.ref == "dot-ci-completion-relay"
+            and .base.ref == "dot-apk-check-7170a8e" and .head.repo.full_name == $repo and .base.repo.full_name == $repo' >/dev/null
+          deadline=$((SECONDS + 600))
+          while true; do
+            status="$(gh api "repos/$REPO/actions/runs/50785275652" | jq -er '
+              if .id != 50785275652 or .path != ".github/workflows/unit-tests.yml" or .head_sha != "d7db48192eb79610ed14b9e223748d1b9827d1c9"
+                or .head_branch != "dot-witcher-mod-download-guide" or .event != "push" then error("Unexpected workflow")
+              elif .status != "completed" then "pending"
+              elif (.conclusion | type) != "string" or .conclusion == "" then error("No conclusion")
+              else .conclusion end')"
+            if [[ "$status" != pending ]]; then break; fi
+            if (( SECONDS >= deadline )); then exit 1; fi
+            sleep 15
+          done
+          printf -v body 'DROIDDECK_CI_COMPLETE_V1\ncommit=d7db48192eb79610ed14b9e223748d1b9827d1c9\nunit_tests=50785275652:%s' "$status"
+          if gh api --paginate --slurp "repos/$REPO/issues/4/comments" |
+            jq -e --arg body "$body" 'any(.[][]; .user.login == "github-actions[bot]" and .body == $body)' >/dev/null; then
+            exit 0
+          fi
+          gh api --method POST "repos/$REPO/issues/4/comments" -f body="$body" --jq '.html_url'
