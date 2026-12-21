@@ -327,6 +327,7 @@ internal fun GameAiPanel(title: String, root: File, sessionRunning: Boolean, ide
                 PrimaryButton(text = "한패 만들기", enabled = canStart, onClick = { makeKorean("", automatic = true) })
                 SecondaryButton(text = "게임 최적화", enabled = canStart && fpsKey != null, onClick = { restoreRequested = false; optimizationOpen++; optimize = true })
             }
+            if (WitcherModDownload.available(steamId)) WitcherModDownloadButton(enabled = canStart)
             lastResolution?.let { applied ->
                 Text(if (applied.restoring) "해상도 복원 완료 · ${applied.label}" else "해상도 저장 완료 · ${applied.label}")
                 if (!applied.restoring) TextButton(enabled = canStart && fpsKey != null, onClick = {
