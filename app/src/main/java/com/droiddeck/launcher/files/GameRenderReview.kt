@@ -56,19 +56,44 @@ internal object GameRenderReview {
         synchronized(GameEnvironmentStore) {
             check(preview(context,steamId) == plan)
             val prefs = backups(context)
-            if (!plan.restoring) check(prefs.edit().putString(plan.scope,GameResolution.format(plan.before)).commit())
-            try {
-                GameEnvironmentStore.setGameResolution(context,plan.scope,plan.after)
-                val config = GameEnvironmentStore.read(context)
-                check(NoSteamLaunch.resolution(config,plan.scope,1920 to 1080) == (plan.after.width to plan.after.height))
-            } catch (failure: Exception) {
-                // save() publishes the guest copy after writing the private config.
-                try { GameEnvironmentStore.setGameResolution(context,plan.scope,plan.before) }
-                catch (rollback: Exception) { failure.addSuppressed(rollback) }
-                throw failure
-            }
-            if (plan.restoring) check(prefs.edit().remove(plan.scope).commit())
-            Unit
+            commit(
+                plan = plan,
+                saveBackup = { check(prefs.edit().putString(plan.scope, GameResolution.format(plan.before)).commit()) },
+                removeBackup = { check(prefs.edit().remove(plan.scope).commit()) },
+                write = { GameEnvironmentStore.setGameResolution(context, plan.scope, it) },
+                verify = { expected ->
+                    val config = GameEnvironmentStore.inspect(context)
+                    check(NoSteamLaunch.resolution(config, plan.scope, 1920 to 1080) ==
+                        (expected.width to expected.height))
+                    check(GameEnvironmentStore.publishedResolution(context, plan.scope) == expected)
+                },
+            )
         }
+    }
+
+    internal fun commit(
+        plan: Plan,
+        saveBackup: () -> Unit,
+        removeBackup: () -> Unit,
+        write: (GameResolution.Fixed) -> Unit,
+        verify: (GameResolution.Fixed) -> Unit,
+    ) {
+        if (!plan.restoring) saveBackup()
+        try {
+            write(plan.after)
+            verify(plan.after)
+        } catch (failure: Exception) {
+            // A failed publication can leave private settings updated before the guest copy changes.
+            try {
+                write(plan.before)
+                verify(plan.before)
+                // Only discard a new backup after both copies are back at their original value.
+                if (!plan.restoring) removeBackup()
+            } catch (rollback: Exception) {
+                if (rollback !== failure) failure.addSuppressed(rollback)
+            }
+            throw failure
+        }
+        if (plan.restoring) removeBackup()
     }
 }
