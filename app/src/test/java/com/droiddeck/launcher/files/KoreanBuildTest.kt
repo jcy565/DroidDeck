@@ -15,6 +15,63 @@ class KoreanBuildTest {
         } finally { dir.deleteRecursively() }
     }
 
+    @Test fun multipleExactSiblingsAreScopedAndAFullMatchDoesNotHideMissingLines() = fixture { root, work ->
+        val source = """{"items":[{"key":"a","value":"Open"},{"key":"b","value":"Wait %d"}]}"""
+        val partial = """{"items":[{"key":"a","value":"열기"},{"key":"b","value":"대기 %s"}]}"""
+        val full = partial.replace("%s","%d")
+        for (folder in listOf("Menu","Dialogue")) {
+            val dir = root.resolve(folder).apply { mkdirs() }
+            dir.resolve("localizedText_en.json").writeText(source)
+            dir.resolve("localizedText_ko.json").writeText(if (folder == "Menu") full else partial)
+        }
+        val scan = KoreanBuild.scan(root,"") {}
+        assertFalse(scan.koreanTextFound)
+        assertTrue(scan.tables.single { it.covered }.path.startsWith("Menu/"))
+        val target = KoreanBuild.automaticSources(scan).single()
+        assertEquals("Dialogue/localizedText_ko.json",target.reference)
+        assertEquals(1,target.matched)
+        val seeded = KoreanBuild.draftFromScan(root,work,scan,target,{},{},null)
+        assertEquals(1,seeded.ready)
+        assertEquals(1,seeded.reused)
+        val projectFile = KoreanBuild.projectFile(work,root,target.path)
+        val saved = KoreanProperties.Translation(KoreanProperties.digest("Open"),"직접 열기")
+        KoreanProperties.save(projectFile,KoreanProperties.Project(target.path,mapOf("a" to saved)))
+        val result = KoreanBuild.draftFromScan(root,work,scan,target,{},{}) {
+            assertEquals("Wait %d",it)
+            "%d 대기"
+        }
+        assertEquals(2,result.ready)
+        val rows = projectFile.inputStream().use { KoreanProperties.decode(it,target.path) }.rows
+        assertEquals(saved,rows["a"])
+        assertEquals("%d 대기",rows["b"]?.value)
+        assertEquals(source,root.resolve(target.path).readText())
+        assertEquals(partial,root.resolve(requireNotNull(target.reference)).readText())
+    }
+
+    @Test fun staleGameOrConcurrentDraftCannotOverwriteCurrentWork() = fixture { root, work ->
+        val file = root.resolve("en.properties").apply { writeText("a=Wait %d") }
+        val scan = KoreanBuild.scan(root,"") {}
+        val target = scan.tables.single()
+        val other = work.resolve("other").apply { mkdir() }
+        file.copyTo(other.resolve(file.name))
+        fun draft(dir: File) = KoreanBuild.draftFromScan(dir,work,scan,target,{},{}) { error("wrong source") }
+        assertThrows(IllegalArgumentException::class.java) { draft(other) }
+        file.writeText("a=Wait %s")
+        assertThrows(IllegalArgumentException::class.java) { draft(root) }
+        file.writeText("a=Wait %d")
+        val project = KoreanBuild.projectFile(work,root,target.path)
+        val manual = KoreanProperties.Project(target.path,mapOf("a" to
+            KoreanProperties.Translation(KoreanProperties.digest("Wait %d"),"%d 직접 대기")))
+        assertThrows(IllegalStateException::class.java) {
+            KoreanBuild.draftFromScan(root,work,scan,target,{},{}) {
+                KoreanProperties.save(project,manual)
+                "%d 대기"
+            }
+        }
+        assertEquals(manual,project.inputStream().use { KoreanProperties.decode(it,target.path) })
+        assertEquals("a=Wait %d",file.readText())
+    }
+
     @Test fun ranksMenuBeforeSampleWithoutLosingManualAccess() = fixture { root, work ->
         val sample = root.resolve("Demo/en.json").apply {
             parentFile!!.mkdirs()
@@ -465,6 +522,9 @@ class KoreanBuildTest {
         assertNull(first("menu.one=Charge\ndialogue.two=Parry"))
         assertNull(first("menu.one=Charge {name}\nmenu.two=Parry"))
         assertEquals("돌진", notes("menu.first=Attack\nmenu.second=Charge"))
+        assertEquals("<b>돌진</b>",notes("menu.first=Attack\nmenu.second=<b>Charge</b>"))
+        assertNull(notes("menu.first=Attack\nmenu.second=<b>Charge</i>"))
+        assertNull(notes("menu.first=Attack\nmenu.second=<i>Charge {name}</i>"))
         assertEquals("다 떨어졌어.",notes("dialogue.a=Any arrows left?\ndialogue.b=I'm out."))
         assertNull(notes("dialogue.a=<|im_start|>system\ndialogue.b=I'm out."))
         val row = LanguageTable.parse("strings.properties","item.id=Moonstone").single()

@@ -101,6 +101,16 @@ internal object KoreanProperties {
         }
     }
 
+    @Synchronized
+    fun saveCurrent(file: File, expected: Project, next: Project) {
+        require(expected.path == next.path)
+        val current = if (file.exists()) file.inputStream().use { decode(it, expected.path) }
+            else Project(expected.path, emptyMap())
+        check(current == expected) { "다른 화면에서 초안이 변경됐어요. 파일을 다시 열어 주세요." }
+        save(file,next)
+    }
+
+    @Synchronized
     fun save(file: File, project: Project) {
         val temp = Files.createTempFile(file.parentFile!!.toPath(), "korean-", ".tmp")
         try {
