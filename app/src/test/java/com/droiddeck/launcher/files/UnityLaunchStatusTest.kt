@@ -1,0 +1,37 @@
+package com.droiddeck.launcher.files
+
+import org.junit.Assert.*
+import org.junit.Rule
+import org.junit.Test
+import org.junit.rules.TemporaryFolder
+import java.nio.file.Files
+
+class UnityLaunchStatusTest {
+    @get:Rule val temp = TemporaryFolder()
+    private val start = "[Message:  BepInEx] BepInEx 5.4.23.6 - example"
+    private val load = "[Info   :   BepInEx] Loading [XUnity Auto Translator 5.6.4]"
+    private val ready = "[Message:   BepInEx] Chainloader startup complete"
+
+    @Test fun loadAttemptIsNotProofOfTranslationAndErrorTakesPriority() {
+        assertEquals(UnityLaunchStatus.Result.LOAD_ATTEMPT, UnityLaunchStatus.classify("$start\n$load\n$ready"))
+        val leaking = "/private/example-account"
+        val result = UnityLaunchStatus.classify("$start\n$load\n[Error :XUnity.AutoTranslator] $leaking")
+        assertEquals(UnityLaunchStatus.Result.TRANSLATOR_ERROR, result)
+        assertFalse(result.label.contains(leaking))
+    }
+
+    @Test fun lastLoaderStartClearsOldEvidence() {
+        val old = "$start\n$load\n[Error :XUnity.AutoTranslator] old issue"
+        assertEquals(UnityLaunchStatus.Result.LOADER_ONLY, UnityLaunchStatus.classify("$old\n$start\n$ready"))
+        assertEquals(UnityLaunchStatus.Result.NO_EVIDENCE, UnityLaunchStatus.classify("Loading XUnity in ordinary game text"))
+    }
+
+    @Test fun missingAndLinkedLogsAreNotRead() {
+        val root = temp.newFolder("game").canonicalFile
+        assertEquals(UnityLaunchStatus.Result.NO_LOG, UnityLaunchStatus.inspect(root))
+        val parent = root.resolve("BepInEx").apply { mkdirs() }
+        val external = temp.newFile("external.log").apply { writeText(load) }
+        Files.createSymbolicLink(parent.resolve("LogOutput.log").toPath(), external.toPath())
+        assertEquals(UnityLaunchStatus.Result.UNREADABLE, UnityLaunchStatus.inspect(root))
+    }
+}
