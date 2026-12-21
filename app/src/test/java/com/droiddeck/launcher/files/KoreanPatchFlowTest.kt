@@ -989,6 +989,60 @@ class KoreanPatchFlowTest {
         assertEquals(korean,ko.readText())
     }
 
+    @Test fun witcherConflictingLaunchIdentityBlocksOptimization() {
+        val context = org.robolectric.RuntimeEnvironment.getApplication()
+        val root = temp.newFolder("mismatch")
+        GameEnvironmentStore.setGameNoSteam(context,"292030",true)
+        val before = GameEnvironmentStore.setGameResolution(context,"292030",GameResolution.Fixed(1920,1080))
+        assertNotNull(GameRenderReview.preview(context,292030))
+        compose.setContent {
+            DroidDeckTheme {
+                Column(Modifier.verticalScroll(rememberScrollState())) {
+                    GameAiPanel("Witcher",root,false,gameId="440",steamId=292030)
+                }
+            }
+        }
+        awaitText("위쳐 3의 Steam ID와 실행 프로필을 확인할 수 없어 최적화를 잠갔어요.")
+        compose.onNodeWithText("게임 최적화").assertIsNotEnabled()
+        compose.onNodeWithText("게임 해상도 검토").assertDoesNotExist()
+        assertEquals(before,GameEnvironmentStore.inspect(context))
+    }
+
+    @Test fun witcherLaunchReviewAndRestoreLeaveGameSettingsAndOtherProfilesIntact() {
+        val context = org.robolectric.RuntimeEnvironment.getApplication()
+        val fixture = WitcherFixture(com.droiddeck.launcher.session.SessionPrefs.activeSteamRoot(context))
+        val settings = fixture.settings.readBytes()
+        val full = GameResolution.Fixed(1920,1080)
+        GameEnvironmentStore.setGameResolution(context,"440",full)
+        GameEnvironmentStore.setGameNoSteam(context,"292030",true)
+        val original = GameEnvironmentStore.setGameResolution(context,"292030",full)
+        fun resolution() = NoSteamLaunch.resolution(GameEnvironmentStore.inspect(context),"292030",2560 to 1440)
+        compose.setContent {
+            DroidDeckTheme {
+                Column(Modifier.verticalScroll(rememberScrollState())) {
+                    GameAiPanel("Witcher",fixture.root,false,gameId="292030",steamId=292030,
+                        prefix=fixture.prefix,graphicsIo=Dispatchers.Unconfined)
+                }
+            }
+        }
+        tap("게임 최적화")
+        awaitText("DroidDeck · 위쳐 3 실행 설정")
+        awaitText("위쳐 3 · 게임 내부 설정 (읽기 전용)")
+        tap("게임 해상도 검토")
+        awaitText("1920×1080 → 1280×720")
+        assertEquals(original,GameEnvironmentStore.inspect(context))
+        compose.onNodeWithText("해상도 적용 승인").assertIsEnabled().performClick()
+        compose.waitUntil(10000) { resolution() == (1280 to 720) }
+        assertEquals(full,GameEnvironment.gameResolution(GameEnvironmentStore.inspect(context),"440"))
+        assertArrayEquals(settings,fixture.settings.readBytes())
+        tap("방금 변경한 해상도 되돌리기 검토")
+        awaitText("1280×720 → 1920×1080")
+        compose.onNodeWithText("해상도 복원 승인").assertIsEnabled().performClick()
+        awaitText("해상도 복원 완료 · 1280×720 → 1920×1080")
+        assertEquals(original,GameEnvironmentStore.inspect(context))
+        assertArrayEquals(settings,fixture.settings.readBytes())
+    }
+
     @Test fun witcherManualBaselineAndComparisonAreReadOnly() {
         val context = org.robolectric.RuntimeEnvironment.getApplication()
         val library = com.droiddeck.launcher.session.SessionPrefs.activeSteamRoot(context)
@@ -1006,6 +1060,9 @@ class KoreanPatchFlowTest {
             }
         }
         tap("게임 최적화")
+        awaitText("해상도 변경 보류 · Proton 직접 실행, 고정 720p 또는 1080p, 복원 기록과 일치하는 설정이 필요해요.")
+        compose.onNodeWithText("게임 해상도 검토").assertDoesNotExist()
+        awaitText("FPS 설정")
         tap("비교 기준 읽기")
         awaitText("Steam 빌드 123456 · 기준 1개\nGrassDensity  2400")
         assertArrayEquals(original,fixture.settings.readBytes())

@@ -348,7 +348,9 @@ internal fun GameAiPanel(title: String, root: File, sessionRunning: Boolean, ide
             Text("DroidDeck AI", Modifier.weight(1f), style = MaterialTheme.typography.titleMedium)
             SecondaryButton(text = "AI 설정", compact = true, onClick = { showAdvanced = true })
         }
-        val fpsKey = SessionPrefs.fpsLimitKey(SessionService.MODE_RUN, gameId)
+        val witcher = steamId == WitcherCalibration.APP
+        val launchId = gameId?.takeIf { !witcher || it == WitcherCalibration.APP.toString() }
+        val fpsKey = SessionPrefs.fpsLimitKey(SessionService.MODE_RUN, launchId)
         val canStart = !busy && !sessionRunning && draft == null && limit == null
         if (!general) {
             Spacer(Modifier.height(8.dp))
@@ -382,6 +384,7 @@ internal fun GameAiPanel(title: String, root: File, sessionRunning: Boolean, ide
                 sessionRunning -> "게임을 종료하면 한패와 최적화를 사용할 수 있어요."
                 busy -> "작업이 끝나면 다른 도구를 사용할 수 있어요."
                 draft != null || limit != null -> "변경안을 먼저 확인하거나 취소하세요."
+                witcher && launchId == null -> "위쳐 3의 Steam ID와 실행 프로필을 확인할 수 없어 최적화를 잠갔어요."
                 fpsKey == null -> "게임 정보를 확인할 수 없어 FPS 설정을 바꿀 수 없어요."
                 else -> null
             }
@@ -439,9 +442,9 @@ internal fun GameAiPanel(title: String, root: File, sessionRunning: Boolean, ide
             val bundle = combined
             val proposed = graphics
             val current = SessionPrefs.savedFpsLimit(context, fpsKey)
-            val restorePlan = remember(current, gameId) { runCatching { RuntimeReview.preview(context, gameId, null) }.getOrNull() }
+            val restorePlan = remember(current, launchId) { runCatching { RuntimeReview.preview(context, launchId, null) }.getOrNull() }
             fun reviewTarget(fps: Int?) {
-                val plan = runCatching { RuntimeReview.preview(context, gameId, fps) }.getOrNull()
+                val plan = runCatching { RuntimeReview.preview(context, launchId, fps) }.getOrNull()
                 if (plan == null) {
                     record("최적화 보류", "게임 설정이 바뀌었어요. 다시 확인하세요.")
                 } else {
@@ -556,6 +559,12 @@ internal fun GameAiPanel(title: String, root: File, sessionRunning: Boolean, ide
                 text = {
                     Column(Modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                         Text("실측 FPS 없음 · 아래는 저장된 설정과 바뀔 값이에요.")
+                        if (witcher) {
+                            Text("DroidDeck · 위쳐 3 실행 설정")
+                            Text("FPS 제한과 지원되는 실행 옵션은 각각 승인 후 이 게임에만 저장하고 복원할 수 있어요. 게임 내부 설정은 그대로예요.")
+                            if (checked && resolutionPlan == null)
+                                Text("해상도 변경 보류 · Proton 직접 실행, 고정 720p 또는 1080p, 복원 기록과 일치하는 설정이 필요해요.")
+                        }
                         if (resolutionPlan != null) {
                             Text("직접 실행 · ${resolutionPlan.label} · " + when {
                                 resolutionPlan.restoring -> "복원"
@@ -564,36 +573,6 @@ internal fun GameAiPanel(title: String, root: File, sessionRunning: Boolean, ide
                             })
                             SecondaryButton(text = if (resolutionPlan.restoring) "게임 해상도 복원 검토" else "게임 해상도 검토",
                                 onClick = { reviewing = true })
-                        }
-                        if (steamId == WitcherCalibration.APP) {
-                            var evidence by remember(root,prefix) { mutableStateOf("") }
-                            var reading by remember(root,prefix) { mutableStateOf(false) }
-                            val reviewScope = rememberCoroutineScope()
-                            fun capture(compare: Boolean) {
-                                if (reading || sessionRunning) return
-                                reading = true
-                                reviewScope.launch {
-                                    try {
-                                        evidence = withContext(graphicsIo) {
-                                            WitcherCalibration.review(steamId,compare) {
-                                                val libraries = com.droiddeck.launcher.frontend.Library.steamLibraries(context).map { it.first }
-                                                val dirs = com.droiddeck.launcher.frontend.Library.compatdataDirs(context,libraries)
-                                                WitcherCalibration.Location(root,prefix,libraries,dirs)
-                                            }
-                                        }
-                                    } finally { reading = false }
-                                }
-                            }
-                            Text("위쳐 3 · 설정 파일 수동 비교")
-                            Text("Steam 빌드 번호만으로 4.04 DX11과 리마스터 5.x를 구분할 수 없어 자동 최적화는 지원하지 않아요.")
-                            Text("기준을 읽고 게임에서 그래픽 항목 하나를 바꾼 뒤 종료하고 비교하세요. user.settings의 일부 숫자만 앱 메모리에 보관해요. 게임이 실제로 사용한 파일인지는 확인되지 않아요.")
-                            SecondaryButton(text = "비교 기준 읽기", enabled = !reading, onClick = { capture(false) })
-                            SecondaryButton(text = "변경 후 설정 비교", enabled = !reading, onClick = { capture(true) })
-                            if (reading) Text("설정 확인 중") else if (evidence.isNotEmpty()) Text(evidence)
-                            TextButton(enabled = !reading, onClick = {
-                                WitcherCalibration.clear()
-                                evidence = "비교 기준을 지웠어요."
-                            }) { Text("비교 기준 지우기") }
                         }
                         if (blocked && bundles.isEmpty())
                             Text("기존 통합 백업과 게임 경로·설정 또는 직접 실행 프로필이 맞지 않아 변경을 보류했어요.")
@@ -625,7 +604,7 @@ internal fun GameAiPanel(title: String, root: File, sessionRunning: Boolean, ide
                         }
                         if (!checked) Text("게임 그래픽 설정을 확인하는 중이에요.")
                         if (filtersUnavailable) Text("텍스처 설정을 읽지 못했어요. 닫았다 다시 열어 주세요.")
-                        if (checked && !filtersUnavailable && resolutionPlan == null && bundles.isEmpty() && arenaPlans.isEmpty() && filters.balanced == null && filters.standard == null && filters.quality == null)
+                        if (!witcher && checked && !filtersUnavailable && resolutionPlan == null && bundles.isEmpty() && arenaPlans.isEmpty() && filters.balanced == null && filters.standard == null && filters.quality == null)
                             Text("변경할 수 있는 게임 그래픽 설정이 없어요.")
                         Text("FPS 설정")
                         Text("FPS 제한은 최대 목표값이에요. 실제 프레임을 높이거나 보장하지 않아요. 공유 드라이버·렌더러는 변경하지 않아요.")
@@ -637,6 +616,36 @@ internal fun GameAiPanel(title: String, root: File, sessionRunning: Boolean, ide
                             }
                         }
                         if (restorePlan != null) SecondaryButton(text = "이전 제한 검토", onClick = { reviewTarget(null) })
+                        if (steamId == WitcherCalibration.APP) {
+                            var evidence by remember(root,prefix) { mutableStateOf("") }
+                            var reading by remember(root,prefix) { mutableStateOf(false) }
+                            val reviewScope = rememberCoroutineScope()
+                            fun capture(compare: Boolean) {
+                                if (reading || sessionRunning) return
+                                reading = true
+                                reviewScope.launch {
+                                    try {
+                                        evidence = withContext(graphicsIo) {
+                                            WitcherCalibration.review(steamId,compare) {
+                                                val libraries = com.droiddeck.launcher.frontend.Library.steamLibraries(context).map { it.first }
+                                                val dirs = com.droiddeck.launcher.frontend.Library.compatdataDirs(context,libraries)
+                                                WitcherCalibration.Location(root,prefix,libraries,dirs)
+                                            }
+                                        }
+                                    } finally { reading = false }
+                                }
+                            }
+                            Text("위쳐 3 · 게임 내부 설정 (읽기 전용)")
+                            Text("Steam 빌드 번호만으로 4.04 DX11과 리마스터 5.x를 구분할 수 없어 게임 내부 그래픽 설정은 바꾸지 않아요.")
+                            Text("기준을 읽고 게임에서 그래픽 항목 하나를 바꾼 뒤 종료하고 비교하세요. user.settings의 일부 숫자만 앱 메모리에 보관해요. 게임이 실제로 사용한 파일인지는 확인되지 않아요.")
+                            SecondaryButton(text = "비교 기준 읽기", enabled = !reading, onClick = { capture(false) })
+                            SecondaryButton(text = "변경 후 설정 비교", enabled = !reading, onClick = { capture(true) })
+                            if (reading) Text("설정 확인 중") else if (evidence.isNotEmpty()) Text(evidence)
+                            TextButton(enabled = !reading, onClick = {
+                                WitcherCalibration.clear()
+                                evidence = "비교 기준을 지웠어요."
+                            }) { Text("비교 기준 지우기") }
+                        }
                     }
                 },
                 confirmButton = { SecondaryButton(text = "닫기", onClick = { optimize = false }) },
@@ -652,7 +661,7 @@ internal fun GameAiPanel(title: String, root: File, sessionRunning: Boolean, ide
                 scope.launch {
                     try {
                         journal.write(taskId,TaskState.APPLYING)
-                        withContext(Dispatchers.IO) { RuntimeReview.apply(context, gameId, plan) }
+                        withContext(Dispatchers.IO) { RuntimeReview.apply(context, launchId, plan) }
                         journal.write(taskId,if (plan.restoring) TaskState.ROLLED_BACK else TaskState.SUCCEEDED)
                         record(if (plan.restoring) "복원 완료 $taskId" else "적용 완료 $taskId", "FPS 제한 ${plan.before} → ${plan.after}")
                     } catch (e: Exception) { journal.write(taskId,TaskState.FAILED); record("오류", e.message ?: "설정 변경 실패") }
@@ -778,7 +787,7 @@ internal fun GameAiPanel(title: String, root: File, sessionRunning: Boolean, ide
                     AgentFollowUp.Type.KOREAN -> { taskId=undo.id; draft=null; limit=null; studio=undo.path }
                     AgentFollowUp.Type.RESOURCE -> { undoTarget=undo; resources=StudioTool.HISTORY to "" }
                     AgentFollowUp.Type.FPS -> {
-                        val plan=runCatching { RuntimeReview.preview(context,gameId,null) }.getOrNull()
+                        val plan=runCatching { RuntimeReview.preview(context,launchId,null) }.getOrNull()
                         if (plan==null || undo.copy!="FPS 제한 ${plan.after} → ${plan.before}") {
                             record("복원 보류","현재 제한과 작업 기록이 일치하지 않습니다.")
                             return@Button
@@ -821,7 +830,7 @@ internal fun GameAiPanel(title: String, root: File, sessionRunning: Boolean, ide
                             val result = GameAgent.run(if (general) null else root, "$identity $title $device\n$previous",
                                 { job.ensureActive(); AiGameGate.check() },
                                 { line -> journal.write(task,TaskState.PLANNING); scope.launch { progress = if (general) line else "답변을 준비하고 있어요."; record("도구 $task", line) } },
-                                if (general) null else ({ RuntimeReview.inspect(context, gameId, prefix) }),
+                                if (general) null else ({ RuntimeReview.inspect(context, launchId, prefix) }),
                                 { data -> OfflineAi.analyze(context, question, data, chat = true, answerOnly = true, brief = brief) },
                                 { data -> OfflineAi.analyze(context, question, data, chat = true) })
                             job.ensureActive()
@@ -832,7 +841,7 @@ internal fun GameAiPanel(title: String, root: File, sessionRunning: Boolean, ide
                                 ModStudio.generate(context, root, path, question, original)
                             } else null
                             val fps = if (result.review in setOf("propose_fps_limit","restore_fps_limit"))
-                                RuntimeReview.preview(context,gameId,result.fps) else null
+                                RuntimeReview.preview(context,launchId,result.fps) else null
                             Triple(result,plan,fps)
                         }
                     }
