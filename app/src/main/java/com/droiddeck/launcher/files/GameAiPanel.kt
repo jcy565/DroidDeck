@@ -563,8 +563,36 @@ internal fun GameAiPanel(title: String, root: File, sessionRunning: Boolean, ide
                             SecondaryButton(text = if (resolutionPlan.restoring) "게임 해상도 복원 검토" else "게임 해상도 검토",
                                 onClick = { reviewing = true })
                         }
-                        if (steamId == 292030)
-                            Text("위쳐 3 · 4.04 DX11과 리마스터 5.x의 게임 내부 설정은 각각 검증이 필요해요. 버전과 게임 파일은 바꾸지 않아요.")
+                        if (steamId == WitcherCalibration.APP) {
+                            var evidence by remember(root,prefix) { mutableStateOf("") }
+                            var reading by remember(root,prefix) { mutableStateOf(false) }
+                            val reviewScope = rememberCoroutineScope()
+                            fun capture(compare: Boolean) {
+                                if (reading || sessionRunning) return
+                                reading = true
+                                reviewScope.launch {
+                                    try {
+                                        evidence = withContext(graphicsIo) {
+                                            WitcherCalibration.review(steamId,compare) {
+                                                val libraries = com.droiddeck.launcher.frontend.Library.steamLibraries(context).map { it.first }
+                                                val dirs = com.droiddeck.launcher.frontend.Library.compatdataDirs(context,libraries)
+                                                WitcherCalibration.Location(root,prefix,libraries,dirs)
+                                            }
+                                        }
+                                    } finally { reading = false }
+                                }
+                            }
+                            Text("위쳐 3 · 설정 파일 수동 비교")
+                            Text("Steam 빌드 번호만으로 4.04 DX11과 리마스터 5.x를 구분할 수 없어 자동 최적화는 지원하지 않아요.")
+                            Text("기준을 읽고 게임에서 그래픽 항목 하나를 바꾼 뒤 종료하고 비교하세요. user.settings의 일부 숫자만 앱 메모리에 보관해요. 게임이 실제로 사용한 파일인지는 확인되지 않아요.")
+                            SecondaryButton(text = "비교 기준 읽기", enabled = !reading, onClick = { capture(false) })
+                            SecondaryButton(text = "변경 후 설정 비교", enabled = !reading, onClick = { capture(true) })
+                            if (reading) Text("설정 확인 중") else if (evidence.isNotEmpty()) Text(evidence)
+                            TextButton(enabled = !reading, onClick = {
+                                WitcherCalibration.clear()
+                                evidence = "비교 기준을 지웠어요."
+                            }) { Text("비교 기준 지우기") }
+                        }
                         if (blocked && bundles.isEmpty())
                             Text("기존 통합 백업과 게임 경로·설정 또는 직접 실행 프로필이 맞지 않아 변경을 보류했어요.")
                         bundles.forEach { plan ->

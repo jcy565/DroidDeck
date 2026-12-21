@@ -946,6 +946,41 @@ class KoreanPatchFlowTest {
         assertEquals(korean,ko.readText())
     }
 
+    @Test fun witcherManualBaselineAndComparisonAreReadOnly() {
+        val context = org.robolectric.RuntimeEnvironment.getApplication()
+        val library = com.droiddeck.launcher.session.SessionPrefs.activeSteamRoot(context)
+        val fixture = WitcherFixture(library)
+        val original = fixture.settings.readBytes()
+        val manifest = fixture.manifest.readBytes()
+        val save = fixture.folder.resolve("gamesaves").apply { mkdir() }.resolve("slot.sav").apply { writeText("keep") }
+        WitcherCalibration.clear()
+        compose.setContent {
+            DroidDeckTheme {
+                Column(Modifier.verticalScroll(rememberScrollState())) {
+                    GameAiPanel("Witcher fixture",fixture.root,false,gameId="292030",steamId=292030,
+                        prefix=fixture.prefix,graphicsIo=Dispatchers.Unconfined)
+                }
+            }
+        }
+        tap("게임 최적화")
+        tap("비교 기준 읽기")
+        awaitText("Steam 빌드 123456 · 기준 1개\nGrassDensity  2400")
+        assertArrayEquals(original,fixture.settings.readBytes())
+        compose.onNodeWithText("닫기").assertIsEnabled().performClick()
+        val change = "[Rendering]\nGrassDensity=1200\nUnknown=unchanged"
+        fixture.settings.writeText(change)
+        tap("게임 최적화")
+        tap("변경 후 설정 비교")
+        awaitText("Steam 빌드 123456 · 변경 1개\nGrassDensity  2400 → 1200")
+        tap("비교 기준 지우기")
+        awaitText("비교 기준을 지웠어요.")
+        tap("변경 후 설정 비교")
+        awaitText("기준과 설치·빌드·항목이 다르거나 기준이 없어요. 기준을 다시 읽으세요.")
+        assertEquals(change,fixture.settings.readText())
+        assertArrayEquals(manifest,fixture.manifest.readBytes())
+        assertEquals("keep",save.readText())
+    }
+
     @Test fun arenaBundleNeedsOneApprovalForBothStoresAndRestoresBoth() {
         val context = org.robolectric.RuntimeEnvironment.getApplication()
         val root = temp.newFolder("combined")
