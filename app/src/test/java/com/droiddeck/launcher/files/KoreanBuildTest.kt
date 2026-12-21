@@ -15,6 +15,22 @@ class KoreanBuildTest {
         } finally { dir.deleteRecursively() }
     }
 
+    @Test fun withoutInferenceGlossaryStillFillsOnlyKnownLines() = fixture { root,work ->
+        val file = root.resolve("en.ini")
+        val original = "[Menu]\r\nstart=Start game\r\ngreet=Hello, {name}!\r\nunknown=Wait %d\r\n"
+        file.writeText(original)
+        val scan = KoreanBuild.scan(root,"한글 패치 만들어줘") {}
+        val result = KoreanBuild.draftFromScan(root,work,scan,scan.tables.single(),{},{},null)
+        assertEquals(2,result.ready)
+        assertEquals(0,result.failed)
+        val rows = KoreanBuild.projectFile(work,root,file.name).inputStream().use {
+            KoreanProperties.decode(it,file.name).rows
+        }
+        assertEquals("안녕하세요, {name}!",rows.getValue("Menu.greet").value)
+        assertFalse(rows.containsKey("Menu.unknown"))
+        assertEquals(original,file.readText())
+    }
+
     @Test fun multipleExactSiblingsAreScopedAndAFullMatchDoesNotHideMissingLines() = fixture { root, work ->
         val source = """{"items":[{"key":"a","value":"Open"},{"key":"b","value":"Wait %d"}]}"""
         val partial = """{"items":[{"key":"a","value":"열기"},{"key":"b","value":"대기 %s"}]}"""

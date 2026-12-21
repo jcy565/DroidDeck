@@ -201,8 +201,6 @@ internal object KoreanBuild {
         }
         val imported = project.rows.size - prior
         val review = KoreanDrafts.review(entries,project)
-        // A verified sibling needs no inference. Leave every other row for explicit review.
-        if (translate == null) return Summary(path,entries.size,review.ready.size,imported,0,imported)
         val memory = KoreanDrafts.Memory(path)
         for ((index, entry) in entries.withIndex()) {
             review.ready[entry.key]?.let {
@@ -222,10 +220,12 @@ internal object KoreanBuild {
             val line = memory.line(entries, pos)
             val sense = memory.sense(entries,pos)
             val hint = memory.suggest(item.source,sense) ?: line.suggestion
+            // Exact references and local glossary hits never require a loaded model.
+            if (hint == null && translate == null) continue
             trace("$path · 초안 ${review.ready.size + added} / ${entries.size} · ${item.key}")
             val value = try {
                 val v = hint ?: KoreanAiTranslator.translate(item.source, {
-                    val output = translate(line.input)
+                    val output = requireNotNull(translate)(line.input)
                     require(line.required.all { output.contains(it) })
                     if (line.required.isNotEmpty() && line.input.any { it in 'A'..'Z' || it in 'a'..'z' }) {
                         require(output.trim() != line.input)
