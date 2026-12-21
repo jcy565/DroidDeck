@@ -47,7 +47,7 @@ internal object ArenaBundle {
 
     data class Snapshot(val cfg: String, val size: Fixed)
     data class Plan(val root: String, val original: Snapshot, val before: Snapshot, val after: Snapshot,
-                    val goal: GraphicsGoal?, val changes: String, val revision: String?)
+                    val goal: GraphicsGoal?, val changes: String, val revision: String?, val recovery: Boolean)
 
     private fun hash(s: String) = MessageDigest.getInstance("SHA-256").digest(s.toByteArray())
         .joinToString("") { "%02x".format(it) }
@@ -61,11 +61,27 @@ internal object ArenaBundle {
     }
 
     private fun record(plan: Plan, pending: Boolean): String {
-        val body = JSONObject().put("root",plan.root).put("original",plan.original.cfg)
+        val body = JSONObject().put("revision",java.util.UUID.randomUUID().toString())
+            .put("root",plan.root).put("original",plan.original.cfg)
             .put("width",plan.original.size.width).put("cfg",hash(plan.after.cfg))
             .put("target",plan.after.size.width)
         if (pending) body.put("previous",hash(plan.before.cfg)).put("oldWidth",plan.before.size.width)
         return hash(body.toString()) + "\n" + body
+    }
+
+    private fun readJournal(dir: File): Pair<JSONObject, String>? {
+        if (!active(dir)) return null
+        val file = journal(dir)
+        require(Files.isRegularFile(file.toPath(),NOFOLLOW_LINKS) && file.length() in 1..8000000)
+        val raw = file.readText()
+        val data = raw.substringAfter('\n')
+        check(hash(data) == raw.substringBefore('\n'))
+        return JSONObject(data) to raw
+    }
+
+    fun pending(root: File, dir: File): Boolean = synchronized(GameEnvironmentStore) {
+        val body = readJournal(dir)?.first ?: return false
+        body.has("previous") && body.getString("root") == root.canonicalPath
     }
 
     fun choices(root: File, dir: File, id: Int?, launcher: Launcher): List<Plan> = synchronized(GameEnvironmentStore) {
@@ -78,32 +94,26 @@ internal object ArenaBundle {
         require(size == hd || size == full)
         val before = Snapshot(cfg,size)
         val path = root.canonicalPath
-        val saved = journal(dir)
-        val raw = if (active(dir)) {
-            require(Files.isRegularFile(saved.toPath(),NOFOLLOW_LINKS) && saved.length() in 1..8000000)
-            saved.readText()
-        } else null
-        val body = raw?.let {
-            val data = it.substringAfter('\n')
-            check(hash(data) == it.substringBefore('\n'))
-            JSONObject(data).also { obj ->
-                check(obj.getString("root") == path)
-                check(hash(cfg) in listOf(obj.getString("cfg"),obj.optString("previous")))
-                check(size.width in listOf(obj.getInt("target"),obj.optInt("oldWidth")))
-            }
+        val entry = readJournal(dir)
+        val body = entry?.first
+        val recovery = body?.has("previous") == true
+        if (body != null) {
+            check(body.getString("root") == path)
+            check(hash(cfg) in listOf(body.getString("cfg"),body.optString("previous")))
+            check(size.width in listOf(body.getInt("target"),body.optInt("oldWidth")))
         }
         val original = if (body == null) before else Snapshot(body.getString("original"),
             listOf(hd,full).single { it.width == body.getInt("width") })
-        val revision = raw?.let(::hash)
+        val revision = entry?.second?.let(::hash)
         fun plan(game: ArenaGraphics.Plan, target: Fixed, goal: GraphicsGoal?) =
             Plan(path,original,before,Snapshot(game.after,target),goal,
-                game.changes + "\nProton · ${size.width}×${size.height} → ${target.width}×${target.height}",revision)
+                game.changes + "\nProton · ${size.width}×${size.height} → ${target.width}×${target.height}",revision,recovery)
         buildList {
             if (body != null) {
                 val restore = ArenaGraphics.propose(root,dir,cfg,false,GraphicsGoal.PERFORMANCE,original.cfg)
                 add(plan(restore,original.size,null))
             }
-            if (body?.has("previous") != true) {
+            if (!recovery) {
                 val goal = if (size == full) GraphicsGoal.PERFORMANCE else GraphicsGoal.QUALITY
                 val game = runCatching { ArenaGraphics.propose(root,dir,cfg,false,goal) }.getOrNull()
                 if (game != null && (body == null || game.after != original.cfg || size == original.size))
@@ -119,12 +129,14 @@ internal object ArenaBundle {
                 synchronized(GamePatchStore) {
                     check(approved in choices(root,dir,id,launcher))
                     val file = journal(dir)
-                    val prior = if (active(dir)) file.readText() else null
+                    val prior = readJournal(dir)?.second
+                    check(prior?.let(::hash) == approved.revision)
                     val from = approved.before
                     val to = approved.after
                     fun current() = GamePatchStore.readTarget(GamePatchStore.source(root,ArenaGraphics.path))
                         .toString(Charsets.ISO_8859_1)
-                    save(file,record(approved,true))
+                    val pending = record(approved,true)
+                    save(file,pending)
                     var attempted = false
                     try {
                         if (from.cfg != to.cfg) GamePatchStore.replaceArena(root,from.cfg,to.cfg)
@@ -133,15 +145,30 @@ internal object ArenaBundle {
                         attempted = true
                         launcher.write(to.size)
                         check(launcher.read() == to.size && current() == to.cfg)
+                        check(readJournal(dir)?.second == pending)
                         if (approved.goal == null) Files.delete(file.toPath()) else save(file,record(approved,false))
                     } catch (failure: Exception) {
-                        try {
+                        // Each store may fail independently. Keep the pending journal unless both agree.
+                        var clean = true
+                        fun compensate(action: () -> Unit) {
+                            try { action() } catch (rollback: Exception) {
+                                clean = false
+                                if (failure !== rollback) failure.addSuppressed(rollback)
+                            }
+                        }
+                        compensate {
                             if (from.cfg != to.cfg && current() == to.cfg)
                                 GamePatchStore.replaceArena(root,to.cfg,from.cfg)
+                            check(current() == from.cfg)
+                        }
+                        compensate {
                             if (attempted && launcher.read() == to.size) launcher.write(from.size)
-                            check(current() == from.cfg && launcher.read() == from.size)
+                            check(launcher.read() == from.size)
+                        }
+                        if (clean) compensate {
+                            check(readJournal(dir)?.second == pending)
                             if (prior == null) Files.delete(file.toPath()) else save(file,prior)
-                        } catch (rollback: Exception) { failure.addSuppressed(rollback) }
+                        }
                         throw failure
                     }
                     Unit

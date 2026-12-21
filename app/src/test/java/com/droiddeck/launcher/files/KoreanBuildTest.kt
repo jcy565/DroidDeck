@@ -411,6 +411,52 @@ class KoreanBuildTest {
         assertEquals("item.name=월광석\r\n",korean.readText())
     }
 
+    @Test fun resumedDialogueDoesNotInheritCombatChargeOrLeakNearbyLines() = fixture { root, work ->
+        val path = "en.json"
+        val file = root.resolve(path)
+        val source = """{"menu":{"a":"Attack","b":"Charge"},"dialogue":{"a":"Charge","b":"<b>{name}</b> %d"},"ko":"기존 대사"}"""
+        file.writeText(source)
+        val entries = LanguageTable.parse(path, source)
+        val project = KoreanBuild.projectFile(work,root,path)
+        val saved = KoreanProperties.Project(path,mapOf(
+            "menu.a" to KoreanProperties.Translation(KoreanProperties.digest("Attack"),"공격"),
+            "menu.b" to KoreanProperties.Translation(KoreanProperties.digest("Charge"),"돌진"),
+            "deleted" to KoreanProperties.Translation(KoreanProperties.digest("Charge"),"삭제됨")
+        ))
+        KoreanProperties.save(project,saved)
+        assertNull(KoreanDrafts.suggest(entries,2,saved))
+        val inputs = mutableListOf<String>()
+        val result = KoreanBuild.draft(root,work,path,{},{}) {
+            inputs += it
+            if (it == "Charge") "요금" else "<b>{name}</b> %s개"
+        }
+        assertEquals(listOf("Charge","<b>{name}</b> %d"),inputs)
+        assertEquals(1,result.failed)
+        val retry = KoreanBuild.draft(root,work,path,{},{}) {
+            assertEquals("<b>{name}</b> %d",it)
+            "<b>{name}</b> %d개"
+        }
+        assertEquals(1,retry.added)
+        val finished = project.inputStream().use { KoreanProperties.decode(it,path) }
+        assertEquals("돌진",finished.rows["menu.b"]?.value)
+        assertEquals("요금",finished.rows["dialogue.a"]?.value)
+        assertEquals("삭제됨",finished.rows["deleted"]?.value)
+        assertEquals(source,file.readText())
+        assertTrue(KoreanDrafts.preview(source,finished).rendered.contains("기존 대사"))
+    }
+
+    @Test fun contextualHintsRespectIniGroupsAndNeighborLimits() {
+        val path = "en.ini"
+        val empty = KoreanProperties.Project(path,emptyMap())
+        fun hint(previous: String) = KoreanDrafts.suggest(LanguageTable.parse(path,
+            "[Dialog]\r\na=$previous\r\nb=I'm out.\r\n"),1,empty)
+        assertEquals("다 떨어졌어.",hint("Any arrows left?"))
+        assertNull(hint("Any arrows left? " + "a".repeat(60)))
+        assertNull(hint("Any arrows left? {name}"))
+        val lines = LanguageTable.parse(path,"[Menu]\na=Attack\n[Dialog]\nb=Charge")
+        assertNull(KoreanDrafts.suggest(lines,1,empty))
+    }
+
     @Test fun contextOmitsPathsToolsAndConflictingTerms() {
         val memory = KoreanDrafts.Memory("strings.properties")
         fun notes(text: String) = memory.line(LanguageTable.parse("strings.properties",text),1).suggestion

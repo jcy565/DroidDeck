@@ -205,9 +205,12 @@ internal object KoreanDrafts {
 
         data class Line(val input: String, val suggestion: String?, val required: List<String> = emptyList())
 
-        fun line(entries: List<KoreanProperties.Entry>, index: Int): Line {
+        private val ambiguous = setOf("charge", "block", "attack", "retreat",
+            "i'm out.", "none left.", "all gone.", "just one.")
+
+        fun sense(entries: List<KoreanProperties.Entry>, index: Int): String {
             val entry = entries[index]
-            if (entry.source.length > 512) return Line(entry.source, null)
+            if (entry.source.length > 16 || entry.source.lowercase() !in ambiguous) return ""
             val group = entry.key.substringBeforeLast('.', "")
             val previous = entries.getOrNull(index - 1)?.takeIf {
                 it.key.substringBeforeLast('.', "") == group && adjacent.matches(it.source)
@@ -216,7 +219,7 @@ internal object KoreanDrafts {
                 it.key.substringBeforeLast('.', "") == group && adjacent.matches(it.source)
             }?.source.orEmpty()
             // Only pass a fixed category, never the previous row or its key.
-            val role = when (group.substringBefore('.').lowercase()) {
+            return when (group.substringBefore('.').lowercase()) {
                 "menu", "ui", "button", "hud" -> when {
                     !adjacent.matches(entry.source) || entry.source.endsWith(".") -> ""
                     previous.lowercase() in setOf("attack", "defend", "parry", "dodge") -> "combat"
@@ -228,6 +231,13 @@ internal object KoreanDrafts {
                         Regex("(?i)\\b(left|remaining|more)\\b").containsMatchIn(previous)) "ammo" else "dialogue"
                 else -> ""
             }
+        }
+
+        fun line(entries: List<KoreanProperties.Entry>, index: Int): Line {
+            val entry = entries[index]
+            if (entry.source.length > 512) return Line(entry.source, null)
+            val group = entry.key.substringBeforeLast('.', "")
+            val role = sense(entries,index)
             val matches = terms.entries.asSequence().filter { (word, value) ->
                 value != null && entry.source.contains(word) &&
                     Regex("(?<![A-Za-z])" + Regex.escape(word) + "(?![A-Za-z])").containsMatchIn(entry.source)
@@ -276,15 +286,15 @@ internal object KoreanDrafts {
             return Line(input, phrase ?: quest, required)
         }
 
-        fun remember(source: String, value: String) {
+        fun remember(source: String, value: String, sense: String = "") {
             if (!reusable(path, source, value)) return
-            val hash = KoreanProperties.digest(source)
+            val hash = sense + ":" + KoreanProperties.digest(source)
             if (!saved.containsKey(hash)) saved[hash] = value
             else if (saved[hash] != value) saved[hash] = null
         }
 
-        fun suggest(source: String): String? {
-            val hash = KoreanProperties.digest(source)
+        fun suggest(source: String, sense: String = ""): String? {
+            val hash = sense + ":" + KoreanProperties.digest(source)
             if (saved.containsKey(hash)) return saved[hash]
             val candidate = glossary[source.lowercase()] ?: when {
                 source.matches(Regex("""Hello, \{[a-zA-Z0-9_.]+\}!""")) ->
@@ -304,6 +314,21 @@ internal object KoreanDrafts {
             LanguageTable.validateReplacement(path, source, candidate)
             true
         } catch (_: IllegalArgumentException) { false }
+    }
+
+    // Rebuild only from current matching rows. Removed keys and other senses cannot seed a retry.
+    fun suggest(entries: List<KoreanProperties.Entry>, index: Int, project: KoreanProperties.Project): String? {
+        val source = entries[index].source
+        val memory = Memory(project.path)
+        val sense = memory.sense(entries,index)
+        val fingerprint = KoreanProperties.digest(source)
+        entries.forEachIndexed { i, other ->
+            if (other.source == source && memory.sense(entries,i) == sense) {
+                project.rows[other.key]?.takeIf { it.fingerprint == fingerprint }
+                    ?.let { memory.remember(source,it.value,sense) }
+            }
+        }
+        return memory.suggest(source,sense) ?: memory.line(entries,index).suggestion
     }
 
     fun suggest(source: String, project: KoreanProperties.Project): String? {
