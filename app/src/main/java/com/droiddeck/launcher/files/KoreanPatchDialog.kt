@@ -87,14 +87,18 @@ internal fun KoreanPatchDialog(root: File, path: String, localKorean: (String) -
     suspend fun refresh(current: String? = null) {
         preview = null
         val text = current ?: readSource()
-        entries = LanguageTable.parse(path, text)
-        source = text
-        backup = withContext(Dispatchers.IO) { GamePatchStore.findMatchingBackup(root, path, backups) }
-        hasReference = withContext(Dispatchers.IO) {
+        val parsed = LanguageTable.parse(path, text)
+        val matching = withContext(Dispatchers.IO) { GamePatchStore.findMatchingBackup(root, path, backups) }
+        val referenceAvailable = withContext(Dispatchers.IO) {
             referencePath?.let {
                 runCatching { GamePatchStore.source(root, it).isFile }.getOrDefault(false)
             } ?: false
         }
+        // Publish a coherent review only after the source and recovery checks have finished.
+        entries = parsed
+        source = text
+        backup = matching
+        hasReference = referenceAvailable
         if (entries.isNotEmpty()) resumeReview(0)
     }
     suspend fun checkPreviewSource(expected: String) {
