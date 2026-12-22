@@ -4,6 +4,8 @@
 
 ## 최신 인계 · 2026-12-20 KST
 
+- **Preview 45 이후 격리 검사 등록** · 위쳐 3 다중 프로필·DX12 후보 차단, 빌드 변경 후 비교 기준 무효화. 읽기 전용 유지. 클린 dot-after45-witcher-evidence / b14e5b86ec50abaaf3b22c74aaac35bb56eb0699. 격리 dot-after45-witcher-evidence-check / 7e508a26c85d6a4aedefabe185353719c41b0450, [Unit 51037211897](https://github.com/jcy565/DroidDeck/actions/runs/51037211897). PR #4 고정 수신 DROIDDECK_CI_COMPLETE_V1, commit=7e508a26c85d6a4aedefabe185353719c41b0450, unit_tests=51037211897:<결론>. 실기기 미검증, 정식 채널 변경 없음.
+
 - **2026-12-22 19:40 KST Preview 45 설치 안내 전달 처리 완료** · 상위 스레드에서 정식 검사 4개와 전송 검증 job 157573492525를 독립 확인 후 소유자에게 설치 안내 전달. 메시지 `Sentinel_7f7d864c24f08191b9dca7f1821036a7`. 중복 알림 없음. 실제 휴대폰 설치·게임 실행·성능 미확인.
 
 - **Preview 45 정식 CI·전송 검증 성공** · ai-quality-apk-check `73b34e8e2e27ccb2900769437eed6c51dbd621f0`. [4개 검사 수신](https://github.com/jcy565/DroidDeck/pull/4#issuecomment-7947551229), [전송 검사 수신](https://github.com/jcy565/DroidDeck/pull/4#issuecomment-7947574012). [정식 ZIP](https://github.com/jcy565/DroidDeck/actions/runs/51030421667/artifacts/17537775891) 125385874 bytes, SHA256 `1d19094e74251655029e998bc5b68ec0ea77b512100372bed1db70c75d955ff1`. [검증 job](https://github.com/jcy565/DroidDeck/actions/runs/51036481907/job/157573492525) suite 137867991291, PreviewDownload 직접 전송 api.github.com → productionresultssa7.blob.core.windows.net. APK SHA256 `fd7d2d18374bb3c74f40f63972e89fac75384d7ed4e4259bc9776337ada1a882`, com.droiddeck.launcher.ai 45, ARM64 오프라인 AI 라이브러리, 단일 기존 CI 인증서 `a40da80a59d170caa950cf15c18c454d47a39b26989d8b640ecd745ba71bf5dc`, v2/v3 유효, awaiting-local-signature. 격리 ZIP과 구분. 개인 서명 미수행. 기기 설치·실행 미확인.
