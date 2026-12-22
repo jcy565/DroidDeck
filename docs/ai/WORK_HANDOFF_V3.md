@@ -4,6 +4,8 @@
 
 ## 최신 인계 · 2026-12-20 KST
 
+- **Preview 45 이후 격리 검사 등록** · 일반 대화 전송 조건과 안내 통일, 게임 실행·종료 시 질문 보존 Compose 검사. 별도 Preview 45 기반. 클린 dot-after45-chat-availability / 5c4ffc2b9cb9912f388aa400e6747de7b48ef06e. 격리 dot-after45-chat-availability-check / 7f0e1462a2080c266ec32192e6c5b47925134bff, [Unit 51037424290](https://github.com/jcy565/DroidDeck/actions/runs/51037424290). PR #4 고정 수신 DROIDDECK_CI_COMPLETE_V1, commit=7f0e1462a2080c266ec32192e6c5b47925134bff, unit_tests=51037424290:<결론>. 실기기 미검증, 정식 채널 변경 없음.
+
 - **Preview 45 이후 격리 검사 등록** · 위쳐 3 다중 프로필·DX12 후보 차단, 빌드 변경 후 비교 기준 무효화. 읽기 전용 유지. 클린 dot-after45-witcher-evidence / b14e5b86ec50abaaf3b22c74aaac35bb56eb0699. 격리 dot-after45-witcher-evidence-check / 7e508a26c85d6a4aedefabe185353719c41b0450, [Unit 51037211897](https://github.com/jcy565/DroidDeck/actions/runs/51037211897). PR #4 고정 수신 DROIDDECK_CI_COMPLETE_V1, commit=7e508a26c85d6a4aedefabe185353719c41b0450, unit_tests=51037211897:<결론>. 실기기 미검증, 정식 채널 변경 없음.
 
 - **2026-12-22 19:40 KST Preview 45 설치 안내 전달 처리 완료** · 상위 스레드에서 정식 검사 4개와 전송 검증 job 157573492525를 독립 확인 후 소유자에게 설치 안내 전달. 메시지 `Sentinel_7f7d864c24f08191b9dca7f1821036a7`. 중복 알림 없음. 실제 휴대폰 설치·게임 실행·성능 미확인.
