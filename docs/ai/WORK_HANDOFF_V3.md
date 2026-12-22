@@ -4,6 +4,8 @@
 
 ## 최신 인계 · 2026-12-20 KST
 
+- **오프라인 한패 표 처리·위쳐·대화 통합 검증 성공** · 기존 Preview 45 합성 재현에서 확장자 없는 dialogue_en CSV 표가 resources.assets에서 누락됨. key/value 헤더와 지원되는 언어 이름을 확인하고 전체 행을 검증. CSV·TSV 따옴표 키, BOM·CRLF·유니코드·자리표시자·기존 한국어·수동 교정·승인 전 원본 유지와 복원 확인. 중복 이름·다중 열·여러 줄 값 미지원. 호스트 86/86, [한패 단독](https://github.com/jcy565/DroidDeck/actions/runs/51039825214/job/157584872050) 109/109 [수신](https://github.com/jcy565/DroidDeck/pull/4#issuecomment-7948341332), [통합](https://github.com/jcy565/DroidDeck/actions/runs/51041848340/job/157591709445) 131/131 [수신](https://github.com/jcy565/DroidDeck/pull/4#issuecomment-7948569393), 실패·건너뜀 없음. 아래 각각 등록한 클린/격리 SHA 간 차이는 Unit workflow만. 통합 클린 3f56096161832bf7ce0b79d82c0515eaab5144a9. 합성 자료와 모의 번역만 검사, 실제 게임·기기·모델 품질 미확인. 정식 Preview 45와 버전 유지, APK 미발행.
+
 - **Preview 45 이후 격리 검사 등록** · 한패 51039825214 109/109 성공(수신 7948341332) 후 위쳐 b14e5b86·대화 5c4ffc2 결합. 역순 적용 트리 일치, version-code 45 유지. 클린 dot-after45-tables-integration / 3f56096161832bf7ce0b79d82c0515eaab5144a9. 격리 dot-after45-tables-integration-check / d5e0598aea13b9333e07551fc743520a56d34672, [Unit 51041848340](https://github.com/jcy565/DroidDeck/actions/runs/51041848340). PR #4 고정 수신 DROIDDECK_CI_COMPLETE_V1, commit=d5e0598aea13b9333e07551fc743520a56d34672, unit_tests=51041848340:<결론>. 실기기 미검증, 정식 채널 변경 없음.
 
 - **Preview 45 이후 격리 검사 등록** · Unity TextAsset 확장자 없는 key/value CSV·TSV 및 따옴표 키 처리, 합성 호스트 86개 통과. 클린 dot-after45-hanpa-tables / 03336d4212b88418b32343a896f7c75b7898813b. 격리 dot-after45-hanpa-tables-check / d154f83d348e49eb9b896101f4d0c52ccc755f7d, [Unit 51039825214](https://github.com/jcy565/DroidDeck/actions/runs/51039825214). PR #4 고정 수신 DROIDDECK_CI_COMPLETE_V1, commit=d154f83d348e49eb9b896101f4d0c52ccc755f7d, unit_tests=51039825214:<결론>. 실기기 미검증, 정식 채널 변경 없음.
