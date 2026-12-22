@@ -52,6 +52,38 @@ class GeneralAiChatFlowTest {
         compose.onNodeWithTag("general_chat_open").assertExists()
     }
 
+    @Test fun runningGamePausesPreparedChatWithoutLosingDraft() {
+        val root = temp.newFolder("session")
+        val running = mutableStateOf(false)
+        val calls = CopyOnWriteArrayList<String>()
+        compose.setContent {
+            DroidDeckTheme {
+                Column(Modifier.verticalScroll(rememberScrollState())) {
+                    GameAiPanel("DroidDeck AI", root, running.value, general = true,
+                        localChat = { question, _ -> calls.add(question); "답변" })
+                }
+            }
+        }
+        val ready = "기기에서만 처리 · 인터넷으로 질문을 보내지 않아요."
+        val paused = "게임 실행 중에는 AI가 중지돼요. 게임을 종료하면 질문을 보낼 수 있어요."
+        val input = compose.onNodeWithTag("general_chat_input")
+        val send = compose.onNodeWithText("AI에게 보내기")
+        input.performScrollTo().performTextReplacement("질문 보존")
+        awaitText(ready)
+        send.assertIsEnabled()
+        compose.runOnIdle { running.value = true }
+        awaitText(paused)
+        compose.onNodeWithText(ready).assertDoesNotExist()
+        send.assertIsNotEnabled()
+        input.assertTextContains("질문 보존")
+        compose.runOnIdle { running.value = false }
+        awaitText(ready)
+        compose.onNodeWithText(paused).assertDoesNotExist()
+        send.assertIsEnabled()
+        input.assertTextContains("질문 보존")
+        assertTrue(calls.isEmpty())
+    }
+
     @Test fun unpreparedChatKeepsDraftWithoutSending() {
         val root = temp.newFolder("no-model")
         compose.setContent {
