@@ -4,6 +4,8 @@
 
 ## 최신 인계 · 2026-12-20 KST
 
+- **Preview 45 이후 격리 검사 등록** · Unity TextAsset 확장자 없는 key/value CSV·TSV 및 따옴표 키 처리, 합성 호스트 86개 통과. 클린 dot-after45-hanpa-tables / 03336d4212b88418b32343a896f7c75b7898813b. 격리 dot-after45-hanpa-tables-check / d154f83d348e49eb9b896101f4d0c52ccc755f7d, [Unit 51039825214](https://github.com/jcy565/DroidDeck/actions/runs/51039825214). PR #4 고정 수신 DROIDDECK_CI_COMPLETE_V1, commit=d154f83d348e49eb9b896101f4d0c52ccc755f7d, unit_tests=51039825214:<결론>. 실기기 미검증, 정식 채널 변경 없음.
+
 - **Preview 45 이후 두 독립 검사 성공** · 위쳐 [51037211897](https://github.com/jcy565/DroidDeck/actions/runs/51037211897/job/157575969696) [수신](https://github.com/jcy565/DroidDeck/pull/4#issuecomment-7947891588) 51/51, 일반 대화 [51037424290](https://github.com/jcy565/DroidDeck/actions/runs/51037424290/job/157576707498) [수신](https://github.com/jcy565/DroidDeck/pull/4#issuecomment-7947906137) 8/8, 실패·건너뜀 없음. 아래 등록 SHA 각각 검증, 클린 대비 Unit workflow만 다름. 호스트 위쳐 6/6, 대화 4/4. 여러 사용자 프로필 및 빌드 변경 후 이전 기준 재사용 문제 재현·수정. 위쳐 4.04/5.x와 DX11/DX12 실제 사용 설정·값 의미 미확인으로 내부 쓰기와 통합 복원은 미지원. 합성 자료로 기존 실행 설정 승인·복원과 Quake III 양쪽 롤백 검사. 대화 전송 16조건 유지, 세션 전환 시 입력 유지. 별도 브랜치, 통합 빌드·실기기·성능 미검증, Preview 45 유지.
 
 - **Preview 45 이후 격리 검사 등록** · 일반 대화 전송 조건과 안내 통일, 게임 실행·종료 시 질문 보존 Compose 검사. 별도 Preview 45 기반. 클린 dot-after45-chat-availability / 5c4ffc2b9cb9912f388aa400e6747de7b48ef06e. 격리 dot-after45-chat-availability-check / 7f0e1462a2080c266ec32192e6c5b47925134bff, [Unit 51037424290](https://github.com/jcy565/DroidDeck/actions/runs/51037424290). PR #4 고정 수신 DROIDDECK_CI_COMPLETE_V1, commit=7f0e1462a2080c266ec32192e6c5b47925134bff, unit_tests=51037424290:<결론>. 실기기 미검증, 정식 채널 변경 없음.
