@@ -4,6 +4,8 @@
 
 ## 최신 인계 · 2026-12-20 KST
 
+- **Preview 45 통합 격리 검사 등록** · Preview 44 `258307f27adb9b0d47fa07a525b1814c7bd20ff6` 기반 클린 `73b34e8e2e27ccb2900769437eed6c51dbd621f0` / dot-preview45-integrated. 한패 일괄 재개·Unity 혼합 검사·Quake III 균형 설정 및 version-code 45만 통합. 격리 `3eec44c35121f955341eef48106ac44fbe327bef` / dot-preview45-package-check는 기존 4개 workflow push 필터와 모델 동시 실행 그룹만 변경. PR #4 고정 수신 DROIDDECK_CI_COMPLETE_V1, commit=3eec44c35121f955341eef48106ac44fbe327bef, build=51024278406:<결론>, unit_tests=51024278235:<결론>, native=51024278152:<결론>, model=51024278311:<결론>. 실제 기기·게임 미검증. 정식 Preview 44 유지.
+
 - **Preview 44 이후 Quake III 균형 설정 재검사 등록 (51021279019 Compose 시험 인용부호 수정)** · 클린 `a67a4a07d238f0d2c7d4986e6cdc740b7bddaeb5` / dot-after44-arena-plans. Steam 2200 ID와 직접 실행 프로필 일치, 1080p 사용자 지정 창 조건에서 720p와 동적 조명 켜기를 함께 검토·복원. 합성 시험 전용, 실제 게임·성능 미확인. 격리 dot-after44-arena-plans-check [Unit 51022474392](https://github.com/jcy565/DroidDeck/actions/runs/51022474392), PR #4 고정 수신 DROIDDECK_CI_COMPLETE_V1, commit=8d801cb8545633e4775688576dcdfc6355fd7e2c, unit_tests=51022474392:<결론>. Preview 44 유지.
 
 - **Preview 44 이후 Quake III 균형 설정 검사 등록** · 클린 `0be1aeac984799f18a1a2766bc787518daae34dd` / dot-after44-arena-plans. Steam 2200 ID와 직접 실행 프로필 일치, 1080p 사용자 지정 창 조건에서 720p와 동적 조명 켜기를 함께 검토·복원. 합성 시험 전용, 실제 게임·성능 미확인. 격리 dot-after44-arena-plans-check [Unit 51021279019](https://github.com/jcy565/DroidDeck/actions/runs/51021279019), PR #4 고정 수신 DROIDDECK_CI_COMPLETE_V1, commit=be2b48f225cd1cf1db5e6eddfab9c7b01f8e1730, unit_tests=51021279019:<결론>. Preview 44 유지.
