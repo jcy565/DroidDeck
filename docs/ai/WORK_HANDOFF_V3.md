@@ -4,6 +4,8 @@
 
 ## 최신 인계 · 2026-12-20 KST
 
+- **Preview 44 이후 Quake III 균형 설정 재검사 등록 (51021279019 Compose 시험 인용부호 수정)** · 클린 `a67a4a07d238f0d2c7d4986e6cdc740b7bddaeb5` / dot-after44-arena-plans. Steam 2200 ID와 직접 실행 프로필 일치, 1080p 사용자 지정 창 조건에서 720p와 동적 조명 켜기를 함께 검토·복원. 합성 시험 전용, 실제 게임·성능 미확인. 격리 dot-after44-arena-plans-check [Unit 51022474392](https://github.com/jcy565/DroidDeck/actions/runs/51022474392), PR #4 고정 수신 DROIDDECK_CI_COMPLETE_V1, commit=8d801cb8545633e4775688576dcdfc6355fd7e2c, unit_tests=51022474392:<결론>. Preview 44 유지.
+
 - **Preview 44 이후 Quake III 균형 설정 검사 등록** · 클린 `0be1aeac984799f18a1a2766bc787518daae34dd` / dot-after44-arena-plans. Steam 2200 ID와 직접 실행 프로필 일치, 1080p 사용자 지정 창 조건에서 720p와 동적 조명 켜기를 함께 검토·복원. 합성 시험 전용, 실제 게임·성능 미확인. 격리 dot-after44-arena-plans-check [Unit 51021279019](https://github.com/jcy565/DroidDeck/actions/runs/51021279019), PR #4 고정 수신 DROIDDECK_CI_COMPLETE_V1, commit=be2b48f225cd1cf1db5e6eddfab9c7b01f8e1730, unit_tests=51021279019:<결론>. Preview 44 유지.
 
 - **Unity 한패 혼합 리소스 검사 등록** · 클린 `0eaaa24be82df1940b2a2a554e07b413c5dc843c` / dot-hanpa-unity-coverage. 작은 StreamingAssets JSON 검토를 유지하고, 같은 데이터 폴더의 지원되는 Unity 표만 별도 검토. 미확인 에셋은 범위를 안내하고 요청 시 공식 도구 정보 표시. 합성 자료만 검사, 실제 게임·기기 미확인. 격리 dot-hanpa-unity-coverage-check [Unit 51018703881](https://github.com/jcy565/DroidDeck/actions/runs/51018703881), PR #4 고정 수신 DROIDDECK_CI_COMPLETE_V1, commit=86f823adc10f97a389402127dca70868bb17304c, unit_tests=51018703881:<결론>. Preview 44 유지.
