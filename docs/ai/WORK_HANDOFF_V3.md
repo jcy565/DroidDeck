@@ -4,6 +4,8 @@
 
 ## 최신 인계 · 2026-12-20 KST
 
+- **Preview 45 isolated-verifier** · dot-preview45-isolated-apk-verify · 51030094958 출력에서 V3.0 Signer 1개와 기존 인증서 일치, 접두사 검사 실패 수신 7946579444. 실제 형식 전체와 단일 인증서 대조. APK 변경 없음. PR #4 고정 수신 DROIDDECK_CI_COMPLETE_V1, commit=7dad3336826aee669292ca0d69549bcf3a0f12f2, apk_verify=51030236021:<결론>. 실기기 미검증.
+
 - **Preview 45 isolated-verifier** · dot-preview45-isolated-apk-verify · 첫 검사 51029898140 실패(수신 7946556301), ZIP·APK·v2/v3 확인 후 서명자 대조 단계에서 중단. 같은 파일과 고정 인증서로 출력 형식 검증. PR #4 고정 수신 DROIDDECK_CI_COMPLETE_V1, commit=07afc347ed8036bcfe12b63456faef5d27c02974, apk_verify=51030094958:<결론>. 실기기 미검증.
 
 - **Preview 45 isolated-verifier** · dot-preview45-isolated-apk-verify · 격리 빌드 51024278406, ZIP 17535300170. 4개 검사 성공 수신 7946472674. 정식 채널 변경 전 검증. PR #4 고정 수신 DROIDDECK_CI_COMPLETE_V1, commit=a068a247d8326633490c54bae6594682b4f09e69, apk_verify=51029898140:<결론>. 실기기 미검증.
