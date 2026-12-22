@@ -4,6 +4,8 @@
 
 ## 최신 인계 · 2026-12-20 KST
 
+- **Preview 44 이후 Quake III 균형 설정 검사 등록** · 클린 `0be1aeac984799f18a1a2766bc787518daae34dd` / dot-after44-arena-plans. Steam 2200 ID와 직접 실행 프로필 일치, 1080p 사용자 지정 창 조건에서 720p와 동적 조명 켜기를 함께 검토·복원. 합성 시험 전용, 실제 게임·성능 미확인. 격리 dot-after44-arena-plans-check [Unit 51021279019](https://github.com/jcy565/DroidDeck/actions/runs/51021279019), PR #4 고정 수신 DROIDDECK_CI_COMPLETE_V1, commit=be2b48f225cd1cf1db5e6eddfab9c7b01f8e1730, unit_tests=51021279019:<결론>. Preview 44 유지.
+
 - **Unity 한패 혼합 리소스 검사 등록** · 클린 `0eaaa24be82df1940b2a2a554e07b413c5dc843c` / dot-hanpa-unity-coverage. 작은 StreamingAssets JSON 검토를 유지하고, 같은 데이터 폴더의 지원되는 Unity 표만 별도 검토. 미확인 에셋은 범위를 안내하고 요청 시 공식 도구 정보 표시. 합성 자료만 검사, 실제 게임·기기 미확인. 격리 dot-hanpa-unity-coverage-check [Unit 51018703881](https://github.com/jcy565/DroidDeck/actions/runs/51018703881), PR #4 고정 수신 DROIDDECK_CI_COMPLETE_V1, commit=86f823adc10f97a389402127dca70868bb17304c, unit_tests=51018703881:<결론>. Preview 44 유지.
 
 - **2026-12-22 01:22 KST Codex 한패 재개:** 5시간 사용량 초기화를 확인했고 기존 Codex 작업 `6b278cd9-7348-83e8-83b8-62cc58e57083`에 1회 재개 요청, turn `01a29969-4b55-7668-b9a7-950ade1c1ea3` 시작 응답 확인. 클린 6121e7732d2d3555dbaaa3017a373fd5ec7da150 기반으로 오프라인 한패 일괄 초안의 실패·취소·재개 재현/수정 및 기존 한국어·수동 수정·자리표시자 보존을 격리 Android 테스트로 확인하도록 요청. Preview 44 정식 채널이나 기존 병행 작업 변경 없음. 커밋/테스트 결과 아직 없음. 같은 예약으로 중복 재개하지 않음.
