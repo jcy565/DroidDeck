@@ -15,6 +15,23 @@ internal object LanguageTable {
     private fun recordFile(path: String) = namedRecords.matches(path.substringAfterLast('/'))
     fun candidate(path: String) = path.substringAfterLast('.').lowercase() in formats &&
         (path.endsWith(".properties",true) || names.containsMatchIn(path) || recordFile(path))
+    private fun header(line: String, sep: Char) =
+        line == "key${sep}value" || line == "\"key\"$sep\"value\"" ||
+            line == "key$sep\"value\"" || line == "\"key\"${sep}value"
+
+    // Unity often stores the TextAsset name without its original extension.
+    // A header selects a parser only. PackedLanguage still validates the entire payload.
+    fun extensionlessPath(name: String, raw: ByteArray): String {
+        val prefix = raw.decodeToString(0, minOf(raw.size, 20)).removePrefix("\uFEFF")
+        val first = prefix.substringBefore('\n', "").removeSuffix("\r")
+        val ext = when {
+            header(first, ',') -> "csv"
+            header(first, '\t') -> "tsv"
+            else -> "json"
+        }
+        return "$name.$ext"
+    }
+
     private val key = Regex("[A-Za-z0-9_.-]{1,256}")
     private val iniSection = Regex("""[ \t]*\[([A-Za-z0-9_.-]{1,256})][ \t]*""")
     private val iniRow = Regex("""[ \t]*([A-Za-z0-9_.-]{1,256})[ \t]*=[ \t]*(.*)""")
@@ -217,15 +234,20 @@ internal object LanguageTable {
                 }
             }
             "csv","tsv" -> {
+                var hasHeader = false
                 val sep = if (ext == "csv") ',' else '\t'
                 while (pos < text.length) {
                     val end = text.indexOf('\n',pos).let { if (it < 0) text.length else it }
                     val line = text.substring(pos,end).removeSuffix("\r")
                     val split = line.indexOf(sep)
                     require(split > 0)
-                    val id = line.take(split)
+                    val label = line.take(split)
                     val raw = line.substring(split+1)
-                    if (pos != 0 || id != "key" || raw != "value") {
+                    if (header(line,sep)) {
+                        require(pos == 0)
+                        hasHeader = true
+                    } else {
+                        val id = if (hasHeader) label.removeSurrounding("\"") else label
                         val quoted = raw.startsWith('"')
                         val value = if (quoted) {
                             require(raw.length >= 2 && raw.endsWith('"'))

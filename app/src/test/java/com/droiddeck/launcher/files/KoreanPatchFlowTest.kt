@@ -204,6 +204,39 @@ class KoreanPatchFlowTest {
         assertArrayEquals(korean.toByteArray(), ko.readBytes())
     }
 
+    @Test fun quotedDialogueCsvPreservesManualCorrectionsUntilApprovalAndRestoresBytes() {
+        val root = temp.newFolder("quoted-dialogue")
+        val path = "locales/en/dialogue.csv"
+        val original = "\uFEFF\"key\",\"value\"\r\n\"a\",\"Open gate\"\r\n\"b\",\"Wait, {name} %d 🌙\"\r\n"
+        val file = root.resolve(path).apply { parentFile!!.mkdirs(); writeText(original) }
+        val dir = org.robolectric.RuntimeEnvironment.getApplication().filesDir
+        val saved = KoreanBuild.projectFile(dir,root,path)
+        val correction = KoreanProperties.Translation(KoreanProperties.digest("Open gate"),"문을 열어라")
+        KoreanProperties.save(saved,KoreanProperties.Project(path,mapOf("a" to correction)))
+        val calls = java.util.concurrent.CopyOnWriteArrayList<String>()
+        compose.setContent {
+            DroidDeckTheme {
+                Column(Modifier.verticalScroll(rememberScrollState())) {
+                    GameAiPanel("Quoted",root,false,localKorean = { calls.add(it); "대기, \"잠깐\" {name} %d 🌙" })
+                }
+            }
+        }
+        tap("한패 만들기")
+        awaitText("현재 버전에 맞는 번역 2 / 2 · 현재 1번째")
+        tap("설치 미리보기")
+        awaitText("+ 문을 열어라")
+        assertEquals(listOf("Wait, {name} %d 🌙"),calls)
+        assertArrayEquals(original.toByteArray(),file.readBytes())
+        tap("백업 후 설치")
+        awaitText("패치를 적용했습니다. 게임에서 표시를 확인하세요.")
+        val expected = original.replace("Open gate","문을 열어라").replace("Wait,","대기, \"\"잠깐\"\"")
+        assertArrayEquals(expected.toByteArray(),file.readBytes())
+        tap("패치 제거 · 원본 복원")
+        awaitText("원본으로 복원했습니다.")
+        assertArrayEquals(original.toByteArray(),file.readBytes())
+        assertEquals(correction,saved.inputStream().use { KoreanProperties.decode(it,path) }.rows["a"])
+    }
+
     @Test fun tinyUnityExportKeepsDirectReviewBeforeOptionalUnsupportedAssetGuide() {
         val root = temp.newFolder("unity-mixed")
         val original = """{"items":[{"key":"a","value":"Open"},{"key":"b","value":"Exit"},{"key":"c","value":"Find {name}"},{"key":"d","value":"Wait %d"}]}"""

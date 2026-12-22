@@ -104,6 +104,66 @@ class UnityHanpaTest {
         assertArrayEquals(original, file.readBytes())
     }
 
+    @Test fun extensionlessQuotedTablesRoundTripThroughOfflineReview() {
+        for ((ext, delimiter) in listOf("csv" to ",", "tsv" to "\t")) {
+            val root = temp.newFolder("game-$ext")
+            val storage = temp.newFolder("private-$ext")
+            val path = "Game_Data/resources.assets"
+            val raw = "\uFEFF\"key\"$delimiter\"value\"\r\n\"line.1\"$delimiter\"Say \"\"go\"\", {name} %d 🌙\"\r\n\"done\"$delimiter\"기존 번역\"\r\n"
+            val original = asset("dialogue_en",raw)
+            val file = root.resolve(path).apply { parentFile!!.mkdirs(); writeBytes(original) }
+            assertEquals(listOf(path), KoreanBuild.scan(root,"") {}.unityTables)
+            val source = PackedLanguage.sources(EnginePack.read(original)).single()
+            assertEquals("SerializedFile/dialogue_en.$ext",source.name)
+            assertTrue(runCatching {
+                PackedLanguage.generate(storage,path,original,source,{},{}) { "누락 {name}" }
+            }.isFailure)
+            val calls = mutableListOf<String>()
+            val preview = PackedLanguage.generate(storage,path,original,source,{},{}) {
+                calls.add(it)
+                "말해 \"출발\", {name} %d 🌙"
+            }
+            assertEquals(listOf("Say \"go\", {name} %d 🌙"),calls)
+            assertArrayEquals(original,file.readBytes())
+            val backup = ContentTransactions.install(storage,root,listOf(preview.edit),"Unity TextAsset")
+            val installed = file.readBytes()
+            assertArrayEquals(tail,installed.takeLast(tail.size).toByteArray())
+            val expected = raw.replace("Say \"\"go\"\"","말해 \"\"출발\"\"")
+            assertArrayEquals(expected.toByteArray(),UnityText.inspect(installed).single().bytes)
+            ContentTransactions.restore(storage,root,backup)
+            assertArrayEquals(original,file.readBytes())
+        }
+    }
+
+    @Test fun sameUnityNameCannotBecomeDistinctByGuessingExtensions() {
+        val first = asset("dialogue_en","key,value\na,Hello")
+        val second = asset("dialogue_en",json)
+        val offset = first.size - tail.size
+        val combined = first.copyOf(offset) + second.copyOfRange(160,second.size)
+        val b = ByteBuffer.wrap(combined)
+        b.putInt(4,combined.size)
+        b.order(LITTLE_ENDIAN)
+        b.putInt(112,ByteBuffer.wrap(second).order(LITTLE_ENDIAN).getInt(92))
+        b.putInt(116,0)
+        assertTrue(UnityText.inspect(combined).isEmpty())
+    }
+
+    @Test fun ambiguousEmbeddedTablesStayUnavailable() {
+        val root = temp.newFolder("ambiguous")
+        val file = root.resolve("resources.assets")
+        val csv = "\"key\",\"value\"\n\"a\",\"Hello\"\n"
+        for ((name,table) in listOf("dialogue_en" to "key,en,ko\na,Hello,안녕",
+            "dialogue_en" to "\"a\",\"Hello\"\n", "dialogue_en" to csv + "a,Duplicate",
+            "dialogue_en" to csv + "b,Hello,other", "dialogue_en" to csv + "b,\"bad\nline\"",
+            "dialogue_en" to csv + "key,value", "dialogue_en.json" to csv,
+            "dialogue_en.exe" to csv, "inventory" to csv)) {
+            val original = asset(name,table)
+            file.writeBytes(original)
+            assertTrue(KoreanBuild.scan(root,"") {}.unityTables.isEmpty())
+            assertArrayEquals(original,file.readBytes())
+        }
+    }
+
     @Test fun unsupportedResourcesDoNotOfferTranslation() {
         val root = temp.newFolder("unknown")
         val target = root.resolve("resources.assets")

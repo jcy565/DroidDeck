@@ -47,25 +47,25 @@ internal object UnityText {
         }.sortedBy { it.offset }
         require(objects.distinctBy { it.id }.size==objects.size)
         require(objects.zipWithNext().all { (a,c) -> a.offset+a.size<=c.offset })
-        return objects.filter { it.type==49 && it.size in 9..1049000 }.take(512).mapNotNull { obj ->
+        val assets = objects.filter { it.type == 49 }
+        val texts = assets.take(512).filter { it.size in 9..1049000 }.mapNotNull { obj ->
             val start=base+obj.offset
             val r=ByteBuffer.wrap(data,start,obj.size).order(ByteOrder.LITTLE_ENDIAN)
             val nameSize=r.int
             if (nameSize !in 1..240 || nameSize+8>obj.size) return@mapNotNull null
             val name = LocalGameAdvisor.decode(ByteArray(nameSize).also { r.get(it) })
             if (!GameAgent.safe(name) || '/' in name) return@mapNotNull null
-            val path = when {
-                '.' !in name -> "$name.json"
-                name.substringAfterLast('.').lowercase() in LanguageTable.formats -> name
-                else -> return@mapNotNull null
-            }
+            if ('.' in name && name.substringAfterLast('.').lowercase() !in LanguageTable.formats)
+                return@mapNotNull null
             val sizeField=(r.position()+3) and -4
             if (sizeField+4>start+obj.size) return@mapNotNull null
             val n=r.getInt(sizeField)
             val payload=sizeField+4
             if (n !in 1..1048576 || start+obj.size-payload-n !in 0..3) return@mapNotNull null
             val raw=data.copyOfRange(payload,payload+n)
-            Text(path,raw) { replacement ->
+            val path = if ('.' in name) name else LanguageTable.extensionlessPath(name, raw)
+            if (assets.size > 512 && '.' !in name && !path.endsWith(".json")) return@mapNotNull null
+            name to Text(path,raw) { replacement ->
                 require(replacement.size in 1..1048576)
                 val size=((payload-start+replacement.size+3) and -4)
                 val delta=(((size-obj.size)+7) and -8).coerceAtLeast(0)
@@ -86,6 +86,12 @@ internal object UnityText {
                 require(reread.single { it.name==path }.bytes.contentEquals(replacement))
                 result
             }
+        }
+        // Inferring different extensions must not make duplicate Unity names look unique.
+        val originalNames = texts.groupingBy { it.first.lowercase() }.eachCount()
+        val paths = texts.groupingBy { it.second.name.lowercase() }.eachCount()
+        return texts.mapNotNull { (name, text) ->
+            text.takeIf { originalNames[name.lowercase()] == 1 && paths[it.name.lowercase()] == 1 }
         }
     }
 }
