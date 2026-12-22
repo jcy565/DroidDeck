@@ -37,6 +37,43 @@ class UnityHanpaTest {
         return b.array()
     }
 
+    @Test fun mixedScanRequiresMatchingLayoutAndNeverTreatsOversizeAssetsAsText() {
+        val root = temp.newFolder("oversize")
+        root.resolve("UnityPlayer.dll").writeText("fixture")
+        val data = root.resolve("Sample_Data")
+        data.resolve("StreamingAssets/localizedText_en.json").apply { parentFile!!.mkdirs(); writeText(json) }
+        root.resolve("Other_Data/resources.assets").apply { parentFile!!.mkdirs(); writeBytes(asset()) }
+        data.resolve("saves/resources.assets").apply { parentFile!!.mkdirs(); writeBytes(asset()) }
+        fun scan() = KoreanBuild.scan(root,"") {}
+        assertFalse(scan().mixedUnity)
+        val size = ContentTransactions.maxSize + 1L
+        val file = data.resolve("resources.assets")
+        java.io.RandomAccessFile(file,"rw").use { it.setLength(size) }
+        val mixed = scan()
+        assertTrue(mixed.mixedUnity)
+        assertTrue(mixed.unityTables.isEmpty())
+        assertEquals(UnityToolGuide.Runtime.UNKNOWN,mixed.tools?.runtime)
+        assertEquals(size,file.length())
+        root.resolve("other.pck").writeText("conflicting engine")
+        assertFalse(scan().mixedUnity)
+        assertNull(scan().tools)
+    }
+
+    @Test fun smallStreamingExportDoesNotHideSupportedEmbeddedTable() {
+        val root = temp.newFolder("mixed")
+        root.resolve("UnityPlayer.dll").writeText("fixture")
+        val path = "Sample_Data/resources.assets"
+        val export = "Sample_Data/StreamingAssets/localizedText_en.json"
+        root.resolve(export).apply { parentFile!!.mkdirs(); writeText(json) }
+        val file = root.resolve(path).apply { writeBytes(asset()) }
+        val scan = KoreanBuild.scan(root,"") {}
+        assertEquals(export,KoreanBuild.automaticSources(scan).single().path)
+        assertEquals(listOf(path),scan.unityTables)
+        assertNull(scan.tools)
+        assertTrue(KoreanBuild.scan(root,export) {}.unityTables.isEmpty())
+        assertArrayEquals(asset(),file.readBytes())
+    }
+
     @Test fun discoverNestedTextAssetReviewRepackAndRestore() {
         val root = temp.newFolder("synthetic")
         val storage = temp.newFolder("private")

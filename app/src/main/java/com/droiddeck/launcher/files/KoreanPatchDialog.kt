@@ -189,27 +189,38 @@ internal fun KoreanPatchDialog(root: File, path: String, localKorean: (String) -
                     Text("현재 파일에서 사라진 항목 ${review.removed.size}개는 프로젝트에 보관하고 패치에서 제외합니다.")
                 }
                 if (!localReady()) Text("내장 모델을 설치하면 AI가 번역해요. 직접 입력하거나 기존 번역도 가져올 수 있어요.")
-                Button(enabled = !busy && !dirty && completed < entries.size, onClick = { act {
+                val pending = remember(entries, project, nextBatch) {
+                    KoreanDrafts.pending(entries, project, nextBatch, automatic = true)
+                }
+                if (pending.isEmpty() && completed < entries.size)
+                    Text("남은 항목은 한국어가 포함됐거나 글자가 없어 자동 번역에서 제외했어요. 직접 검토할 수 있어요.")
+                Button(enabled = !busy && !dirty && pending.isNotEmpty(), onClick = { act {
                     // Batch processing is strictly offline. External transfer requires per-item approval.
                     val epoch = AiGameGate.epoch()
                     AiGameGate.check(epoch)
-                    val pending = KoreanDrafts.pending(entries, project, nextBatch)
                     batching = true
                     stopBatch = false
                     preview = null
                     var success = 0
                     var failed = 0
+                    var generated = 0
+                    fun counts(): String {
+                        val saved = review.ready.size
+                        return "이번 작업 · AI 생성 ${generated}개 · 새로 저장 ${success}개 · 실패 ${failed}개\n이 파일 · 유효한 저장본 ${saved}개 · 검토 필요 ${entries.size - saved}개"
+                    }
                     for ((i, position) in pending.withIndex()) {
                         if (stopBatch) break
                         AiGameGate.check(epoch)
                         val item = entries[position]
                         nextBatch = (position + 1) % entries.size
                         currentCoroutineContext().ensureActive()
-                        message = "오프라인 번역 ${i + 1} / ${pending.size}"
+                        message = "오프라인 번역 ${i + 1} / ${pending.size}\n${counts()}"
                         val translated = try {
-                            val candidate = KoreanDrafts.suggest(entries, position, project)?.let { KoreanAiTranslator.Draft(it, "번역 메모리 · 용어집") }
+                            val suggestion = KoreanDrafts.suggest(entries, position, project)
+                            val candidate = suggestion?.let { KoreanAiTranslator.Draft(it, "번역 메모리 · 용어집") }
                                 ?: if (localReady()) translate(item, false, false, "") else error("내장 모델 준비 필요")
                             LanguageTable.validateReplacement(path, item.source, candidate.text)
+                            if (suggestion == null) generated++
                             candidate
                         }
                         catch (e: CancellationException) { throw e }
@@ -231,12 +242,11 @@ internal fun KoreanPatchDialog(root: File, path: String, localKorean: (String) -
                         else -> AppEventLog.Hint.NO_DRAFT
                     }
                     AppEventLog.record(ctx, AppEventLog.Work.PATCH, AppEventLog.Step.TRANSLATE, result, hint)
-                    message = when {
-                        failed > 0 && !localReady() ->
-                            "초안 ${success}개 저장 · 나머지는 내장 모델이 필요해요. AI 탭에서 모델을 설치하거나 직접 입력하세요."
-                        failed > 0 && success == 0 ->
-                            "저장된 초안이 없어요. ‘이 항목 AI 번역’으로 한 줄을 시험하거나 직접 입력하세요."
-                        else -> "오프라인 초안 ${success}개 저장 · 실패 ${failed}개. 설치 전에 번역 품질을 확인하세요."
+                    message = counts() + "\n" + when {
+                        stopBatch -> "중단했어요. 다음 작업에서 저장되지 않은 항목을 이어갈 수 있어요."
+                        failed > 0 && !localReady() -> "내장 모델을 설치하거나 직접 입력하세요."
+                        failed > 0 -> "실패한 항목은 다시 시도하거나 직접 편집하세요."
+                        else -> "설치 전에 번역 품질을 확인하세요."
                     }
                 } }) { Text("AI 초안 만들기 · 최대 10개") }
                 if (hasReference && referencePath != null) {

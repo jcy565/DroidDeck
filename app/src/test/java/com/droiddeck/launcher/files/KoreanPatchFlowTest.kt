@@ -204,6 +204,32 @@ class KoreanPatchFlowTest {
         assertArrayEquals(korean.toByteArray(), ko.readBytes())
     }
 
+    @Test fun tinyUnityExportKeepsDirectReviewBeforeOptionalUnsupportedAssetGuide() {
+        val root = temp.newFolder("unity-mixed")
+        val original = """{"items":[{"key":"a","value":"Open"},{"key":"b","value":"Exit"},{"key":"c","value":"Find {name}"},{"key":"d","value":"Wait %d"}]}"""
+        val files = mapOf("UnityPlayer.dll" to "fixture", "Sample_Data/Managed/Assembly-CSharp.dll" to "fixture",
+            "MonoBleedingEdge/EmbedRuntime/mono-2.0-bdwgc.dll" to "fixture",
+            "Sample_Data/resources.assets" to "unsupported".repeat(8),
+            "Sample_Data/StreamingAssets/localizedText_en.json" to original)
+        files.forEach { (path,text) -> root.resolve(path).apply { parentFile!!.mkdirs(); writeText(text) } }
+        compose.setContent {
+            DroidDeckTheme {
+                Column(Modifier.verticalScroll(rememberScrollState())) { GameAiPanel("Sample",root,false) }
+            }
+        }
+        tap("한패 만들기")
+        awaitText("이 파일에서 4개만 읽었어요. 게임 전체 분량은 알 수 없어요. 이 초안에는 Unity 에셋이 포함되지 않아요. 닫은 뒤 추가 검사 결과를 확인하세요.")
+        awaitText("현재 버전에 맞는 번역 0 / 4 · 현재 1번째")
+        compose.onNodeWithText("닫기").assertIsEnabled().performClick()
+        awaitText("Unity 에셋이 있지만 제한된 검사에서 편집 가능한 언어 표를 확인하지 못했어요. JSON 한패는 에셋 속 대사를 번역하지 않아요.")
+        compose.onNodeWithText("Unity 번역 도구 받기").assertDoesNotExist()
+        compose.onNodeWithText("Unity 언어 표 따로 검토").assertDoesNotExist()
+        tap("외부 번역 도구 호환 정보 보기")
+        awaitText("XUnity.AutoTranslator-BepInEx-5.6.4.zip")
+        compose.onNodeWithText("설치 승인").assertDoesNotExist()
+        assertEquals(files,root.walk().filter { it.isFile }.associate { it.relativeTo(root).path to it.readText() })
+    }
+
     @Test fun noLanguageResourceOffersOptionalUnityDownloadOnlyAfterHanpaTap() {
         val root = temp.newFolder("unity-example")
         val files = listOf("UnityPlayer.dll", "Sample_Data/Managed/Assembly-CSharp.dll",
@@ -601,7 +627,7 @@ class KoreanPatchFlowTest {
         assertMissingChoice()
         assertEquals(listOf(choice), calls)
         tap(batch)
-        awaitText("저장된 초안이 없어요. ‘이 항목 AI 번역’으로 한 줄을 시험하거나 직접 입력하세요.")
+        awaitText("이번 작업 · AI 생성 0개 · 새로 저장 0개 · 실패 1개\n이 파일 · 유효한 저장본 11개 · 검토 필요 1개\n실패한 항목은 다시 시도하거나 직접 편집하세요.")
         assertMissingChoice()
         assertEquals(listOf(choice, choice), calls)
         assertArrayEquals(KoreanProperties.encode(manual), saved.readBytes())
@@ -640,6 +666,32 @@ class KoreanPatchFlowTest {
         assertEquals(List(3) { choice }, calls)
     }
 
+    @Test fun resumedBatchLeavesExistingKoreanAndNumbersForManualReview() {
+        val root = temp.newFolder("mixed-dialogue")
+        val path = "dialogue.properties"
+        val original = "ko=기존 대사 {name}\nnum=123\na=Find {name}\nb=Wait %d"
+        val source = root.resolve(path).apply { writeText(original) }
+        val calls = java.util.concurrent.CopyOnWriteArrayList<String>()
+        compose.setContent {
+            DroidDeckTheme {
+                KoreanPatchDialog(root, path, { line ->
+                    calls.add(line)
+                    if (line == "Find {name}") "{name} 찾기" else if (calls.size == 2) "기다리기" else "%d 대기"
+                }, close = {})
+            }
+        }
+        tap(batch)
+        awaitText("이번 작업 · AI 생성 1개 · 새로 저장 1개 · 실패 1개\n이 파일 · 유효한 저장본 1개 · 검토 필요 3개\n실패한 항목은 다시 시도하거나 직접 편집하세요.")
+        tap(batch)
+        awaitText("남은 항목은 한국어가 포함됐거나 글자가 없어 자동 번역에서 제외했어요. 직접 검토할 수 있어요.")
+        compose.onNodeWithText(batch).assertIsNotEnabled()
+        assertEquals(listOf("Find {name}", "Wait %d", "Wait %d"), calls)
+        val dir = org.robolectric.RuntimeEnvironment.getApplication().filesDir
+        val saved = KoreanBuild.projectFile(dir,root,path).inputStream().use { KoreanProperties.decode(it,path) }
+        assertEquals(mapOf("a" to "{name} 찾기", "b" to "%d 대기"), saved.rows.mapValues { it.value.value })
+        assertArrayEquals(original.toByteArray(), source.readBytes())
+    }
+
     @Test fun chatInterruptionOpensMissingLineAndOfflineBatchFillsOnlyThatLine() {
         val raw = interrupted()
         val byHash = raw.rows.values.associateBy { it.fingerprint }
@@ -659,7 +711,7 @@ class KoreanPatchFlowTest {
         assertArrayEquals(ferryResource("interrupted.ddko"), saved.readBytes())
         verifyFiles(root)
         tap(batch)
-        awaitText("오프라인 초안 1개 저장 · 실패 0개. 설치 전에 번역 품질을 확인하세요.")
+        awaitText("이번 작업 · AI 생성 1개 · 새로 저장 1개 · 실패 0개\n이 파일 · 유효한 저장본 12개 · 검토 필요 0개\n설치 전에 번역 품질을 확인하세요.")
         awaitText("현재 버전에 맞는 번역 12 / 12 · 현재 7번째")
         compose.onNodeWithText(batch).assertIsNotEnabled()
         compose.onNodeWithText(recovery).assertDoesNotExist()
