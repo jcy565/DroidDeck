@@ -349,7 +349,7 @@ internal fun GameAiPanel(title: String, root: File, sessionRunning: Boolean, ide
             SecondaryButton(text = "AI 설정", compact = true, onClick = { showAdvanced = true })
         }
         val witcher = steamId == WitcherCalibration.APP
-        val launchId = gameId?.takeIf { !witcher || it == WitcherCalibration.APP.toString() }
+        val launchId = gameId?.takeIf { (!witcher && steamId != 2200) || it == steamId.toString() }
         val fpsKey = SessionPrefs.fpsLimitKey(SessionService.MODE_RUN, launchId)
         val canStart = !busy && !sessionRunning && draft == null && limit == null
         if (!general) {
@@ -384,6 +384,7 @@ internal fun GameAiPanel(title: String, root: File, sessionRunning: Boolean, ide
                 sessionRunning -> "게임을 종료하면 한패와 최적화를 사용할 수 있어요."
                 busy -> "작업이 끝나면 다른 도구를 사용할 수 있어요."
                 draft != null || limit != null -> "변경안을 먼저 확인하거나 취소하세요."
+                steamId == 2200 && launchId == null -> "Quake III Arena의 Steam ID와 실행 프로필이 일치해야 최적화할 수 있어요."
                 witcher && launchId == null -> "위쳐 3의 Steam ID와 실행 프로필을 확인할 수 없어 최적화를 잠갔어요."
                 fpsKey == null -> "게임 정보를 확인할 수 없어 FPS 설정을 바꿀 수 없어요."
                 else -> null
@@ -500,6 +501,8 @@ internal fun GameAiPanel(title: String, root: File, sessionRunning: Boolean, ide
                             if (bundle != null) {
                                 Text("Steam 2200 · baseq3/q3config.cfg + 이 게임의 직접 실행 해상도")
                                 if (bundle.recovery) Text("중단된 작업 · 현재 파일과 실행 설정을 다시 확인했어요. 최초 백업으로 복원하고 실행 설정을 다시 저장해요.")
+                                if (bundle.goal == GraphicsGoal.BALANCED)
+                                    Text("균형 · 게임 창과 Proton을 720p로 맞춰요. 동적 조명은 켜고 그림자는 끄며 텍스처 축소는 1단계로 설정해요.")
                                 Text(bundle.changes)
                                 Text(if (restoring) "두 설정을 최초 적용 전으로 복원해요."
                                     else "두 설정을 함께 저장해요. 화질을 높이면 부하가 늘 수 있어요. FPS 미측정.")

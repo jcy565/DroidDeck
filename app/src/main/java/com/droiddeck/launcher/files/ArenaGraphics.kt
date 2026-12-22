@@ -49,7 +49,7 @@ internal object ArenaGraphics {
     }
 
     internal fun propose(root: File, dir: File, before: String, restore: Boolean, goal: GraphicsGoal,
-                         original: String? = null): Plan {
+                         original: String? = null, balancedDownscale: Boolean = false): Plan {
         val old = values(before)
         val backup = if (restore) requireNotNull(GamePatchStore.findMatchingBackup(root,path,backups(dir))) else null
         val after = original ?: if (backup != null) {
@@ -65,9 +65,13 @@ internal object ArenaGraphics {
                     "r_picmip" to "0")
             }
             val size = old["r_customwidth"] to old["r_customheight"]
-            if (old["r_mode"] == "-1" && old["r_fullscreen"] == "0" &&
-                old["r_customaspect"]?.toDoubleOrNull()?.let { it in 1.777..1.779 } == true) {
-                if (goal == GraphicsGoal.PERFORMANCE && size == ("1920" to "1080")) {
+            val customWindow = old["r_mode"] == "-1" && old["r_fullscreen"] == "0" &&
+                old["r_customaspect"]?.toDoubleOrNull()?.let { it in 1.777..1.779 } == true
+            if (balancedDownscale) {
+                require(goal == GraphicsGoal.BALANCED && customWindow && size == ("1920" to "1080"))
+            }
+            if (customWindow) {
+                if ((goal == GraphicsGoal.PERFORMANCE || balancedDownscale) && size == ("1920" to "1080")) {
                     target["r_customwidth"] = "1280"
                     target["r_customheight"] = "720"
                 } else if (goal == GraphicsGoal.QUALITY && size == ("1280" to "720")) {

@@ -118,6 +118,13 @@ internal object ArenaBundle {
                 val game = runCatching { ArenaGraphics.propose(root,dir,cfg,false,goal) }.getOrNull()
                 if (game != null && (body == null || game.after != original.cfg || size == original.size))
                     add(plan(game,if (size == full) hd else full,goal))
+                if (size == full) {
+                    val balanced = runCatching {
+                        ArenaGraphics.propose(root,dir,cfg,false,GraphicsGoal.BALANCED,balancedDownscale = true)
+                    }.getOrNull()
+                    if (balanced != null && (balanced.after != original.cfg || original.size != hd))
+                        add(plan(balanced,hd,GraphicsGoal.BALANCED))
+                }
             }
         }
     }
