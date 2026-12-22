@@ -204,6 +204,32 @@ class KoreanPatchFlowTest {
         assertArrayEquals(korean.toByteArray(), ko.readBytes())
     }
 
+    @Test fun tinyUnityExportKeepsDirectReviewBeforeOptionalUnsupportedAssetGuide() {
+        val root = temp.newFolder("unity-mixed")
+        val original = """{"items":[{"key":"a","value":"Open"},{"key":"b","value":"Exit"},{"key":"c","value":"Find {name}"},{"key":"d","value":"Wait %d"}]}"""
+        val files = mapOf("UnityPlayer.dll" to "fixture", "Sample_Data/Managed/Assembly-CSharp.dll" to "fixture",
+            "MonoBleedingEdge/EmbedRuntime/mono-2.0-bdwgc.dll" to "fixture",
+            "Sample_Data/resources.assets" to "unsupported".repeat(8),
+            "Sample_Data/StreamingAssets/localizedText_en.json" to original)
+        files.forEach { (path,text) -> root.resolve(path).apply { parentFile!!.mkdirs(); writeText(text) } }
+        compose.setContent {
+            DroidDeckTheme {
+                Column(Modifier.verticalScroll(rememberScrollState())) { GameAiPanel("Sample",root,false) }
+            }
+        }
+        tap("한패 만들기")
+        awaitText("이 파일에서 4개만 읽었어요. 게임 전체 분량은 알 수 없어요. 이 초안에는 Unity 에셋이 포함되지 않아요. 닫은 뒤 추가 검사 결과를 확인하세요.")
+        awaitText("현재 버전에 맞는 번역 0 / 4 · 현재 1번째")
+        compose.onNodeWithText("닫기").assertIsEnabled().performClick()
+        awaitText("Unity 에셋이 있지만 제한된 검사에서 편집 가능한 언어 표를 확인하지 못했어요. JSON 한패는 에셋 속 대사를 번역하지 않아요.")
+        compose.onNodeWithText("Unity 번역 도구 받기").assertDoesNotExist()
+        compose.onNodeWithText("Unity 언어 표 따로 검토").assertDoesNotExist()
+        tap("외부 번역 도구 호환 정보 보기")
+        awaitText("XUnity.AutoTranslator-BepInEx-5.6.4.zip")
+        compose.onNodeWithText("설치 승인").assertDoesNotExist()
+        assertEquals(files,root.walk().filter { it.isFile }.associate { it.relativeTo(root).path to it.readText() })
+    }
+
     @Test fun noLanguageResourceOffersOptionalUnityDownloadOnlyAfterHanpaTap() {
         val root = temp.newFolder("unity-example")
         val files = listOf("UnityPlayer.dll", "Sample_Data/Managed/Assembly-CSharp.dll",

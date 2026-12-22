@@ -378,6 +378,19 @@ internal fun GameAiPanel(title: String, root: File, sessionRunning: Boolean, ide
             }
             if (!busy && !sessionRunning) {
                 if (patchNotice.isNotBlank()) Text(patchNotice)
+                examined?.takeIf { it.mixedUnity && it.installation == root.absolutePath && studio == null }?.let { scan ->
+                    if (scan.unityTables.isNotEmpty()) {
+                        Text("JSON과 별도로 편집 가능한 Unity 언어 표를 찾았어요. 게임 전체 대사인지는 알 수 없어요.")
+                        SecondaryButton(text = "Unity 언어 표 따로 검토", enabled = canStart, onClick = {
+                            resources = StudioTool.PACK to scan.unityTables.joinToString("\n")
+                        })
+                    } else {
+                        Text("Unity 에셋이 있지만 제한된 검사에서 편집 가능한 언어 표를 확인하지 못했어요. JSON 한패는 에셋 속 대사를 번역하지 않아요.")
+                        if (patchTools == null && scan.tools != null)
+                            SecondaryButton(text = "외부 번역 도구 호환 정보 보기", enabled = canStart,
+                                onClick = { patchTools = scan.tools })
+                    }
+                }
                 patchTools?.let { options -> key(root) { HanpaToolCard(root, title, options) } }
             }
             val note = when {

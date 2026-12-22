@@ -9,7 +9,7 @@ internal object FolderUsage {
     data class Report(val files: Int, val bytes: Long, val temporaryBytes: Long,
                       val candidates: List<String>, val partial: Boolean, val inputs: List<String>,
                       val languages: List<String> = emptyList(), val engines: Set<String> = emptySet(),
-                      val assets: List<String> = emptyList())
+                      val assets: List<String> = emptyList(), val unityAssetRoots: Set<String> = emptySet())
 
     fun inspect(root: File, limit: Int = 10000, checkActive: () -> Unit = {}): Report {
         val start = root.toPath()
@@ -24,6 +24,7 @@ internal object FolderUsage {
         val languages = mutableListOf<String>()
         val engines = linkedSetOf<String>()
         val assets = mutableListOf<String>()
+        val unityAssetRoots = mutableSetOf<String>()
         val inputs = mutableListOf<String>()
         fun next(): FileVisitResult {
             checkActive()
@@ -44,6 +45,10 @@ internal object FolderUsage {
                     name.substringAfterLast('.').lowercase() in setOf("ini", "cfg", "json") &&
                     listOf("token", "secret", "password", "account", "credential", "auth", "license", "save").none { it in name.lowercase() }
                 val rel = relative.toString()
+                // Record layout only, including files too large for the bounded parser.
+                if (!protected && relative.nameCount == 2 && relative.first().toString().endsWith("_Data",true) &&
+                    name.endsWith(".assets",true) && attrs.size() >= 44 && unityAssetRoots.size < 5 && GameAgent.safe(rel))
+                    unityAssetRoots.add(relative.first().toString())
                 if (!protected && assets.size < 5 && name.endsWith(".assets", true) &&
                     attrs.size() in 44L..ContentTransactions.maxSize.toLong() && GameAgent.safe(rel)) assets.add(rel)
                 val language = !protected && GameAgent.safe(rel) && LanguageTable.candidate(rel)
@@ -79,6 +84,6 @@ internal object FolderUsage {
                 return FileVisitResult.CONTINUE
             }
         })
-        return Report(files, bytes, temporary, candidates, partial, inputs.sorted(), languages.sorted(), engines, assets.sorted())
+        return Report(files, bytes, temporary, candidates, partial, inputs.sorted(), languages.sorted(), engines, assets.sorted(), unityAssetRoots)
     }
 }

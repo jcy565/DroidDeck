@@ -52,6 +52,7 @@ internal object KoreanBuild {
         val rejected: Int = 0,
         val fingerprints: Map<String,String> = emptyMap(),
         val installation: String? = null,
+        val mixedUnity: Boolean = false,
     ) {
         fun inspection(path: String): String? {
             val table = tables.find { it.path == path } ?: return null
@@ -59,6 +60,7 @@ internal object KoreanBuild {
             if (table.tinyExport) {
                 val larger = largerDialogue(tables)
                 return "이 파일에서 ${table.count}개만 읽었어요. 게임 전체 분량은 알 수 없어요." +
+                    (if (mixedUnity) " 이 초안에는 Unity 에셋이 포함되지 않아요. 닫은 뒤 추가 검사 결과를 확인하세요." else "") +
                     (if (larger != null) " 대사·메뉴 후보 ${larger.path}에서 ${larger.count}개를 읽었어요." else "")
             }
             return if (table.gameplay && !table.sample)
@@ -131,9 +133,20 @@ internal object KoreanBuild {
             tables.sortByDescending { it.reference != null && !it.covered }
             if (tables.any { it.reference != null && !it.covered }) koreanTextFound = false
         }
-        val unity = if (!named && tables.isEmpty() && existing.isEmpty())
-            PackedLanguage.unityTables(root, result.assets, check) else emptyList()
-        val tools = if (!named && tables.isEmpty() && existing.isEmpty() && unity.isEmpty() && files.size <= 64)
+        val loose = tables.singleOrNull()
+        val mixed = !named && !result.partial && files.size <= 64 && result.engines == setOf("Unity") &&
+            loose != null && loose.tinyExport && !loose.applied &&
+            loose.path.substringBefore('/') in result.unityAssetRoots &&
+            loose.path.substringAfter('/').startsWith("StreamingAssets/",true)
+        val noLoose = !named && tables.isEmpty() && existing.isEmpty()
+        val unity = when {
+            mixed -> PackedLanguage.unityTables(root, result.assets.filter {
+                it.substringBefore('/') == requireNotNull(loose).path.substringBefore('/')
+            }, check)
+            noLoose -> PackedLanguage.unityTables(root, result.assets, check)
+            else -> emptyList()
+        }
+        val tools = if ((noLoose || mixed) && unity.isEmpty() && files.size <= 64)
             try { HanpaTools.fallback(root, result) } catch (_: java.io.IOException) { null }
             catch (_: SecurityException) { null }
         else null
@@ -144,7 +157,7 @@ internal object KoreanBuild {
         // Do not guess between paths with the same explicitly requested filename,
         // even if only one could be parsed. The caller can show the valid options.
         return Scan(tables, existing, detail, requiresSelection = named && specified.size > 1,
-            koreanTextFound = koreanTextFound, incomplete = result.partial || files.size > 64, unityTables = unity, tools = tools, rejected = rejected, fingerprints = fingerprints, installation = root.canonicalPath)
+            koreanTextFound = koreanTextFound, incomplete = result.partial || files.size > 64, unityTables = unity, tools = tools, rejected = rejected, fingerprints = fingerprints, installation = root.canonicalPath, mixedUnity = mixed)
     }
 
     // A bounded group of English tables from the same locale directory. Never merge projects.
