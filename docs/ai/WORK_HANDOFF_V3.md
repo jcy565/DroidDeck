@@ -4,6 +4,8 @@
 
 ## 최신 인계 · 2026-12-20 KST
 
+- **Preview 45 isolated-verifier** · dot-preview45-isolated-apk-verify · 첫 검사 51029898140 실패(수신 7946556301), ZIP·APK·v2/v3 확인 후 서명자 대조 단계에서 중단. 같은 파일과 고정 인증서로 출력 형식 검증. PR #4 고정 수신 DROIDDECK_CI_COMPLETE_V1, commit=07afc347ed8036bcfe12b63456faef5d27c02974, apk_verify=51030094958:<결론>. 실기기 미검증.
+
 - **Preview 45 isolated-verifier** · dot-preview45-isolated-apk-verify · 격리 빌드 51024278406, ZIP 17535300170. 4개 검사 성공 수신 7946472674. 정식 채널 변경 전 검증. PR #4 고정 수신 DROIDDECK_CI_COMPLETE_V1, commit=a068a247d8326633490c54bae6594682b4f09e69, apk_verify=51029898140:<결론>. 실기기 미검증.
 
 - **Preview 45 통합 격리 검사 등록** · Preview 44 `258307f27adb9b0d47fa07a525b1814c7bd20ff6` 기반 클린 `73b34e8e2e27ccb2900769437eed6c51dbd621f0` / dot-preview45-integrated. 한패 일괄 재개·Unity 혼합 검사·Quake III 균형 설정 및 version-code 45만 통합. 격리 `3eec44c35121f955341eef48106ac44fbe327bef` / dot-preview45-package-check는 기존 4개 workflow push 필터와 모델 동시 실행 그룹만 변경. PR #4 고정 수신 DROIDDECK_CI_COMPLETE_V1, commit=3eec44c35121f955341eef48106ac44fbe327bef, build=51024278406:<결론>, unit_tests=51024278235:<결론>, native=51024278152:<결론>, model=51024278311:<결론>. 실제 기기·게임 미검증. 정식 Preview 44 유지.
