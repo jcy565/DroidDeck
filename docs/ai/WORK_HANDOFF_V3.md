@@ -4,6 +4,8 @@
 
 ## 최신 인계 · 2026-12-20 KST
 
+- **Preview 45 canonical** · 격리 검증 51030236021 성공(수신 7946603953). ZIP 17535300170 SHA256 8c760e21290c1a61d3fa447143b0ce0767e17de85f198d80872fdfc4fe744d97, APK e3baca35866f72a6569793f1217ccc84c41dc83ff9775c6a54d58a4011ef9cc3, com.droiddeck.launcher.ai 45 ARM64·기존 CI 인증서 1개 v2/v3·awaiting-local-signature. 13개 파일, 4 ahead/0 behind 확인 뒤 ai-quality-apk-check만 258307f27 → 73b34e8e2 비강제 갱신. 정식 4개 검사와 APK 전송 검증 대기. PR #4 고정 수신 DROIDDECK_CI_COMPLETE_V1, commit=73b34e8e2e27ccb2900769437eed6c51dbd621f0, build=51030421667:<결론>, unit_tests=51030421707:<결론>, native=51030421657:<결론>, model=51030421666:<결론>. 실기기 미검증.
+
 - **Preview 45 isolated-verifier** · dot-preview45-isolated-apk-verify · 51030094958 출력에서 V3.0 Signer 1개와 기존 인증서 일치, 접두사 검사 실패 수신 7946579444. 실제 형식 전체와 단일 인증서 대조. APK 변경 없음. PR #4 고정 수신 DROIDDECK_CI_COMPLETE_V1, commit=7dad3336826aee669292ca0d69549bcf3a0f12f2, apk_verify=51030236021:<결론>. 실기기 미검증.
 
 - **Preview 45 isolated-verifier** · dot-preview45-isolated-apk-verify · 첫 검사 51029898140 실패(수신 7946556301), ZIP·APK·v2/v3 확인 후 서명자 대조 단계에서 중단. 같은 파일과 고정 인증서로 출력 형식 검증. PR #4 고정 수신 DROIDDECK_CI_COMPLETE_V1, commit=07afc347ed8036bcfe12b63456faef5d27c02974, apk_verify=51030094958:<결론>. 실기기 미검증.
