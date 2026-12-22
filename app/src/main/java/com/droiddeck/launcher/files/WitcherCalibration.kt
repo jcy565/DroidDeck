@@ -106,6 +106,25 @@ internal object WitcherCalibration {
         return result
     }
 
+    private class Unsupported(val reason: String) : Exception()
+
+    private fun settings(prefix: File): File {
+        val users = child(child(prefix,"drive_c"),"users")
+        // Inspect names only. Never descend into another Windows profile.
+        val profiles = children(users)
+        if (profiles.any { it.name !in setOf("steamuser","Public") ||
+                !Files.isDirectory(it.toPath(),NOFOLLOW_LINKS) } || profiles.none { it.name == "steamuser" })
+            throw Unsupported("Proton에서 steamuser 단일 사용자 프로필을 확인할 수 없어요.")
+        val documents = child(child(users,"steamuser"),"Documents")
+        val folder = child(documents,"The Witcher 3")
+        val candidates = children(folder).filter { it.name.endsWith(".settings",true) }
+        if (candidates.any { it.name.equals("dx12user.settings",true) })
+            throw Unsupported("dx12user.settings 후보가 있어요. DX11·DX12 중 실제로 사용한 설정을 확인할 수 없어 비교를 중단했어요.")
+        if (candidates.size != 1 || candidates.single().name != "user.settings")
+            throw Unsupported("단일 user.settings를 확인할 수 없어요. 다른 설정 파일을 대신 읽지 않아요.")
+        return child(folder,"user.settings")
+    }
+
     private fun snapshot(loc: Location): Snapshot {
         val root = loc.root.absoluteFile
         val prefix = requireNotNull(loc.prefix).absoluteFile
@@ -124,9 +143,8 @@ internal object WitcherCalibration {
             .flatMap { children(it).filter { f -> f.name == APP.toString() } }.single()
         require(data.parentFile in loc.compat)
         require(data.parentFile.name == "compatdata" && child(data,"pfx") == prefix)
-        val folder = listOf("drive_c","users","steamuser","Documents","The Witcher 3").fold(prefix,::child)
-        val file = children(folder).single { it.name.endsWith(".settings",true) }
-        require(file.name == "user.settings")
+        val file = settings(prefix)
+        val folder = requireNotNull(file.parentFile)
         val (text,modified) = read(file)
         require(modified in 1..System.currentTimeMillis())
         require(build(manifest,root) == buildNumber)
@@ -142,14 +160,18 @@ internal object WitcherCalibration {
         synchronized(SessionState.startLock) {
             if (appId != APP || SessionState.running || SessionState.phase !in setOf(SessionPhase.IDLE,SessionPhase.FAILED))
                 return "위쳐 3을 선택하고 게임 세션을 종료하세요."
-            val current = try { snapshot(resolve()) } catch (_: Exception) {
-                if (!compare) baseline = null
-                return "설치·빌드·Proton 경로 또는 단일 user.settings를 확인할 수 없어요. 수동 검증 자료가 필요해요."
+            val current = try { snapshot(resolve()) } catch (failure: Exception) {
+                baseline = null
+                val reason = (failure as? Unsupported)?.reason ?: "설치·빌드·Proton 경로 또는 설정 내용을 확인할 수 없어요."
+                return "$reason 수동 검증 자료가 필요해요. 비교 기준을 다시 읽으세요."
             }
             val previous = baseline
             if (compare) {
                 if (previous == null || previous.identity != current.identity || previous.build != current.build ||
-                    previous.values.keys != current.values.keys) return "기준과 설치·빌드·항목이 다르거나 기준이 없어요. 기준을 다시 읽으세요."
+                    previous.values.keys != current.values.keys) {
+                    baseline = null
+                    return "기준과 설치·빌드·항목이 다르거나 기준이 없어요. 기준을 다시 읽으세요."
+                }
                 if (current.modified <= previous.modified) return "기준보다 새로 저장된 설정을 확인할 수 없어요."
             } else baseline = current
             val rows = current.values.map { (key,value) ->

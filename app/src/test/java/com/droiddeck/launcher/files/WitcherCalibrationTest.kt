@@ -40,6 +40,30 @@ class WitcherCalibrationTest {
     @get:Rule val temp = TemporaryFolder()
     @Before fun reset() = WitcherCalibration.clear()
     @After fun clear() = WitcherCalibration.clear()
+    @Test fun competingWindowsProfileBlocksComparisonAndInvalidatesBaseline() {
+        val f = WitcherFixture(temp.newFolder())
+        val other = f.prefix.resolve("drive_c/users/second")
+        assertTrue(f.read().contains("기준 1개"))
+        check(other.mkdir())
+        f.settings.writeText("[Rendering]\nGrassDensity=1200")
+        val result = f.read(true)
+        assertTrue(result, result.contains("프로필") && !result.contains("1200"))
+        check(other.delete())
+        assertTrue(f.read(true).contains("기준이 없어요"))
+    }
+
+    @Test fun changedBuildCannotReuseBaselineEvenAfterSwitchingBack() {
+        val f = WitcherFixture(temp.newFolder())
+        val manifest = f.manifest.readText()
+        f.read()
+        f.settings.writeText("[Rendering]\nGrassDensity=1100")
+        f.manifest.writeText(manifest.replace("123456","500"))
+        assertTrue(f.read(true).contains("다시 읽으세요"))
+        f.manifest.writeText(manifest)
+        val stale = f.read(true)
+        assertTrue(stale, stale.contains("기준이 없어요"))
+    }
+
 
     @Test fun manualComparisonRequiresFreshMatchingBuildAndFields() {
         val f = WitcherFixture(temp.newFolder())
@@ -56,6 +80,25 @@ class WitcherCalibrationTest {
         assertTrue(f.read(true).contains("다시 읽으세요"))
         WitcherCalibration.clear()
         assertTrue(f.read(true).contains("기준이 없어요"))
+    }
+
+    @Test fun rendererCandidatesAndRedirectedProfilesNeverBecomeEvidence() {
+        val f = WitcherFixture(temp.newFolder())
+        val users = f.prefix.resolve("drive_c/users")
+        check(users.resolve("Public").mkdir())
+        val settings = f.settings.readBytes()
+        val save = f.folder.resolve("gamesaves").apply { mkdir() }.resolve("slot.sav").apply { writeText("keep") }
+        assertTrue(f.read().contains("기준 1개"))
+        val dx = f.folder.resolve("dx12user.settings").apply { writeText("[Rendering]\nGrassDensity=900") }
+        val result = f.read(true)
+        assertTrue(result.contains("DX11·DX12") && !result.contains("900") && !result.contains("2400"))
+        assertArrayEquals(settings,f.settings.readBytes())
+        assertEquals("[Rendering]\nGrassDensity=900",dx.readText())
+        check(f.settings.renameTo(f.folder.resolve("original.bak")))
+        assertTrue(f.read().contains("dx12user.settings"))
+        Files.createSymbolicLink(users.resolve("alias").toPath(),users.resolve("steamuser").toPath())
+        assertTrue(f.read().contains("프로필"))
+        assertEquals("keep",save.readText())
     }
 
     @Test fun ambiguousOrRedirectedPathsNeverBecomeEvidence() {

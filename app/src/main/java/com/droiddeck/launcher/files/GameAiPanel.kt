@@ -652,7 +652,8 @@ internal fun GameAiPanel(title: String, root: File, sessionRunning: Boolean, ide
                                 }
                             }
                             Text("위쳐 3 · 게임 내부 설정 (읽기 전용)")
-                            Text("Steam 빌드 번호만으로 4.04 DX11과 리마스터 5.x를 구분할 수 없어 게임 내부 그래픽 설정은 바꾸지 않아요.")
+                            Text("게임 버전 미확인 · Steam 빌드 번호만으로 4.04와 리마스터 5.x를 구분할 수 없어요.")
+                            Text("렌더러 미확인 · 파일 이름만으로 DX11·DX12를 판별할 수 없어 게임 내부 설정과 실행 설정을 함께 적용할 수 없어요.")
                             Text("기준을 읽고 게임에서 그래픽 항목 하나를 바꾼 뒤 종료하고 비교하세요. user.settings의 일부 숫자만 앱 메모리에 보관해요. 게임이 실제로 사용한 파일인지는 확인되지 않아요.")
                             SecondaryButton(text = "비교 기준 읽기", enabled = !reading, onClick = { capture(false) })
                             SecondaryButton(text = "변경 후 설정 비교", enabled = !reading, onClick = { capture(true) })
