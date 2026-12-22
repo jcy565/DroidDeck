@@ -13,6 +13,20 @@ class GeneralAiChatTest {
         assertFalse(GeneralAiChat.canSend("안녕", true, false, false, true))
     }
 
+    @Test fun chatStatusIdentifiesWhySendingIsBlocked() {
+        assertEquals(GeneralAiChat.Availability.GAME_RUNNING, GeneralAiChat.availability(true, false, true, false))
+        assertEquals(GeneralAiChat.Availability.GAME_RUNNING, GeneralAiChat.availability(false, true, true, true))
+        assertEquals(GeneralAiChat.Availability.REPLYING, GeneralAiChat.availability(true, false, false, true))
+        assertEquals(GeneralAiChat.Availability.PREPARING, GeneralAiChat.availability(false, true, false, false))
+        assertEquals(GeneralAiChat.Availability.MODEL_NEEDED, GeneralAiChat.availability(false, false, false, false))
+        assertEquals(GeneralAiChat.Availability.READY, GeneralAiChat.availability(true, false, false, false))
+        for (ready in listOf(false, true)) for (preparing in listOf(false, true))
+            for (gameRunning in listOf(false, true)) for (replying in listOf(false, true)) {
+                val expected = ready && !preparing && !gameRunning && !replying
+                assertEquals(expected, GeneralAiChat.canSend("안녕", ready, preparing, gameRunning, replying))
+            }
+    }
+
     @Test fun onlyChatTurnsReachInference() {
         val context = GeneralAiChat.context(listOf("나" to "첫 질문", "작업 123" to "PRIVATE_TASK",
             "도구 123" to "PRIVATE_FILE", "DroidDeck AI · 답변" to "첫 답변", "오류 123" to "PRIVATE_ERROR"))

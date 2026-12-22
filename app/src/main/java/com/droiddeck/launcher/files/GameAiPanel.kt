@@ -694,11 +694,9 @@ internal fun GameAiPanel(title: String, root: File, sessionRunning: Boolean, ide
         TextButton(onClick = { showModel = !showModel }) {
             Text(if (showModel) "모델 설정 닫기" else if (chatReady) "모델 설정" else "AI 모델 준비")
         }
-        Text(when {
-            transfer.busy -> "모델을 준비 중이에요. 입력한 질문은 그대로 남아요."
-            !chatReady -> "내장 모델 설치와 기기 검증이 끝나면 질문을 보낼 수 있어요."
-            else -> "기기에서만 처리 · 인터넷으로 질문을 보내지 않아요."
-        }, style = MaterialTheme.typography.bodySmall)
+        Text(GeneralAiChat.availability(chatReady, transfer.busy, sessionRunning, busy).message,
+            style = MaterialTheme.typography.bodySmall,
+            modifier = Modifier.semantics { liveRegion = LiveRegionMode.Polite })
         if (showModel) AiModelPanel(sessionRunning || busy) { modelReady = it }
         } else if (!modelReady && localKorean == null) {
             Text(if (transfer.busy) "AI 모델 준비 중 · AI 설정에서 진행 상황을 확인하세요."
