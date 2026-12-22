@@ -1124,7 +1124,7 @@ seta r_dynamiclight "1"
         assertEquals(GameResolution.Fixed(1280,720),GameEnvironmentStore.publishedResolution(context,"2200"))
         assertEquals(full,GameEnvironmentStore.publishedResolution(context,"440"))
         assertEquals(original.replace("1920","1280").replace("1080","720")
-            .replace("picmip "0"","picmip "1"").replace("shadows "1"","shadows "0""),file.readText())
+            .replace("picmip \"0\"","picmip \"1\"").replace("shadows \"1\"","shadows \"0\""),file.readText())
         tap("게임 최적화")
         tap("그래픽과 해상도 함께 복원 검토")
         compose.onNodeWithText("그래픽 복원 승인").assertIsEnabled().performClick()
