@@ -59,6 +59,22 @@ internal object ArenaGraphics {
         }
     }
 
+    // Quake III OpenGL menu choices only. Never insert a missing setting.
+    private enum class Filter(val token: String, val label: String) {
+        BILINEAR("GL_LINEAR_MIPMAP_NEAREST", "이중선형"),
+        TRILINEAR("GL_LINEAR_MIPMAP_LINEAR", "삼선형")
+    }
+
+    private fun filter(text: String): Filter? {
+        val line = text.lineSequence().filter {
+            it.startsWith("seta ") && it.drop(5).trimStart().takeWhile { c -> !c.isWhitespace() }
+                .trim('"').equals("r_textureMode", ignoreCase = true)
+        }.singleOrNull() ?: return null
+        val key = line.drop(5).substringBefore(' ')
+        if (!key.equals("r_textureMode", ignoreCase = true)) return null
+        return Filter.entries.singleOrNull { line == "seta $key \"${it.token}\"" }
+    }
+
     fun preview(root: File, dir: File, appId: Int?, restore: Boolean, goal: GraphicsGoal = GraphicsGoal.PERFORMANCE): Plan {
         require(appId == 2200 && Files.isRegularFile(File(root,"Quake3.exe").toPath(), NOFOLLOW_LINKS))
         val file = GamePatchStore.source(root,path)
@@ -71,6 +87,7 @@ internal object ArenaGraphics {
     internal fun propose(root: File, dir: File, before: String, restore: Boolean, goal: GraphicsGoal,
                          original: String? = null, balancedDownscale: Boolean = false, combined: Boolean = false): Plan {
         val old = values(before)
+        val previousFilter = if (combined) filter(before) else null
         val detail = if (combined) geometry(before) else null
         val backup = if (restore) requireNotNull(GamePatchStore.findMatchingBackup(root,path,backups(dir))) else null
         val after = original ?: if (backup != null) {
@@ -84,6 +101,10 @@ internal object ArenaGraphics {
                     "r_picmip" to "1")
                 GraphicsGoal.QUALITY -> mutableMapOf("cg_shadows" to "1", "r_dynamiclight" to "1",
                     "r_picmip" to "0")
+            }
+            if (previousFilter != null && goal != GraphicsGoal.BALANCED) {
+                target["r_texturemode"] = if (goal == GraphicsGoal.QUALITY) Filter.TRILINEAR.token
+                    else Filter.BILINEAR.token
             }
             if (detail != null) {
                 val preset = when (goal) {
@@ -109,14 +130,21 @@ internal object ArenaGraphics {
                     target["r_customheight"] = "1080"
                 }
             }
-            Regex("""(?:\A|(?<=[\r\n]))seta (\w+) "([0-9]+)"(?=[\r\n]|\z)""").replace(before) { m ->
+            Regex("""(?:\A|(?<=[\r\n]))seta (\w+) "([0-9]+|GL_LINEAR_MIPMAP_(?:LINEAR|NEAREST))"(?=[\r\n]|\z)""").replace(before) { m ->
                 val key = m.groupValues[1]
                 target[key.lowercase()]?.let { "seta $key \"$it\"" } ?: m.value
             }
         }
         val updated = values(after)
-        val changes = fields.filterKeys { old[it] != updated[it] }.map { (key,label) ->
+        val changes = fields.filterKeys { old[it] != updated[it] }.mapTo(mutableListOf()) { (key,label) ->
             "$label  "+old.getValue(key)+" → "+updated.getValue(key)
+        }
+        if (previousFilter != null) {
+            val current = requireNotNull(filter(after))
+            if (current != previousFilter) {
+                changes += "게임 내 밉맵 필터  ${previousFilter.label} → ${current.label}"
+                changes += "r_textureMode  ${previousFilter.token} → ${current.token}"
+            }
         }
         val next = if (detail != null) requireNotNull(geometry(after)) else null
         val review = if (detail != null && next != null && detail != next) changes + listOf(
