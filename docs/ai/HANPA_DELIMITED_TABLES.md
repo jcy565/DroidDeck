@@ -25,7 +25,7 @@ decimal signed-64-bit IDs must each be unique. A draft uses both for identity
 and checks the source fingerprint. Empty cells stay empty. Comments stay out
 of model input and review. For these Unity headers only, quoted English and comment cells may contain
 CRLF or LF, following [RFC 4180 section 2](https://www.rfc-editor.org/rfc/rfc4180#section-2)
-with LF also accepted. Multiple locales, extra fields, bare CR and malformed
+with LF also accepted. For this single-locale layout, extra fields, bare CR and malformed
 quotes remain unsupported.
 
 Each nonempty physical English line is a separate review entry keyed by its
@@ -37,3 +37,22 @@ own markers. Existing single-line keys stay unchanged. The decoded English
 cell remains limited to 4096 characters and the 2048-entry budget includes
 blank line positions. The reader still caps the table at 262144 characters. The normal language filename, size, placeholder, approval, backup
 and stale-content checks still apply. Fixtures are synthetic.
+
+## Unity CSV with a Korean destination
+
+The same [Unity locale-column convention](https://docs.unity3d.com/Packages/com.unity.localization@1.5/manual/CSV.html#locale-columns)
+allows several languages in one export. A supported example is
+`Key,Id,Shared Comments,English(en),English(en) Comments,French(fr),Korean(ko)`.
+After Key and Id, shared comments are optional. English(en) and Korean(ko)
+must each occur once. French(fr), German(de), Spanish(es) and Japanese(ja)
+are optional, in any locale order. A matching Comments column may immediately
+follow each language. Duplicate, regional, custom or misplaced columns fail closed.
+
+Only a nonempty single-line English source with an empty Korean destination
+is offered for review. A multiline English source requiring translation rejects
+the table. Metadata may span quoted lines. Counts cover eligible gaps.
+Even whitespace in the Korean cell protects it from replacement. The draft
+uses a distinct unityKo key with Id, Key and the English fingerprint.
+Approval fills only selected empty Korean cells, then verifies all target values
+by reparsing. Loose CSV and supported Unity TextAssets retain their respective
+backup and restore flows. No locale is created or activated in the game.

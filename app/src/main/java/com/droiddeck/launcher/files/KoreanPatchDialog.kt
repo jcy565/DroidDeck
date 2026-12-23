@@ -178,6 +178,9 @@ internal fun KoreanPatchDialog(root: File, path: String, localKorean: (String) -
                 }
             }
             if (entry != null && backup == null) {
+                val fillsKorean = remember(path,source) { LanguageTable.fillsKorean(path,source) }
+                if (fillsKorean)
+                    Text("빈 한국어 셀만 채웁니다. 영어 원문과 기존 번역은 유지합니다.")
                 val completed = review.ready.size
                 val saved = project.rows[entry.key]?.takeIf { it.fingerprint == KoreanProperties.digest(entry.source) }?.value.orEmpty()
                 val dirty = draft != saved
@@ -382,7 +385,7 @@ internal fun KoreanPatchDialog(root: File, path: String, localKorean: (String) -
                     if (changed.isNotEmpty()) Text("실제 변경 ${changed.size}개 · ${page+1}쪽")
                     changed.drop(page*5).take(5).forEach { item ->
                         Text(item.key)
-                        Text("− " + item.source)
+                        Text((if (fillsKorean) "영어 유지 · " else "− ") + item.source)
                         val value = proposed.review.ready.getValue(item.key).value
                         Text("+ " + value)
                         if (KoreanDrafts.hasEnglishNote(item.source, value)) {
@@ -397,7 +400,8 @@ internal fun KoreanPatchDialog(root: File, path: String, localKorean: (String) -
                         if ((page+1)*5 < changed.size) TextButton(onClick = { page++ }) { Text("다음 변경") }
                     }
                     val total = changed.size + proposed.retained
-                    if (proposed.retained == 0) Text("이 파일의 ${total}개 항목이 모두 바뀝니다.")
+                    if (fillsKorean) Text("번역 대상 한국어 빈칸 ${total}개 중 ${changed.size}개를 채웁니다.")
+                    else if (proposed.retained == 0) Text("이 파일의 ${total}개 항목이 모두 바뀝니다.")
                     else Text("이 파일의 전체 ${total}개 중 ${changed.size}개가 바뀌고 ${proposed.retained}개는 원문으로 남습니다.")
                     proposed.firstRetained?.let { position ->
                         Text(proposed.reasons)
