@@ -40,6 +40,7 @@ import androidx.compose.ui.semantics.semantics
 internal fun GameAiPanel(title: String, root: File, sessionRunning: Boolean, identity: String = title, general: Boolean = false, gameId: String? = null, prefix: File? = null, steamId: Int? = null,
                          localKorean: ((String) -> String)? = null,
                          graphicsIo: CoroutineDispatcher = Dispatchers.IO,
+                         addedScope: String? = null,
                          localChat: ((String, String) -> String)? = null) {
     val context = LocalContext.current.applicationContext
     val translateKorean = localKorean ?: { source: String ->
@@ -381,6 +382,7 @@ internal fun GameAiPanel(title: String, root: File, sessionRunning: Boolean, ide
                 if (interrupted) Text("통합 설정 저장이 중단됐어요. 실행 전에 게임 최적화에서 복원을 검토하세요.")
                 else if (bundleStatus.isNotEmpty()) Text(bundleStatus)
             }
+            if (addedScope != null && bundleStatus.isNotEmpty()) Text(bundleStatus)
             lastResolution?.let { applied ->
                 Text(if (applied.restoring) "해상도 복원 완료 · ${applied.label}" else "해상도 저장 완료 · ${applied.label}")
                 if (!applied.restoring) TextButton(enabled = canStart && fpsKey != null, onClick = {
@@ -421,6 +423,17 @@ internal fun GameAiPanel(title: String, root: File, sessionRunning: Boolean, ide
             Spacer(Modifier.height(12.dp))
         } else if (sessionRunning) Text("게임 세션을 종료하면 AI를 사용할 수 있어요.")
         if (optimize && canStart && fpsKey != null) {
+            var transport by remember(root,gameId,addedScope,optimizationOpen) { mutableStateOf<OpenTtdReview.Plan?>(null) }
+            var transportDetected by remember(root,gameId,addedScope,optimizationOpen) { mutableStateOf(false) }
+            var reviewTransport by remember(root,gameId,addedScope,optimizationOpen) { mutableStateOf(false) }
+            LaunchedEffect(root,gameId,addedScope,optimizationOpen) {
+                if (addedScope != null && steamId == null) {
+                    transportDetected = withContext(graphicsIo) { File(root,"openttd.exe").isFile }
+                    if (transportDetected) transport = withContext(graphicsIo) {
+                        runCatching { OpenTtdReview.preview(context,root,addedScope,gameId) }.getOrNull()
+                    }
+                }
+            }
             var bundles by remember(root,steamId,optimizationOpen) { mutableStateOf(emptyList<ArenaBundle.Plan>()) }
             var combined by remember(root,steamId,optimizationOpen) { mutableStateOf<ArenaBundle.Plan?>(null) }
             var blocked by remember(root,steamId,optimizationOpen) { mutableStateOf(false) }
@@ -483,7 +496,40 @@ internal fun GameAiPanel(title: String, root: File, sessionRunning: Boolean, ide
                 }
                 optimize = false
             }
-            if (texturePlan != null) {
+            val ttd = transport
+            if (reviewTransport && ttd != null && addedScope != null) {
+                AlertDialog(
+                    onDismissRequest = { reviewTransport = false },
+                    title = { Text(ttd.label) },
+                    text = {
+                        Column(Modifier.verticalScroll(rememberScrollState())) {
+                            Text("OpenTTD 14.1 · ${root.name}/openttd.cfg")
+                            Text("게임 창 · ${ttd.before.label} → ${ttd.target.label}")
+                            Text("화면 갱신 설정 · ${ttd.before.rate} → ${ttd.target.rate} Hz")
+                            Text("직접 실행 Proton · ${ttd.launcher.label} → ${ttd.target.label}")
+                            Text("실측 FPS 없음 · 게임 창 크기는 실제 화면에 따라 달라질 수 있어요.")
+                            Text(if (ttd.restoring) "백업한 게임 설정과 실행 해상도를 함께 복원해요."
+                                else "두 설정을 백업하고 함께 저장해요. 낮은 설정은 글자 선명도와 움직임의 부드러움을 줄일 수 있어요.")
+                        }
+                    },
+                    dismissButton = { SecondaryButton(text = "취소", onClick = { reviewTransport = false }) },
+                    confirmButton = {
+                        PrimaryButton(text = if (ttd.restoring) "통합 복원 승인" else "통합 적용 승인", onClick = {
+                            if (busy || sessionRunning) return@PrimaryButton
+                            optimize = false
+                            busy = true
+                            scope.launch {
+                                try {
+                                    withContext(graphicsIo) { OpenTtdReview.apply(context,root,addedScope,gameId,ttd) }
+                                    bundleStatus = if (ttd.restoring) "OpenTTD 설정 복원 완료" else "OpenTTD 설정 저장 완료"
+                                } catch (e: CancellationException) { throw e }
+                                catch (_: Exception) { bundleStatus = "저장을 확인하지 못했어요. 게임 최적화에서 설정과 복원 여부를 다시 확인하세요." }
+                                finally { busy = false }
+                            }
+                        })
+                    }
+                )
+            } else if (texturePlan != null) {
                 AlertDialog(
                     onDismissRequest = { reviewingTexture = null },
                     title = { Text("DXVK · 텍스처 필터링") },
@@ -604,6 +650,11 @@ internal fun GameAiPanel(title: String, root: File, sessionRunning: Boolean, ide
                             SecondaryButton(text = if (resolutionPlan.restoring) "게임 해상도 복원 검토" else "게임 해상도 검토",
                                 onClick = { reviewing = true })
                         }
+                        if (ttd != null) {
+                            SecondaryButton(text = ttd.label, onClick = { reviewTransport = true })
+                        } else if (transportDetected) {
+                            Text("OpenTTD 통합 변경 보류 · 14.1 창 모드, 직접 실행, 선택한 openttd.exe와 같은 폴더의 설정(-c openttd.cfg), 720p/30 또는 1080p/60, 수직 동기화 꺼짐 및 백업 일치가 필요해요.")
+                        }
                         if (blocked && bundles.isEmpty())
                             Text("기존 통합 백업과 게임 경로·설정 또는 직접 실행 프로필이 맞지 않아 변경을 보류했어요.")
                         bundles.forEach { plan ->
@@ -634,7 +685,7 @@ internal fun GameAiPanel(title: String, root: File, sessionRunning: Boolean, ide
                         }
                         if (!checked) Text("게임 그래픽 설정을 확인하는 중이에요.")
                         if (filtersUnavailable) Text("텍스처 설정을 읽지 못했어요. 닫았다 다시 열어 주세요.")
-                        if (!witcher && checked && !filtersUnavailable && resolutionPlan == null && bundles.isEmpty() && arenaPlans.isEmpty() && filters.balanced == null && filters.standard == null && filters.quality == null)
+                        if (!witcher && !transportDetected && checked && !filtersUnavailable && resolutionPlan == null && bundles.isEmpty() && arenaPlans.isEmpty() && filters.balanced == null && filters.standard == null && filters.quality == null)
                             Text("변경할 수 있는 게임 그래픽 설정이 없어요.")
                         Text("FPS 설정")
                         Text("FPS 제한은 최대 목표값이에요. 실제 프레임을 높이거나 보장하지 않아요. 공유 드라이버·렌더러는 변경하지 않아요.")

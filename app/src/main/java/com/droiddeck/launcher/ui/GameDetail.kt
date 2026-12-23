@@ -351,7 +351,12 @@ internal fun GameDetail(
                                     if (!s.shortcutPicker) GameResourcesRow(title.takeUnless { it == id }.orEmpty(), game)
                                 }
                                 GameTab.ACHIEVEMENTS -> achievementState?.let { st -> AchievementsTab(StoreAchievements.forSource(store?.id)?.label.orEmpty(), st) }
-                                GameTab.AI -> if (aiRoot != null) key(key, aiRoot) { com.droiddeck.launcher.files.GameAiPanel(title, aiRoot, s.sessionRunning, "$source:$favoriteKey", gameId = game?.gameIdString, prefix = prefix, steamId = game?.takeIf { Library.fromSteamClient(it) }?.appId) }
+                                GameTab.AI -> if (aiRoot != null) key(key, aiRoot) { com.droiddeck.launcher.files.GameAiPanel(title, aiRoot, s.sessionRunning, "$source:$favoriteKey", gameId = game?.gameIdString, prefix = prefix, steamId = game?.takeIf { Library.fromSteamClient(it) }?.appId,
+                                    addedScope = game?.takeIf { selected ->
+                                        selected.library == Library.ADDED && selected.source == Library.ADDED &&
+                                            selected.gameFiles == aiRoot && selected.appId < 0 &&
+                                            s.steamGames.count { it.profileKey == selected.profileKey } == 1
+                                    }?.profileKey) }
                                 GameTab.LAUNCH -> if (game != null) LaunchTab(game, s, a, hopRail)
                                 GameTab.SAVES -> if (game != null && prefix != null) SavesTab(game, prefix, a)
                                 GameTab.ADDONS -> if (game != null) AddonsTab(game, addonTargets, s.sessionRunning, a)
