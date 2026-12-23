@@ -40,11 +40,17 @@ internal object UnityLaunchStatus {
             val size = input.size()
             if (size <= 0) return Result.NO_LOG
             val offset = (size - MAX_BYTES).coerceAtLeast(0)
+            val atBoundary = offset == 0L || run {
+                val previous = ByteBuffer.allocate(1)
+                input.position(offset - 1)
+                check(input.read(previous) == 1)
+                previous.get(0) == 10.toByte()
+            }
             input.position(offset)
             val bytes = ByteBuffer.allocate((size - offset).toInt())
             while (bytes.hasRemaining()) check(input.read(bytes) > 0)
             val excerpt = bytes.array().toString(Charsets.UTF_8)
-            classify(if (offset > 0) excerpt.substringAfter('\n', "") else excerpt)
+            classify(if (!atBoundary) excerpt.substringAfter('\n', "") else excerpt)
         }
     }.getOrDefault(Result.UNREADABLE)
 
@@ -54,7 +60,7 @@ internal object UnityLaunchStatus {
         var loader = false
         for (line in log.lineSequence()) {
             when {
-                startup.containsMatchIn(line) -> { loaded = false; hasError = false; loader = false }
+                startup.containsMatchIn(line) -> { loaded = false; hasError = false; loader = true }
                 issue.containsMatchIn(line) -> hasError = true
                 loading.containsMatchIn(line) -> loaded = true
                 chainloader.containsMatchIn(line) -> loader = true

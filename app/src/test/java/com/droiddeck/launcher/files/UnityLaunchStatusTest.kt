@@ -57,4 +57,21 @@ class UnityLaunchStatusTest {
         Files.setLastModifiedTime(log.toPath(), java.nio.file.attribute.FileTime.fromMillis(install + 5000))
         assertEquals(UnityLaunchStatus.Result.LOAD_ATTEMPT, UnityLaunchStatus.inspect(root, install))
     }
+
+    @Test fun restartIsLoaderEvidenceEvenBeforeChainloaderFinishes() {
+        val restarted = "$load\n[Error :XUnity.AutoTranslator] old\n$start"
+        assertEquals(UnityLaunchStatus.Result.LOADER_ONLY, UnityLaunchStatus.classify(start))
+        assertEquals(UnityLaunchStatus.Result.LOADER_ONLY, UnityLaunchStatus.classify(restarted))
+        assertEquals(UnityLaunchStatus.Result.LOAD_ATTEMPT, UnityLaunchStatus.classify("$restarted\n$load"))
+    }
+
+    @Test fun firstTailMarkerRequiresLineBoundary() {
+        val root = temp.newFolder("tail").canonicalFile
+        val log = root.resolve("BepInEx").apply { mkdirs() }.resolve("LogOutput.log")
+        val tail = "$load\n".padEnd(128 * 1024, 'x')
+        log.writeText("prefix\n$tail")
+        assertEquals(UnityLaunchStatus.Result.LOAD_ATTEMPT, UnityLaunchStatus.inspect(root))
+        log.writeText("prefix $tail")
+        assertEquals(UnityLaunchStatus.Result.NO_EVIDENCE, UnityLaunchStatus.inspect(root))
+    }
 }
