@@ -37,4 +37,19 @@ class UnityCsvTest {
             assertThrows(IllegalArgumentException::class.java) { LanguageTable.parse(path,bad) }
         }
     }
+
+    @Test fun independentCommentColumnsNeverEnterTranslationRows() {
+        val note = "\"private, \"\"metadata\"\"\""
+        for (shared in listOf(true,false)) {
+            val columns = if (shared) "Shared Comments,English(en)" else "English(en),English(en) Comments"
+            fun cells(value: String) = if (shared) "$note,$value" else "$value,$note"
+            val raw = "\uFEFFKey,Id,$columns\r\ngate,101,${cells(line)}\r\ndone,102,${cells("기존 한글")}\r\n"
+            assertEquals(path,LanguageTable.extensionlessPath(path.removeSuffix(".csv"),raw.toByteArray()))
+            assertEquals(listOf(line,"기존 한글"),LanguageTable.parse(path,raw).map { it.source })
+            assertEquals(raw.replace(line,"\"$translated\""),LanguageTable.render(raw,project))
+            assertThrows(IllegalArgumentException::class.java) {
+                LanguageTable.parse(path,raw.replace(columns,"$columns,French(fr)"))
+            }
+        }
+    }
 }

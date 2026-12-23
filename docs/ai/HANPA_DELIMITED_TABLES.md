@@ -14,6 +14,8 @@ following exact single-locale headers in a language-named CSV or a supported
 Unity TextAsset, including extensionless names such as `dialogue_en`.
 
 - `Key,Id,English(en)`
+- `Key,Id,Shared Comments,English(en)`
+- `Key,Id,English(en),English(en) Comments`
 - `Key,Id,Shared Comments,English(en),English(en) Comments`
 
 Only the English value is offered for translation. Applying the reviewed patch

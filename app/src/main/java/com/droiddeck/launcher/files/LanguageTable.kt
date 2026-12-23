@@ -20,9 +20,12 @@ internal object LanguageTable {
             line == "key$sep\"value\"" || line == "\"key\"${sep}value"
 
     // Unity Localization 1.5 String Table CSV, exactly one English locale.
+    private data class UnityLayout(val width: Int, val englishIndex: Int)
     private val unityHeaders = mapOf(
-        "Key,Id,English(en)" to 3,
-        "Key,Id,Shared Comments,English(en),English(en) Comments" to 5,
+        "Key,Id,English(en)" to UnityLayout(3, 2),
+        "Key,Id,Shared Comments,English(en)" to UnityLayout(4, 3),
+        "Key,Id,English(en),English(en) Comments" to UnityLayout(4, 2),
+        "Key,Id,Shared Comments,English(en),English(en) Comments" to UnityLayout(5, 3),
     )
     private val unityId = Regex("[1-9][0-9]{0,18}")
     private data class Cell(val value: String, val span: IntRange)
@@ -277,7 +280,7 @@ internal object LanguageTable {
                 }
             }
             "csv","tsv" -> {
-                val width = if (ext == "csv") unityHeaders[text.substringBefore('\n').removeSuffix("\r")] else null
+                val layout = if (ext == "csv") unityHeaders[text.substringBefore('\n').removeSuffix("\r")] else null
                 val unityKeys = hashSetOf<String>()
                 val unityIds = hashSetOf<Long>()
                 var hasHeader = false
@@ -285,14 +288,14 @@ internal object LanguageTable {
                 while (pos < text.length) {
                     val end = text.indexOf('\n',pos).let { if (it < 0) text.length else it }
                     val line = text.substring(pos,end).removeSuffix("\r")
-                    if (width != null) {
+                    if (layout != null) {
                         if (pos != 0) {
-                            val cells = unityRow(line, pos, width)
+                            val cells = unityRow(line, pos, layout.width)
                             val name = cells[0].value
                             val id = cells[1].value
                             require(key.matches(name) && unityKeys.add(name))
                             require(unityId.matches(id) && unityIds.add(requireNotNull(id.toLongOrNull())))
-                            val english = cells[if (width == 3) 2 else 3]
+                            val english = cells[layout.englishIndex]
                             add("unity.$id.$name", english.value, english.span, allowEmpty = true)
                         }
                         pos = end + 1
