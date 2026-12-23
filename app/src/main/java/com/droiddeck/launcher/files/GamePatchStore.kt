@@ -59,6 +59,13 @@ internal object GamePatchStore {
         check(read(file).toString(Charsets.ISO_8859_1) == after)
     }
 
+    @Synchronized
+    internal fun replaceOpenTtd(root: File, before: String, after: String) {
+        val current = OpenTtdConfig.parse(before)
+        require(current.render(current.mode.other()) == after)
+        replace(source(root, OpenTtdConfig.FILE), before.toByteArray(), after.toByteArray())
+    }
+
     private fun replace(file: File, expected: ByteArray, bytes: ByteArray) {
         require(bytes.size <= LIMIT)
         require(Files.isRegularFile(file.toPath(), NOFOLLOW_LINKS)) { "Invalid target file" }

@@ -559,6 +559,13 @@ object AddedGames {
         JSONObject(File(config, ".droiddeck-routes.json").readText()).optInt(appId.toString()).takeIf { it > 0 }
     }.getOrNull()
 
+    internal fun hasSteamOverride(context: Context, appId: Long): Boolean {
+        val config = accountConfig(SessionPrefs.activeSteamRoot(context)) ?: return false
+        if (steamRoute(config,appId) != null) return true
+        val record = shortcutRecord(config,appId) ?: return false
+        return record.optJSONObject("steam")?.toString() != record.optJSONObject("app")?.toString()
+    }
+
     fun inSteam(context: Context, appId: Long): Boolean =
         accountConfig(SessionPrefs.activeSteamRoot(context))?.let { shortcutRecord(it, appId) } != null
 
