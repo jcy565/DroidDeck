@@ -39,6 +39,26 @@ internal object ArenaGraphics {
         return result
     }
 
+    // id Software q3_ui/ui_video.c writes these two archived cvars together.
+    private enum class Geometry(val bias: String, val subdivision: String, val label: String) {
+        LOW("1","20","낮음"), MEDIUM("1","12","중간"), HIGH("0","4","높음")
+    }
+
+    private fun geometry(text: String): Geometry? {
+        val pair = mutableMapOf<String,String>()
+        for (line in text.lineSequence()) {
+            if (!line.startsWith("seta ")) continue
+            val name = line.substringAfter("seta ").trimStart().takeWhile { !it.isWhitespace() }
+                .trim('"').lowercase()
+            if (name != "r_lodbias" && name != "r_subdivisions") continue
+            val match = numeric.matchEntire(line) ?: return null
+            if (pair.put(name, match.groupValues[2]) != null) return null
+        }
+        return Geometry.entries.singleOrNull {
+            it.bias == pair["r_lodbias"] && it.subdivision == pair["r_subdivisions"]
+        }
+    }
+
     fun preview(root: File, dir: File, appId: Int?, restore: Boolean, goal: GraphicsGoal = GraphicsGoal.PERFORMANCE): Plan {
         require(appId == 2200 && Files.isRegularFile(File(root,"Quake3.exe").toPath(), NOFOLLOW_LINKS))
         val file = GamePatchStore.source(root,path)
@@ -49,8 +69,9 @@ internal object ArenaGraphics {
     }
 
     internal fun propose(root: File, dir: File, before: String, restore: Boolean, goal: GraphicsGoal,
-                         original: String? = null, balancedDownscale: Boolean = false): Plan {
+                         original: String? = null, balancedDownscale: Boolean = false, combined: Boolean = false): Plan {
         val old = values(before)
+        val detail = if (combined) geometry(before) else null
         val backup = if (restore) requireNotNull(GamePatchStore.findMatchingBackup(root,path,backups(dir))) else null
         val after = original ?: if (backup != null) {
             GamePatchStore.originalForReview(root,backup,path).toString(Charsets.ISO_8859_1)
@@ -63,6 +84,15 @@ internal object ArenaGraphics {
                     "r_picmip" to "1")
                 GraphicsGoal.QUALITY -> mutableMapOf("cg_shadows" to "1", "r_dynamiclight" to "1",
                     "r_picmip" to "0")
+            }
+            if (detail != null) {
+                val preset = when (goal) {
+                    GraphicsGoal.PERFORMANCE -> Geometry.LOW
+                    GraphicsGoal.BALANCED -> Geometry.MEDIUM
+                    GraphicsGoal.QUALITY -> Geometry.HIGH
+                }
+                target["r_lodbias"] = preset.bias
+                target["r_subdivisions"] = preset.subdivision
             }
             val size = old["r_customwidth"] to old["r_customheight"]
             val customWindow = old["r_mode"] == "-1" && old["r_fullscreen"] == "0" &&
@@ -79,17 +109,22 @@ internal object ArenaGraphics {
                     target["r_customheight"] = "1080"
                 }
             }
-            Regex("""(?m)^seta (\w+) "([0-9]+)"$""").replace(before) { m ->
+            Regex("""(?:\A|(?<=[\r\n]))seta (\w+) "([0-9]+)"(?=[\r\n]|\z)""").replace(before) { m ->
                 val key = m.groupValues[1]
-                target[key]?.let { "seta $key \"$it\"" } ?: m.value
+                target[key.lowercase()]?.let { "seta $key \"$it\"" } ?: m.value
             }
         }
         val updated = values(after)
         val changes = fields.filterKeys { old[it] != updated[it] }.map { (key,label) ->
             "$label  "+old.getValue(key)+" → "+updated.getValue(key)
         }
-        require(original != null || changes.isNotEmpty())
-        return Plan(before, after, changes.joinToString("\n"), backup, goal)
+        val next = if (detail != null) requireNotNull(geometry(after)) else null
+        val review = if (detail != null && next != null && detail != next) changes + listOf(
+            "모델·곡면 세부 묘사  ${detail.label} → ${next.label}",
+            "r_lodbias  ${detail.bias} → ${next.bias} · r_subdivisions  ${detail.subdivision} → ${next.subdivision}"
+        ) else changes
+        require(original != null || review.isNotEmpty())
+        return Plan(before, after, review.joinToString("\n"), backup, goal)
     }
 
     fun apply(root: File, dir: File, appId: Int?, plan: Plan) = synchronized(SessionState.startLock) {

@@ -110,17 +110,17 @@ internal object ArenaBundle {
                 game.changes + "\nProton · ${size.width}×${size.height} → ${target.width}×${target.height}",revision,recovery)
         buildList {
             if (body != null) {
-                val restore = ArenaGraphics.propose(root,dir,cfg,false,GraphicsGoal.PERFORMANCE,original.cfg)
+                val restore = ArenaGraphics.propose(root,dir,cfg,false,GraphicsGoal.PERFORMANCE,original.cfg,combined = true)
                 add(plan(restore,original.size,null))
             }
             if (!recovery) {
                 val goal = if (size == full) GraphicsGoal.PERFORMANCE else GraphicsGoal.QUALITY
-                val game = runCatching { ArenaGraphics.propose(root,dir,cfg,false,goal) }.getOrNull()
+                val game = runCatching { ArenaGraphics.propose(root,dir,cfg,false,goal,combined = true) }.getOrNull()
                 if (game != null && (body == null || game.after != original.cfg || size == original.size))
                     add(plan(game,if (size == full) hd else full,goal))
                 if (size == full) {
                     val balanced = runCatching {
-                        ArenaGraphics.propose(root,dir,cfg,false,GraphicsGoal.BALANCED,balancedDownscale = true)
+                        ArenaGraphics.propose(root,dir,cfg,false,GraphicsGoal.BALANCED,balancedDownscale = true,combined = true)
                     }.getOrNull()
                     if (balanced != null && (balanced.after != original.cfg || original.size != hd))
                         add(plan(balanced,hd,GraphicsGoal.BALANCED))
