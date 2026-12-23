@@ -12,6 +12,17 @@ internal object UnityLaunchStatus {
     private val startup = Regex("""^\[\s*(?:Message|Info)\s*:\s*BepInEx\s*]\s+BepInEx 5\.""", RegexOption.IGNORE_CASE)
     private val loading = Regex("""^\[\s*Info\s*:\s*BepInEx\s*]\s+Loading \[XUnity Auto Translator(?:\s|])""", RegexOption.IGNORE_CASE)
     private val issue = Regex("""^\[\s*(?:Error|Fatal)\s*:\s*(?:XUnity\.AutoTranslator|XUnity Auto Translator)\s*]""", RegexOption.IGNORE_CASE)
+    // BepInEx 5.4.23.2 Chainloader can reject the plugin before it starts logging.
+    private const val plugin = """\[XUnity Auto Translator(?: [0-9]+(?:\.[0-9]+)*)?]"""
+    private val loadFailure = Regex(
+        """^\[\s*(?:Error|Fatal)\s*:\s*BepInEx\s*]\s+""" +
+            """(?:Could not load $plugin because it (?:has missing dependencies|is incompatible with):|Error loading $plugin\s*:)""",
+        RegexOption.IGNORE_CASE
+    )
+    private val skippedDependency = Regex(
+        """^\[\s*Warning\s*:\s*BepInEx\s*]\s+Skipping $plugin because it has a dependency that was not loaded(?:\.|$)""",
+        RegexOption.IGNORE_CASE
+    )
     private val chainloader = Regex("""^\[\s*(?:Message|Info)\s*:\s*BepInEx\s*]\s+Chainloader startup complete\b""", RegexOption.IGNORE_CASE)
 
     enum class Result(val label: String) {
@@ -61,7 +72,7 @@ internal object UnityLaunchStatus {
         for (line in log.lineSequence()) {
             when {
                 startup.containsMatchIn(line) -> { loaded = false; hasError = false; loader = true }
-                issue.containsMatchIn(line) -> hasError = true
+                issue.containsMatchIn(line) || loadFailure.containsMatchIn(line) || skippedDependency.containsMatchIn(line) -> hasError = true
                 loading.containsMatchIn(line) -> loaded = true
                 chainloader.containsMatchIn(line) -> loader = true
             }

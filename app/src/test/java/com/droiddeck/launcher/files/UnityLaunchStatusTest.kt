@@ -74,4 +74,28 @@ class UnityLaunchStatusTest {
         log.writeText("prefix $tail")
         assertEquals(UnityLaunchStatus.Result.NO_EVIDENCE, UnityLaunchStatus.inspect(root))
     }
+
+    @Test fun chainloaderFailuresIdentifyOnlyTheTranslatorAndResetOnRestart() {
+        val plugin = "[XUnity Auto Translator 5.6.4]"
+        val error = "[Error  :   BepInEx]"
+        val warning = "[Warning:   BepInEx]"
+        for (line in listOf(
+            "$error Could not load $plugin because it has missing dependencies: private",
+            "[Fatal:BepInEx] Could not load $plugin because it is incompatible with: private",
+            "$error Error loading [XUnity Auto Translator] : private",
+            "$warning Skipping $plugin because it has a dependency that was not loaded. See previous errors for details."
+        )) {
+            val result = UnityLaunchStatus.classify("$load\n$line")
+            assertEquals(UnityLaunchStatus.Result.TRANSLATOR_ERROR, result)
+            assertFalse(result.label.contains("private"))
+            assertEquals(UnityLaunchStatus.Result.LOADER_ONLY, UnityLaunchStatus.classify("$line\n$start"))
+        }
+        for (line in listOf(
+            "$error Error loading [Other] : $plugin",
+            "$error Error loading [XUnity Auto Translator Helper 1.0] : private",
+            "$warning Skipping $plugin because a newer version exists (6.0)",
+            "prefix $error Error loading $plugin : private",
+            "[Error:Game] Error loading $plugin : private"
+        )) assertEquals(UnityLaunchStatus.Result.LOAD_ATTEMPT, UnityLaunchStatus.classify("$load\n$line"))
+    }
 }
