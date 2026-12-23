@@ -139,14 +139,29 @@ class UnityHanpaTest {
 
     @Test fun multilineTextAssetPreservesKoreanCommentsAndRejectsStaleInstall() = checkExport(true)
 
-    private fun checkExport(multiline: Boolean) {
+    @Test fun multilingualTextAssetPreservesOtherLocalesAndRejectsStaleInstall() = checkExport(false,true)
+
+    @Test fun duplicateLocaleIsExplainedAndCannotBeSelected() {
+        val root = temp.newFolder("ambiguous")
+        val file = root.resolve("dialogue.csv")
+        val original = "Key,Id,English(en),Korean(ko),Korean(ko)\ngate,101,Wait,,"
+        file.writeText(original)
+        val scan = KoreanBuild.scan(root,"") {}
+        assertTrue(scan.tables.isEmpty())
+        assertTrue(scan.details.contains(LanguageTable.unityProblem))
+        assertEquals(original,file.readText())
+    }
+
+    private fun checkExport(multiline: Boolean, multi: Boolean = false) {
         val root = temp.newFolder("csv-game")
         val storage = temp.newFolder("csv-private")
         val path = "Game_Data/resources.assets"
         val single = "\uFEFFKey,Id,Shared Comments,English(en),English(en) Comments\r\n" +
             "gate,330,\"private, note\",\"Wait, {name} %d 🌙\",internal\r\n" +
             "done,331,,기존 한글,\r\nempty,332,,,\r\n"
-        val raw = if (multiline) single.replace("private, note","private,\r\nnote")
+        val raw = if (multi) "\uFEFFKey,Id,English(en),English(en) Comments,Japanese(ja),Korean(ko)\r\n" +
+            "gate,330,\"Wait, {name} %d 🌙\",private,待つ,\r\ndone,331,Done,internal,完了,완료\r\n"
+        else if (multiline) single.replace("private, note","private,\r\nnote")
             .replace("Wait,", "기존 한글\n\r\nWait,").replace("internal","\"internal\ncomment\"") else single
         val original = asset("dialogue_en",raw)
         val file = root.resolve(path).apply { parentFile!!.mkdirs(); writeBytes(original) }
@@ -170,7 +185,8 @@ class UnityHanpaTest {
         val backup = install()
         val result = file.readBytes()
         assertArrayEquals(tail,result.takeLast(tail.size).toByteArray())
-        val expected = raw.replace("Wait,", "대기, \"\"잠깐\"\"")
+        val expected = if (multi) raw.replace("待つ,\r","待つ,\"대기, \"\"잠깐\"\" {name} %d 🌙\"\r")
+            else raw.replace("Wait,", "대기, \"\"잠깐\"\"")
         assertArrayEquals(expected.toByteArray(),UnityText.inspect(result).single().bytes)
         ContentTransactions.restore(storage,root,backup)
         assertArrayEquals(original,file.readBytes())

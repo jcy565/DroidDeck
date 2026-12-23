@@ -11,7 +11,7 @@ internal object PackedLanguage {
             if (!GameAgent.safe(name)) return@forEachIndexed
             fun add(label: String, bytes: ByteArray, reassemble: (ByteArray)->ByteArray) {
                 if (out.size>=64 || bytes.size>1048576 || !LanguageTable.candidate(label)) return
-                if (runCatching { LanguageTable.parse(label,LocalGameAdvisor.decode(bytes)) }.isSuccess)
+                if (runCatching { LanguageTable.parse(label,LocalGameAdvisor.decode(bytes)).isNotEmpty() }.getOrDefault(false))
                     out += Source(label,bytes) { pack.replace(i,reassemble(it)) }
             }
             if (pack.kind.startsWith("Unity") && !name.endsWith(".resS",true))
@@ -64,6 +64,7 @@ internal object PackedLanguage {
             project.rows[row.key]?.let { "${row.key} · ${row.source} → ${it.value}" }
         }
         val packed=source.pack(proposed.toByteArray())
-        return Preview(ContentTransactions.Edit(path,original,packed),listOf("검토할 초안 ${result.ready} / ${result.total} · 실패 ${result.failed} · 미번역 행은 원문 유지")+changes)
+        val notice = if (LanguageTable.fillsKorean(leaf,text)) "한국어 빈칸만 채움 · 영어와 기존 번역 유지" else "미번역 행은 원문 유지"
+        return Preview(ContentTransactions.Edit(path,original,packed),listOf("검토할 초안 ${result.ready} / ${result.total} · 실패 ${result.failed} · $notice")+changes)
     }
 }

@@ -213,7 +213,14 @@ class KoreanPatchFlowTest {
     @Test fun quotedDialogueCsvPreservesManualCorrectionsUntilApprovalAndRestoresBytes() =
         reviewCsv("a", "\uFEFF\"key\",\"value\"\r\n\"a\",\"Open gate\"\r\n\"b\",\"Wait, {name} %d 🌙\"\r\n")
 
-    private fun reviewCsv(key: String, original: String) {
+    @Test fun multilingualExportFillsOnlyKoreanGapsAndRestoresBytes() {
+        val original = "\uFEFFKey,Id,English(en),French(fr),Korean(ko)\r\na,101,Open gate,Oui,\r\n" +
+            "b,102,\"Wait, {name} %d 🌙\",Non,\"\"\r\nc,103,Skip,Oui,기존 번역\r\n"
+        reviewCsv("unityKo.101.a",original,original.replace("Oui,\r","Oui,문을 열어라\r")
+            .replace("Non,\"\"","Non,\"대기, \"\"잠깐\"\" {name} %d 🌙\""))
+    }
+
+    private fun reviewCsv(key: String, original: String, multilingual: String? = null) {
         val root = temp.newFolder("quoted-dialogue")
         val path = "locales/en/dialogue.csv"
         val file = root.resolve(path).apply { parentFile!!.mkdirs(); writeText(original) }
@@ -237,7 +244,7 @@ class KoreanPatchFlowTest {
         assertArrayEquals(original.toByteArray(),file.readBytes())
         tap("백업 후 설치")
         awaitText("패치를 적용했습니다. 게임에서 표시를 확인하세요.")
-        val expected = original.replace("Open gate","문을 열어라").replace("Wait,","대기, \"\"잠깐\"\"")
+        val expected = multilingual ?: original.replace("Open gate","문을 열어라").replace("Wait,","대기, \"\"잠깐\"\"")
         assertArrayEquals(expected.toByteArray(),file.readBytes())
         tap("패치 제거 · 원본 복원")
         awaitText("원본으로 복원했습니다.")

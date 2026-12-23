@@ -72,4 +72,26 @@ class UnityCsvTest {
             assertThrows(IllegalArgumentException::class.java) { LanguageTable.parse(path,invalid) }
         }
     }
+
+    @Test fun fillOnlyEmptyKoreanCellsAcrossLocales() {
+        val columns = "Key,Id,Shared Comments,French(fr),Korean(ko),Korean(ko) Comments,English(en),English(en) Comments"
+        val raw = "\uFEFF$columns\r\ngate,101,\"note,\nprivate\",Oui,,memo,$line,internal\r\ndone,102,,Non,기존 번역,,Wait,\r\n"
+        assertEquals(path,LanguageTable.extensionlessPath(path.removeSuffix(".csv"),raw.toByteArray()))
+        assertEquals(listOf(line),LanguageTable.parse(path,raw).map { it.source })
+        val edits = project.copy(rows = mapOf("unityKo.101.gate" to project.rows.values.single()))
+        val out = LanguageTable.render(raw,edits)
+        assertEquals(raw.replace("Oui,,","Oui,\"$translated\","),out)
+        assertTrue(LanguageTable.parse(path,out).isEmpty())
+        assertEquals(out,LanguageTable.render(out,edits))
+        assertEquals(raw,LanguageTable.render(raw,project))
+        assertEquals(raw.replace("Oui,,","Oui,직접,"),LanguageTable.render(raw.replace("Oui,,","Oui,직접,"),edits))
+        for (bad in listOf(raw.replace("French(fr)","English(en)"),raw.replace("French(fr)","Korean(ko)"),
+            raw.replace("Korean(ko)","Korean(ko-KR)"),raw.replace("French(fr)","Unknown"),
+            raw.replace("Oui,,","Oui,"),raw.replace("102","101"),raw.replace(line,"\"one\ntwo\""))) {
+            assertThrows(IllegalArgumentException::class.java) { LanguageTable.parse(path,bad) }
+        }
+        assertThrows(IllegalArgumentException::class.java) {
+            LanguageTable.render(raw,edits.copy(rows=edits.rows.mapValues { it.value.copy(value="누락") }))
+        }
+    }
 }

@@ -19,14 +19,35 @@ internal object LanguageTable {
         line == "key${sep}value" || line == "\"key\"$sep\"value\"" ||
             line == "key$sep\"value\"" || line == "\"key\"${sep}value"
 
-    // Unity Localization 1.5 String Table CSV, exactly one English locale.
-    private data class UnityLayout(val width: Int, val englishIndex: Int)
+    // Unity Localization 1.5 String Table CSV, single English or English with an existing Korean column.
+    private data class UnityLayout(val width: Int, val englishIndex: Int, val koreanIndex: Int? = null)
     private val unityHeaders = mapOf(
         "Key,Id,English(en)" to UnityLayout(3, 2),
         "Key,Id,Shared Comments,English(en)" to UnityLayout(4, 3),
         "Key,Id,English(en),English(en) Comments" to UnityLayout(4, 2),
         "Key,Id,Shared Comments,English(en),English(en) Comments" to UnityLayout(5, 3),
     )
+    private val locales = setOf("English(en)", "Korean(ko)", "French(fr)", "Japanese(ja)", "German(de)", "Spanish(es)")
+    private fun unityLayout(header: String): UnityLayout? {
+        unityHeaders[header]?.let { return it }
+        if (!header.startsWith("Key,Id,") || header.length > 512) return null
+        val fields = header.split(',')
+        var i = if (fields[2] == "Shared Comments") 3 else 2
+        val seen = mutableSetOf<String>()
+        while (i < fields.size) {
+            val locale = fields[i++]
+            if (locale !in locales || !seen.add(locale)) return null
+            if (fields.getOrNull(i) == "$locale Comments") i++
+        }
+        if ("English(en)" !in seen || "Korean(ko)" !in seen) return null
+        return UnityLayout(fields.size, fields.indexOf("English(en)"), fields.indexOf("Korean(ko)"))
+    }
+
+    fun fillsKorean(path: String, text: String) = path.endsWith(".csv",true) &&
+        unityLayout(text.take(520).removePrefix("\uFEFF").substringBefore('\n').removeSuffix("\r"))?.koreanIndex != null
+
+    const val unityProblem = "Unity CSV 열·행 형식을 확인하세요. 다국어 표는 English(en)과 Korean(ko)이 하나씩 필요하며 중복·미지원 열은 제외합니다."
+
     private val unityId = Regex("[1-9][0-9]{0,18}")
     private data class Cell(val value: String, val span: IntRange)
 
@@ -83,10 +104,10 @@ internal object LanguageTable {
     // Unity often stores the TextAsset name without its original extension.
     // A header selects a parser only. PackedLanguage still validates the entire payload.
     fun extensionlessPath(name: String, raw: ByteArray): String {
-        val prefix = raw.decodeToString(0, minOf(raw.size, 96)).removePrefix("\uFEFF")
+        val prefix = raw.decodeToString(0, minOf(raw.size, 520)).removePrefix("\uFEFF")
         val first = prefix.substringBefore('\n', "").removeSuffix("\r")
         val ext = when {
-            header(first, ',') || first in unityHeaders -> "csv"
+            header(first, ',') || unityLayout(first) != null -> "csv"
             header(first, '\t') -> "tsv"
             else -> "json"
         }
@@ -99,11 +120,13 @@ internal object LanguageTable {
     private val iniScalar = Regex("""(?i)(?:true|false|yes|no|on|off|null|[+-]?[0-9]+(?:\.[0-9]+)?)""")
     private val xml = Regex("""<string name="([A-Za-z0-9_.-]{1,256})">([^<>&\r\n]{1,4096})</string>""")
 
-    fun parse(path: String, text: String): List<KoreanProperties.Entry> {
+    fun parse(path: String, text: String) = read(path, text, null)
+
+    private fun read(path: String, text: String, targets: MutableMap<String,String>?): List<KoreanProperties.Entry> {
         require(text.length in 1..262144)
         if (text.startsWith('\uFEFF')) {
             require(!text.startsWith("\uFEFF\uFEFF"))
-            return parse(path,text.drop(1)).map { it.copy(range = (it.range.first+1)..(it.range.last+1)) }
+            return read(path,text.drop(1),targets).map { it.copy(range = (it.range.first+1)..(it.range.last+1)) }
         }
         val ext = path.substringAfterLast('.').lowercase()
         if (ext == "properties") return KoreanProperties.parse(text)
@@ -295,7 +318,8 @@ internal object LanguageTable {
                 }
             }
             "csv","tsv" -> {
-                val layout = if (ext == "csv") unityHeaders[text.substringBefore('\n').removeSuffix("\r")] else null
+                val layout = if (ext == "csv") unityLayout(text.substringBefore('\n').removeSuffix("\r")) else null
+                if (ext == "csv" && text.startsWith("Key,Id,")) require(layout != null) { unityProblem }
                 val unityKeys = hashSetOf<String>()
                 val unityIds = hashSetOf<Long>()
                 var hasHeader = false
@@ -311,7 +335,16 @@ internal object LanguageTable {
                             require(key.matches(name) && unityKeys.add(name))
                             require(unityId.matches(id) && unityIds.add(requireNotNull(id.toLongOrNull())))
                             val english = cells[layout.englishIndex]
-                            if ('\n' !in english.value) {
+                            if (layout.koreanIndex != null) {
+                                require(unityKeys.size <= 2048)
+                                val target = cells[layout.koreanIndex]
+                                val identity = "unityKo.$id.$name"
+                                targets?.put(identity,target.value)
+                                if (target.value.isEmpty()) {
+                                    require('\n' !in english.value) { "빈 한국어 셀에 여러 줄의 영어를 자동 배치할 수 없습니다." }
+                                    add(identity, english.value, target.span, allowEmpty = true)
+                                }
+                            } else if ('\n' !in english.value) {
                                 add("unity.$id.$name", english.value, english.span, allowEmpty = true)
                             } else {
                                 require(english.value.length <= 4096 && text[english.span.first] == '"')
@@ -355,6 +388,10 @@ internal object LanguageTable {
                     }
                     pos = end+1
                 }
+                if (layout?.koreanIndex != null) {
+                    require(unityKeys.isNotEmpty())
+                    return rows
+                }
             }
             else -> error("언어 파일 형식 미지원")
         }
@@ -379,7 +416,8 @@ internal object LanguageTable {
         value.none { it == ';' || it == '#' } && !value.startsWith('"') && !value.startsWith('\'')
 
     fun render(text: String, project: KoreanProperties.Project): String {
-        val entries = parse(project.path, text)
+        val targets = mutableMapOf<String,String>()
+        val entries = read(project.path, text, targets)
         val output = StringBuilder(text)
         val ext = project.path.substringAfterLast('.').lowercase()
         val expected = entries.associate { entry ->
@@ -393,16 +431,23 @@ internal object LanguageTable {
         for (entry in entries.asReversed()) {
             val value = expected.getValue(entry.key)
             if (value == entry.source) continue
+            if (entry.key in targets) targets[entry.key] = value
             val encoded = if (entry.insideCsvQuotes) value.replace("\"", "\"\"")
                 else if (ext == "json") value.replace("\"", "\\\"")
                 else if (ext in setOf("csv","tsv") &&
-                (text[entry.range.first] == '"' || '"' in value || (ext == "csv" && ',' in value)))
+                (text.getOrNull(entry.range.first) == '"' || '"' in value || (ext == "csv" && ',' in value)))
                 "\"" + value.replace("\"","\"\"") + "\"" else value
             output.replace(entry.range.first, entry.range.last + 1, encoded)
             require(output.length <= 262144)
         }
         val rendered = output.toString()
-        require(parse(project.path, rendered).map { it.key to it.source } == expected.toList())
+        if (targets.isEmpty()) {
+            require(parse(project.path, rendered).map { it.key to it.source } == expected.toList())
+        } else {
+            val actual = mutableMapOf<String,String>()
+            read(project.path, rendered, actual)
+            require(actual == targets)
+        }
         return rendered
     }
 

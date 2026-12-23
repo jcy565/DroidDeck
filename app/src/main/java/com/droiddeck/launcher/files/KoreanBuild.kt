@@ -92,6 +92,7 @@ internal object KoreanBuild {
         val tables = mutableListOf<Table>()
         val fingerprints = mutableMapOf<String,String>()
         var rejected = 0
+        var rejectedCsv = false
         var koreanTextFound = false
         val files = (if (named) specified else candidates).sortedWith(
             compareBy<String> { sampleName.containsMatchIn(it) }
@@ -116,7 +117,10 @@ internal object KoreanBuild {
                     rows.take(32).count { gameText.containsMatchIn(it.key) } >= 2,
                     exampleKeys = rows.size in 1..4 && rows.all { sampleName.containsMatchIn(it.key) })
             } catch (e: CancellationException) { throw e }
-            catch (_: Exception) { rejected++ }
+            catch (_: Exception) {
+                rejected++
+                if (path.endsWith(".csv",true)) rejectedCsv = true
+            }
         }
         tables.sortWith(compareBy<Table> { it.sample }.thenByDescending { it.gameplay })
         if (!named && !result.partial && files.size <= 64 && rejected == 0) {
@@ -153,6 +157,7 @@ internal object KoreanBuild {
         val hints = result.engines.joinToString().ifEmpty { "식별 근거 부족" }
         val detail = "엔진 단서 · $hints\n검사한 파일 ${result.files}개 · 언어 표 ${tables.size}개 · 읽기 또는 형식 오류 ${rejected}개" +
             (if (result.partial || files.size > 64) " · 일부만 검색" else "") +
+            (if (rejectedCsv) "\n" + LanguageTable.unityProblem else "") +
             (if (existing.isEmpty()) "" else "\n한국어 후보 · ${existing.take(3).joinToString()} · 게임 내 언어 설정을 먼저 확인하세요.")
         // Do not guess between paths with the same explicitly requested filename,
         // even if only one could be parsed. The caller can show the valid options.
