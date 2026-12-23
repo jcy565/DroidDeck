@@ -209,44 +209,48 @@ internal object PreviewSource {
         DeviceKey.requireOwner(context)
         val dir = File(context.cacheDir,"ai-local-update").apply { mkdirs() }
         check(dir.usableSpace > offer.size * 4 + 33554432) { "저장 공간 부족" }
-        dir.listFiles()?.filter { it.lastModified() < System.currentTimeMillis()-86400000L }?.forEach { it.delete() }
-        val archive = File.createTempFile("ci-", ".zip",dir)
-        val input = File.createTempFile("input-", ".apk",dir)
+        // Only abandoned transfer scratch files, never a ready or signed APK.
+        dir.listFiles()?.filter { it.name.startsWith("transfer-") && (it.name.endsWith(".part") || it.name.endsWith(".part.apk")) }
+            ?.forEach { it.delete() }
+        val archive = File.createTempFile("transfer-", ".part",dir)
         try {
-            if (uri != null) {
-                require(uri.scheme == "content")
-                requireNotNull(context.contentResolver.openInputStream(uri)).use { copy(it,archive,offer.size,progress) }
-            } else {
-                PreviewDownload.read(
-                    offer.artifact, offer.suite, GitHubPreviewLogin.token(context),
-                    connect = { AiGameGate.track(it.openConnection() as HttpURLConnection) },
-                    release = { AiGameGate.release(it) },
-                    checkActive = { AiGameGate.check() },
-                ) { copy(it, archive, offer.size, progress) }
+            val (file, hash) = TransferFile.stage(dir) { input ->
+                if (uri != null) {
+                    require(uri.scheme == "content")
+                    requireNotNull(context.contentResolver.openInputStream(uri)).use { copy(it,archive,offer.size,progress) }
+                } else {
+                    PreviewDownload.read(
+                        offer.artifact, offer.suite, GitHubPreviewLogin.token(context),
+                        connect = { AiGameGate.track(it.openConnection() as HttpURLConnection) },
+                        release = { AiGameGate.release(it) },
+                        checkActive = { AiGameGate.check() },
+                    ) { copy(it, archive, offer.size, progress) }
+                }
+                require(Hashes.sha256(archive) == offer.digest) { "GitHub ZIP 해시 불일치" }
+                ZipFile(archive).use { zip ->
+                    require(zip.size() in 2..32)
+                    val apk = requireNotNull(zip.getEntry("app-release.apk"))
+                    val meta = requireNotNull(zip.getEntry("build-info.json"))
+                    require(meta.size in 1..16384L && apk.size in 1..limit)
+                    val info = JSONObject(zip.getInputStream(meta).bufferedReader().use { it.readText() })
+                    zip.getInputStream(apk).use { copy(it,input,apk.size) {} }
+                    val hash = Hashes.sha256(input)
+                    validate(info,offer,hash,BuildConfig.RELEASE_SIGNER,BuildConfig.VERSION_CODE)
+                    SelfInstaller.validateLocal(context,input,offer.code,DeviceApk.CI)
+                    DeviceApk.verify(input,DeviceApk.CI)
+                    AiGameGate.check()
+                    hash
+                }
             }
-            require(Hashes.sha256(archive) == offer.digest) { "GitHub ZIP 해시 불일치" }
-            ZipFile(archive).use { zip ->
-                require(zip.size() in 2..32)
-                val apk = requireNotNull(zip.getEntry("app-release.apk"))
-                val meta = requireNotNull(zip.getEntry("build-info.json"))
-                require(meta.size in 1..16384L && apk.size in 1..limit)
-                val info = JSONObject(zip.getInputStream(meta).bufferedReader().use { it.readText() })
-                zip.getInputStream(apk).use { copy(it,input,apk.size) {} }
-                val hash = Hashes.sha256(input)
-                validate(info,offer,hash,BuildConfig.RELEASE_SIGNER,BuildConfig.VERSION_CODE)
-                SelfInstaller.validateLocal(context,input,offer.code,DeviceApk.CI)
-                DeviceApk.verify(input,DeviceApk.CI)
-                Ready(input,offer,hash)
-            }
-        } catch (e: Throwable) {
-            input.delete()
-            throw e
+            Ready(file,offer,hash)
         } finally { archive.delete() }
     }
 
     fun sign(context: Context, ready: Ready): Signed = AiGameGate.work {
         DeviceKey.requireOwner(context)
         require(Hashes.sha256(ready.input) == ready.hash)
+        SelfInstaller.validateLocal(context,ready.input,ready.offer.code,DeviceApk.CI)
+        DeviceApk.verify(ready.input,DeviceApk.CI)
         val output = File.createTempFile("signed-", ".apk",ready.input.parentFile)
         try {
             DeviceApk.sign(ready.input,output,DeviceKey.entry(),BuildConfig.RELEASE_SIGNER)

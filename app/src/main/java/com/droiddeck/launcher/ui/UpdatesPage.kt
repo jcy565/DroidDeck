@@ -93,6 +93,10 @@ class UpdatesState(
     val percent: Int = -1,
     val askPermission: Boolean = false,
     val saveStatesAtRisk: Int = 0,
+    val transferId: String? = null,
+    val reviewedHash: String? = null,
+    val readyAction: String? = null,
+    val transferMessage: String = "",
 ) {
     val hasUpdate: Boolean get() = AppUpdates.hasUpdate(catalog, follow)
 }
@@ -106,6 +110,9 @@ class UpdatesActions(
     val onConfirmSaveStateLoss: () -> Unit = {},
     val onDismissSaveStateWarning: () -> Unit = {},
     val onSeen: (Release) -> Unit = {},
+    val onCancelTransfer: (String) -> Unit = {},
+    val onFinishTransfer: (String) -> Unit = {},
+    val onDiscardTransfer: (String) -> Unit = {},
     val onLocalPreview: (Long, android.net.Uri?) -> Unit = { _, _ -> },
 )
 
@@ -126,6 +133,7 @@ internal fun UpdatesPage(s: FrontEndState, a: FrontEndActions, modifier: Modifie
             val installed: @Composable () -> Unit = {
                 SectionLabel(stringResource(R.string.upd_installed_label))
                 InstalledCard(s, u, me)
+                UpdateTransferControls(u, ua, s.sessionRunning)
                 if (me.updatable && android.os.Build.VERSION.SDK_INT >= 30) {
                     DeviceUpdatePanel(u, ua, s.sessionRunning)
                 }
@@ -849,4 +857,30 @@ private fun ago(millis: Long): String {
     return android.text.format.DateUtils.getRelativeTimeSpanString(
         millis, System.currentTimeMillis(), android.text.format.DateUtils.MINUTE_IN_MILLIS,
     ).toString()
+}
+
+@Composable
+internal fun UpdateTransferControls(u: UpdatesState, actions: UpdatesActions, running: Boolean) {
+    if (u.transferMessage.isNotEmpty()) Text(u.transferMessage)
+    u.transferId?.let { id ->
+        Text((u.stage ?: "") + if (u.percent in 0..99) " ${u.percent}%" else "")
+        Text("화면을 나가도 계속 받아요. Android가 중단하면 다시 선택하세요.")
+        val context = LocalContext.current
+        if (context.getSystemService(android.app.NotificationManager::class.java)?.areNotificationsEnabled() == false) {
+            Text("앱 알림이 꺼져 있어요. 이 화면에서 진행 상황을 확인하고 취소할 수 있어요.")
+            TextButton(onClick = {
+                runCatching {
+                    context.startActivity(android.content.Intent(android.provider.Settings.ACTION_APP_NOTIFICATION_SETTINGS)
+                        .putExtra(android.provider.Settings.EXTRA_APP_PACKAGE, context.packageName))
+                }
+            }) { Text("알림 설정 열기") }
+        }
+        TextButton(onClick = { actions.onCancelTransfer(id) }) { Text("다운로드 취소") }
+    }
+    u.readyAction?.let { label ->
+        val hash = u.reviewedHash ?: return
+        Text(u.stage.orEmpty())
+        TextButton(enabled = !running, onClick = { actions.onFinishTransfer(hash) }) { Text(label) }
+        TextButton(onClick = { actions.onDiscardTransfer(hash) }) { Text("다운로드 대기 해제") }
+    }
 }

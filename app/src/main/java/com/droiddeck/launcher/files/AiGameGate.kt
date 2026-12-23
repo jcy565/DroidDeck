@@ -8,6 +8,7 @@ import kotlinx.coroutines.CancellationException
 
 internal object AiGameGate {
     private class Work {
+        val worker = Thread.currentThread()
         val done = CountDownLatch(1)
         @Volatile var cancelled = false
         val connections = mutableSetOf<HttpURLConnection>()
@@ -57,6 +58,16 @@ internal object AiGameGate {
 
     fun release(connection: HttpURLConnection) {
         synchronized(lock) { current.get()?.connections?.remove(connection) }
+    }
+
+    // Cancel only this service worker, never concurrent model work.
+    fun cancelWorker(worker: Thread) {
+        val connections = synchronized(lock) {
+            val work = active.singleOrNull { it.worker === worker } ?: return
+            work.cancelled = true
+            work.connections.toList()
+        }
+        Thread({ connections.forEach { runCatching { it.disconnect() } } }, "update-disconnect").start()
     }
 
     // Called while holding SessionState.startLock; disconnect off the main thread.

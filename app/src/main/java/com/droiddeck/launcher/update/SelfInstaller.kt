@@ -40,10 +40,11 @@ object SelfInstaller {
             throw IOException(context.getString(R.string.selfinst_metadata_signer))
         }
         val dir = File(context.cacheDir, "updates")
-        dir.listFiles()?.forEach { if (it.name != apk.name) FileUtils.delete(it) }
+        dir.listFiles()?.filter { it.name.startsWith("transfer-") && it.name.endsWith(".part.apk") }
+            ?.forEach { it.delete() }
         dir.mkdirs()
         check(dir.usableSpace > apk.size + 16777216L) { "저장 공간 부족" }
-        val target = File.createTempFile("update-", ".apk", dir)
+        val target = File.createTempFile("transfer-", ".part.apk", dir)
         try {
             val connection = AiRelease.open(apk.url)
             try {
@@ -76,8 +77,14 @@ object SelfInstaller {
             }
             validateDownloaded(context, target, apk)
             val ready = File(dir, apk.name)
+            AiGameGate.check()
+            if (ready.exists()) {
+                require(apk.sha256.equals(Hashes.sha256(ready), ignoreCase = true))
+                target.delete()
+                return ready
+            }
             java.nio.file.Files.move(target.toPath(), ready.toPath(),
-                java.nio.file.StandardCopyOption.ATOMIC_MOVE, java.nio.file.StandardCopyOption.REPLACE_EXISTING)
+                java.nio.file.StandardCopyOption.ATOMIC_MOVE)
             return ready
         } catch (e: Exception) {
             FileUtils.delete(target)

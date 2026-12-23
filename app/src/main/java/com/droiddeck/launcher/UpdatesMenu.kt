@@ -1,7 +1,7 @@
 package com.droiddeck.launcher
 
 import com.droiddeck.launcher.update.DeviceKey
-import com.droiddeck.launcher.update.PreviewDownload
+import com.droiddeck.launcher.update.UpdateTransfer
 import com.droiddeck.launcher.update.PreviewSource
 import android.app.Activity
 import android.content.BroadcastReceiver
@@ -39,10 +39,34 @@ internal class UpdatesMenu(private val activity: Activity, private val ui: Handl
     private var request = 0
     @Volatile private var session = -1
 
-    fun state() = UpdatesState(catalog, follow, checking, error, stage, percent, askPermission,
-        saveStatesAtRisk = saveStateWarning?.slots?.size ?: 0)
+    fun state(): UpdatesState {
+        val transfer = UpdateTransfer.state
+        val ready = transfer.ready
+        val label = when {
+            transfer.cancelling -> "다운로드 취소 중"
+            ready != null -> "검증 완료 · 버전 ${ready.code} · ${ready.commit.take(10)}"
+            transfer.id == null -> null
+            transfer.percent == 100 -> "APK 무결성 검사 중"
+            transfer.percent < 0 -> "업데이트 확인 중"
+            else -> "백그라운드 다운로드 중"
+        }
+        return UpdatesState(catalog, follow, checking, error, stage ?: label,
+            if (stage == null) transfer.percent else percent, askPermission,
+            saveStatesAtRisk = saveStateWarning?.slots?.size ?: 0,
+            transferId = transfer.id?.takeUnless { transfer.cancelling },
+            transferMessage = transfer.message,
+            reviewedHash = ready?.hash,
+            readyAction = ready?.let { if (it.offer != null) "기기 인증 후 서명" else "설치 검토" })
+    }
 
     fun actions() = UpdatesActions(
+        onCancelTransfer = UpdateTransfer::cancel,
+        onFinishTransfer = ::finishTransfer,
+        onDiscardTransfer = { hash ->
+            UpdateTransfer.state.ready?.takeIf { it.hash == hash }?.let {
+                if (UpdateTransfer.take(activity,it) && it.offer != null) it.file.delete()
+            }
+        },
         onLocalPreview = ::localPreview,
         onCheck = { check(force = true) },
         onFollow = ::choose,
@@ -101,101 +125,72 @@ internal class UpdatesMenu(private val activity: Activity, private val ui: Handl
     }
 
     private fun install(r: AppUpdates.Release) {
-        if (stage != null || saveStateWarning != null) return
+        if (UpdateTransfer.state.busy || stage != null || saveStateWarning != null) return
         val apk = r.apk ?: run { error = activity.getString(R.string.upd_no_download); return }
         AppUpdates.installBlock(r)?.let { error = it.message(activity); return }
         if (sessionBlocksInstall()) return
         if (!SelfInstaller.canInstall(activity)) { pending = r; askPermission = true; return }
         error = null
         session = -1
-        stage = activity.getString(R.string.upd_stage_downloading)
-        percent = 0
-        Thread({
-            val result = runCatching {
-                val (file, commit) = try {
-                    SelfInstaller.download(activity, apk) { pct -> ui.post { percent = pct } } to r.commit
-                } catch (e: java.io.IOException) {
-                    // Each push replaces a test build's APK, so a list read before the push names a file that is gone.
-                    if (r.pr <= 0) throw e
-                    val fresh = runCatching { AppUpdates.refresh(activity) }.getOrNull() ?: throw e
-                    ui.post { catalog = fresh }
-                    val newer = fresh.tests.firstOrNull { it.tag == r.tag && it.apk?.url != apk.url } ?: throw e
-                    val newerApk = newer.apk ?: throw e
-                    ui.post { percent = 0 }
-                    SelfInstaller.download(activity, newerApk) { pct -> ui.post { percent = pct } } to newer.commit
-                }
-                ui.post { installDownloaded(file, commit) }
-            }
-            result.onFailure { e -> ui.post { stage = null; error = e.message ?: activity.getString(R.string.upd_failed) } }
-        }, "app-update-download").start()
+        UpdateTransfer.release(activity,r)
     }
 
     private var auth: android.os.CancellationSignal? = null
     @Volatile private var closed = false
 
     private fun localPreview(artifact: Long, uri: android.net.Uri?) {
-        if (closed || stage != null || saveStateWarning != null || sessionBlocksInstall()) return
+        if (closed || UpdateTransfer.state.busy || stage != null || saveStateWarning != null || sessionBlocksInstall()) return
         if (!SelfInstaller.canInstall(activity)) { askPermission = true; return }
         error = null
         session = -1
-        stage = "GitHub 빌드 검증 중"
+        UpdateTransfer.preview(activity,artifact,uri)
+    }
+
+    private fun finishTransfer(hash: String) {
+        val item = UpdateTransfer.state.ready?.takeIf { it.hash == hash } ?: return
+        if (closed || stage != null || saveStateWarning != null || sessionBlocksInstall()) return
+        if (!SelfInstaller.canInstall(activity)) { askPermission = true; return }
+        if (!UpdateTransfer.take(activity,item)) return
+        session = -1
+        error = null
+        val offer = item.offer
+        if (offer == null) {
+            installDownloaded(item.file,item.commit)
+            return
+        }
+        val ready = PreviewSource.Ready(item.file,offer,item.hash)
+        stage = "기기 인증 대기"
         percent = -1
-        Thread({
-            runCatching {
-                val offer = requireNotNull(PreviewSource.latest(activity, fresh = true))
-                require(offer.artifact == artifact)
-                PreviewSource.prepare(activity, offer, uri) { pct ->
-                    check(!closed)
-                    ui.post { percent = pct; stage = if (pct == 100) "APK 무결성 검사 중" else "Preview 가져오는 중" }
-                }
-            }.onSuccess { ready ->
-                ui.post {
-                    if (closed || activity.isFinishing || activity.isDestroyed || sessionBlocksInstall()) {
-                        ready.input.delete()
-                        return@post
-                    }
-                    stage = "기기 인증 대기"
-                    percent = -1
-                    val signal = android.os.CancellationSignal()
-                    auth = signal
-                    runCatching {
-                        DeviceKey.authenticate(activity, signal) { approved ->
-                            auth = null
-                            if (!approved || closed || sessionBlocksInstall()) {
-                                ready.input.delete()
-                                stage = null
-                                error = "서명을 취소했습니다."
-                            } else {
-                                stage = "기기에서 서명 및 재검증 중"
-                                Thread({
-                                    runCatching { PreviewSource.sign(activity,ready) }
-                                        .onSuccess { signed -> ui.post {
-                                            if (closed) signed.file.delete()
-                                            else installDownloaded(signed.file,ready.offer.sha,signed = signed)
-                                        } }
-                                        .onFailure { ui.post {
-                                            stage = null
-                                            error = "서명 또는 검증 실패 · 잠금 설정과 등록한 키를 확인하세요."
-                                        } }
-                                }, "ai-local-sign").start()
-                            }
-                        }
-                    }.onFailure {
-                        ready.input.delete()
-                        auth = null
-                        stage = null
-                        error = "기기 인증을 시작할 수 없습니다."
-                    }
-                }
-            }.onFailure { e -> ui.post {
-                stage = null
-                error = if (e is PreviewDownload.Unavailable) {
-                    "Preview 다운로드 서버에 연결하지 못했어요. 같은 빌드의 ZIP을 직접 선택하세요. [${e.message}]"
+        val signal = android.os.CancellationSignal()
+        auth = signal
+        runCatching {
+            DeviceKey.authenticate(activity, signal) { approved ->
+                auth = null
+                if (!approved || closed || sessionBlocksInstall()) {
+                    ready.input.delete()
+                    stage = null
+                    error = "서명을 취소했습니다."
                 } else {
-                    "Preview 확인 실패 (${e.javaClass.simpleName}) · 저장 공간과 네트워크를 확인하거나 같은 빌드의 ZIP을 선택하세요."
+                    stage = "기기에서 서명 및 재검증 중"
+                    Thread({
+                        runCatching { PreviewSource.sign(activity,ready) }
+                            .onSuccess { signed -> ui.post {
+                                if (closed) signed.file.delete()
+                                else installDownloaded(signed.file,ready.offer.sha,signed = signed)
+                            } }
+                            .onFailure { ui.post {
+                                stage = null
+                                error = "서명 또는 검증 실패 · 잠금 설정과 등록한 키를 확인하세요."
+                            } }
+                    }, "ai-local-sign").start()
                 }
-            } }
-        }, "ai-preview-fetch").start()
+            }
+        }.onFailure {
+            ready.input.delete()
+            auth = null
+            stage = null
+            error = "기기 인증을 시작할 수 없습니다."
+        }
     }
 
     private fun sessionBlocksInstall(): Boolean {
@@ -251,6 +246,7 @@ internal class UpdatesMenu(private val activity: Activity, private val ui: Handl
 
     fun start() {
         closed = false
+        UpdateTransfer.restore(activity)
         catalog = AppUpdates.cached(activity)
         follow = AppUpdates.follow(activity, catalog)
         UpdateWatch.sync(activity, follow)

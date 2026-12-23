@@ -146,10 +146,8 @@ internal fun DeviceUpdatePanel(u: UpdatesState, actions: UpdatesActions, running
         } else {
             candidate?.let { offer ->
                 Text("Preview ${offer.code} · ${offer.size / 1048576} MiB · ${offer.sha.take(10)}")
-                Text("네 검사 통과 · 연결된 GitHub에서 먼저 받습니다. 파일을 검증한 뒤 기기 인증을 요청합니다.")
-                Button(enabled=enabled,onClick={ actions.onLocalPreview(offer.artifact,null) }) {
-                    Text("다운로드하고 서명")
-                }
+                Text("네 검사 통과 · 연결된 GitHub에서 먼저 받습니다. 다운로드가 끝나면 직접 기기 인증과 서명을 시작하세요.")
+                PreviewDownloadButton(enabled, offer.artifact, actions)
                 TextButton(enabled=enabled,onClick={ zipPicker.launch(arrayOf("*/*")) }) {
                     Text("직접 받은 ZIP 선택 · 빌드 ${offer.run}")
                 }
@@ -180,4 +178,11 @@ internal fun DeviceUpdatePanel(u: UpdatesState, actions: UpdatesActions, running
         u.stage?.let { Text(it + if (u.percent >= 0) " ${u.percent}%" else "") }
     }
 }
+}
+
+@Composable
+internal fun PreviewDownloadButton(enabled: Boolean, artifact: Long, actions: UpdatesActions) {
+    Button(enabled = enabled, onClick = { actions.onLocalPreview(artifact, null) }) {
+        Text("백그라운드 다운로드")
+    }
 }

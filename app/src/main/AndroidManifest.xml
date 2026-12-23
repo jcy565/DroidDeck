@@ -394,6 +394,9 @@
             android:name=".wayland.BottomDesktopCompositorService"
             android:process=":bottom_desktop"
             android:exported="false" />
+        <receiver android:name=".update.CancelUpdateReceiver" android:exported="false" />
+        <service android:name=".update.UpdateDownloadService"
+            android:exported="false" android:foregroundServiceType="dataSync" />
         <service
             android:name=".runtime.RuntimeInstallService"
             android:exported="false"
