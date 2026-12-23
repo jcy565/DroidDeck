@@ -30,8 +30,23 @@ internal object LanguageTable {
     private val unityId = Regex("[1-9][0-9]{0,18}")
     private data class Cell(val value: String, val span: IntRange)
 
+    // Find the next record in one pass. Doubled quotes toggle twice.
+    // unityRow separately validates quoting and the exact column count.
+    private fun unityEnd(text: String, start: Int): Int {
+        var quoted = false
+        for (i in start until text.length) {
+            when (text[i]) {
+                '"' -> quoted = !quoted
+                '\r' -> require(text.getOrNull(i + 1) == '\n')
+                '\n' -> if (!quoted) return i
+                else -> require(!text[i].isISOControl())
+            }
+        }
+        require(!quoted)
+        return text.length
+    }
+
     private fun unityRow(line: String, offset: Int, width: Int): List<Cell> {
-        require(line.none { it.isISOControl() })
         var at = 0
         return List(width) { column ->
             val start = at
@@ -49,7 +64,7 @@ internal object LanguageTable {
                     }
                 }
             } else {
-                while (at < line.length && line[at] != ',') {
+                while (at < line.length && line[at] !in ",\r\n") {
                     require(line[at] != '"')
                     at++
                 }
@@ -95,11 +110,11 @@ internal object LanguageTable {
         val rows = mutableListOf<KoreanProperties.Entry>()
         val seen = hashSetOf<String>()
         var pos = 0
-        fun add(id: String, value: String, span: IntRange, allowEmpty: Boolean = false) {
+        fun add(id: String, value: String, span: IntRange, allowEmpty: Boolean = false, insideCsvQuotes: Boolean = false) {
             require(key.matches(id) && seen.add(id) && seen.size <= 2048)
             if (allowEmpty && value.isEmpty()) return
             require(value.length in 1..4096 && value.trim() == value && value.none { it.isISOControl() || it == '\\' })
-            rows.add(KoreanProperties.Entry(id,value,span))
+            rows.add(KoreanProperties.Entry(id,value,span,insideCsvQuotes))
         }
         fun whitespace() {
             while (pos < text.length && text[pos] in " \r\n\t") pos++
@@ -286,7 +301,7 @@ internal object LanguageTable {
                 var hasHeader = false
                 val sep = if (ext == "csv") ',' else '\t'
                 while (pos < text.length) {
-                    val end = text.indexOf('\n',pos).let { if (it < 0) text.length else it }
+                    val end = if (layout != null) unityEnd(text,pos) else text.indexOf('\n',pos).let { if (it < 0) text.length else it }
                     val line = text.substring(pos,end).removeSuffix("\r")
                     if (layout != null) {
                         if (pos != 0) {
@@ -296,7 +311,23 @@ internal object LanguageTable {
                             require(key.matches(name) && unityKeys.add(name))
                             require(unityId.matches(id) && unityIds.add(requireNotNull(id.toLongOrNull())))
                             val english = cells[layout.englishIndex]
-                            add("unity.$id.$name", english.value, english.span, allowEmpty = true)
+                            if ('\n' !in english.value) {
+                                add("unity.$id.$name", english.value, english.span, allowEmpty = true)
+                            } else {
+                                require(english.value.length <= 4096 && text[english.span.first] == '"')
+                                // Use raw offsets so doubled quotes cannot shift later edits.
+                                var start = english.span.first + 1
+                                var index = 0
+                                while (start <= english.span.last) {
+                                    val stop = text.indexOf('\n', start).let {
+                                        if (it in start until english.span.last) it else english.span.last
+                                    }
+                                    val raw = text.substring(start, stop).removeSuffix("\r")
+                                    add("unityLine.${index++}.$id.$name", raw.replace("\"\"", "\""),
+                                        start until start + raw.length, allowEmpty = true, insideCsvQuotes = true)
+                                    start = stop + 1
+                                }
+                            }
                         }
                         pos = end + 1
                         continue
@@ -362,7 +393,8 @@ internal object LanguageTable {
         for (entry in entries.asReversed()) {
             val value = expected.getValue(entry.key)
             if (value == entry.source) continue
-            val encoded = if (ext == "json") value.replace("\"", "\\\"")
+            val encoded = if (entry.insideCsvQuotes) value.replace("\"", "\"\"")
+                else if (ext == "json") value.replace("\"", "\\\"")
                 else if (ext in setOf("csv","tsv") &&
                 (text[entry.range.first] == '"' || '"' in value || (ext == "csv" && ',' in value)))
                 "\"" + value.replace("\"","\"\"") + "\"" else value

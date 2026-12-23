@@ -135,13 +135,19 @@ class UnityHanpaTest {
         }
     }
 
-    @Test fun unityCsvCommentsStayPrivateAndStaleRepackCannotInstall() {
+    @Test fun unityCsvCommentsStayPrivateAndStaleRepackCannotInstall() = checkExport(false)
+
+    @Test fun multilineTextAssetPreservesKoreanCommentsAndRejectsStaleInstall() = checkExport(true)
+
+    private fun checkExport(multiline: Boolean) {
         val root = temp.newFolder("csv-game")
         val storage = temp.newFolder("csv-private")
         val path = "Game_Data/resources.assets"
-        val raw = "\uFEFFKey,Id,Shared Comments,English(en),English(en) Comments\r\n" +
+        val single = "\uFEFFKey,Id,Shared Comments,English(en),English(en) Comments\r\n" +
             "gate,330,\"private, note\",\"Wait, {name} %d 🌙\",internal\r\n" +
             "done,331,,기존 한글,\r\nempty,332,,,\r\n"
+        val raw = if (multiline) single.replace("private, note","private,\r\nnote")
+            .replace("Wait,", "기존 한글\n\r\nWait,").replace("internal","\"internal\ncomment\"") else single
         val original = asset("dialogue_en",raw)
         val file = root.resolve(path).apply { parentFile!!.mkdirs(); writeBytes(original) }
         assertEquals(listOf(path),KoreanBuild.scan(root,"") {}.unityTables)

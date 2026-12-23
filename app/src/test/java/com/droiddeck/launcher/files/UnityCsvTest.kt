@@ -52,4 +52,24 @@ class UnityCsvTest {
             }
         }
     }
+
+    @Test fun multilineCellsKeepPhysicalSeparatorsAndMetadata() {
+        val raw = "\uFEFF$comments\r\ngate,101,\"private,\r\nnote\",\"Open \"\"gate\"\" {name}\r\n\nWait %d\n기존 한글\",\"a\nb\"\r\n"
+        val rows = LanguageTable.parse(path,raw)
+        assertEquals(listOf("Open \"gate\" {name}","Wait %d","기존 한글"),rows.map { it.source })
+        val values = listOf("열기, \"문\" {name}","대기 %d")
+        val edits = rows.take(2).mapIndexed { i,row ->
+            row.key to KoreanProperties.Translation(KoreanProperties.digest(row.source),values[i])
+        }.toMap()
+        val expected = raw.replace("Open \"\"gate\"\"","열기, \"\"문\"\"").replace("Wait","대기")
+        assertEquals(expected,LanguageTable.render(raw,project.copy(rows=edits)))
+        assertEquals(raw.replace("101","102"),LanguageTable.render(raw.replace("101","102"),project.copy(rows=edits)))
+        assertThrows(IllegalArgumentException::class.java) {
+            LanguageTable.render(raw,project.copy(rows=edits.mapValues { it.value.copy(value="누락") }))
+        }
+        for (invalid in listOf(raw.dropLast(3), raw.replace("Wait","\rWait"), raw.replace("Wait","x".repeat(4097)),
+            raw.replace("Wait","\n".repeat(2049)),raw.replace("gate,101","gate,101,extra"))) {
+            assertThrows(IllegalArgumentException::class.java) { LanguageTable.parse(path,invalid) }
+        }
+    }
 }

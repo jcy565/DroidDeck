@@ -23,7 +23,17 @@ replaces that cell in the English table. It does not add a locale, import an
 editor project or translate compiled Unity StringTable objects. Keys and positive
 decimal signed-64-bit IDs must each be unique. A draft uses both for identity
 and checks the source fingerprint. Empty cells stay empty. Comments stay out
-of model input and review. CSV quotes, commas and doubled quotes are supported
-on a single line. Multiple locales, extra fields and multiline records remain
-unsupported. The normal language filename, size, placeholder, approval, backup
+of model input and review. For these Unity headers only, quoted English and comment cells may contain
+CRLF or LF, following [RFC 4180 section 2](https://www.rfc-editor.org/rfc/rfc4180#section-2)
+with LF also accepted. Multiple locales, extra fields, bare CR and malformed
+quotes remain unsupported.
+
+Each nonempty physical English line is a separate review entry keyed by its
+zero-based position, numeric Id and Key. Counts therefore refer to lines for
+multiline cells. Empty lines retain their positions. The original separators,
+outer quotes and comment cells remain outside the edit spans. Doubled quotes
+are decoded for review and re-escaped on output. Each line must preserve its
+own markers. Existing single-line keys stay unchanged. The decoded English
+cell remains limited to 4096 characters and the 2048-entry budget includes
+blank line positions. The reader still caps the table at 262144 characters. The normal language filename, size, placeholder, approval, backup
 and stale-content checks still apply. Fixtures are synthetic.

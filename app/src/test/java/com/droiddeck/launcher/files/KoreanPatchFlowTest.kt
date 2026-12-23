@@ -204,6 +204,9 @@ class KoreanPatchFlowTest {
         assertArrayEquals(korean.toByteArray(), ko.readBytes())
     }
 
+    @Test fun multilineUnityExportPreservesManualLineAndRestoresBytes() =
+        reviewCsv("unityLine.0.101.a", "\uFEFFKey,Id,Shared Comments,English(en)\r\na,101,\"note,\nprivate\",\"Open gate\r\n\nWait, {name} %d 🌙\"\r\n")
+
     @Test fun unityExportKeepsManualEditsAndNumericIdsThroughApproval() =
         reviewCsv("unity.101.a", "\uFEFFKey,Id,English(en)\r\na,101,Open gate\r\nb,102,\"Wait, {name} %d 🌙\"\r\n")
 
