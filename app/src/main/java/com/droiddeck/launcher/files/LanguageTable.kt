@@ -19,13 +19,56 @@ internal object LanguageTable {
         line == "key${sep}value" || line == "\"key\"$sep\"value\"" ||
             line == "key$sep\"value\"" || line == "\"key\"${sep}value"
 
+    // Unity Localization 1.5 String Table CSV, exactly one English locale.
+    private val unityHeaders = mapOf(
+        "Key,Id,English(en)" to 3,
+        "Key,Id,Shared Comments,English(en),English(en) Comments" to 5,
+    )
+    private val unityId = Regex("[1-9][0-9]{0,18}")
+    private data class Cell(val value: String, val span: IntRange)
+
+    private fun unityRow(line: String, offset: Int, width: Int): List<Cell> {
+        require(line.none { it.isISOControl() })
+        var at = 0
+        return List(width) { column ->
+            val start = at
+            val value = if (line.getOrNull(at) == '"') {
+                at++
+                buildString {
+                    while (true) {
+                        require(at < line.length)
+                        val c = line[at++]
+                        if (c == '"') {
+                            if (line.getOrNull(at) != '"') break
+                            at++
+                        }
+                        append(c)
+                    }
+                }
+            } else {
+                while (at < line.length && line[at] != ',') {
+                    require(line[at] != '"')
+                    at++
+                }
+                line.substring(start, at)
+            }
+            val span = (offset + start) until (offset + at)
+            if (column == width - 1) require(at == line.length)
+            else {
+                require(line.getOrNull(at) == ',')
+                at++
+            }
+            Cell(value, span)
+        }
+    }
+
     // Unity often stores the TextAsset name without its original extension.
     // A header selects a parser only. PackedLanguage still validates the entire payload.
     fun extensionlessPath(name: String, raw: ByteArray): String {
-        val prefix = raw.decodeToString(0, minOf(raw.size, 20)).removePrefix("\uFEFF")
+        val prefix = raw.decodeToString(0, minOf(raw.size, 96)).removePrefix("\uFEFF")
         val first = prefix.substringBefore('\n', "").removeSuffix("\r")
         val ext = when {
-            header(first, ',') -> "csv"
+            header(first, ',') || first in unityHeaders -> "csv"
             header(first, '\t') -> "tsv"
             else -> "json"
         }
@@ -234,11 +277,27 @@ internal object LanguageTable {
                 }
             }
             "csv","tsv" -> {
+                val width = if (ext == "csv") unityHeaders[text.substringBefore('\n').removeSuffix("\r")] else null
+                val unityKeys = hashSetOf<String>()
+                val unityIds = hashSetOf<Long>()
                 var hasHeader = false
                 val sep = if (ext == "csv") ',' else '\t'
                 while (pos < text.length) {
                     val end = text.indexOf('\n',pos).let { if (it < 0) text.length else it }
                     val line = text.substring(pos,end).removeSuffix("\r")
+                    if (width != null) {
+                        if (pos != 0) {
+                            val cells = unityRow(line, pos, width)
+                            val name = cells[0].value
+                            val id = cells[1].value
+                            require(key.matches(name) && unityKeys.add(name))
+                            require(unityId.matches(id) && unityIds.add(requireNotNull(id.toLongOrNull())))
+                            val english = cells[if (width == 3) 2 else 3]
+                            add("unity.$id.$name", english.value, english.span, allowEmpty = true)
+                        }
+                        pos = end + 1
+                        continue
+                    }
                     val split = line.indexOf(sep)
                     require(split > 0)
                     val label = line.take(split)

@@ -204,15 +204,20 @@ class KoreanPatchFlowTest {
         assertArrayEquals(korean.toByteArray(), ko.readBytes())
     }
 
-    @Test fun quotedDialogueCsvPreservesManualCorrectionsUntilApprovalAndRestoresBytes() {
+    @Test fun unityExportKeepsManualEditsAndNumericIdsThroughApproval() =
+        reviewCsv("unity.101.a", "\uFEFFKey,Id,English(en)\r\na,101,Open gate\r\nb,102,\"Wait, {name} %d 🌙\"\r\n")
+
+    @Test fun quotedDialogueCsvPreservesManualCorrectionsUntilApprovalAndRestoresBytes() =
+        reviewCsv("a", "\uFEFF\"key\",\"value\"\r\n\"a\",\"Open gate\"\r\n\"b\",\"Wait, {name} %d 🌙\"\r\n")
+
+    private fun reviewCsv(key: String, original: String) {
         val root = temp.newFolder("quoted-dialogue")
         val path = "locales/en/dialogue.csv"
-        val original = "\uFEFF\"key\",\"value\"\r\n\"a\",\"Open gate\"\r\n\"b\",\"Wait, {name} %d 🌙\"\r\n"
         val file = root.resolve(path).apply { parentFile!!.mkdirs(); writeText(original) }
         val dir = org.robolectric.RuntimeEnvironment.getApplication().filesDir
         val saved = KoreanBuild.projectFile(dir,root,path)
         val correction = KoreanProperties.Translation(KoreanProperties.digest("Open gate"),"문을 열어라")
-        KoreanProperties.save(saved,KoreanProperties.Project(path,mapOf("a" to correction)))
+        KoreanProperties.save(saved,KoreanProperties.Project(path,mapOf(key to correction)))
         val calls = java.util.concurrent.CopyOnWriteArrayList<String>()
         compose.setContent {
             DroidDeckTheme {
@@ -234,7 +239,7 @@ class KoreanPatchFlowTest {
         tap("패치 제거 · 원본 복원")
         awaitText("원본으로 복원했습니다.")
         assertArrayEquals(original.toByteArray(),file.readBytes())
-        assertEquals(correction,saved.inputStream().use { KoreanProperties.decode(it,path) }.rows["a"])
+        assertEquals(correction,saved.inputStream().use { KoreanProperties.decode(it,path) }.rows[key])
     }
 
     @Test fun tinyUnityExportKeepsDirectReviewBeforeOptionalUnsupportedAssetGuide() {

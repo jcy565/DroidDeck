@@ -135,6 +135,41 @@ class UnityHanpaTest {
         }
     }
 
+    @Test fun unityCsvCommentsStayPrivateAndStaleRepackCannotInstall() {
+        val root = temp.newFolder("csv-game")
+        val storage = temp.newFolder("csv-private")
+        val path = "Game_Data/resources.assets"
+        val raw = "\uFEFFKey,Id,Shared Comments,English(en),English(en) Comments\r\n" +
+            "gate,330,\"private, note\",\"Wait, {name} %d 🌙\",internal\r\n" +
+            "done,331,,기존 한글,\r\nempty,332,,,\r\n"
+        val original = asset("dialogue_en",raw)
+        val file = root.resolve(path).apply { parentFile!!.mkdirs(); writeBytes(original) }
+        assertEquals(listOf(path),KoreanBuild.scan(root,"") {}.unityTables)
+        val source = PackedLanguage.sources(EnginePack.read(original)).single()
+        assertEquals("SerializedFile/dialogue_en.csv",source.name)
+        val calls = mutableListOf<String>()
+        val preview = PackedLanguage.generate(storage,path,original,source,{},{}) {
+            calls.add(it)
+            "대기, \"잠깐\" {name} %d 🌙"
+        }
+        assertEquals(listOf("Wait, {name} %d 🌙"),calls)
+        assertFalse(preview.lines.any { "private" in it || "internal" in it })
+        assertArrayEquals(original,file.readBytes())
+        val changed = asset("dialogue_en",raw.replace("330","930"))
+        file.writeBytes(changed)
+        fun install() = ContentTransactions.install(storage,root,listOf(preview.edit),"Unity CSV")
+        assertThrows(IllegalArgumentException::class.java) { install() }
+        assertArrayEquals(changed,file.readBytes())
+        file.writeBytes(original)
+        val backup = install()
+        val result = file.readBytes()
+        assertArrayEquals(tail,result.takeLast(tail.size).toByteArray())
+        val expected = raw.replace("Wait,", "대기, \"\"잠깐\"\"")
+        assertArrayEquals(expected.toByteArray(),UnityText.inspect(result).single().bytes)
+        ContentTransactions.restore(storage,root,backup)
+        assertArrayEquals(original,file.readBytes())
+    }
+
     @Test fun sameUnityNameCannotBecomeDistinctByGuessingExtensions() {
         val first = asset("dialogue_en","key,value\na,Hello")
         val second = asset("dialogue_en",json)
