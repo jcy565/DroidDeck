@@ -23,7 +23,7 @@ import kotlinx.coroutines.*
 private class StudioState(val ctx:Context,val root:File,val tool:StudioTool,val scope:CoroutineScope,
                           val discovered:List<String>,val localKorean:((String)->String)?,
                           val target:String?,val done:(String,String,Boolean)->Unit,val close:()->Unit) {
-    val storage=ctx.noBackupFilesDir
+    val storage=ctx.applicationContext.noBackupFilesDir
     var job by mutableStateOf<Job?>(null)
     var writing by mutableStateOf(false)
     var status by mutableStateOf("")
@@ -259,9 +259,10 @@ private class StudioState(val ctx:Context,val root:File,val tool:StudioTool,val 
     if (tool==StudioTool.HISTORY) {
         if (records.isEmpty()) Text("복원할 리소스 변경이 없습니다.")
         Pages(records) { (folder,label) ->
+            Text(label)
             TextButton(onClick={ ask("$label\n백업으로 되돌릴까요? 적용 뒤 수정된 파일은 덮어쓰지 않습니다.") {
                 run("복원 중",true) { ContentTransactions.restore(storage,root,folder); finish("원본 복원 검증 완료 · $label",folder,true) }
-            } }) { Text("$label · 복원") }
+            } }) { Text("이 백업으로 복원") }
         }
         return
     }

@@ -69,8 +69,16 @@ internal fun GameAiPanel(title: String, root: File, sessionRunning: Boolean, ide
     var local by remember { mutableStateOf<String?>(null) }
     var cloud by remember { mutableStateOf<String?>(null) }
     var projects by remember(store) { mutableStateOf<List<KoreanBuild.Table>>(emptyList()) }
-    var discovered by remember(store) { mutableStateOf(emptyList<String>()) }
     var resources by remember(store) { mutableStateOf<Pair<StudioTool,String>?>(null) }
+    var hasResourceBackup by remember(store) { mutableStateOf(false) }
+    LaunchedEffect(store, resources, sessionRunning) {
+        if (!general && resources == null && !sessionRunning) {
+            hasResourceBackup = withContext(Dispatchers.IO) {
+                runCatching { ContentTransactions.records(context.noBackupFilesDir,root).isNotEmpty() }.getOrDefault(false)
+            }
+        }
+    }
+    var discovered by remember(store) { mutableStateOf(emptyList<String>()) }
     var examined by remember(store) { mutableStateOf<KoreanBuild.Scan?>(null) }
     var opened by remember(store) { mutableStateOf(emptySet<String>()) }
     var reviewQueue by remember(store) { mutableStateOf<List<String>>(emptyList()) }
@@ -360,7 +368,7 @@ internal fun GameAiPanel(title: String, root: File, sessionRunning: Boolean, ide
                 PrimaryButton(text = "한패 만들기", enabled = canStart, onClick = { makeKorean("", automatic = true) })
                 SecondaryButton(text = "게임 최적화", enabled = canStart && fpsKey != null, onClick = { restoreRequested = false; optimizationOpen++; optimize = true })
             }
-            if (history.any { it.first.startsWith("리소스 적용 ") }) {
+            if (hasResourceBackup) {
                 SecondaryButton(text = "리소스 복원 검토", enabled = canStart, onClick = { resources = StudioTool.HISTORY to "" })
             }
             if (steamId == 2200) {
@@ -1110,11 +1118,11 @@ internal fun GameAiPanel(title: String, root: File, sessionRunning: Boolean, ide
     }) { recovery = null; undoTarget=null } }
     local?.let { GamePatchDialog(root, it, initialCommand = prefill) { local = null } }
     cloud?.let { AiFileAdvisorDialog(File(root, it), root, initialQuestion = prefill.ifBlank { "오류 원인을 분석하고 안전한 해결 방법을 알려줘." }) { cloud = null } }
-    resources?.let { (tool,q) -> ContentStudio(root,steamId,tool,q,undoTarget?.copy,{ message,folder,restored ->
+    resources?.let { (tool,q) -> key(store,tool) { ContentStudio(root,steamId,tool,q,undoTarget?.copy,{ message,folder,restored ->
         val id=if (restored) history.lastOrNull { it.first.startsWith("리소스 적용 ") && it.second.substringBefore('\n')==folder }?.first?.substringAfterLast(' ')
             else java.util.UUID.randomUUID().toString().take(8)
         record(if (restored) "복원 완료 ${id.orEmpty()}" else "리소스 적용 $id","$folder\n$message")
-    }, discovered, localKorean) { discovered=emptyList(); resources=null; undoTarget=null } }
+    }, discovered, localKorean) { discovered=emptyList(); resources=null; undoTarget=null } } }
     modStudio?.let { ModStudioDialog(root, it, initialRequest = prefill) { modStudio = null } }
 }
 

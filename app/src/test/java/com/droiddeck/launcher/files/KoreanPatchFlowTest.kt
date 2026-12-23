@@ -211,10 +211,11 @@ class KoreanPatchFlowTest {
         val file = root.resolve(path).apply { parentFile!!.mkdirs(); writeBytes(original) }
         val save = root.resolve("saves/story.bundle").apply { parentFile!!.mkdirs(); writeBytes(original) }
         val calls = java.util.concurrent.CopyOnWriteArrayList<String>()
+        val identity = mutableStateOf("Packed")
         compose.setContent {
             DroidDeckTheme {
                 Column(Modifier.verticalScroll(rememberScrollState())) {
-                    GameAiPanel("Packed",root,false,localKorean = { calls.add(it); "대기 {name} %d" })
+                    GameAiPanel("Packed",root,false,identity = identity.value,localKorean = { calls.add(it); "대기 {name} %d" })
                 }
             }
         }
@@ -227,14 +228,30 @@ class KoreanPatchFlowTest {
         awaitText("위 1개 파일을 백업한 뒤 교체할까요?")
         assertArrayEquals(original,file.readBytes())
         tap("확인")
+        val storage = org.robolectric.RuntimeEnvironment.getApplication().noBackupFilesDir
+        compose.waitUntil(10_000) { compose.onAllNodesWithText("위 1개 파일을 백업한 뒤 교체할까요?").fetchSemanticsNodes().isEmpty() }
+        awaitText("리소스 복원 검토")
+        val backup = ContentTransactions.records(storage,root).single()
+        assertEquals(title,ContentTransactions.record(storage,root,backup).getString("title"))
+        compose.runOnIdle { identity.value = "Packed reopened without chat" }
+        compose.waitForIdle()
         tap("리소스 복원 검토")
         val entries = EnginePack.read(file.readBytes()).entries
         assertTrue(UnityText.inspect(entries.first().bytes).single().bytes.decodeToString().contains("Oui,대기 {name} %d"))
         assertArrayEquals(EnginePack.read(original).entries.last().bytes,entries.last().bytes)
         assertArrayEquals(original,save.readBytes())
-        tap("$title\n$path · 복원")
+        try {
+            awaitText("$title\n$path")
+        } catch (e: androidx.compose.ui.test.ComposeTimeoutException) {
+            throw AssertionError(compose.onAllNodes(isRoot()).fetchSemanticsNodes().indices.joinToString("\n") {
+                compose.onAllNodes(isRoot())[it].printToString()
+            },e)
+        }
+        tap("이 백업으로 복원")
+        awaitText("$title\n$path\n백업으로 되돌릴까요? 적용 뒤 수정된 파일은 덮어쓰지 않습니다.")
         tap("확인")
-        compose.waitUntil(10_000) { file.readBytes().contentEquals(original) }
+        compose.waitUntil(10_000) { ContentTransactions.records(storage,root).isEmpty() }
+        assertArrayEquals(original,file.readBytes())
         assertArrayEquals(original,save.readBytes())
     }
 
