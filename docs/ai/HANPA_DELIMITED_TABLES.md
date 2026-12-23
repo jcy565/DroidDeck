@@ -56,3 +56,9 @@ uses a distinct unityKo key with Id, Key and the English fingerprint.
 Approval fills only selected empty Korean cells, then verifies all target values
 by reparsing. Loose CSV and supported Unity TextAssets retain their respective
 backup and restore flows. No locale is created or activated in the game.
+
+CSV exports saved by spreadsheets may wrap each recognized header field in
+double quotes, independently of other columns. The same exact layout is
+required after removing one outer pair per field. Quoting cannot introduce
+extra locale names, commas or embedded quotes in a header. An empty last
+Korean cell is supported even when the file ends immediately after the comma.

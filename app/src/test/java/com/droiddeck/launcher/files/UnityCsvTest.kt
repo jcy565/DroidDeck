@@ -94,4 +94,19 @@ class UnityCsvTest {
             LanguageTable.render(raw,edits.copy(rows=edits.rows.mapValues { it.value.copy(value="누락") }))
         }
     }
+
+    @Test fun spreadsheetQuotedHeadersStillProtectEveryNonTargetCell() {
+        val columns = "\"Key\",\"Id\",\"English(en)\",\"French(fr)\",\"Korean(ko)\""
+        val rows = "\"gate\",\"101\",\"$line\",\"note, autre\","
+        val raw = "\uFEFF$columns\r\n$rows"
+        val edits = project.copy(rows = mapOf("unityKo.101.gate" to project.rows.values.single()))
+        assertEquals(path,LanguageTable.extensionlessPath(path.removeSuffix(".csv"),raw.toByteArray()))
+        assertEquals(raw+"\"$translated\"",LanguageTable.render(raw,edits))
+        val mixed = raw.replace("\"Id\"","Id")
+        assertEquals(mixed+"\"$translated\"",LanguageTable.render(mixed,edits))
+        for (bad in listOf(raw.replace("\"Id\"","\"Id"),raw.replace("French(fr)","Korean(ko)"),
+            raw.replace("French(fr)","French(fr),Spanish(es)"),raw.replace("\"Key\"","Key\"\""))) {
+            assertThrows(IllegalArgumentException::class.java) { LanguageTable.parse(path,bad) }
+        }
+    }
 }

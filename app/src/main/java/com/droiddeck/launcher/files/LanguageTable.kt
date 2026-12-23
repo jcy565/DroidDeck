@@ -29,9 +29,11 @@ internal object LanguageTable {
     )
     private val locales = setOf("English(en)", "Korean(ko)", "French(fr)", "Japanese(ja)", "German(de)", "Spanish(es)")
     private fun unityLayout(header: String): UnityLayout? {
-        unityHeaders[header]?.let { return it }
-        if (!header.startsWith("Key,Id,") || header.length > 512) return null
-        val fields = header.split(',')
+        if (header.length > 512) return null
+        // Known field names contain neither commas nor quotes. Strip only whole-field quotes.
+        val fields = header.split(',').map { it.removeSurrounding("\"") }
+        if (fields.size !in 3..15 || fields[0] != "Key" || fields[1] != "Id") return null
+        unityHeaders[fields.joinToString(",")]?.let { return it }
         var i = if (fields[2] == "Shared Comments") 3 else 2
         val seen = mutableSetOf<String>()
         while (i < fields.size) {

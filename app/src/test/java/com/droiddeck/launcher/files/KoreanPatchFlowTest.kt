@@ -220,6 +220,13 @@ class KoreanPatchFlowTest {
             .replace("Non,\"\"","Non,\"대기, \"\"잠깐\"\" {name} %d 🌙\""))
     }
 
+    @Test fun quotedUnityHeadersUseOnlyEmptyDestinationThroughApproval() {
+        val original = "\uFEFF\"Key\",\"Id\",\"English(en)\",\"Korean(ko)\"\r\n" +
+            "\"a\",\"101\",\"Open gate\",\"\"\r\n\"b\",\"102\",\"Wait, {name} %d 🌙\","
+        reviewCsv("unityKo.101.a",original,original.replace(",\"\"\r",",\"문을 열어라\"\r") +
+            "\"대기, \"\"잠깐\"\" {name} %d 🌙\"")
+    }
+
     private fun reviewCsv(key: String, original: String, multilingual: String? = null) {
         val root = temp.newFolder("quoted-dialogue")
         val path = "locales/en/dialogue.csv"
