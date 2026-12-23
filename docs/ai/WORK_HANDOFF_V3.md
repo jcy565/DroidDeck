@@ -4,6 +4,7 @@
 
 ## 최신 인계 · 2026-12-20 KST
 
+- **Preview 46 전달 처리 완료** · PR #4 7986183002, PreviewDownload 직접 GitHub 성공 run 51291045611 job 158442080419 suite 137922534734. ZIP 8c1e96a2ddf308de144a89a9d5b2ca156f38f7f5d6f6fb14f651cfbd0311613b, APK ade11b20e769a391340d3102453c3797a60f590875a23aa84e11a5c536810b85, com.droiddeck.launcher.ai 46 ARM64 v2/v3 단일 고정 CI 인증서 awaiting-local-signature. 설치 ZIP 안내 2026-12-23 17:52 KST Sentinel_576bfad6fe688191a5b3b521b175091e, 중복 발송 금지. 실기기 설치 미확인.
 - **Preview 46 정식 PreviewDownload 검증 등록** · dot-preview46-canonical-apk-verify push 984009e726e99e89e3d2fe877c4c8739b376cf83 / 51291045611. dot-preview46-canonical-verifier-ready → PR #4 github-actions[bot] DROIDDECK_CI_COMPLETE_V1, commit=984009e726e99e89e3d2fe877c4c8739b376cf83, apk_verify=51291045611:<결론>. 결과 대기, 실기기 미확인.
 - **Preview 46 정식 CI 성공** · ai-quality-apk-check d727b3c0a1b7212f6a6b36e78b30d3bb107b98b6 · build 51050401327 (집계 157636157007), unit 51050401192, native 51050401378, model 51050401273 모두 성공. droiddeck-apk 17546055422, 125381778 bytes, ZIP SHA256 8c1e96a2ddf308de144a89a9d5b2ca156f38f7f5d6f6fb14f651cfbd0311613b.
 - **Preview 46 격리 검증 성공** · 4개 검사 성공 7949614231, APK 확인 7949683290 / 51050103949 job 157619762514 suite 137903872098. ZIP f98031338cd38e5cb7e8cd768a51cdf57b38b33f8a6748840d1e8fc7e385d975, APK 0c13bfd76670db52cfc1d4acb7b41b493f1e4b2100d7d4980296cf31d74323c8, com.droiddeck.launcher.ai 46 ARM64 offline AI, v2/v3 CI 단일 인증서 a40da80a59d170caa950cf15c18c454d47a39b26989d8b640ecd745ba71bf5dc. 정식 CI 및 PreviewDownload 검증 별도.
