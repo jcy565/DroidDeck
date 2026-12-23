@@ -204,6 +204,40 @@ class KoreanPatchFlowTest {
         assertArrayEquals(korean.toByteArray(), ko.readBytes())
     }
 
+    @Test fun packedDialogueWithoutLooseLanguagesNeedsReviewAndRestoresWholeBundle() {
+        val root = temp.newFolder("Packed")
+        val path = "Game_Data/StreamingAssets/Offline Text/dialogue.bundle"
+        val original = UnityBundleTest().bundle()
+        val file = root.resolve(path).apply { parentFile!!.mkdirs(); writeBytes(original) }
+        val save = root.resolve("saves/story.bundle").apply { parentFile!!.mkdirs(); writeBytes(original) }
+        val calls = java.util.concurrent.CopyOnWriteArrayList<String>()
+        compose.setContent {
+            DroidDeckTheme {
+                Column(Modifier.verticalScroll(rememberScrollState())) {
+                    GameAiPanel("Packed",root,false,localKorean = { calls.add(it); "대기 {name} %d" })
+                }
+            }
+        }
+        tap("한패 만들기")
+        tap("CAB-a/dialogue_en.csv")
+        val title = "압축 한패 · CAB-a/dialogue_en.csv"
+        awaitText(title)
+        assertEquals(listOf("Wait {name} %d"),calls.toList())
+        tap("백업 후 적용")
+        awaitText("위 1개 파일을 백업한 뒤 교체할까요?")
+        assertArrayEquals(original,file.readBytes())
+        tap("확인")
+        tap("리소스 복원 검토")
+        val entries = EnginePack.read(file.readBytes()).entries
+        assertTrue(UnityText.inspect(entries.first().bytes).single().bytes.decodeToString().contains("Oui,대기 {name} %d"))
+        assertArrayEquals(EnginePack.read(original).entries.last().bytes,entries.last().bytes)
+        assertArrayEquals(original,save.readBytes())
+        tap("$title\n$path · 복원")
+        tap("확인")
+        compose.waitUntil(10_000) { file.readBytes().contentEquals(original) }
+        assertArrayEquals(original,save.readBytes())
+    }
+
     @Test fun multilineUnityExportPreservesManualLineAndRestoresBytes() =
         reviewCsv("unityLine.0.101.a", "\uFEFFKey,Id,Shared Comments,English(en)\r\na,101,\"note,\nprivate\",\"Open gate\r\n\nWait, {name} %d 🌙\"\r\n")
 

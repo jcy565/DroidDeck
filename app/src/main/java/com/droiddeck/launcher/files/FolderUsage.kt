@@ -24,6 +24,9 @@ internal object FolderUsage {
         val languages = mutableListOf<String>()
         val engines = linkedSetOf<String>()
         val assets = mutableListOf<String>()
+        val bundles = sortedSetOf(compareByDescending<String> {
+            LanguageTable.candidate(it.substringBeforeLast('.') + ".csv")
+        }.thenBy { it })
         val unityAssetRoots = mutableSetOf<String>()
         val inputs = mutableListOf<String>()
         fun next(): FileVisitResult {
@@ -51,6 +54,11 @@ internal object FolderUsage {
                     unityAssetRoots.add(relative.first().toString())
                 if (!protected && assets.size < 5 && name.endsWith(".assets", true) &&
                     attrs.size() in 44L..ContentTransactions.maxSize.toLong() && GameAgent.safe(rel)) assets.add(rel)
+                if (!protected && attrs.size() in 44L..ContentTransactions.maxSize.toLong() && UnityBundle.candidate(rel)) {
+                    bundles.add(rel)
+                    if (bundles.size > 4) bundles.remove(bundles.last())
+                    if (unityAssetRoots.size < 5) unityAssetRoots.add(relative.first().toString())
+                }
                 val language = !protected && GameAgent.safe(rel) && LanguageTable.candidate(rel)
                 if (language) {
                     if (languages.size < 256) languages.add(rel) else partial = true
@@ -84,6 +92,6 @@ internal object FolderUsage {
                 return FileVisitResult.CONTINUE
             }
         })
-        return Report(files, bytes, temporary, candidates, partial, inputs.sorted(), languages.sorted(), engines, assets.sorted(), unityAssetRoots)
+        return Report(files, bytes, temporary, candidates, partial, inputs.sorted(), languages.sorted(), engines, bundles.toList() + assets.sorted(), unityAssetRoots)
     }
 }

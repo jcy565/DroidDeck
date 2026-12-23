@@ -21,6 +21,7 @@ import java.io.File
 import kotlinx.coroutines.*
 
 private class StudioState(val ctx:Context,val root:File,val tool:StudioTool,val scope:CoroutineScope,
+                          val discovered:List<String>,val localKorean:((String)->String)?,
                           val target:String?,val done:(String,String,Boolean)->Unit,val close:()->Unit) {
     val storage=ctx.noBackupFilesDir
     var job by mutableStateOf<Job?>(null)
@@ -74,10 +75,16 @@ private class StudioState(val ctx:Context,val root:File,val tool:StudioTool,val 
         val original=ContentTransactions.read(ContentTransactions.target(root,p))
         if (tool==StudioTool.IMAGE) image=PosterPatch.decode(original)
         else {
-            val pack=EnginePack.read(original)
-            sources=PackedLanguage.sources(pack)
-            require(sources.isNotEmpty()) { "편집 가능한 언어 표가 없습니다." }
-            status="${pack.kind} · 언어 표 ${sources.size}개"
+            if (p in discovered) {
+                sources=PackedLanguage.discovered(root,p,original)
+                require(sources.isNotEmpty()) { "언어 표가 변경됐어요. 다시 검사하세요." }
+                status="Unity · 언어 표 ${sources.size}개"
+            } else {
+                val pack=EnginePack.read(original)
+                sources=PackedLanguage.sources(pack)
+                require(sources.isNotEmpty()) { "편집 가능한 언어 표가 없습니다." }
+                status="${pack.kind} · 언어 표 ${sources.size}개"
+            }
         }
         bytes=original
         selected=listOf(p)
@@ -94,6 +101,13 @@ private class StudioState(val ctx:Context,val root:File,val tool:StudioTool,val 
                 folder to (entry.getString("title")+"\n"+List(files.length()) { files.getJSONObject(it).getString("path") }.joinToString("\n"))
             }
             else -> {
+                if (tool == StudioTool.PACK && discovered.isNotEmpty()) {
+                    paths = discovered.filter { it.contains(query,true) }
+                    check()
+                    if (paths.size == 1 && query.isEmpty()) open(paths.single())
+                    else status = "검사한 Unity 파일 중 번역할 대상을 선택하세요."
+                    return@run
+                }
                 paths=tool.scan(root,query,check)
                 val named=ResourceSelection.named(paths,question,tool.extensions)
                 if (named != null) {
@@ -276,7 +290,7 @@ private class StudioState(val ctx:Context,val root:File,val tool:StudioTool,val 
                 TextButton(onClick={ run("재패킹 준비 중") { check ->
                     val dir=File(storage,"packed-"+KoreanProperties.digest(root.canonicalPath))
                     val result=PackedLanguage.generate(dir,path,bytes,source,check,{ status=it }) {
-                        OfflineAi.analyze(ctx,KoreanAiTranslator.QUESTION,it,translation=true)
+                        localKorean?.invoke(it) ?: OfflineAi.analyze(ctx,KoreanAiTranslator.QUESTION,it,translation=true)
                     }
                     status=""
                     review=ResourceReview("압축 한패 · ${source.name}",listOf(result.edit),result.lines)
@@ -297,6 +311,8 @@ private class StudioState(val ctx:Context,val root:File,val tool:StudioTool,val 
     val export=rememberLauncherForActivityResult(CreateDocument("application/json")) { uri ->
         if (uri!=null) export(uri,requireNotNull(r.manifest).toByteArray())
     }
+    val bundles = r.edits.filter { it.path in discovered && UnityBundle.candidate(it.path) }
+    if (bundles.isNotEmpty()) Text("선택한 표만 번역하고 UnityFS 번들 전체를 비압축으로 다시 저장해요. 용량이 늘어날 수 있어요.")
     Text(r.title,style=MaterialTheme.typography.titleMedium)
     Text(r.edits.joinToString("\n") { "${it.path} · ${it.original.size} → ${it.next.size} B" })
     r.output?.let { Picture(requireNotNull(image),"원본"); Picture(it,"한글 패치") }
@@ -305,6 +321,7 @@ private class StudioState(val ctx:Context,val root:File,val tool:StudioTool,val 
     Text("게임의 리소스 무결성 검사가 실패할 수 있습니다. 오프라인 싱글플레이에서만 사용하세요.")
     Button(onClick={ ask("위 ${r.edits.size}개 파일을 백업한 뒤 교체할까요?") {
         run("백업·적용·재검증 중",true) {
+            bundles.forEach { UnityBundle.checkLayout(root,it.path) }
             val folder=ContentTransactions.install(storage,root,r.edits,r.title)
             finish("${r.title} · ${r.edits.size}개 파일 적용 검증 완료 · 변경 복원에서 되돌릴 수 있습니다.",folder,false)
         }
@@ -312,11 +329,12 @@ private class StudioState(val ctx:Context,val root:File,val tool:StudioTool,val 
     TextButton(onClick={ review=null; status="" }) { Text("편집으로 돌아가기") }
 }
 
-@Composable internal fun ContentStudio(root:File,steamId:Int?,initial:StudioTool,question:String,target:String?,done:(String,String,Boolean)->Unit,close:()->Unit) {
+@Composable internal fun ContentStudio(root:File,steamId:Int?,initial:StudioTool,question:String,target:String?,done:(String,String,Boolean)->Unit,
+    discovered:List<String>,localKorean:((String)->String)?,close:()->Unit) {
     val ctx=LocalContext.current
     val scope=rememberCoroutineScope()
     var activeTab by remember { mutableStateOf(initial) }
-    val state=remember(activeTab) { StudioState(ctx,root,activeTab,scope,target,done,close).apply { request=if (activeTab==initial) question else "" } }
+    val state=remember(activeTab) { StudioState(ctx,root,activeTab,scope,discovered,localKorean,target,done,close).apply { request=if (activeTab==initial) question else "" } }
     LaunchedEffect(state) { state.scan("",if (activeTab==initial) question else "",steamId) }
     with(state) {
         AlertDialog(onDismissRequest={ if (job==null) { if (confirm!=null) confirm=null else close() } },

@@ -12,7 +12,7 @@ import org.apache.commons.compress.compressors.lz4.BlockLZ4CompressorInputStream
 internal object EnginePack {
     private const val MAX = ContentTransactions.maxSize
     data class Entry(val path: String, val bytes: ByteArray)
-    class Pack(val kind: String, val entries: List<Entry>, private val write: (List<Entry>) -> ByteArray) {
+    class Pack(val kind: String, val entries: List<Entry>, val serialized: Set<Int> = emptySet(), private val write: (List<Entry>) -> ByteArray) {
         init {
             require(entries.isNotEmpty() && entries.size <= 2048)
             require(entries.map { it.path.lowercase() }.distinct().size == entries.size)
@@ -81,7 +81,7 @@ internal object EnginePack {
         val stored = b.n()
         val uncompressed = b.n(2*1024*1024)
         val flags = b.int
-        require(flags and 0x40 != 0 && flags and 0x2ff.inv() == 0)
+        require((flags and 63) in setOf(0,2,3) && flags and 0x40 != 0 && flags and 0x2ff.inv() == 0)
         if (version >= 7) b.align()
         val atEnd = flags and 128 != 0
         val dataStart = b.position()
@@ -96,7 +96,7 @@ internal object EnginePack {
             val out = info.n()
             val packed = info.n()
             val method = info.short.toInt() and 65535
-            require(method and 0x7f.inv()==0 && stream.size()+out<=MAX)
+            require((method and 63) in setOf(0,2,3) && method and 0x7f.inv()==0 && stream.size()+out<=MAX)
             stream.write(expand(b.takeBytes(packed),out,method and 63))
         }
         require(!b.hasRemaining())
@@ -121,7 +121,9 @@ internal object EnginePack {
             cursor = r.last+1
         }
         require((cursor until data.size).all { data[it].toInt()==0 })
-        return Pack("UnityFS $version",entries) { next -> buildUnity(next,attributes,version,engine,revision) }
+        val indexed = if (attributes.all { it == 0 || it == 4 })
+            attributes.indices.filterTo(mutableSetOf()) { attributes[it] == 4 } else emptySet()
+        return Pack("UnityFS $version",entries,indexed) { next -> buildUnity(next,attributes,version,engine,revision) }
     }
 
     internal fun buildUnity(entries: List<Entry>, attributes: List<Int>, version: Int, engine: String, revision: String): ByteArray {

@@ -69,6 +69,7 @@ internal fun GameAiPanel(title: String, root: File, sessionRunning: Boolean, ide
     var local by remember { mutableStateOf<String?>(null) }
     var cloud by remember { mutableStateOf<String?>(null) }
     var projects by remember(store) { mutableStateOf<List<KoreanBuild.Table>>(emptyList()) }
+    var discovered by remember(store) { mutableStateOf(emptyList<String>()) }
     var resources by remember(store) { mutableStateOf<Pair<StudioTool,String>?>(null) }
     var examined by remember(store) { mutableStateOf<KoreanBuild.Scan?>(null) }
     var opened by remember(store) { mutableStateOf(emptySet<String>()) }
@@ -165,7 +166,8 @@ internal fun GameAiPanel(title: String, root: File, sessionRunning: Boolean, ide
                 if (!reviewOnly && projects.isEmpty() && scan.unityTables.isNotEmpty()) {
                     checkActive()
                     patchNotice = "Unity 언어 표를 찾았어요. 번역할 원문과 적용 전 변경 내용을 확인하세요."
-                    resources = StudioTool.PACK to scan.unityTables.joinToString("\n")
+                    discovered = scan.unityTables
+                    resources = StudioTool.PACK to ""
                     journal.write(task, TaskState.WAITING_APPROVAL)
                     return@launch
                 }
@@ -299,7 +301,7 @@ internal fun GameAiPanel(title: String, root: File, sessionRunning: Boolean, ide
     LaunchedEffect(sessionRunning) {
         if (sessionRunning) {
             chatJob?.cancel(); limit = null; draft = null; projects = emptyList(); reviewQueue = emptyList()
-            local = null; cloud = null; undoTarget = null; resources = null; studio = null; modStudio = null; recovery = null
+            local = null; cloud = null; undoTarget = null; discovered = emptyList(); resources = null; studio = null; modStudio = null; recovery = null
             routed = null; chooseTask = false; optimize = false; scan = 0
         }
     }
@@ -358,6 +360,9 @@ internal fun GameAiPanel(title: String, root: File, sessionRunning: Boolean, ide
                 PrimaryButton(text = "한패 만들기", enabled = canStart, onClick = { makeKorean("", automatic = true) })
                 SecondaryButton(text = "게임 최적화", enabled = canStart && fpsKey != null, onClick = { restoreRequested = false; optimizationOpen++; optimize = true })
             }
+            if (history.any { it.first.startsWith("리소스 적용 ") }) {
+                SecondaryButton(text = "리소스 복원 검토", enabled = canStart, onClick = { resources = StudioTool.HISTORY to "" })
+            }
             if (steamId == 2200) {
                 var interrupted by remember(root,steamId) { mutableStateOf(false) }
                 LaunchedEffect(root,steamId,busy,optimizationOpen) {
@@ -382,7 +387,8 @@ internal fun GameAiPanel(title: String, root: File, sessionRunning: Boolean, ide
                     if (scan.unityTables.isNotEmpty()) {
                         Text("JSON과 별도로 편집 가능한 Unity 언어 표를 찾았어요. 게임 전체 대사인지는 알 수 없어요.")
                         SecondaryButton(text = "Unity 언어 표 따로 검토", enabled = canStart, onClick = {
-                            resources = StudioTool.PACK to scan.unityTables.joinToString("\n")
+                            discovered = scan.unityTables
+                            resources = StudioTool.PACK to ""
                         })
                     } else {
                         Text("Unity 에셋이 있지만 제한된 검사에서 편집 가능한 언어 표를 확인하지 못했어요. JSON 한패는 에셋 속 대사를 번역하지 않아요.")
@@ -1108,7 +1114,7 @@ internal fun GameAiPanel(title: String, root: File, sessionRunning: Boolean, ide
         val id=if (restored) history.lastOrNull { it.first.startsWith("리소스 적용 ") && it.second.substringBefore('\n')==folder }?.first?.substringAfterLast(' ')
             else java.util.UUID.randomUUID().toString().take(8)
         record(if (restored) "복원 완료 ${id.orEmpty()}" else "리소스 적용 $id","$folder\n$message")
-    }) { resources=null; undoTarget=null } }
+    }, discovered, localKorean) { discovered=emptyList(); resources=null; undoTarget=null } }
     modStudio?.let { ModStudioDialog(root, it, initialRequest = prefill) { modStudio = null } }
 }
 

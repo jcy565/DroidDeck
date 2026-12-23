@@ -4,9 +4,10 @@ import java.io.File
 
 internal object PackedLanguage {
     data class Source(val name: String, val data: ByteArray, val pack: (ByteArray)->ByteArray)
-    fun sources(pack: EnginePack.Pack): List<Source> {
+    fun sources(pack: EnginePack.Pack, indexedOnly: Boolean = false): List<Source> {
         val out = mutableListOf<Source>()
         pack.entries.forEachIndexed { i,entry ->
+            if (indexedOnly && (i !in pack.serialized || out.size >= 64)) return@forEachIndexed
             val name = entry.path
             if (!GameAgent.safe(name)) return@forEachIndexed
             fun add(label: String, bytes: ByteArray, reassemble: (ByteArray)->ByteArray) {
@@ -18,24 +19,30 @@ internal object PackedLanguage {
                 runCatching { UnityText.inspect(entry.bytes) }.getOrNull()?.forEach { text ->
                     add("$name/${text.name}",text.bytes,text.replace)
                 }
-            add(name,entry.bytes) { it }
+            if (!indexedOnly) add(name,entry.bytes) { it }
         }
         return out.filter { item -> out.count { it.name==item.name }==1 }
+    }
+
+    fun discovered(root: File, path: String, bytes: ByteArray): List<Source> {
+        if (!path.endsWith(".assets", true)) return sources(UnityBundle.read(root,path,bytes), indexedOnly = true)
+        val pack = EnginePack.read(bytes)
+        require(pack.kind == "Unity SerializedFile")
+        return sources(pack)
     }
 
     fun unityTables(root: File, candidates: List<String>, check: () -> Unit): List<String> {
         val found = mutableListOf<String>()
         var remaining = ContentTransactions.maxSize.toLong()
-        for (path in candidates.take(4)) {
+        val (standalone, bundles) = candidates.partition { it.endsWith(".assets", true) }
+        for (path in standalone.take(4) + bundles.filter(UnityBundle::candidate).take(4)) {
             check()
-            if (!path.endsWith(".assets", true)) continue
             try {
                 val file = ContentTransactions.target(root, path)
                 if (file.length() !in 44L..remaining) continue
                 val bytes = ContentTransactions.read(file, remaining.toInt())
                 remaining -= bytes.size
-                val pack = EnginePack.read(bytes)
-                if (pack.kind == "Unity SerializedFile" && sources(pack).isNotEmpty()) found += path
+                if (discovered(root,path,bytes).isNotEmpty()) found += path
             } catch (cancel: java.util.concurrent.CancellationException) { throw cancel }
             catch (_: Exception) { continue }
         }
