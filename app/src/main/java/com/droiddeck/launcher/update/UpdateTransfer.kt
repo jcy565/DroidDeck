@@ -144,8 +144,23 @@ internal object UpdateTransfer {
         }
     }
 
+    private var reservation by mutableStateOf<Any?>(null)
+    val reserved get() = reservation != null
+
+    fun reserve(expected: Ready, token: Any): Boolean {
+        if (reserved || state.ready !== expected) return false
+        reservation = token
+        return true
+    }
+
+    fun releaseReservation(token: Any): Boolean {
+        if (reservation !== token) return false
+        reservation = null
+        return true
+    }
+
     fun take(c: Context, expected: Ready): Boolean {
-        if (state.ready !== expected) return false
+        if (reserved || state.ready !== expected) return false
         prefs(c).edit().remove("pending").apply()
         state = State()
         return true

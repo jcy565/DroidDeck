@@ -259,6 +259,6 @@ internal object PreviewSource {
         } catch (e: Throwable) {
             output.delete()
             throw e
-        } finally { ready.input.delete() }
+        }
     }
 }

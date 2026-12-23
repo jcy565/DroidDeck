@@ -24,7 +24,11 @@ import com.droiddeck.launcher.update.SelfInstaller
 import com.droiddeck.launcher.update.UpdateWatch
 import java.io.File
 
-internal class UpdatesMenu(private val activity: Activity, private val ui: Handler) {
+internal class UpdatesMenu(private val activity: Activity, private val ui: Handler,
+    private val canInstall: (Activity) -> Boolean = { SelfInstaller.canInstall(it) },
+    private val authenticate: (Activity, android.os.CancellationSignal, (Boolean) -> Unit) -> Unit = DeviceKey::authenticate,
+    private val sign: (Activity, PreviewSource.Ready) -> PreviewSource.Signed = { a, r -> PreviewSource.sign(a,r) },
+) {
     var catalog by mutableStateOf<AppUpdates.Catalog?>(null)
     var follow by mutableStateOf(AppUpdates.Follow(AppUpdates.Channel.STABLE))
     var checking by mutableStateOf(false)
@@ -44,6 +48,7 @@ internal class UpdatesMenu(private val activity: Activity, private val ui: Handl
         val ready = transfer.ready
         val label = when {
             transfer.cancelling -> "다운로드 취소 중"
+            UpdateTransfer.reserved -> "기기 인증 또는 서명 처리 중"
             ready != null -> "검증 완료 · 버전 ${ready.code} · ${ready.commit.take(10)}"
             transfer.id == null -> null
             transfer.percent == 100 -> "APK 무결성 검사 중"
@@ -56,7 +61,7 @@ internal class UpdatesMenu(private val activity: Activity, private val ui: Handl
             transferId = transfer.id?.takeUnless { transfer.cancelling },
             transferMessage = transfer.message,
             reviewedHash = ready?.hash,
-            readyAction = ready?.let { if (it.offer != null) "기기 인증 후 서명" else "설치 검토" })
+            readyAction = ready?.takeUnless { UpdateTransfer.reserved }?.let { if (it.offer != null) "기기 인증 후 서명" else "설치 검토" })
     }
 
     fun actions() = UpdatesActions(
@@ -149,47 +154,59 @@ internal class UpdatesMenu(private val activity: Activity, private val ui: Handl
     private fun finishTransfer(hash: String) {
         val item = UpdateTransfer.state.ready?.takeIf { it.hash == hash } ?: return
         if (closed || stage != null || saveStateWarning != null || sessionBlocksInstall()) return
-        if (!SelfInstaller.canInstall(activity)) { askPermission = true; return }
-        if (!UpdateTransfer.take(activity,item)) return
+        if (!canInstall(activity)) { askPermission = true; return }
+        if (activity.isFinishing || activity.isDestroyed || UpdateTransfer.reserved) return
         session = -1
         error = null
         val offer = item.offer
         if (offer == null) {
-            installDownloaded(item.file,item.commit)
+            if (UpdateTransfer.take(activity,item)) installDownloaded(item.file,item.commit)
             return
         }
         val ready = PreviewSource.Ready(item.file,offer,item.hash)
+        val signal = android.os.CancellationSignal()
+        if (!UpdateTransfer.reserve(item,signal)) return
         stage = "기기 인증 대기"
         percent = -1
-        val signal = android.os.CancellationSignal()
         auth = signal
-        runCatching {
-            DeviceKey.authenticate(activity, signal) { approved ->
+        fun inactive() = closed || activity.isFinishing || activity.isDestroyed || sessionBlocksInstall()
+        try {
+            authenticate(activity, signal) callback@{ approved ->
+                if (auth !== signal) return@callback
                 auth = null
-                if (!approved || closed || sessionBlocksInstall()) {
-                    ready.input.delete()
+                if (!approved || signal.isCanceled || inactive()) {
+                    UpdateTransfer.releaseReservation(signal)
                     stage = null
-                    error = "서명을 취소했습니다."
-                } else {
-                    stage = "기기에서 서명 및 재검증 중"
-                    Thread({
-                        runCatching { PreviewSource.sign(activity,ready) }
-                            .onSuccess { signed -> ui.post {
-                                if (closed) signed.file.delete()
-                                else installDownloaded(signed.file,ready.offer.sha,signed = signed)
-                            } }
-                            .onFailure { ui.post {
-                                stage = null
-                                error = "서명 또는 검증 실패 · 잠금 설정과 등록한 키를 확인하세요."
-                            } }
-                    }, "ai-local-sign").start()
+                    error = "서명을 취소했습니다. 받은 파일로 다시 인증할 수 있어요."
+                    return@callback
                 }
+                stage = "기기에서 서명 및 재검증 중"
+                Thread({
+                    val result = runCatching { sign(activity,ready) }
+                    ui.post {
+                        val signed = result.getOrNull()
+                        if (!UpdateTransfer.releaseReservation(signal)) {
+                            signed?.file?.delete()
+                            return@post
+                        }
+                        stage = null
+                        when {
+                            signed == null -> error = "서명 또는 검증 실패 · 잠금 설정과 등록한 키를 확인하세요."
+                            inactive() || !UpdateTransfer.take(activity,item) -> signed.file.delete()
+                            else -> {
+                                ready.input.delete()
+                                installDownloaded(signed.file,offer.sha,signed = signed)
+                            }
+                        }
+                    }
+                }, "ai-local-sign").start()
             }
-        }.onFailure {
-            ready.input.delete()
+        } catch (_: Exception) {
+            if (auth !== signal) return
             auth = null
+            UpdateTransfer.releaseReservation(signal)
             stage = null
-            error = "기기 인증을 시작할 수 없습니다."
+            error = "기기 인증을 시작할 수 없습니다. 받은 파일로 다시 시도하세요."
         }
     }
 
@@ -257,7 +274,12 @@ internal class UpdatesMenu(private val activity: Activity, private val ui: Handl
 
     fun unregister() {
         closed = true
-        auth?.cancel()
+        auth?.let { signal ->
+            auth = null
+            UpdateTransfer.releaseReservation(signal)
+            stage = null
+            signal.cancel()
+        }
         runCatching { activity.unregisterReceiver(receiver) }
     }
 }
