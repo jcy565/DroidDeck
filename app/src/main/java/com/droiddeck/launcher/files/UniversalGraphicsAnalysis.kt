@@ -20,7 +20,7 @@ import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 
-/** Common analysis entry point. A recommendation is not an applied setting or a benchmark. */
+/** Common analysis and approved game-file changes. A saved setting is not a benchmark. */
 @Composable
 internal fun UniversalGraphicsAnalysis(context: Context, root: File, prefix: File?, gameId: String?,
                                        modelReady: Boolean, sessionRunning: Boolean) {
@@ -29,6 +29,8 @@ internal fun UniversalGraphicsAnalysis(context: Context, root: File, prefix: Fil
     var status by remember(root,prefix,gameId) { mutableStateOf("") }
     var busy by remember(root,prefix,gameId) { mutableStateOf(false) }
     var scanId by remember(root,prefix,gameId) { mutableIntStateOf(0) }
+    var backup by remember(root,prefix,gameId) { mutableStateOf(false) }
+    var backupUnknown by remember(root,prefix,gameId) { mutableStateOf(false) }
     val scope = rememberCoroutineScope()
     LaunchedEffect(root,prefix,gameId,scanId,sessionRunning) {
         if (sessionRunning) return@LaunchedEffect
@@ -36,9 +38,16 @@ internal fun UniversalGraphicsAnalysis(context: Context, root: File, prefix: Fil
         status = "게임 설정 파일 분석 중"
         try {
             val task = coroutineContext
-            report = withContext(Dispatchers.IO) {
-                AiGameGate.work { GraphicsInventory.inspect(UnitySetup.resolve(root,context.filesDir),prefix,gameId) { task.ensureActive(); AiGameGate.check() } }
+            val (data, existing) = withContext(Dispatchers.IO) {
+                AiGameGate.work {
+                    val selected = UnitySetup.resolve(root,context.filesDir)
+                    GraphicsInventory.inspect(selected,prefix,gameId) { task.ensureActive(); AiGameGate.check() } to
+                        runCatching { UniversalGraphicsChanges.hasBackup(context.noBackupFilesDir,selected,prefix,gameId) }.getOrNull()
+                }
             }
+            report = data
+            backup = existing == true
+            backupUnknown = existing == null
             recommendations = null
             status = ""
         } catch (e: CancellationException) { throw e }
@@ -71,6 +80,38 @@ internal fun UniversalGraphicsAnalysis(context: Context, root: File, prefix: Fil
             finally { busy = false }
         }
     }
+    fun applyOrRestore(restore: Boolean) {
+        if (busy || sessionRunning || backupUnknown) return
+        val source = report
+        val selected = recommendations
+        if (!restore && (source == null || selected.isNullOrEmpty() || backup)) return
+        if (restore && !backup) return
+        busy = true
+        status = if (restore) "설정을 원본으로 복원하는 중이에요." else "원본 백업 후 검토한 설정을 적용하는 중이에요."
+        scope.launch {
+            try {
+                val task = coroutineContext
+                withContext(Dispatchers.IO) {
+                    val game = UnitySetup.resolve(root,context.filesDir)
+                    if (restore) UniversalGraphicsChanges.restore(context.noBackupFilesDir,game,prefix,gameId)
+                    else UniversalGraphicsChanges.apply(context.noBackupFilesDir,game,prefix,gameId,
+                        requireNotNull(source),requireNotNull(selected)) { task.ensureActive(); AiGameGate.check() }
+                }
+                backup = !restore
+                recommendations = null
+                status = if (restore) "게임 설정 원본 복원 완료." else "게임 설정 파일 저장 검증 완료 · 실제 실행에서 사용되는 값/FPS는 미측정."
+            } catch (e: CancellationException) { throw e }
+            catch (_: Exception) {
+                status = "설정 변경 또는 복원을 끝내지 못했어요. 백업 상태를 확인하세요."
+                val existing = withContext(Dispatchers.IO) {
+                    runCatching { UniversalGraphicsChanges.hasBackup(context.noBackupFilesDir,
+                        UnitySetup.resolve(root,context.filesDir),prefix,gameId) }.getOrNull()
+                }
+                backup = existing == true
+                backupUnknown = existing == null
+            } finally { busy = false }
+        }
+    }
     Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(6.dp)) {
         Text("AI 게임 설정 분석", style = MaterialTheme.typography.titleMedium)
         Text("실제 설정 파일의 그래픽 값과 기기 실행 환경을 분석합니다. 다른 게임, 계정·세이브 파일은 분석하지 않아요.")
@@ -91,8 +132,15 @@ internal fun UniversalGraphicsAnalysis(context: Context, root: File, prefix: Fil
             Text("${it.field.file} · ${it.field.key}")
             Text("${it.field.current} → ${it.proposed} · ${it.reason}")
         }
-        if (!recommendations.isNullOrEmpty()) Text("추천안 검토 전용 · 실제 적용 및 복구는 아직 지원하지 않아요. 실측 FPS 없음.",
-            color = MaterialTheme.colorScheme.onSurfaceVariant)
+        if (!recommendations.isNullOrEmpty()) {
+            Text("위 값만 백업 후 변경해요. 게임 파일 설정 적용이며 드라이버·실행 설정 통합은 아직 지원하지 않아요. 실측 FPS 없음.",
+                color = MaterialTheme.colorScheme.onSurfaceVariant)
+            Button(enabled = !busy && !sessionRunning && !backup && !backupUnknown, onClick = { applyOrRestore(false) },
+                modifier = Modifier.testTag("generic_graphics_apply")) { Text("검토한 게임 설정 적용") }
+        }
+        if (backup) Button(enabled = !busy && !sessionRunning && !backupUnknown, onClick = { applyOrRestore(true) },
+            modifier = Modifier.testTag("generic_graphics_restore")) { Text("AI 게임 설정 원복") }
+        if (backupUnknown) Text("이전 설정 백업 경로를 확인할 수 없어 적용과 복원을 보류했어요.")
         if (busy) LinearProgressIndicator(Modifier.fillMaxWidth())
         if (status.isNotBlank()) Text(status, color = MaterialTheme.colorScheme.onSurfaceVariant)
         androidx.compose.material3.TextButton(enabled = !busy && !sessionRunning, onClick = { scanId++ }) { Text("설정 다시 분석") }

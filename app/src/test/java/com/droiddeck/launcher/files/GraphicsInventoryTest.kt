@@ -68,5 +68,40 @@ class GraphicsInventoryTest {
         changed.writeText(changed.readText().replace("ShadowQuality=4","ShadowQuality=1"))
         val updated = GraphicsInventory.inspect(root,null,null)
         assertNotEquals(GraphicsInventory.excerpt(report,"same").first,GraphicsInventory.excerpt(updated,"same").first)
+    } 
+    @Test fun oneApprovalRewritesOnlyReviewedScalarsAcrossGameAndPrefixAndRestoresBytes() {
+        val root = temp.newFolder("game-apply").canonicalFile
+        val backups = temp.newFolder("backups").canonicalFile
+        val ini = put(root,"graphics.ini","\uFEFF[Graphics]\r\nShadowQuality = 3\r\nMusicVolume=80\r\n")
+        val prefix = temp.newFolder("steamapps").resolve("compatdata/1145350/pfx").apply { mkdirs() }
+        val sjson = put(prefix,"drive_c/users/steamuser/Saved Games/Synthetic/GameSettings.sjson","{\n  VSync = true,\n  DialogueVolume = 70,\n}\n")
+        val save = put(prefix,"drive_c/users/steamuser/Saved Games/Synthetic/Profile.sav","unchanged")
+        val originalIni = ini.readBytes()
+        val originalSjson = sjson.readBytes()
+        val report = GraphicsInventory.inspect(root,prefix,"1145350")
+        val shadow = report.fields.single { it.key.endsWith("ShadowQuality") }
+        val vsync = report.fields.single { it.key == "VSync" }
+        val proposal = """{"changes":[{"id":${shadow.id},"value":"1","reason":"그림자 부하 절감"},{"id":${vsync.id},"value":"false","reason":"동기화 변경"}]}"""
+        val reviewed = GraphicsInventory.parseProposal(proposal,report.fields)
+        ini.appendText("; external change\r\n")
+        assertTrue(runCatching { UniversalGraphicsChanges.apply(backups,root,prefix,"1145350",report,reviewed) }.isFailure)
+        assertFalse(UniversalGraphicsChanges.hasBackup(backups,root,prefix,"1145350"))
+        ini.writeBytes(originalIni)
+        UniversalGraphicsChanges.apply(backups,root,prefix,"1145350",report,reviewed)
+        assertEquals("\uFEFF[Graphics]\r\nShadowQuality = 1\r\nMusicVolume=80\r\n",ini.readText())
+        assertEquals("{\n  VSync = false,\n  DialogueVolume = 70,\n}\n",sjson.readText())
+        assertEquals("unchanged",save.readText())
+        assertTrue(UniversalGraphicsChanges.hasBackup(backups,root,prefix,"1145350"))
+        val applied = ini.readBytes()
+        sjson.appendText("// external change\n")
+        assertTrue(runCatching { UniversalGraphicsChanges.restore(backups,root,prefix,"1145350") }.isFailure)
+        assertArrayEquals(applied,ini.readBytes())
+        sjson.writeText("{\n  VSync = false,\n  DialogueVolume = 70,\n}\n")
+        UniversalGraphicsChanges.restore(backups,root,prefix,"1145350")
+        assertArrayEquals(originalIni,ini.readBytes())
+        assertArrayEquals(originalSjson,sjson.readBytes())
+        assertEquals("unchanged",save.readText())
+        assertFalse(UniversalGraphicsChanges.hasBackup(backups,root,prefix,"1145350"))
     }
+
 }

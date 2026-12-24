@@ -40,7 +40,7 @@ internal object GraphicsInventory {
         "framelimit" to "fps", "fpslimit" to "fps", "frameratelimit" to "fps", "maxfps" to "fps"
     )
 
-    data class Field(val id: Int, val scope: String, val file: String, val key: String, val current: String, val kind: String)
+    data class Field(val id: Int, val scope: String, val file: String, val key: String, val current: String, val kind: String, val digest: String)
     data class Report(val fields: List<Field>, val examined: Int, val partial: Boolean, val prefixVerified: Boolean)
     data class Recommendation(val field: Field, val proposed: String, val reason: String)
     private data class Found(val key: String, val value: String, val kind: String)
@@ -105,7 +105,7 @@ internal object GraphicsInventory {
         return dir
     }
 
-    fun inspect(root: File, prefix: File?, gameId: String?, check: () -> Unit = {}): Report {
+    internal fun scopedRoots(root: File, prefix: File?, gameId: String?): List<Pair<String,File>> {
         val base = requireNotNull(canonicalDir(root))
         val ownedPrefix = verifiedPrefix(prefix,gameId)
         val scanRoots = mutableListOf("설치 폴더" to base)
@@ -114,6 +114,12 @@ internal object GraphicsInventory {
                 canonicalDir(File(it,"drive_c/users/steamuser/$dir"))?.let { f -> scanRoots += "게임 전용 $dir" to f }
             }
         }
+        return scanRoots
+    }
+
+    fun inspect(root: File, prefix: File?, gameId: String?, check: () -> Unit = {}): Report {
+        val scanRoots = scopedRoots(root,prefix,gameId)
+        val ownedPrefix = verifiedPrefix(prefix,gameId)
         val out = mutableListOf<Field>()
         var visits = 0
         var examined = 0
@@ -145,18 +151,19 @@ internal object GraphicsInventory {
                     if (!safeName(name) || ext !in extensions || !candidate.matches(name.substringBeforeLast('.')) &&
                         !Regex("(?i).*(?:graphics|video|display|render|settings|config).*").matches(name.substringBeforeLast('.'))) return step
                     val path = start.relativize(file).toString()
-                    if (path.length > 180 || path.split('/').any { !safeName(it) }) return step
+                    if (path.length > 180 || !GameAgent.safe(path) || path.split('/').any { !safeName(it) }) return step
                     examined++
                     val found = runCatching {
                         val target = file.toFile()
                         require(target.absoluteFile == target.canonicalFile && Files.isRegularFile(file, NOFOLLOW_LINKS))
-                        val text = ContentTransactions.read(target,MAX_BYTES).decodeToString(throwOnInvalidSequence = true).removePrefix("\uFEFF")
+                        val bytes = ContentTransactions.read(target,MAX_BYTES)
+                        val text = bytes.decodeToString(throwOnInvalidSequence = true).removePrefix("\uFEFF")
                         require(target.absoluteFile == target.canonicalFile)
-                        fields(text,ext)
+                        fields(text,ext) to ContentTransactions.hash(bytes)
                     }.getOrNull() ?: return step
-                    for (field in found) {
+                    for (field in found.first) {
                         if (out.size == MAX_FIELDS) { partial = true; break }
-                        out += Field(out.size + 1, scope, path, field.key, field.value, field.kind)
+                        out += Field(out.size + 1, scope, path, field.key, field.value, field.kind, found.second)
                     }
                     return step
                 }
@@ -166,6 +173,42 @@ internal object GraphicsInventory {
             })
         }
         return Report(out.toList(),examined,partial,ownedPrefix != null)
+    }
+
+    internal fun rewrite(original: ByteArray, extension: String, changes: List<Recommendation>): ByteArray {
+        require(changes.isNotEmpty() && changes.all { it.field.digest == ContentTransactions.hash(original) })
+        val raw = original.decodeToString(throwOnInvalidSequence = true)
+        val text = raw.removePrefix("\uFEFF")
+        val before = fields(text,extension).associate { it.key to it.value }
+        val updates = changes.associate { it.field.key to it.proposed }
+        require(updates.size == changes.size && changes.all { before[it.field.key] == it.field.current })
+        val changed = if (extension == "json") JsonModPreview.preview(text,updates).proposed else {
+            var section = ""
+            val seen = mutableSetOf<String>()
+            val replacements = mutableListOf<Pair<IntRange,String>>()
+            for (line in Regex("[^\\r\\n]+|\\r\\n|\\r|\\n").findAll(text)) {
+                val trimmed = line.value.trim()
+                if (trimmed.startsWith("[") && trimmed.endsWith("]")) {
+                    section = trimmed.drop(1).dropLast(1)
+                    continue
+                }
+                val match = assigned.matchEntire(line.value) ?: continue
+                val key = match.groupValues[1].trim()
+                val full = if (section.isEmpty()) key else "$section/$key"
+                val after = updates[full] ?: continue
+                require(seen.add(full))
+                val value = requireNotNull(match.groups[2]).range
+                replacements += (line.range.first + value.first..line.range.first + value.last) to after
+            }
+            require(seen == updates.keys)
+            StringBuilder(text).apply {
+                replacements.sortedByDescending { it.first.first }.forEach { (range,value) ->
+                    replace(range.first,range.last+1,value)
+                }
+            }.toString()
+        }
+        require(fields(changed,extension).associate { it.key to it.value } == before + updates)
+        return ((if (raw.startsWith("\uFEFF")) "\uFEFF" else "") + changed).toByteArray(Charsets.UTF_8)
     }
 
     // Local AI sees bounded observations, never raw config, absolute paths, saves or credentials.
