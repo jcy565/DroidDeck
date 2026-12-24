@@ -53,6 +53,12 @@
 - PR #4 receipt 8033178953 일치. `f748f9f9358eab733d1807361634d4eea329064c` model 51585888847 job 159439053087 success. 실제 로그 model SHA·파일 길이 검증 성공, Q4 실물 호스트 `TRANSLATION=게임 시작: {name}` (RSS 4,260,265,984 B). 실제 일반 인사 27.5초, 숫자 변수 번역 10.6초 `저장 실패했습니다. %d초 후 다시 시도하세요.` 정상. 파일/리소스 도구 선택 정상, 최대 관측 RSS 4,289,302,528 B. Android/S23+와 호스트 메모리·응답 시간은 비교 불가. 대역 아닌 실제 모델 검증 성공, 그러나 실제 기기 실패 원인 미확정. Q4 재다운로드 불필요, B01/B02/B07/D03 유지. 51585888847 처리 완료.
 - **다음 P0 코드:** clean `e87fd0b8042b71f90e55b9e1006d834440d5b40c` (`dot-after50-chat-diagnostics`) 정확히 4개 소스/테스트. GeneralAiChat와 OfflineAi 사용 중 잘못된 출력은 MODEL_OUTPUT, 선택 검증 모델 상실은 NO_MODEL로 구별. 실패 응답·도구 내용 노출 없이 질문 보존/재시도/오류 코드/앱 로그 경로 검사. 기기 실패 확정 수정이 아니라 진단 보강. 기존 50 정식 변경 없음. `dot-after50-chat-diagnostics-check` SHA `c75b0db641b2032c8cc8bdf99a980fa89aa75656` push Android **51586999675** 실행 중. `dot-after50-chat-diagnostics-ready` → PR #4 github-actions[bot] DROIDDECK_CI_COMPLETE_V1, commit=c75b0db641b2032c8cc8bdf99a980fa89aa75656, unit_tests=51586999675:<결론> 사전 등록. 실제 로그·XML 독립 검사 후 P0와 범용 F 작업 연결. 57개 유지.
 
+## 2026-12-24 21:51 KST · 실기 업데이트 화면 제보
+
+- 사용자 화면 `검증 완료 · 버전 50 · 1cb5fdddc1` 및 계속 표시되는 progress bar 확인. 이는 인증/설치 전 Ready 상태: `UpdateTransferControls`의 위쪽 '기기 인증 후 서명'만 실행 대상이며 `StatusPanel`은 stage != null이면 무조건 진행 막대를 표시하는 UI 오류. 파일은 이미 검증 완료, 삭제/재다운로드·키 재등록 불필요. 위로 스크롤하여 기기 인증 후 서명 버튼 사용 안내. 실기 설치 완료 여부는 아직 미확정. A03 유지.
+- 클린 `915f679a13bdb77fcf2eefaf3c9e75c989b18d4f` (`dot-after50-update-ready-card`): 화면 하단 업데이트 카드도 Ready를 검증 완료/설치 준비 완료로 명확히 표시, 직접 인증·설치 검토 CTA, 진행 막대 제거, 게임 실행 중 차단 유지; 상단 버튼도 색상/가독성 보강. 기기 승인/서명·데이터 보호 변경 없음. 검증 준비/진행/인증 중 서로 다른 UI, 정확한 hash 콜백 테스트 추가. `dot-after50-update-ready-card-check` SHA `86b773f662b05e34b94e901782868d2d663efa1d` push Android **51588659053** 실행. `dot-after50-update-ready-card-ready` PR#4 github-actions[bot] DROIDDECK_CI_COMPLETE_V1, commit=86b773f662b05e34b94e901782868d2d663efa1d, unit_tests=51588659053:<결론> 사전 등록. 정식 50 유지.
+- 추가 실기 이미지: DD-XUNITY-ONLINE 및 DD-XUNITY-MULTIPLE_EXE. 기존 FOLDER에서 다음 검사 단계 진입 확인; 실제 보호 파일/실행 파일 이름 아직 미확정. 실제 Unity 보조 파일 및 상점 SDK 구별, 보호/불확실 파일 차단 유지와 이유 표시를 우선 수정.
+
 ## 최신 인계 · 2026-12-20 KST
 
 - **최우선 · 정식 49 900204728cacba8a37f22508f3646b7d707f9ea6 실기 채팅·한패 실패 제보**. 원인 미확정. 신규 포맷·최적화 보류. 아래는 소스 추적이며 실제 모델·폰 검증 아님. Preview 50 격리 2007342513fea4f614d62896cfe33a1c1f439bf8 runs 여전히 0, 승격 금지.
