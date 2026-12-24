@@ -59,6 +59,12 @@
 - 클린 `915f679a13bdb77fcf2eefaf3c9e75c989b18d4f` (`dot-after50-update-ready-card`): 화면 하단 업데이트 카드도 Ready를 검증 완료/설치 준비 완료로 명확히 표시, 직접 인증·설치 검토 CTA, 진행 막대 제거, 게임 실행 중 차단 유지; 상단 버튼도 색상/가독성 보강. 기기 승인/서명·데이터 보호 변경 없음. 검증 준비/진행/인증 중 서로 다른 UI, 정확한 hash 콜백 테스트 추가. `dot-after50-update-ready-card-check` SHA `86b773f662b05e34b94e901782868d2d663efa1d` push Android **51588659053** 실행. `dot-after50-update-ready-card-ready` PR#4 github-actions[bot] DROIDDECK_CI_COMPLETE_V1, commit=86b773f662b05e34b94e901782868d2d663efa1d, unit_tests=51588659053:<결론> 사전 등록. 정식 50 유지.
 - 추가 실기 이미지: DD-XUNITY-ONLINE 및 DD-XUNITY-MULTIPLE_EXE. 기존 FOLDER에서 다음 검사 단계 진입 확인; 실제 보호 파일/실행 파일 이름 아직 미확정. 실제 Unity 보조 파일 및 상점 SDK 구별, 보호/불확실 파일 차단 유지와 이유 표시를 우선 수정.
 
+## 2026-12-24 21:53 KST · XUnity/최적화/채팅 추가 실기 제보
+
+- 사용자 `DD-XUNITY-ONLINE`, `DD-XUNITY-MULTIPLE_EXE` 화면에 대해 실제 코드를 확인: `UnitySetup.unsafe`가 이름에 online 문자열만 있어도 막고, 클린 설치에서 루트의 모든 EXE를 1개로 제한했음. 공식 [Unity Windows 빌드 파일](https://docs.unity3d.com/kr/2019.4/Manual/WindowsPlayerIL2CPPBuildProducedFiles.html)은 Mono/IL2CPP 공통 UnityCrashHandler64.exe를 메인 실행 파일과 구분; [Crying Suns Epic 상점](https://store.epicgames.com/p/crying-suns) 싱글플레이 및 업적/클라우드 저장 표시, [Epic SDK Windows 안내](https://dev.epicgames.com/docs/epic-online-services/platforms/windows). 실제 폰의 파일명 미확인, EOS 원인이라고 단정 금지.
+- 클린 `faf10edc4a9ecb1eec1064ab8fd0bf2d48c32626` (`dot-after50-unity-auto-review`, 부모 update-ready-card `915f679a`), 세 파일 수정: 실제 `_Data/Managed/Assembly-CSharp`/등록 EXE 검사 유지, 정확한 UnityCrashHandler64.exe 유효 x64 PE 보조 실행 파일 분리, 정확한 `_Data/Managed/Epic.OnlineServices.dll` 유효 managed PE만 별도 상점 SDK로 분류해 오프라인 승인 필수. 기타 online/multiplayer/anti-cheat/임의 EXE는 계속 차단, 차단 파일명은 화면에 제한된 basename으로만 표시(로그에는 코드만). 게임 대상 EXE 표기, 자동 원본 보존/해시/재검사 유지. 합성 Epic fixture 두 종류의 일반 보조 파일 허용 및 실제 보호/임의 EXE/잘못된 SDK 차단 검증 소스 추가. 아직 Android 미실행; 앞선 51586999675·51588659053 결과 후 통합 검증. 정식 50 불변.
+- 사용자 위쳐 3 최적화 화면: 게임 버전·렌더러·설정 경로 미확인으로 FPS 제한 이외 못 변경, 이는 범용 최적화가 미완료라는 실기 증거. 기존 게임별 비교 도구를 완성으로 주장하지 않음. AI 대화 여전히 작동하지 않는다고 제보, 창이 안 열리는지/보낸 후 답변 실패인지 및 비민감 오류 코드 요청. Q4 호스트 추론 성공과 실제 기기 결과 분리. A04 추가, 현재 58개 미완료.
+
 ## 최신 인계 · 2026-12-20 KST
 
 - **최우선 · 정식 49 900204728cacba8a37f22508f3646b7d707f9ea6 실기 채팅·한패 실패 제보**. 원인 미확정. 신규 포맷·최적화 보류. 아래는 소스 추적이며 실제 모델·폰 검증 아님. Preview 50 격리 2007342513fea4f614d62896cfe33a1c1f439bf8 runs 여전히 0, 승격 금지.
