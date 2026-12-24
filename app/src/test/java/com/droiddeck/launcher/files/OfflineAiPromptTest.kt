@@ -1,5 +1,7 @@
 package com.droiddeck.launcher.files
 
+import com.droiddeck.launcher.session.AppEventLog.Hint
+import com.droiddeck.launcher.session.AppEventLog.ModelFailure
 import org.junit.Assert.*
 import org.junit.Test
 
@@ -50,5 +52,19 @@ class OfflineAiPromptTest {
         assertTrue(probe.contains(source))
         assertTrue(probe.length < full.length)
         assertFalse(OfflineAi.prompt(marker, source, mod = true).contains(marker))
+    }
+
+    @Test fun confirmedWorkerMemoryDeathRetriesOnlyReadOnlyChatAtSmallerContext() {
+        val error = ModelFailure(Hint.WORKER_LOW_MEMORY)
+        val enough = 1_200_000_000L
+        assertTrue(OfflineAi.retryAfterWorkerLowMemory(error,true,false,true,enough))
+        assertFalse(OfflineAi.retryAfterWorkerLowMemory(error,false,false,true,enough))
+        assertFalse(OfflineAi.retryAfterWorkerLowMemory(error,true,true,true,enough))
+        assertFalse(OfflineAi.retryAfterWorkerLowMemory(error,true,false,false,enough))
+        assertFalse(OfflineAi.retryAfterWorkerLowMemory(error,true,false,true,0L))
+        for (hint in listOf(Hint.WORKER_DIED, Hint.WORKER_STOP, Hint.WORKER_NATIVE_CRASH, Hint.ENGINE_DEADLINE)) {
+            assertFalse(OfflineAi.retryAfterWorkerLowMemory(ModelFailure(hint),true,false,true,enough))
+        }
+        assertFalse(OfflineAi.retryAfterWorkerLowMemory(IllegalStateException(),true,false,true,enough))
     }
 }

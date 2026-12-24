@@ -91,7 +91,14 @@ internal object OfflineAi {
         return reply.output.toString(Charsets.UTF_8).trim()
     }
 
-    private fun generateWithinBudget(context: Context, path: File, input: String, contexts: List<Int>, nanbeigeCache: Boolean, verification: AiWorkerClient.Request?): String {
+    internal fun retryAfterWorkerLowMemory(error: IllegalStateException, answerOnly: Boolean,
+                                            verification: Boolean, hasSmallerContext: Boolean,
+                                            availableRamBytes: Long): Boolean =
+        error is ModelFailure && error.reason == Hint.WORKER_LOW_MEMORY &&
+            answerOnly && !verification && hasSmallerContext &&
+            availableRamBytes >= 1024L * 1024 * 1024
+
+    private fun generateWithinBudget(context: Context, path: File, input: String, contexts: List<Int>, nanbeigeCache: Boolean, verification: AiWorkerClient.Request?, answerOnly: Boolean): String {
         fun bounded(size: Int): ByteArray {
             val delimiter = "\n--- Context ---\n"
             val end = "<|im_end|>\n<|im_start|>assistant"
@@ -104,7 +111,7 @@ internal object OfflineAi {
             return reduced.toByteArray()
         }
         var failure: IllegalStateException? = null
-        for (size in contexts) {
+        for ((index, size) in contexts.withIndex()) {
             if (SessionState.running) throw CancellationException("게임 실행 중 AI 중지")
             try {
                 measuredPeak = 0L
@@ -114,7 +121,18 @@ internal object OfflineAi {
                 return checkedReply(reply)
             } catch (e: IllegalStateException) {
                 if (SessionState.running) throw CancellationException("게임 실행 중 AI 중지")
-                if (measuredPeak < RAM_BUDGET_BYTES) throw e
+                if (measuredPeak < RAM_BUDGET_BYTES) {
+                    // A new worker is safe only after the previous one has stopped. AiWorkerClient
+                    // returns WORKER_STOP instead if cleanup fails. Never retry unknown crashes.
+                    if (!retryAfterWorkerLowMemory(e, answerOnly, verification != null,
+                            contexts.getOrNull(index + 1)?.let { it < size } == true,
+                            if (answerOnly && verification == null && e is ModelFailure &&
+                                e.reason == Hint.WORKER_LOW_MEMORY) availableRam(context) else 0L)) throw e
+                    com.droiddeck.launcher.session.AppEventLog.record(context,
+                        com.droiddeck.launcher.session.AppEventLog.Work.CHAT,
+                        com.droiddeck.launcher.session.AppEventLog.Step.REPLY,
+                        com.droiddeck.launcher.session.AppEventLog.Result.WAIT, Hint.WORKER_LOW_MEMORY)
+                }
                 failure = e
             }
         }
@@ -148,7 +166,7 @@ internal object OfflineAi {
             }
             val result = generateWithinBudget(context, high, input,
                 contexts = contextSchedule(memory.availMem, chat && answerOnly, testModel != null),
-                nanbeigeCache = profile.template == "nanbeige43", verification = verification)
+                nanbeigeCache = profile.template == "nanbeige43", verification = verification, answerOnly = chat && answerOnly)
             if (SessionState.running) throw CancellationException("게임 실행으로 AI 중지")
             if (result.isBlank() || result.contains(HybridAi.ESCALATE, ignoreCase = true))
                 throw ModelFailure(Hint.MODEL_OUTPUT)
