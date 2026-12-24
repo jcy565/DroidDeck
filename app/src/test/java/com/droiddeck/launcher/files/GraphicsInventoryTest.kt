@@ -94,6 +94,33 @@ class GraphicsInventoryTest {
         assertEquals("unchanged",save.readText())
     }
 
+    @Test fun largeInstallationAndNoisyPrefixCannotStarveOtherVerifiedSettingsScopes() {
+        val root = temp.newFolder("large-game").canonicalFile
+        val prefix = temp.newFolder("large-prefix").resolve("compatdata/1145350/pfx").apply { mkdirs() }
+        val noise = root.resolve("assets").apply { mkdirs() }
+        val documents = prefix.resolve("drive_c/users/steamuser/Documents/HugeGame").apply { mkdirs() }
+        repeat(4005) {
+            noise.resolve("asset-$it.bin").createNewFile()
+            documents.resolve("asset-$it.bin").createNewFile()
+        }
+        val target = put(prefix,"drive_c/users/steamuser/AppData/Local/Game/graphics.ini","ShadowQuality=4\n")
+        val save = put(prefix,"drive_c/users/steamuser/Saved Games/Game/profile.sav","private fixture")
+        var checks = 0
+        val report = GraphicsInventory.inspect(root,prefix,"1145350") { checks++ }
+        assertTrue(report.prefixVerified)
+        assertTrue(report.partial)
+        assertTrue(checks <= 4000 + 8) // At most one terminating check per scope.
+        assertEquals(listOf("4"),report.fields.map { it.current })
+        val change = GraphicsInventory.parseProposal(
+            """{"changes":[{"id":${report.fields.single().id},"value":"2","reason":"그림자 부하 절감"}]}""",report.fields)
+        val backups = temp.newFolder("large-game-backups").canonicalFile
+        UniversalGraphicsChanges.apply(backups,root,prefix,"1145350",report,change)
+        assertEquals("ShadowQuality=2\n",target.readText())
+        UniversalGraphicsChanges.restore(backups,root,prefix,"1145350")
+        assertEquals("ShadowQuality=4\n",target.readText())
+        assertEquals("private fixture",save.readText())
+    }
+
     @Test fun acceptsModelChoiceOnlyForObservedSafeNumericAndBooleanFields() {
         val root = temp.newFolder("example").canonicalFile
         put(root,"graphics.ini","ShadowQuality=4\nVSync=true\nResolutionWidth=1920\nResolutionHeight=1080\n")

@@ -131,21 +131,30 @@ internal object GraphicsInventory {
     }
 
     fun inspect(root: File, prefix: File?, gameId: String?, check: () -> Unit = {}): Report {
-        val scanRoots = scopedRoots(root,prefix,gameId)
+        // Search the verified per-game user settings before a potentially huge
+        // installation tree. Give each available scope a share of the remaining
+        // global budget, so one large folder cannot starve every later scope.
+        val scanRoots = scopedRoots(root,prefix,gameId).sortedBy { it.first == "설치 폴더" }
         val ownedPrefix = verifiedPrefix(prefix,gameId)
         val out = mutableListOf<Field>()
         var visits = 0
         var examined = 0
         var partial = false
-        for ((scope, folder) in scanRoots) {
+        for ((index, entry) in scanRoots.withIndex()) {
+            val (scope, folder) = entry
             val start = folder.toPath()
             if (visits >= MAX_VISITS || examined >= MAX_FILES || out.size >= MAX_FIELDS) { partial = true; break }
+            val remaining = scanRoots.size - index
+            val visitLimit = visits + ((MAX_VISITS - visits) / remaining).coerceAtLeast(1)
+            val fileLimit = examined + ((MAX_FILES - examined) / remaining).coerceAtLeast(1)
+            val fieldLimit = out.size + ((MAX_FIELDS - out.size) / remaining).coerceAtLeast(1)
             Files.walkFileTree(start, emptySet(), 6, object : SimpleFileVisitor<Path>() {
                 private fun advance(): FileVisitResult {
                     check()
-                    if (++visits > MAX_VISITS || examined >= MAX_FILES || out.size >= MAX_FIELDS) {
+                    if (visits >= visitLimit || examined >= fileLimit || out.size >= fieldLimit) {
                         partial = true; return FileVisitResult.TERMINATE
                     }
+                    visits++
                     return FileVisitResult.CONTINUE
                 }
                 override fun preVisitDirectory(dir: Path, attrs: BasicFileAttributes): FileVisitResult {
@@ -175,7 +184,7 @@ internal object GraphicsInventory {
                         fields(text,ext) to ContentTransactions.hash(bytes)
                     }.getOrNull() ?: return step
                     for (field in found.first) {
-                        if (out.size == MAX_FIELDS) { partial = true; break }
+                        if (out.size == fieldLimit) { partial = true; break }
                         out += Field(out.size + 1, scope, path, field.key, field.value, field.kind, found.second)
                     }
                     return step
