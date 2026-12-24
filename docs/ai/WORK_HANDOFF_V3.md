@@ -482,6 +482,11 @@
 - PR #4 bot receipt 8047676635 정확히 canonical 0ee3d95007c26d6aa7d2e9a986c1350616f4a90a, build 51672484407 / unit 51672484296 / native 51672484254 / model 51672484240 success. XML 17802904531 SHA256 0960c321d115aa02a799901cb0950b5d3c355af6b3d975655c32ab930b94e7e1: 6,659 passed / 1 skipped / 0 failures or errors. GraphicsInventory 9/9, UniversalGraphicsFlow 1/1. 실제 Q4/Q6 대화 self-test·그래픽 추천 호스트 검사 성공, peak 2,958,999,552 / 3,888,193,536 B.
 - canonical suite 139641486429 attempt 1, artifact ZIP 17803513310 125504658 B SHA256 beba21aa8b1a10745ca751bb5af8e121597260ee5fb889416ad0eac3e61f92f3. 실제 Kotlin PreviewDownload 직접 GitHub 전송 및 APK 독립 검증 브랜치 dot-preview60-canonical-apk-verify SHA a069dea05ee9c5e4dd999c6d8522d9e4d4852704 run 51675318844. 등록 receipt DROIDDECK_CI_COMPLETE_V1 / commit=a069dea05ee9c5e4dd999c6d8522d9e4d4852704 / apk_verify=51675318844:<conclusion>. 성공 로그 검증 전 60 완료 주장 금지. 실제 S23+ 미확인.
 
+## 2026-12-25 07:07 KST · Preview 60 실제 업데이트 전송/서명 검증 완료
+
+- PR #4 receipt 8047723370, 실제 Kotlin PreviewDownload verifier a069dea05ee9c5e4dd999c6d8522d9e4d4852704 [51675318844](https://github.com/jcy565/DroidDeck/actions/runs/51675318844) job 159737335059 success. 실제 앱 소스로 GitHub 직접 API 및 공식 artifact redirect, suite 139641486429, ZIP SHA256 beba21aa8b1a10745ca751bb5af8e121597260ee5fb889416ad0eac3e61f92f3, APK SHA256 a5ca861592b92c85fa54a6a8cb6ba6b1a55da39e53af36fdef342c89d40f3a55, package com.droiddeck.launcher.ai v60 ARM64, v2/v3 true, 단일 기존 CI signer. 로컬 서명 대기.
+- canonical ai-quality-apk-check clean 0ee3d95007c26d6aa7d2e9a986c1350616f4a90a 동일 확인. 최신 검증된 업데이트 후보 60. Unreal 설정 범위의 안전한 탐색과 범용 최적화 UI 적용/원복 후 자동 재조사 포함. 자동 테스트 6,659 통과·1 스킵·0 실패. 실제 S23+ 설치/게임 작동 확인 별도; 58 기능 인수 항목 유지.
+
 ## 최신 인계 · 2026-12-20 KST
 
 - **최우선 · 정식 49 900204728cacba8a37f22508f3646b7d707f9ea6 실기 채팅·한패 실패 제보**. 원인 미확정. 신규 포맷·최적화 보류. 아래는 소스 추적이며 실제 모델·폰 검증 아님. Preview 50 격리 2007342513fea4f614d62896cfe33a1c1f439bf8 runs 여전히 0, 승격 금지.
