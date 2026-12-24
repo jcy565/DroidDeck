@@ -278,6 +278,9 @@
 - PR #4 receipt 8040342824 확인: canonical 89f59956eea54d13363a0b3a5096b25de76cf9a1 build 51626008522, unit 51626008513 (retry), native 51626008504, model 51626008493 모두 성공. 이전 Robolectric 초기화 실패 재시도 동일 코드로 통과. XML 17785484747 SHA256 672d4a911e7d5c7e8cd31c965b29617a084947b772568002ec15ae5ca97c5db2: 6,649 passed, 1 skipped, 0 failures; MO 2/2, PO 2/2, KoreanPatchFlow 44/44, RuntimeReview 3/3, PhysicalShortcutsDialog 13/13. 실제 Q4/Q6 그래픽 입력 변경 반영, RSS 각각 최대 2,959,101,952 / 3,888,185,344 bytes.
 - Canonical APK artifact 17786271967, suite 139509593309, ZIP 125,500,562 bytes SHA256 0cc0c0ee72d061a78cef8c83035c2b18028baf5aa857d0e45e0a0babc2bf9419. 실제 Kotlin PreviewDownload를 사용한 canonical verifier commit d10138460afd95a123071cd4ebd15d5c85e94f15, branch dot-preview54-canonical-apk-verify, run 51630305471 사전등록. PR #4 봇 수신 commit=d10138460afd95a123071cd4ebd15d5c85e94f15, apk_verify=51630305471:<conclusion>. 릴레이 dot-preview54-canonical-verifier-ready. 검증 성공 전까지 최신 설치 후보 53; 휴대폰 실사용 미검증.
 
+## 2026-12-25 02:03 KST · Preview54 정식 다운로드 및 APK 검증 완료
+- PR #4 receipt 8040403152 확인: 실제 production Kotlin PreviewDownload 직접 GitHub 전송 검증 run 51630305471 job 159587673124, suite 139509593309. ZIP 17786271967 125500562 bytes SHA256 0cc0c0ee72d061a78cef8c83035c2b18028baf5aa857d0e45e0a0babc2bf9419, APK d3ef4f67c8f83a2956dd8cb9a8ed2039a9d34e71144a1056d71e5e003351ecd7, com.droiddeck.launcher.ai versionCode 54 ARM64 native, 기존 CI 인증서 단일 a40da80a59d170caa950cf15c18c454d47a39b26989d8b640ecd745ba71bf5dc v2/v3 true, awaiting-local-signature. Canonical 89f59956eea54d13363a0b3a5096b25de76cf9a1. A02 체크리스트 증거만 갱신. 사용자 서명/실기 설치와 상용 게임 검증 별도. Preview55 전체 격리 검증 진행.
+
 ## 최신 인계 · 2026-12-20 KST
 
 - **최우선 · 정식 49 900204728cacba8a37f22508f3646b7d707f9ea6 실기 채팅·한패 실패 제보**. 원인 미확정. 신규 포맷·최적화 보류. 아래는 소스 추적이며 실제 모델·폰 검증 아님. Preview 50 격리 2007342513fea4f614d62896cfe33a1c1f439bf8 runs 여전히 0, 승격 금지.
