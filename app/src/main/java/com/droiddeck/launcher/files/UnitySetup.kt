@@ -13,6 +13,15 @@ internal object UnitySetup {
     const val CONFIG = "BepInEx/config/AutoTranslatorConfig.ini"
     private val baseDirs = listOf("BepInEx/plugins/XUnity.AutoTranslator", "BepInEx/plugins/XUnity.ResourceRedirector")
     private val unsafe = Regex("anti.?cheat|battleye|easyanticheat|multiplayer|online|gameguard|denuvo|xigncode|nprotect|\\beac\\b", RegexOption.IGNORE_CASE)
+    // The precise managed EOS SDK assembly is not itself evidence of an online game. Only
+    // accept the recognized path and PE/CLR header; explicit offline review is still required.
+    private fun storeSdk(path: java.nio.file.Path, root: File): Boolean {
+        val relative = root.toPath().relativize(path)
+        return relative.nameCount == 3 && relative.getName(0).toString().endsWith("_Data") &&
+            relative.getName(1).toString() == "Managed" &&
+            relative.fileName.toString().equals("Epic.OnlineServices.dll", true) &&
+            validImage(path.toFile(), managed = true)
+    }
     enum class BlockReason(val detail: String) {
         FOLDER("등록된 설치 폴더가 없어요. 저장소 연결과 게임 설치 위치를 확인한 뒤 다시 시도하세요."),
         ACCESS("설치 폴더를 읽을 수 없어요. 저장소 접근 권한을 확인하고 다시 시도하세요."),
@@ -30,8 +39,9 @@ internal object UnitySetup {
         LOG("기존 BepInEx의 정상 실행 기록을 확인하지 못했어요."),
         MODIFIED("설치 기록과 현재 파일이 일치하지 않아요. 기존 파일을 보존했어요."),
     }
-    class Blocked(val reason: BlockReason) : IllegalArgumentException(reason.name) {
-        val userText get() = "${reason.detail} [DD-XUNITY-${reason.name}]"
+    class Blocked(val reason: BlockReason, val evidence: String? = null) : IllegalArgumentException(reason.name) {
+        val userText get() = "${reason.detail} [DD-XUNITY-${reason.name}]" +
+            evidence?.let { "\n확인한 파일: " + it.filterNot(Char::isISOControl).take(100) }.orEmpty()
     }
 
     private fun ensure(condition: Boolean, reason: BlockReason) {
@@ -40,7 +50,8 @@ internal object UnitySetup {
     enum class Source(val title: String) { en("영어"), ja("일본어") }
     data class Epic(val id: String, val exe: String)
     data class Plan(val game: File, val source: Source, val removing: Boolean, val google: Boolean,
-                    val clean: Boolean = false, val recovering: Boolean = false, val identity: String = "", val epic: Epic? = null) {
+                    val clean: Boolean = false, val recovering: Boolean = false, val identity: String = "", val epic: Epic? = null,
+                    val storeServicePresent: Boolean = false, val executable: String = "") {
         val directories get() = (if (clean) listOf("BepInEx", "BepInEx/core", "BepInEx/config", "BepInEx/plugins")
             else emptyList()) + baseDirs + (if (google) listOf(UnityPins.GOOGLE.substringBeforeLast('/')) else emptyList())
         val plugins get() = if (google) UnityPins.plugin else UnityPins.plugin - UnityPins.GOOGLE
@@ -184,12 +195,16 @@ internal object UnitySetup {
         val runtime = UnityToolGuide.detect(root)
         ensure(runtime?.runtime != UnityToolGuide.Runtime.IL2CPP, BlockReason.IL2CPP)
         ensure(runtime == UnityToolGuide(UnityToolGuide.Runtime.MONO, false), BlockReason.RUNTIME)
+        var storeServicePresent = false
         Files.walk(root.toPath()).use { paths ->
             var count = 0
             paths.forEach { path ->
                 ensure(++count <= 20000, BlockReason.SCAN_LIMIT)
                 ensure(!Files.isSymbolicLink(path), BlockReason.LINK)
-                ensure(!unsafe.containsMatchIn(path.fileName.toString()), BlockReason.ONLINE)
+                if (unsafe.containsMatchIn(path.fileName.toString())) {
+                    if (storeSdk(path, root)) storeServicePresent = true
+                    else throw Blocked(BlockReason.ONLINE, path.fileName.toString())
+                }
             }
         }
         ensure(validImage(checked(root, "UnityPlayer.dll")), BlockReason.BINARY)
@@ -209,8 +224,12 @@ internal object UnitySetup {
             val reserved = UnityPins.distribution.keys.map { it.substringBefore('/').lowercase(java.util.Locale.ROOT) } +
                 listOf("version.dll", "dinput8.dll", "dxgi.dll", "doorstop_libs", "melonloader", "mods", "plugins")
             ensure(reserved.none { it in names }, BlockReason.COLLISION)
-            ensure(names.count { it.endsWith(".exe") } == 1, BlockReason.MULTIPLE_EXE)
-            return plan.copy(clean = true, identity = identity, epic = epic)
+            val extra = requireNotNull(root.listFiles()).filter { it.name.endsWith(".exe", true) && it.name != exe.name }
+            // Unity ships a separate crash-report helper; never treat that as the game target.
+            // Other executables remain ambiguous, even when one game data directory is present.
+            val unknown = extra.firstOrNull { !it.name.equals("UnityCrashHandler64.exe", true) || !validImage(it) }
+            if (unknown != null) throw Blocked(BlockReason.MULTIPLE_EXE, unknown.name)
+            return plan.copy(clean = true, identity = identity, epic = epic, storeServicePresent = storeServicePresent, executable = exe.name)
         }
         for ((path, digest) in UnityPins.loader) ensure(matches(checked(root, path), digest), BlockReason.LOADER)
         val log = checked(root, "BepInEx/LogOutput.log")
@@ -226,7 +245,7 @@ internal object UnitySetup {
             val file = checked(root, path)
             ensure(!file.exists() && file.parentFile?.list()?.none { it.equals(file.name, true) } != false, BlockReason.COLLISION)
         }
-        return plan.copy(identity = identity, epic = epic)
+        return plan.copy(identity = identity, epic = epic, storeServicePresent = storeServicePresent, executable = exe.name)
     }
 
     // The exact archive digest pins its central directory, entry attributes and compression methods.

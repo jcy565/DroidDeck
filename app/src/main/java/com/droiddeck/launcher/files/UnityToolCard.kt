@@ -113,7 +113,7 @@ internal fun HanpaToolCard(root: File, title: String, guide: UnityToolGuide, epi
                         val reviewed = withContext(Dispatchers.IO) {
                             UnitySetup.review(root, ctx.filesDir, requestedSource, requestedGoogle, epic)
                         }
-                        if (installed || requestedGoogle || epic != null || reviewed.game != root) {
+                        if (installed || requestedGoogle || epic != null || reviewed.storeServicePresent || reviewed.game != root) {
                             plan = reviewed
                             message = ""
                         } else {
@@ -153,6 +153,8 @@ internal fun HanpaToolCard(root: File, title: String, guide: UnityToolGuide, epi
                 Column(Modifier.verticalScroll(rememberScrollState())) {
                     Text(title)
                     Text(reviewed.game.path)
+                    if (reviewed.executable.isNotBlank()) Text("선택된 게임 실행 파일: ${reviewed.executable}")
+                    if (reviewed.storeServicePresent) Text("상점 서비스 SDK가 확인됐어요. 실제 온라인 플레이나 보호 기능이 없는 게임에서만 설치하세요.")
                     Text(if (reviewed.clean) "BepInEx 5.4.23.6 x64 + XUnity 5.6.4" else "기존 BepInEx 유지 · XUnity 5.6.4")
                     if (reviewed.recovering) Text("중단된 작업에서 남은 파일만 확인 후 제거해요.")
                     if (!reviewed.removing) {

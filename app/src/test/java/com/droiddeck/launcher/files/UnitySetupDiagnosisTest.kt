@@ -64,6 +64,43 @@ class UnitySetupDiagnosisTest {
         return reg
     }
 
+    @Test fun recognizedStoreSdkAndUnityCrashHelperDoNotMasqueradeAsTheGame() {
+        val files = temp.newFolder().canonicalFile
+        val root = files.resolve("Crying Suns")
+        val epic = epicFixture(root)
+        val gameBinary = root.resolve(epic.exe).readBytes()
+        val service = root.resolve("Crying Suns_Data/Managed/Epic.OnlineServices.dll").apply { writeBytes(gameBinary) }
+        val crash = root.resolve("UnityCrashHandler64.exe").apply { writeBytes(gameBinary) }
+        val reviewed = UnitySetup.review(root, files, UnitySetup.Source.en, epic = epic)
+        assertTrue(reviewed.clean)
+        assertTrue(reviewed.storeServicePresent)
+        assertEquals(epic.exe, reviewed.executable)
+        assertArrayEquals(gameBinary, service.readBytes())
+        assertArrayEquals(gameBinary, crash.readBytes())
+        assertTrue(reviewed.files.none { it.contains("Epic.OnlineServices") || it.contains("UnityCrashHandler") })
+        assertFalse(root.resolve("BepInEx").exists())
+
+        val anticheat = root.resolve("EasyAntiCheat").apply { mkdirs() }
+        val block = assertThrows(UnitySetup.Blocked::class.java) {
+            UnitySetup.review(root, files, UnitySetup.Source.en, epic = epic)
+        }
+        assertEquals(UnitySetup.BlockReason.ONLINE, block.reason)
+        assertEquals("EasyAntiCheat", block.evidence)
+        anticheat.delete()
+        val extra = root.resolve("OtherGame.exe").apply { writeBytes(gameBinary) }
+        val ambiguous = assertThrows(UnitySetup.Blocked::class.java) {
+            UnitySetup.review(root, files, UnitySetup.Source.en, epic = epic)
+        }
+        assertEquals(UnitySetup.BlockReason.MULTIPLE_EXE, ambiguous.reason)
+        assertEquals("OtherGame.exe", ambiguous.evidence)
+        extra.delete()
+        service.writeText("not a managed assembly")
+        assertEquals(UnitySetup.BlockReason.ONLINE, assertThrows(UnitySetup.Blocked::class.java) {
+            UnitySetup.review(root, files, UnitySetup.Source.en, epic = epic)
+        }.reason)
+        assertFalse(root.resolve("BepInEx").exists())
+    }
+
     @Test fun epicIdentityAndLinkBoundariesAreRecheckedBeforeTransfer() {
         val files = temp.newFolder().canonicalFile
         val game = files.resolve("linuxfs/root/Games/Stores/Epic/Crying Suns")
