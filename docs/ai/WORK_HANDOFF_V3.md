@@ -336,6 +336,12 @@
 - PR #4 receipt 8042885778 일치, run 51645706341 job 159639011388 실제 로그 suite 139554411842 ZIP SHA 093a5547680dad636cff17ef1a918d17d1c6864d6096783e025b3ebcd77809af, APK SHA 68957a6463e1402a43ebfa2ae2c3d235386bc7326d3aa0f0ba11d8ebbb0f8379, awaiting-local-signature, com.droiddeck.launcher.ai v57 ARM64, v2/v3 true, signer 1 및 기존 CI 인증서 a40da80a59d170caa950cf15c18c454d47a39b26989d8b640ecd745ba71bf5dc 검증. 51645706341 처리 완료.
 - 정식 56 대비 clean 57 2 ahead 0 behind, UnitySetup/UnityToolCard/UnitySetupDiagnosisTest 및 version-code 4파일만 변경 확인. ai-quality-apk-check f27128532a2e5995f77505f3d6d8844e706f1ca5 → f81dcba03acee44dc77d2d69cf84b5e4ec5e0db7 비강제 FF 성공, main/release 변경 없음. **정식 네 가지 워크플로 사전등록:** build=51645866439, unit_tests=51645866241, native=51645866221, model=51645866278. dot-preview57-canonical-ready → PR #4 github-actions[bot] DROIDDECK_CI_COMPLETE_V1, commit=f81dcba03acee44dc77d2d69cf84b5e4ec5e0db7, 위 4개 ID:<결론> 독립 확인. 이후 정식 실제 Kotlin PreviewDownload 직접 전송·APK 검증 필수. 최신 검증 완료 56 유지, 개인 설치 및 실기 아직 미확인.
 
+## 2026-12-25 03:45 KST · 추가 게임/Epic 최적화의 실제 Proton 경로 식별 수정
+
+- 소스에서 원인 확인: GameDetail은 추가 게임/상점 게임의 64비트 gameIdString을 공통 그래픽 분석에 전달하고 AddedGames는 (appId << 32) | 0x02000000으로 인코딩하지만, Library.protonPrefix는 32비트 appId 또는 기존 signed 폴더를 선택한다. 기존 GraphicsInventory.verifiedPrefix는 전달 ID와 디렉터리 이름의 문자열 일치만 허용해 앱이 이미 선택한 자기 compatdata도 거부했다. 실제 폰에서 동일 원인이었는지는 미확인.
+- clean 2faf466c3c83af247b9a8bef9e01e52b65a4d649 (dot-after57-added-graphics-prefix, 부모 정식 57 후보) GraphicsInventory.kt 및 GraphicsInventoryTest.kt 2파일만 수정. 정확한 64비트 shortcut marker와 high bit 확인 후 자체 32비트 signed/unsigned 경로명만 인정. 직접 Steam ID 및 canonical/no-symlink 검사 유지, 다른 게임·공유 경로·잘못된 marker 거부. 런타임 FPS 및 거래 기록의 원래 launchId 유지. 합성 예제로 자기 prefix의 설정 발견, signed 경로, 다른 ID와 symlink 거부, 원래 launchId로 FPS와 설정 일괄 적용/정확 원복 및 다른 파일/세이브 무변경 검사 추가. 실제 Android/상점 구동은 미확인.
+- **독립 Android 사전등록:** dot-after57-added-graphics-prefix-check commit 972b5c29c01e5fd8a8152736416dee422bfcff99, push unit_tests=51646271531. dot-after57-added-graphics-prefix-ready → PR #4 github-actions[bot] DROIDDECK_CI_COMPLETE_V1, commit=972b5c29c01e5fd8a8152736416dee422bfcff99, unit_tests=51646271531:<결론>. XML 검사와 실제 대상 시험 성공 후 57 정식 확인 결과와 별도로 다음 버전 통합 검토. 기존 57 정식 4종 진행 중, 최신 verified 56 유지.
+
 ## 최신 인계 · 2026-12-20 KST
 
 - **최우선 · 정식 49 900204728cacba8a37f22508f3646b7d707f9ea6 실기 채팅·한패 실패 제보**. 원인 미확정. 신규 포맷·최적화 보류. 아래는 소스 추적이며 실제 모델·폰 검증 아님. Preview 50 격리 2007342513fea4f614d62896cfe33a1c1f439bf8 runs 여전히 0, 승격 금지.
