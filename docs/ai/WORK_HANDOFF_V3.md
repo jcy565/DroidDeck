@@ -383,6 +383,11 @@
 - 소스 확인: LanguageTable의 JSON 문자열 parser가 실제 JSON 개행 escape \\n/\\r\\n을 미지원하여 정상적인 여러 줄 대사가 한 줄만 있어도 전체 언어표를 거부하던 문제. 별도 clean 94170b232b68aaa5b4bd246d0089669534fc6e6f (dot-after58-json-dialogue-lines, 부모 검증된 검색 budget 29d558b7); LanguageTable.kt, KoreanBuildTest.kt 2파일. 명시적인 JSON LF/CRLF escape를 원본 바이트 그대로 유지하면서 각 줄을 안정 ID로 분리하여 번역/검토/적용. 빈 줄·공백·BOM·CRLF·배열/객체·변수·다른 값 보존, 원래 flatten key 및 파생 ID 중복 검증, Unicode 개행·lone CR·지원하지 않는 escape·모호한 ID 계속 거부. 단일줄 기존 경로 유지. 실제 전체 게임·모델 번역 품질 미검증; 합성 파일 scan→draft→preview→원복과 거부 사례 검사 작성.
 - **격리 Android 사전등록:** dot-after58-json-dialogue-lines-check 4e7557b82b06bb80b290cd153708af8f24f5ed22 push unit_tests=51654754947. dot-after58-json-dialogue-lines-ready → PR #4 github-actions[bot] DROIDDECK_CI_COMPLETE_V1, commit=4e7557b82b06bb80b290cd153708af8f24f5ed22, unit_tests=51654754947:<결론>. 실제 XML 검사 뒤 다음 후보 포함 여부 검토. 정식 57 최신 검증 완료, 58 격리 build attempt2 진행, 검색 budget 별도 검사 성공. 기능 58개 미완료 유지.
 
+## 2026-12-25 04:49 KST · Preview 58 동일 소스 빌드 재검사 성공
+
+- PR #4 receipt 8044499844 정확히 일치. build 51648812800 attempt2 public API suite 139574298807, head cbc0c2abc21794da0fe57b7729b1b4b43b1c5291, branch dot-preview58-package-check success. Xbox ARM64 job 159658176478 및 Compile APK 159662791963/aggregate 159672443998 성공, 이전 실패 검사 생략 없음. 이전 unit/native/model 검증 성공 증거 유지. 첫 실패는 동일 소스 재실행에서 해소, 원인 확정하지 않음. attempt2 receipt 처리 완료.
+- **격리 APK 독립검사 사전등록:** ZIP 17796737430 125504658 B SHA256 814b7a75d865c7503385513773d3a76b5ff8ee4d1520ff66e253ebb1132384ee, suite 139574298807. dot-preview58-isolated-apk-verify commit 09132b8bec1f8f18e38442d9ac228a30c225c301 push run 51655958989 진행; dot-preview58-isolated-verifier-ready → PR #4 github-actions[bot] DROIDDECK_CI_COMPLETE_V1, commit=09132b8bec1f8f18e38442d9ac228a30c225c301, apk_verify=51655958989:<결론>. 실제 package v58 ARM64 v2/v3 기존 단일 signer·hash 로그 독립 확인 후 정식 FF, 별도 canonical 4종 및 실제 Kotlin 다운로드 검사 필수. 정식 57 최신 검증 완료 유지. 실기 기능 항목 미완료.
+
 ## 최신 인계 · 2026-12-20 KST
 
 - **최우선 · 정식 49 900204728cacba8a37f22508f3646b7d707f9ea6 실기 채팅·한패 실패 제보**. 원인 미확정. 신규 포맷·최적화 보류. 아래는 소스 추적이며 실제 모델·폰 검증 아님. Preview 50 격리 2007342513fea4f614d62896cfe33a1c1f439bf8 runs 여전히 0, 승격 금지.
