@@ -43,6 +43,11 @@
 
 - PR #4 receipt 8032984108 정확히 일치, `61a103642f090b49ab704e3047112685f1311c77` production Kotlin verifier 51585516219 job 159437801255 success. 실제 로그 GitHub 직접 전송 api.github.com → productionresultssa4.blob.core.windows.net, mirror 없음. suite 139379975505, ZIP 17767737548 125439122 B SHA256 `24e8a4c0ed41ba8faad6c6989cbe20b302d7a93ba3c7a6029003c5ca5e5589e7`; APK SHA256 `48ef81eaa3af92ee762e9e2ad511dadb99010304eca7bae6d8ff306faaa70331`, awaiting-local-signature, com.droiddeck.launcher.ai v50 ARM64 offline AI, v1/v2/v3 true, 실제 CI signer 수 1 인증서 a40da80a59d170caa950cf15c18c454d47a39b26989d8b640ecd745ba71bf5dc. A02 완료, 미완료 57개. 51585516219 처리 완료. 개인 서명·설치·실기 채팅/한패/GPT/XUnity는 미검증, 기존 기능 항목 유지. 사용자 업데이트 안내 예정.
 
+## 2026-12-24 21:33 KST · 다음 P0 실제 경량 모델 검증
+
+- Preview 50 사용 가능 안내 전송 완료(21:32). 사용자 스크린샷은 경량 Nanbeige4.3-3B Q4_K_M 검증 완료였으나 채팅/한패 실패. 기존 정식 호스트 모델 smoke는 `initial` Q6_K만 다운로드·검사하므로 Q4_K_M 실제 출력 검증은 별도 필요. Codex 기존 승인 thread latestTurn completed, supportsSendMessage null 상태 확인; 중복 전송 없이 Dot 직접 수행.
+- 등록된 실제 Q4 모델 `13e6af49c47760a4f05cb438ca6d0828ff351f937e9f3fd78ae87a54b23c67d8` / 2,793,675,360 bytes를 source pin에서 검증하고, 기존 native host smoke + 실제 일반 인사·숫자 변수 번역 + 기존 도구 선택 검사를 돌린다. 앱 코드/정식 ref 변경 없이 isolated `dot-preview50-light-model-check` `f748f9f9358eab733d1807361634d4eea329064c` push model run **51585888847** 실행 중. `dot-preview50-light-model-ready` → PR #4 github-actions[bot] exact receipt DROIDDECK_CI_COMPLETE_V1, commit=f748f9f9358eab733d1807361634d4eea329064c, model=51585888847:<결론>. 실제 로그 결과 확인 후 실패 원인 분석 및 다음 범용 최적화/P0 작업; 호스트 성공은 Galaxy에서 실제 작동을 뜻하지 않음. 57개 항목 유지.
+
 ## 최신 인계 · 2026-12-20 KST
 
 - **최우선 · 정식 49 900204728cacba8a37f22508f3646b7d707f9ea6 실기 채팅·한패 실패 제보**. 원인 미확정. 신규 포맷·최적화 보류. 아래는 소스 추적이며 실제 모델·폰 검증 아님. Preview 50 격리 2007342513fea4f614d62896cfe33a1c1f439bf8 runs 여전히 0, 승격 금지.
