@@ -652,7 +652,8 @@ internal fun GameAiPanel(title: String, root: File, sessionRunning: Boolean, ide
                 title = { Text("게임 그래픽 · $title") },
                 text = {
                     Column(Modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                        Text("실측 FPS 없음 · 아래는 저장된 설정과 바뀔 값이에요.")
+                        UniversalGraphicsAnalysis(context, root, prefix, steamId?.toString() ?: launchId, modelReady, sessionRunning)
+                        Text("기존 수동 실행 설정 · 실측 FPS 없음")
                         if (witcher) {
                             Text("DroidDeck · 위쳐 3 실행 설정")
                             Text("FPS 제한과 지원되는 실행 옵션은 각각 승인 후 이 게임에만 저장하고 복원할 수 있어요. 게임 내부 설정은 그대로예요.")
