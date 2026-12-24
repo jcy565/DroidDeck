@@ -446,6 +446,11 @@
 - canonical 58 dae0e680774e907940ef016732a4cc3125f75f75 → clean 59 3d20ce9bc156e30ae19bfc1ebec3a022ed4454d4, 4 commits ahead / 0 behind, 정확히 GraphicsInventory/LanguageTable 및 3 테스트와 version-code 총 6 파일. FF non-force lease 성공, main 변경 없음.
 - canonical 59 등록 receipt DROIDDECK_CI_COMPLETE_V1 / commit=3d20ce9bc156e30ae19bfc1ebec3a022ed4454d4 / build=51664347168:<conclusion> / unit_tests=51664347269:<conclusion> / native=51664347155:<conclusion> / model=51664347148:<conclusion>. 모두 끝난 뒤 실제 XML/모델 확인, production PreviewDownload 독립 검증 필요. 마지막 검증 완료는 58. 59는 canonical 빌드 중이며 설치 가능/실기기 성공 주장 금지.
 
+## 2026-12-25 05:49 KST · 범용 최적화 적용/복구 직후 UI 재분석 검사 통과
+
+- PR #4 bot receipt 8045929517, isolated 05057d3a30ae99067a87552d1dec990777842c34 run 51662047278 suite 139611690567 attempt 1 success. XML 17800160970 (8,023,454 B) SHA256 ebc07748f94502f384e56f9cc0d80ef9266d9377acd69682e031e76f887c38f0. 6,659 passed / 1 skipped / 0 failures or errors; GraphicsInventory 9/9 (Unreal 좁은 설정 범위 포함), UniversalGraphicsFlowTest 1/1 (reviewApplyRestoreRefreshActualGameFilesAndRuntimeWithoutASecondManualScan, 0.136s).
+- 검증한 clean 898b102eeafe98461caf58df1dab9f2219f7ec88 tree cb6193ca7fd4a76e0a6dd1816c5c5a378baa9db9. 실제 UI가 승인 전 파일과 FPS를 바꾸지 않고 승인 후 실제 설정 파일과 런처 FPS 적용 및 원복; 양쪽 작업 후 자동 재조사, 이전 추천 폐기 및 백업 상태 확인 전 재추천 차단. 모델 응답만 주입한 호스트 UI 테스트이고 상용 게임 또는 S23+ 실행 확인은 아님. 59에는 미포함; 59 검증 완료 후 60 후보로 Unreal 설정 경로와 함께 통합 예정.
+
 ## 최신 인계 · 2026-12-20 KST
 
 - **최우선 · 정식 49 900204728cacba8a37f22508f3646b7d707f9ea6 실기 채팅·한패 실패 제보**. 원인 미확정. 신규 포맷·최적화 보류. 아래는 소스 추적이며 실제 모델·폰 검증 아님. Preview 50 격리 2007342513fea4f614d62896cfe33a1c1f439bf8 runs 여전히 0, 승격 금지.
