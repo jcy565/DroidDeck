@@ -137,6 +137,11 @@
 - PR #4 receipt 8035805905 정확히 일치: clean 5ed50febfcd2ec1cdacb90b9feae3579d4da43fe canonical build 51598280928 success, native 51598280977 success, model 51598280886 success, unit 51598280894 failure job159480389357. XML ZIP 17773058523 SHA256 c79c6d823c56372ee2b05884ae24db2e9d86d52ac0451bb925662fc1df23999c 일치, 6635 통과/1 실패/1 스킵, 오류0. KoreanPatchFlowTest.packedDialogueWithoutLooseLanguagesNeedsReviewAndRestoresWholeBundle 에서 새 대화로 복원 검토를 눌렀을 때 dialog "게임 리소스 확인 중" 상태로 10초 비동기 대기 마감. 이전 동일 경로가 간헐적으로 실패했으므로 실기 기능 성공 주장 금지. 다른 검사는 통과. 최초 receipt 처리 완료.
 - 동일 SHA 동일 unit run 51598280894 실패 job 1회 재실행 승인 성공(CI attempt 2). 별도 사전 등록 relay dot-preview51-canonical-unit-retry-ready → PR#4 github-actions[bot] DROIDDECK_CI_COMPLETE_V1 commit=5ed50febfcd2ec1cdacb90b9feae3579d4da43fe, unit_retest=51598280894:<결론>, run_attempt=2 검증 필수. 실제 새 job·artifact/hash 분석, 전체 통과 및 실제 PreviewDownload 경로 검사 전 사용자 배포 알림 금지. 기존 Preview 51 정식 APK는 아직 미검증. 52 격리 4종 별도 진행.
 
+## 2026-12-24 23:18 KST · 리소스 복원 테스트 실행 안정화 별도 후보
+
+- Preview51 canonical retry attempt2 진행 중, 정확한 relay 692373e7e62a30ad97ba0519ec498904f3923a61 run51602837246. 반복되는 KoreanPatchFlowTest 비동기 완료 대기 실패를 제거하기 위해 테스트 경로만 명시적으로 제어 가능한 디스패처 도입. 앱의 실제 기본 Dispatchers.IO, 파일 거래/승인/백업/복원 코드 그대로 유지. 기존 검사를 삭제·상한 완화하지 않으며 실제 파일 바이트·새 대화 복원·변경 기록 검사 모두 유지. 기기 오류 해결이라고 단정하지 않음.
+- clean dot-after52-resource-restore-regression 296ad4054d8fbeb0a6b8bec28a3adc7195f00bf1 (Preview52 clean a5598053d021674a6be48bdb2322125dd64a73dd 자식) 3파일: GameAiPanel resourceIo (기본 IO), ContentStudio 작업 io 매개변수, tiny fixture test만 Unconfined로 deterministic 실제 작업. 별도 dot-after52-resource-restore-check isolated 90eee10297e638303ac96840b36f6594a3225b7b unit run51602996616 진행 중, Kotlin KoreanPatchFlowTest 전체 44개. dot-after52-resource-restore-ready → PR#4 github-actions[bot] DROIDDECK_CI_COMPLETE_V1 commit=90eee10297e638303ac96840b36f6594a3225b7b unit_tests=51602996616:<결론>. 독립 XML 후 다음 후보 통합. 기존 Preview51 및 Preview52 진행 중인 시도에 변경 없음.
+
 ## 최신 인계 · 2026-12-20 KST
 
 - **최우선 · 정식 49 900204728cacba8a37f22508f3646b7d707f9ea6 실기 채팅·한패 실패 제보**. 원인 미확정. 신규 포맷·최적화 보류. 아래는 소스 추적이며 실제 모델·폰 검증 아님. Preview 50 격리 2007342513fea4f614d62896cfe33a1c1f439bf8 runs 여전히 0, 승격 금지.
