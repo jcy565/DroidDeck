@@ -44,11 +44,24 @@ class LanguageTableTest {
     }
 
     @Test fun escapedJsonStillRejectsUnsupportedValues() {
-        for (raw in listOf("""\n""","""\u000A""","""\u005c""","""\uD800""",
+        for (raw in listOf("""\r""","""\t""","""\u000A""","""\u005c""","""\uD800""",
             """\uDC00""","""\u+123""","""\u12""","""\x""")) {
             assertTrue(raw,runCatching { LanguageTable.parse("en.json","""{"a":"Before $raw after"}""") }.isFailure)
         }
         assertTrue(runCatching { LanguageTable.parse("en.json","""{"\u0061":"One"}""") }.isFailure)
+    }
+
+    @Test fun escapedJsonNewlinesAreSupportedWithoutChangingTheirEncoding() {
+        for (separator in listOf("""\n""","""\r\n""")) {
+            val path = "en.json"
+            val source = """{"a":"Before $separator after"}"""
+            val rows = LanguageTable.parse(path,source)
+            assertEquals(listOf("Before","after"),rows.map { it.source })
+            assertEquals(listOf("jsonLine.0.a","jsonLine.1.a"),rows.map { it.key })
+            val project = KoreanProperties.Project(path,mapOf(rows[0].key to
+                KoreanProperties.Translation(KoreanProperties.digest(rows[0].source),"이전")))
+            assertEquals(source.replace("Before","이전"),LanguageTable.render(source,project))
+        }
     }
 
     @Test fun blankKeysAndEmptyObjectsStayUntouched() {
