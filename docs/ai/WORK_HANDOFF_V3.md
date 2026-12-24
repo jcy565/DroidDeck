@@ -502,6 +502,12 @@
 - 검증된 숫자 % 회귀 수정에 실제 앱 TRANSLATION_SYSTEM 프롬프트의 부호·소수 포함 숫자 백분율 정확 보존 요구 추가. 기존 chat_smoke.py 실제 Q4/Q6 모델 검사에 "Damage +10.5% to {target}" 입력을 사용하고 +10.5%와 {target} 정확한 순서·수·한국어 한 줄 여부 확인; 기존 모든 모델 체크 유지. 모델 실제 응답 아직 미검증. 단순 UI 표시 변경이 아닌 실제 오프라인 번역 경로.
 - canonical60 parent 0ee3d95007c26d6aa7d2e9a986c1350616f4a90a → clean 61 dfb7e06aedc8971aaf0ab26dc1a62251d28f4703 tree 809bbff433ae3e57e833da89a7b51010b2275036. 비교 정확히 KoreanProperties.kt, OfflineAi.kt, KoreanAiTranslatorTest.kt, KoreanPropertiesTest.kt, chat_smoke.py, version-code 총 6 파일. isolated 1582df55aaa0239d60e8bb416a31e6c2f12e5c0d tree dae88d1a57893a5a55161815acfc6b527cb36730 branch dot-preview61-package-check, clean 비교 workflow 4종만. 등록 receipt DROIDDECK_CI_COMPLETE_V1 / commit=1582df55aaa0239d60e8bb416a31e6c2f12e5c0d / build=51678279713:<conclusion> / unit_tests=51678279702:<conclusion> / native=51678279712:<conclusion> / model=51678279690:<conclusion>. 검사 및 독립 APK 검증 전 canonical60 변경 금지.
 
+## 2026-12-25 07:56 KST · Preview 61 실제 모델 검사 실패 원인 수정 / v2 재검사 등록
+
+- PR #4 bot receipt 8048754517: isolated 1582df55aaa0239d60e8bb416a31e6c2f12e5c0d build 51678279713 / unit 51678279702 / native 51678279712 성공, model 51678279690 실패. 실제 모델 job 159747148017(Q4) 및 159747148367(Q6) 둘 다 +10.5%와 {target} 자체는 보존했으나 한국어 어순으로 순서를 뒤집고 원문에 없는 ** 강조 삽입. 엄격한 토큰 순서 확인에서 실패, 정상 차단. 61 v1 미승격.
+- 실제 원인 수정: 번역 프롬프트에 토큰 순서 우선·주변 문장 재구성 예시(검사 문장과 다른 값) 및 Markdown 추가 금지 명시. KoreanAiTranslator는 원문과 ** 개수가 다르면 NO_DRAFT, 원문에 있는 강조는 유지. 실제 동일 테스트 문장, 순서/값 검증 완화하지 않고 강조도 금지 검사. 신규 Android 테스트 injectedMarkdownIsRejectedInsteadOfWritingItIntoGameText. 실모델 재검사 필요.
+- canonical60 parent + clean v2 4a329a484585ee464a8906ed8da2996ae8f3b1d6 tree 0d148764a53a28cfa00352f059d28226486ce218, 7 파일(기존 61 6개+KoreanAiTranslator). isolated e7b18c10f61ca2c29e5bffcae1d6e0e6a4e60f77 tree 86f5823ad3cc08c5f2ac681da67a03983fa69d9b, dot-preview61-package-v2-check, clean 비교 workflow 4개만. 등록 receipt DROIDDECK_CI_COMPLETE_V1 / commit=e7b18c10f61ca2c29e5bffcae1d6e0e6a4e60f77 / build=51681916210:<conclusion> / unit_tests=51681916178:<conclusion> / native=51681916174:<conclusion> / model=51681916171:<conclusion>. 최신 검증 완료 60 그대로. 실제 스마트폰 검증 없음.
+
 ## 최신 인계 · 2026-12-20 KST
 
 - **최우선 · 정식 49 900204728cacba8a37f22508f3646b7d707f9ea6 실기 채팅·한패 실패 제보**. 원인 미확정. 신규 포맷·최적화 보류. 아래는 소스 추적이며 실제 모델·폰 검증 아님. Preview 50 격리 2007342513fea4f614d62896cfe33a1c1f439bf8 runs 여전히 0, 승격 금지.
