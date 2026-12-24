@@ -451,6 +451,11 @@
 - PR #4 bot receipt 8045929517, isolated 05057d3a30ae99067a87552d1dec990777842c34 run 51662047278 suite 139611690567 attempt 1 success. XML 17800160970 (8,023,454 B) SHA256 ebc07748f94502f384e56f9cc0d80ef9266d9377acd69682e031e76f887c38f0. 6,659 passed / 1 skipped / 0 failures or errors; GraphicsInventory 9/9 (Unreal 좁은 설정 범위 포함), UniversalGraphicsFlowTest 1/1 (reviewApplyRestoreRefreshActualGameFilesAndRuntimeWithoutASecondManualScan, 0.136s).
 - 검증한 clean 898b102eeafe98461caf58df1dab9f2219f7ec88 tree cb6193ca7fd4a76e0a6dd1816c5c5a378baa9db9. 실제 UI가 승인 전 파일과 FPS를 바꾸지 않고 승인 후 실제 설정 파일과 런처 FPS 적용 및 원복; 양쪽 작업 후 자동 재조사, 이전 추천 폐기 및 백업 상태 확인 전 재추천 차단. 모델 응답만 주입한 호스트 UI 테스트이고 상용 게임 또는 S23+ 실행 확인은 아님. 59에는 미포함; 59 검증 완료 후 60 후보로 Unreal 설정 경로와 함께 통합 예정.
 
+## 2026-12-25 06:14 KST · canonical Preview 59 네 검사 통과 / 실제 앱 다운로드 검증 등록
+
+- PR #4 bot receipt 8046511262 정확히 canonical 3d20ce9bc156e30ae19bfc1ebec3a022ed4454d4, build 51664347168 / unit 51664347269 / native 51664347155 / model 51664347148 모두 success. XML 17800900867 SHA256 3a3b9f98d53a1584a4b0906800ba070482a2b7d06bc0864a6c856987c241e519: 6,657 passed / 1 skipped / 0 failures or errors. GraphicsInventory 8/8, KoreanBuild 28/28, LanguageTable 9/9. 실제 Q4/Q6 self-test·그래픽 추천 성공, peak RSS 2,959,003,648 / 3,888,148,480 B; 호스트 검증.
+- canonical suite 139618196340 attempt 1, artifact 17801597975 125504658 B SHA256 228a226495f7c1501773f4197ef4182733141283d4414c9f1bb7bc7d7ff06fc7. 실제 앱 Kotlin PreviewDownload 소스로 직접 GitHub 전송 및 APK 독립 검사 run 51668115340, 정확한 브랜치 dot-preview59-canonical-apk-verify SHA e7a3275d7dcf8b09fc256aec91941e52cb56a14d. 등록 receipt DROIDDECK_CI_COMPLETE_V1 / commit=e7a3275d7dcf8b09fc256aec91941e52cb56a14d / apk_verify=51668115340:<conclusion>. 성공 로그 검증 전 59 설치 검증 완료 주장 금지.
+
 ## 최신 인계 · 2026-12-20 KST
 
 - **최우선 · 정식 49 900204728cacba8a37f22508f3646b7d707f9ea6 실기 채팅·한패 실패 제보**. 원인 미확정. 신규 포맷·최적화 보류. 아래는 소스 추적이며 실제 모델·폰 검증 아님. Preview 50 격리 2007342513fea4f614d62896cfe33a1c1f439bf8 runs 여전히 0, 승격 금지.
