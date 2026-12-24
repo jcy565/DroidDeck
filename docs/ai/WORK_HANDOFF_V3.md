@@ -526,6 +526,11 @@
 - build suite 139679153235 attempt1 artifact 17809771926 125504658 B SHA256 6727af4b1e8b006f87ef31242107d12a08e07f5b8edf4ff341d32688016596e3. 독립 APK verifier dot-preview61-v3-isolated-apk-verify SHA c34f96eb2502ae55a3f146ed834808409b4ddf07 run 51689208273. 등록 receipt DROIDDECK_CI_COMPLETE_V1 / commit=c34f96eb2502ae55a3f146ed834808409b4ddf07 / apk_verify=51689208273:<conclusion>.
 - **승격 보류:** 사용자가 받은 60 ZIP을 v50에서 최신 후보 확인 후 선택하는 동안 canonical을 다른 버전으로 바꾸면 60 ZIP이 불일치할 수 있음. 60 유지하고 사용자 실제 문제인 rate-limit 51689009409 결과 확인 후 clean 61 v3에 별도 검증된 5파일 수정 통합, 61 새 전체 격리 및 부호 검증, 이후 canonical 단일 승격. 중간 독립 APK 성공만으로 canonical을 이동하지 않음.
 
+## 2026-12-25 08:52 KST · 61 v3 독립 APK 서명 확인, 60 유지
+
+- PR #4 bot receipt 8049989651, verifier 51689208273 job 159783212973 actual logs: suite 139679153235 ZIP SHA256 6727af4b1e8b006f87ef31242107d12a08e07f5b8edf4ff341d32688016596e3, APK SHA256 da99356c844b93707795b4b6829122ca9305ea10c8ea480a0c29ca0e0597a92c, v61 ARM64 v2/v3 기존 단일 CI signer. 사용자 로컬 서명 대기. 61 v3 격리 검증 완료(실기 아님).
+- canonical ai-quality-apk-check head 0ee3d95007c26d6aa7d2e9a986c1350616f4a90a 유지 확인. 사용자 v50에서 받는 기존 60 ZIP 경로 보호 위해 rate-limit 51689009409 완료 후 검증된 수정과 한 번에 통합, 전체 재검사. 61 v3은 아직 설치 대상으로 승격하지 않음.
+
 ## 최신 인계 · 2026-12-20 KST
 
 - **최우선 · 정식 49 900204728cacba8a37f22508f3646b7d707f9ea6 실기 채팅·한패 실패 제보**. 원인 미확정. 신규 포맷·최적화 보류. 아래는 소스 추적이며 실제 모델·폰 검증 아님. Preview 50 격리 2007342513fea4f614d62896cfe33a1c1f439bf8 runs 여전히 0, 승격 금지.
