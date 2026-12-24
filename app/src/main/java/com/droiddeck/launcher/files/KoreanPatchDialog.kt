@@ -206,6 +206,7 @@ internal fun KoreanPatchDialog(root: File, path: String, localKorean: (String) -
                     preview = null
                     var success = 0
                     var failed = 0
+                    var firstFailure: AppEventLog.Hint? = null
                     var generated = 0
                     fun counts(): String {
                         val saved = review.ready.size
@@ -221,13 +222,18 @@ internal fun KoreanPatchDialog(root: File, path: String, localKorean: (String) -
                         val translated = try {
                             val suggestion = KoreanDrafts.suggest(entries, position, project)
                             val candidate = suggestion?.let { KoreanAiTranslator.Draft(it, "번역 메모리 · 용어집") }
-                                ?: if (localReady()) translate(item, false, false, "") else error("내장 모델 준비 필요")
+                                ?: if (localReady()) translate(item, false, false, "") else throw AppEventLog.ModelFailure(AppEventLog.Hint.NO_MODEL)
                             LanguageTable.validateReplacement(path, item.source, candidate.text)
                             if (suggestion == null) generated++
                             candidate
                         }
                         catch (e: CancellationException) { throw e }
-                        catch (_: Exception) { failed++; continue }
+                        catch (e: Exception) {
+                            if (firstFailure == null) firstFailure = AppEventLog.hint(e).takeUnless { it == AppEventLog.Hint.UNKNOWN }
+                                ?: AppEventLog.Hint.NO_DRAFT
+                            failed++
+                            continue
+                        }
                         AiGameGate.check(epoch)
                         persist(project.copy(rows = project.rows + (item.key to KoreanProperties.Translation(KoreanProperties.digest(item.source), translated.text))))
                         success++
@@ -241,11 +247,11 @@ internal fun KoreanPatchDialog(root: File, path: String, localKorean: (String) -
                     }
                     val hint = when {
                         failed == 0 -> AppEventLog.Hint.NONE
-                        !localReady() -> AppEventLog.Hint.NO_MODEL
-                        else -> AppEventLog.Hint.NO_DRAFT
+                        else -> firstFailure ?: AppEventLog.Hint.NO_DRAFT
                     }
                     AppEventLog.record(ctx, AppEventLog.Work.PATCH, AppEventLog.Step.TRANSLATE, result, hint)
-                    message = counts() + "\n" + when {
+                    val failureCode = AppEventLog.errorCode(AppEventLog.Work.PATCH, AppEventLog.Step.TRANSLATE, result, hint)
+                    message = counts() + (failureCode?.let { "\n번역 첫 실패 [$it] · ${hint.title}" } ?: "") + "\n" + when {
                         stopBatch -> "중단했어요. 다음 작업에서 저장되지 않은 항목을 이어갈 수 있어요."
                         failed > 0 && !localReady() -> "내장 모델을 설치하거나 직접 입력하세요."
                         failed > 0 -> "실패한 항목은 다시 시도하거나 직접 편집하세요."
@@ -362,8 +368,20 @@ internal fun KoreanPatchDialog(root: File, path: String, localKorean: (String) -
                     val approvedPlan = usePlan && consent
                     val approvedFree = useFree && consent
                     consent = false
-                    val translation = translate(entry, approvedPlan, approvedFree, key.trim())
-                    LanguageTable.validateReplacement(path, entry.source, translation.text)
+                    val translation = try {
+                        val value = translate(entry, approvedPlan, approvedFree, key.trim())
+                        AppEventLog.modelCheck(AppEventLog.Hint.NO_DRAFT) {
+                            LanguageTable.validateReplacement(path, entry.source, value.text)
+                        }
+                        value
+                    } catch (e: CancellationException) { throw e }
+                    catch (e: Exception) {
+                        val hint = AppEventLog.hint(e).takeUnless { it == AppEventLog.Hint.UNKNOWN } ?: AppEventLog.Hint.NO_DRAFT
+                        val result = AppEventLog.Result.FAILED
+                        AppEventLog.record(ctx, AppEventLog.Work.PATCH, AppEventLog.Step.TRANSLATE, result, hint)
+                        message = "번역 실패 [${AppEventLog.errorCode(AppEventLog.Work.PATCH, AppEventLog.Step.TRANSLATE, result, hint)}] · ${hint.title}"
+                        return@act
+                    }
                     draft = translation.text
                     preview = null
                     account = withContext(Dispatchers.IO) { runCatching { plan.account() }.getOrDefault(account) }

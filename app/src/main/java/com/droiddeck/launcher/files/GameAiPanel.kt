@@ -86,6 +86,15 @@ internal fun GameAiPanel(title: String, root: File, sessionRunning: Boolean, ide
     var reviewQueue by remember(store) { mutableStateOf<List<String>>(emptyList()) }
     var patchTools by remember(store) { mutableStateOf<UnityToolGuide?>(null) }
     var patchNotice by remember(store) { mutableStateOf("") }
+    var translationFailures by remember(store) { mutableStateOf<Map<String, String>>(emptyMap()) }
+    fun recordTranslationFailure(summary: KoreanBuild.Summary) {
+        val hint = summary.firstFailure ?: return
+        val failure = summary.failureReport() ?: return
+        translationFailures = translationFailures + (summary.path to failure)
+        patchNotice = failure
+        AppEventLog.record(context, AppEventLog.Work.PATCH, AppEventLog.Step.TRANSLATE,
+            if (summary.ready > 0) AppEventLog.Result.PARTIAL else AppEventLog.Result.FAILED, hint)
+    }
     var studio by remember(store) { mutableStateOf<String?>(null) }
     var modStudio by remember { mutableStateOf<String?>(null) }
     var undoTarget by remember(store) { mutableStateOf<AgentFollowUp.Target?>(null) }
@@ -139,6 +148,7 @@ internal fun GameAiPanel(title: String, root: File, sessionRunning: Boolean, ide
         busy = true
         patchTools = null
         patchNotice = ""
+        translationFailures = emptyMap()
         projects = emptyList()
         if (selected == null && !reviewOnly) opened = emptySet()
         reviewQueue = emptyList()
@@ -206,6 +216,10 @@ internal fun GameAiPanel(title: String, root: File, sessionRunning: Boolean, ide
                     projects = emptyList()
                     val local = translateKorean.takeIf { modelReady || localKorean != null }
                     if (local == null && batch.none { it.reference != null }) {
+                        val hint = AppEventLog.Hint.NO_MODEL
+                        val result = AppEventLog.Result.WAIT
+                        patchNotice = "번역 준비 중지 [${AppEventLog.errorCode(AppEventLog.Work.PATCH, AppEventLog.Step.TRANSLATE, result, hint)}] · ${hint.title}"
+                        AppEventLog.record(context, AppEventLog.Work.PATCH, AppEventLog.Step.TRANSLATE, result, hint)
                         journal.write(task, TaskState.WAITING_APPROVAL)
                         if (batch.size == 1) studio = batch.single().path
                         else projects = scan.tables
@@ -230,6 +244,7 @@ internal fun GameAiPanel(title: String, root: File, sessionRunning: Boolean, ide
                         }
                         checkActive()
                         record("한글 패치 $task", summary.describe())
+                        recordTranslationFailure(summary)
                         completed += summary
                     }
                     journal.write(task, TaskState.WAITING_APPROVAL)
@@ -286,6 +301,7 @@ internal fun GameAiPanel(title: String, root: File, sessionRunning: Boolean, ide
                     }
                 }
                 record("한글 패치 $task",summary.describe())
+                recordTranslationFailure(summary)
                 journal.write(task,if (summary.failed == 0 || summary.ready > 0) TaskState.WAITING_APPROVAL else TaskState.FAILED)
                 if (summary.ready == 0 && summary.failed > 0) record("도구 $task","검증을 통과한 번역이 없습니다. 모델 상태와 원문 형식을 확인하세요.")
                 projects = emptyList()
@@ -332,7 +348,8 @@ internal fun GameAiPanel(title: String, root: File, sessionRunning: Boolean, ide
     studio?.let { path ->
         val overview = examined?.takeIf { it.tables.size > 1 && it.tables.any { table -> table.path == path } }
         KoreanPatchDialog(root, path, translateKorean, coverage = overview?.coverage(opened + path),
-            inspection = examined?.inspection(path), localReady = { modelReady || localKorean != null }, onVerified = { applied ->
+            inspection = listOfNotNull(examined?.inspection(path), translationFailures[path]).joinToString("\n").takeIf { it.isNotBlank() },
+            localReady = { modelReady || localKorean != null }, onVerified = { applied ->
             projects = projects.map { if (it.path == path) it.copy(applied = applied) else it }
             record(if (applied) "적용 완료 $taskId" else "복원 완료 $taskId", "$path · 파일 대조 완료 · 게임 내 표시는 미확인")
         }) {

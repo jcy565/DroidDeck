@@ -184,6 +184,21 @@ class KoreanBuildTest {
         assertTrue(KoreanBuild.scan(root, "") {}.koreanTextFound)
     }
 
+    @Test fun failureSummaryPreservesSafeReasonWithoutRawGameText() = fixture { root, work ->
+        val original = "line=Unique untranslated phrase with {name}"
+        val file = File(root, "strings.properties").apply { writeText(original) }
+        val hint = com.droiddeck.launcher.session.AppEventLog.Hint.ENGINE_DEADLINE
+        val summary = KoreanBuild.draft(root, work, file.name, {}, {}) {
+            throw com.droiddeck.launcher.session.AppEventLog.ModelFailure(hint)
+        }
+        assertEquals(1, summary.failed)
+        assertEquals(0, summary.ready)
+        assertEquals(hint, summary.firstFailure)
+        assertTrue(summary.failureReport()?.contains("DD-PATCH-TRANSLATE-ENGINE_DEADLINE") == true)
+        assertFalse(summary.failureReport().orEmpty().contains("Unique untranslated phrase"))
+        assertEquals(original, file.readText())
+    }
+
     @Test fun selectTranslateReviewApplyAndRestore() = fixture { root,work ->
         val path = "StreamingAssets/locales/en.json"
         val original = "\uFEFF{\r\n  \"menu\": {\"play\": \"Start game\", \"msg\": \"Find {name}\", \"again\": \"Find {name}\"}\r\n}\r\n"

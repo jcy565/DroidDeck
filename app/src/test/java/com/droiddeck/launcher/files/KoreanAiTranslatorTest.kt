@@ -31,6 +31,21 @@ class KoreanAiTranslatorTest {
         } catch (_: IllegalStateException) { }
     }
 
+    @Test fun workerFailureIsPreservedWithoutSendingToUnapprovedProvider() {
+        val hint = com.droiddeck.launcher.session.AppEventLog.Hint.WORKER_LOW_MEMORY
+        val failure = assertThrows(com.droiddeck.launcher.session.AppEventLog.ModelFailure::class.java) {
+            KoreanAiTranslator.translate("Start", { throw com.droiddeck.launcher.session.AppEventLog.ModelFailure(hint) })
+        }
+        assertEquals(hint, failure.reason)
+    }
+
+    @Test fun outputValidationFailureIsNotReportedAsWorkerFailure() {
+        val failure = assertThrows(com.droiddeck.launcher.session.AppEventLog.ModelFailure::class.java) {
+            KoreanAiTranslator.translate("HP {hp}", { "체력" })
+        }
+        assertEquals(com.droiddeck.launcher.session.AppEventLog.Hint.NO_DRAFT, failure.reason)
+    }
+
     @Test fun cancellationDoesNotEscalate() {
         try {
             KoreanAiTranslator.translate("Start", { throw CancellationException() },

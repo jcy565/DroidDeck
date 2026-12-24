@@ -1,6 +1,7 @@
 package com.droiddeck.launcher.files
 
 import kotlinx.coroutines.CancellationException
+import com.droiddeck.launcher.session.AppEventLog
 
 /** Never applies AI output directly to the game. The caller saves a reviewable project. */
 internal object KoreanAiTranslator {
@@ -15,17 +16,23 @@ internal object KoreanAiTranslator {
             plan?.let { "ChatGPT 구독" to it },
             free?.let { "외부 무료 AI" to it }
         )
+        var firstFailure: AppEventLog.Hint? = null
         for ((name, infer) in routes) {
             try {
-                val text = infer().trim()
-                require(!text.contains(HybridAi.ESCALATE, ignoreCase = true))
-                KoreanProperties.validate(source, text)
-                // This is only a conservative language heuristic, not a quality guarantee.
-                require(text.any { it in '\uac00'..'\ud7a3' })
+                val text = AppEventLog.modelCheck(AppEventLog.Hint.INFERENCE) { infer().trim() }
+                AppEventLog.modelCheck(AppEventLog.Hint.NO_DRAFT) {
+                    require(!text.contains(HybridAi.ESCALATE, ignoreCase = true))
+                    KoreanProperties.validate(source, text)
+                    // This is only a conservative language heuristic, not a quality guarantee.
+                    require(text.any { it in '\uac00'..'\ud7a3' })
+                }
                 return Draft(text, name)
             } catch (e: CancellationException) { throw e }
-            catch (_: Exception) { /* Invalid draft or unavailable provider: try the next allowed route. */ }
+            catch (e: AppEventLog.ModelFailure) {
+                if (firstFailure == null) firstFailure = e.reason
+            }
         }
-        error("유효한 한국어 번역 초안을 생성하지 못했습니다. 연결 상태를 확인하거나 직접 편집하세요.")
+        // Preserve a bounded diagnostic, never raw exception messages, game text or credentials.
+        throw AppEventLog.ModelFailure(firstFailure ?: AppEventLog.Hint.ENGINE_INPUT)
     }
 }

@@ -1,6 +1,7 @@
 package com.droiddeck.launcher.files
 
 import java.io.File
+import com.droiddeck.launcher.session.AppEventLog
 import java.util.concurrent.CancellationException
 
 /** Generates review projects only. GamePatchStore writes require separate, explicit approval. */
@@ -198,8 +199,15 @@ internal object KoreanBuild {
         return options[call.id-1]
     }
 
-    data class Summary(val path: String, val total: Int, val ready: Int, val added: Int, val failed: Int, val reused: Int) {
-        fun describe() = "$path · 검토할 초안 $ready / $total · 신규 $added (용어집·재사용 $reused) · 실패 $failed · 게임 파일 변경 없음"
+    data class Summary(val path: String, val total: Int, val ready: Int, val added: Int, val failed: Int, val reused: Int,
+                       val firstFailure: AppEventLog.Hint? = null) {
+        fun failureReport(): String? = firstFailure?.let { hint ->
+            val result = if (ready > 0) AppEventLog.Result.PARTIAL else AppEventLog.Result.FAILED
+            val code = AppEventLog.errorCode(AppEventLog.Work.PATCH, AppEventLog.Step.TRANSLATE, result, hint)
+            "번역 첫 실패 [$code] · ${hint.title}"
+        }
+        fun describe() = "$path · 검토할 초안 $ready / $total · 신규 $added (용어집·재사용 $reused) · 실패 $failed · 게임 파일 변경 없음" +
+            failureReport()?.let { "\n$it" }.orEmpty()
     }
 
     private fun reference(root: File, path: String, sibling: String, project: KoreanProperties.Project): KoreanProperties.Project {
@@ -251,6 +259,7 @@ internal object KoreanBuild {
             }
         }
         var failed = 0
+        var firstFailure: AppEventLog.Hint? = null
         var consecutive = 0
         var added = 0
         var reused = 0
@@ -278,7 +287,9 @@ internal object KoreanBuild {
                 require(v.any { it in '가'..'힣' })
                 v
             } catch (e: CancellationException) { throw e }
-            catch (_: Exception) {
+            catch (e: Exception) {
+                if (firstFailure == null) firstFailure = AppEventLog.hint(e).takeUnless { it == AppEventLog.Hint.UNKNOWN }
+                    ?: AppEventLog.Hint.NO_DRAFT
                 failed++
                 if (++consecutive >= 3) break
                 continue
@@ -297,6 +308,6 @@ internal object KoreanBuild {
         }
         check()
         if (added > 0) LanguageTable.render(text,project.copy(rows = KoreanDrafts.review(entries,project).ready))
-        return Summary(path,entries.size,review.ready.size+added,added+imported,failed,reused+imported)
+        return Summary(path,entries.size,review.ready.size+added,added+imported,failed,reused+imported,firstFailure)
     }
 }
