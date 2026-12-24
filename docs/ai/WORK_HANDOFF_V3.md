@@ -319,6 +319,10 @@
 - PR4 receipt8042218351 확인: isolated29bae7982f02c4832fef82f6504df28b86a8a795 run51640347265 suite139550244676 XML17791475482 SHA256 e34d6e23f8c225c54afe374aaf8003b680559fdd3456db54c44571b32e1ce245. 실제 XML 19/19, UnitySetupDiagnosisTest6/6(신규 Epic alias 로그 포함), UnityLaunchStatusTest8/8, UnityFallbackTest5/5. 게임 설치/실행/한글 표시 별도.
 - clean57 f81dcba03acee44dc77d2d69cf84b5e4ec5e0db7 tree9c35c63431b9ace33b80ce7d17b5d1c010e0cc82, isolated48beb7b69f9675457b873ac72b28c40cd2770d88 branch dot-preview57-package-check. PR4 receipt 사전등록 commit=48beb7b69f9675457b873ac72b28c40cd2770d88 build51641810461/unit_tests51641810370/native51641810299/model51641810294. relay dot-preview57-package-ready. 56 정식 실제 다운로드 검사 후에만 승격. 55 최신 검증 설치본.
 
+## 2026-12-25 03:22 KST · Preview56 정식 CI 성공 / 실제 앱 다운로드 검사
+- PR4 receipt8042404926 확인: canonical f27128532a2e5995f77505f3d6d8844e706f1ca5 build51639839444/unit51639839007/native51639839001/model51639839098 모두 성공. XML17789429477 SHA256 ddb77f2716843e1087bfcbbd771527d2da12da75df8a7a6370aee832fb9aa99b 실제 직접 다운로드 확인, 6652 pass/1 skip/0 failures. OfflineAiPrompt6, LocalAiConversationProbe2, GeneralAiChatFlow5, GeneralAiChat4, AiQualityModel1 전부 통과. 실제 Q4 21.4s/Q6 22.0s 한국어 답변과 그래픽 변경 입력 검사 성공, peak RSS2958999552/3888160768 bytes. Android 실기 미검증.
+- APK artifact17790812843 125504658 bytes ZIP SHA256 689a938754a132e59dfdd7442231f306e0d021b95e0996f05b6f110217e76a04 suite139548794497. 실제 Kotlin PreviewDownload verifier commit c9e9335996a3a3eb1dfd44aa49a3c6b2a70069da branch dot-preview56-canonical-apk-verify run51642959904 사전등록. PR4 receipt commit=c9e9335996a3a3eb1dfd44aa49a3c6b2a70069da / apk_verify=51642959904:<conclusion>. 릴레이 dot-preview56-canonical-verifier-ready. 최신 검증 설치 후보55, 57 격리 검사 진행.
+
 ## 최신 인계 · 2026-12-20 KST
 
 - **최우선 · 정식 49 900204728cacba8a37f22508f3646b7d707f9ea6 실기 채팅·한패 실패 제보**. 원인 미확정. 신규 포맷·최적화 보류. 아래는 소스 추적이며 실제 모델·폰 검증 아님. Preview 50 격리 2007342513fea4f614d62896cfe33a1c1f439bf8 runs 여전히 0, 승격 금지.
