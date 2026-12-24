@@ -508,6 +508,12 @@
 - 실제 원인 수정: 번역 프롬프트에 토큰 순서 우선·주변 문장 재구성 예시(검사 문장과 다른 값) 및 Markdown 추가 금지 명시. KoreanAiTranslator는 원문과 ** 개수가 다르면 NO_DRAFT, 원문에 있는 강조는 유지. 실제 동일 테스트 문장, 순서/값 검증 완화하지 않고 강조도 금지 검사. 신규 Android 테스트 injectedMarkdownIsRejectedInsteadOfWritingItIntoGameText. 실모델 재검사 필요.
 - canonical60 parent + clean v2 4a329a484585ee464a8906ed8da2996ae8f3b1d6 tree 0d148764a53a28cfa00352f059d28226486ce218, 7 파일(기존 61 6개+KoreanAiTranslator). isolated e7b18c10f61ca2c29e5bffcae1d6e0e6a4e60f77 tree 86f5823ad3cc08c5f2ac681da67a03983fa69d9b, dot-preview61-package-v2-check, clean 비교 workflow 4개만. 등록 receipt DROIDDECK_CI_COMPLETE_V1 / commit=e7b18c10f61ca2c29e5bffcae1d6e0e6a4e60f77 / build=51681916210:<conclusion> / unit_tests=51681916178:<conclusion> / native=51681916174:<conclusion> / model=51681916171:<conclusion>. 최신 검증 완료 60 그대로. 실제 스마트폰 검증 없음.
 
+## 2026-12-25 08:23 KST · Preview 61 v2 실제 모델 통과, 기존 fixture 불일치 수정 및 v3 등록
+
+- PR #4 bot receipt 8049346590 정확히 isolated e7b18c10f61ca2c29e5bffcae1d6e0e6a4e60f77. build 51681916210/native 51681916174/model 51681916171 success, unit 51681916178 failure. 모델 Q4 job 159759174830 및 Q6 159759175056 둘 다 실제 한 줄 한국어, +10.5%와 {target} 순서 정확, 불필요한 Markdown 없음. 테스트 성공은 토큰 보존 확인이며 문장 자연스러움 보장 아님. 실제 S23+ 미확인.
+- XML 17807454632 SHA256 f12b0f6dcdf2b9f0ae2336deeb7804a853f78bd293c6a12de8ee32db27096424: 6,661 passed / 1 failed / 1 skipped; KoreanAiTranslator 11/11, KoreanProperties 6/6. 실패는 KoreanPatchFlowTest.chatInterruptionOpensMissingLineAndOfflineBatchFillsOnlyThatLine timeout (기대 11/12). 기존 fixture `interrupted.ddko` 두 번역에 원문 없는 ** 포함 확인. 새 엄격한 생성 검증으로 원래 모델 초안 모사 fixture 2개가 추가로 거부된 것이 합리적 원인. 사용자/가져오기 기존 fixture 바이트는 그대로 보존. 새 AI 생성 모의 테스트에만 유효한 초안 바탕으로 변경(기존 fixture의 ** 제거), 생성 결과 바이트·실제 파일·원복·재시도 검증 유지. 실제 코드/모델 프롬프트 완화 없음.
+- clean v3 9af34650be8a54c3fe9b6ca230e38f334cfa81b7 tree 88705f8b577202b1c3e4c5eae973ce7edc1a3f53; v2 tree 기반 UI 테스트 1 파일만 수정, canonical60 대비 8 파일. isolated 5560671e376b0cf41d2764a14e7b0872a087cbaa tree 5383922bb6e7012618fae9f02117b0692d1dab30 dot-preview61-package-v3-check. clean 대비 4 workflow만. 등록 receipt DROIDDECK_CI_COMPLETE_V1 / commit=5560671e376b0cf41d2764a14e7b0872a087cbaa / build=51685611632:<conclusion> / unit_tests=51685611684:<conclusion> / native=51685611620:<conclusion> / model=51685611777:<conclusion>. 60 배포 경로 유지.
+
 ## 최신 인계 · 2026-12-20 KST
 
 - **최우선 · 정식 49 900204728cacba8a37f22508f3646b7d707f9ea6 실기 채팅·한패 실패 제보**. 원인 미확정. 신규 포맷·최적화 보류. 아래는 소스 추적이며 실제 모델·폰 검증 아님. Preview 50 격리 2007342513fea4f614d62896cfe33a1c1f439bf8 runs 여전히 0, 승격 금지.
