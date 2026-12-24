@@ -17,12 +17,12 @@
 - 중앙 GPT 연결 UI/실제 응답 시험·현재/대상 모델 이름 표시·FPS 제한만 가능한 경우의 공통 안내를 클린 [0d4a812d](https://github.com/jcy565/DroidDeck/commit/0d4a812d111effbe25b888a7831aeefc7b9b7e43) (`dot-preview50-core-settings`)에 저장. 격리 Android 전용 [4503e07c](https://github.com/jcy565/DroidDeck/commit/4503e07c6ce60e5c01367c1235f14cfdcc734497) (`dot-preview50-core-settings-check`)은 unit workflow 필터만 다르며 push 완료, 현재 실행 ID 미생성. 실제 Android 컴파일/시험·로그인·응답·실기·배포 모두 미확인. 체크리스트 항목 유지.
 - 한패 실패 원인 보존(C01과 구별, B01/D03/I04 진단 단계): [db51d474](https://github.com/jcy565/DroidDeck/commit/db51d4745acd67aba32c53481c1612912c8e39db) (`dot-preview50-hanpa-diagnostics`, `0d4a812d`의 자식). 모델 워커·시간제한·메모리 실패와 출력 검증 실패의 첫 비민감 오류 코드 보존, 자동/개별/일괄 번역 검토 및 앱 로그에 표시, 회귀 테스트 소스 추가. Android 시험 미실행·미배포·실기 원인 미확정; 항목 제거 금지.
 - **CI 중지 원인 확인 (12월 24일 19:49 KST):** [저장소 Actions 페이지](https://github.com/jcy565/DroidDeck/actions)가 포크의 GitHub Actions 사용량 규모로 워크플로가 중지되었으며 유지관리자가 다시 활성화할 수 있다고 안내. 오너에게 재활성화 경로를 전달함. 이전 격리 2개 SHA의 push runs 0 확인. 설정 재활성화 및 실제 새 검사 시작까지 A01 미완료. 정식 49 유지, 유료 결제나 검사 우회 금지.
+- **Actions 재활성화 확인 19:52 KST:** 최신 한패 진단 clean db51d474 기반, 격리 `dot-preview50-hanpa-diagnostics-check` [1b89c567](https://github.com/jcy565/DroidDeck/commit/1b89c567ede2bedbe30bde9fcea396dc0e92f03a); 정확한 push [Android 51569464749](https://github.com/jcy565/DroidDeck/actions/runs/51569464749) 실행 중. A01 완료 증거 대장으로 이동. A02 및 실제 기능 항목은 검증 전 유지. 정식 49 변경 없음.
 - **최신 방향:** 최적화는 게임별 전용 도구만 추가하는 방식으로 해결하지 않는다. AI가 설치된 게임의 실제 환경과 파일을 스스로 분석하고, 공통 포맷 어댑터와 검증된 실행 설정 도구를 선택하여 변경 계획을 세우는 범용 흐름이 중심이다. 게임별 특수 어댑터는 범용 흐름에서 필요할 때 보조적으로 쓸 수 있을 뿐이다.
 
 ## P0 — 현재 사용 불가 기능 복구(다음 배포의 필수 기준)
 
 ### A. 빌드/배포 재개
-- [ ] A01 GitHub Actions 격리 후보 미실행 원인 진단·정상 실행 재개. 정확한 ref/SHA/event/run 정보 확보, 승인 범위 내에서 트리거, 원인 미확정이면 명시.
 - [ ] A02 Preview 50 검증: 전체 Android·Native·Model·Build·추가 필수 워크플로 통과, 실제 ZIP/APK 해시·패키지·ARM64·서명 확인. 격리 후 정식 FF 승격 및 실제 앱 다운로드 경로 검증. 실기 설치는 별도.
 - [ ] A03 사용자 기존 설치본에서 백업/재설치 없이 개인 서명 업데이트·데이터 보존을 확인. 기존 설정과 모델 유지; 기기 승인/개인키 입력은 사용자 제어.
 
@@ -107,5 +107,6 @@
 - [ ] K05 실제 사용 과정 재검증을 우선으로 버그와 완료된 기능만 다음 테스트 버전에 통합. 릴리스 후 회귀 재오픈; 사용자 기기 확인 없는 결과는 명확하게 분리.
 
 ## 완료 증거 대장 (미완료 목록과 별도)
+- A01 | 중지 원인 확인 및 정상 실행 재개 | 1b89c567ede2bedbe30bde9fcea396dc0e92f03a | [Android 51569464749](https://github.com/jcy565/DroidDeck/actions/runs/51569464749) 실행 중 확인 | 실기 해당 없음, 기능 검사 결과 대기 | 2026-12-24 19:52 KST.
 - 정식 Preview 49 다운로드 및 CI 검증이라는 부분 단계: 위 체크포인트 링크 참조. 전체 사용자 기능을 완료로 처리하지 않음.
 - 항목 완료 시 다음 형식으로 추가: `ID | 완료 조건 | 버전/커밋 | 검사 링크 | 실제 기기·게임 검증 증거 | 날짜`. 증거 없는 항목은 이 대장에 넣지 않는다.
