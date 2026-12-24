@@ -157,6 +157,10 @@
 - 별도 기존 Preview52 isolated8d5c7b0b8871429d92ff2abbc4af13a3da42de11 unit51601128336 failure 확인, native/model success, build 진행 중. XML ZIP17775665101 SHA256 e3ab8818371953161571e956c9f0fac9a4a40c6a79bd890982d04d250a3dcf29 일치, 총 6643 중 6641 통과/1 스킵/1 실패, GraphicsInventoryTest6/6, KoreanPatchFlowTest 43/44, 동일 packedDialogueWithoutLooseLanguagesNeedsReviewAndRestoresWholeBundle 10초 복원 dialog 대기. 아직 기존 4종 receipt 미도착, 별도로 처리해야 함. 기존 isolated는 출시 승격 금지.
 - **새 Preview52 clean** 296ad4054d8fbeb0a6b8bec28a3adc7195f00bf1 (dot-after52-resource-restore-regression, 기존 52 clean 자식) 그대로 version52, 변경한 세 파일의 실제 44개 검사 성공. **새 격리 4종 사전등록:** dot-preview52-restore-retest-check 20aaf368252dac99b0384e08f9796d0f0000a955, build=51604741545, unit_tests=51604741436, native=51604741462, model=51604741509 진행. workflow branch filter/concurrency만 변경. dot-preview52-restore-retest-ready → PR#4 github-actions[bot] DROIDDECK_CI_COMPLETE_V1 commit=20aaf368252dac99b0384e08f9796d0f0000a955 위 4개 ID:<결론>. 모두 실제 로그/XML/독립 APK 검증 후 51→52 non-force FF; 최종 Kotlin 다운로드 별도 검증. 기존 정식 Preview51 검증 완료 유지. 실제 기능 항목 보류.
 
+## 2026-12-24 23:33 KST · 이전 Preview52 실패 receipt 종료
+
+- PR #4 receipt 8036349741 정확히 일치: 기존 8d5c7b0b8871429d92ff2abbc4af13a3da42de11 build51601128330 success, unit51601128336 failure, native51601128315 success, model51601128518 success. 23:28 기록한 XML 동일 복원 UI 시간 초과; 기존 실패 격리 candidate 폐기(승격 금지) 및 receipt 처리 완료. 이미 clean296ad4054d8fbeb0a6b8bec28a3adc7195f00bf1 기반 새 격리 20aaf368252dac99b0384e08f9796d0f0000a955 4종 실행 중, native51604741462 success; 다른 3종 진행. 중복 재시험하지 않음. 정식51 검증 완료 그대로, 기능 실기 미확인.
+
 ## 최신 인계 · 2026-12-20 KST
 
 - **최우선 · 정식 49 900204728cacba8a37f22508f3646b7d707f9ea6 실기 채팅·한패 실패 제보**. 원인 미확정. 신규 포맷·최적화 보류. 아래는 소스 추적이며 실제 모델·폰 검증 아님. Preview 50 격리 2007342513fea4f614d62896cfe33a1c1f439bf8 runs 여전히 0, 승격 금지.
