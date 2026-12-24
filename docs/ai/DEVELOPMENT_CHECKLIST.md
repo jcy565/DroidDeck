@@ -23,12 +23,12 @@
 - **20:56 KST:** 격리 4개 워크플로 모두 성공. Android 6,630 통과·1 스킵·실패 0, ZIP/APK SHA-256 및 build-info 확인. 실제 [aapt/apksigner 독립 검사](https://github.com/jcy565/DroidDeck/actions/runs/51579925014) 진행. 정식 49 유지, A02 및 실기 항목 유지.
 - **20:58 KST:** [격리 APK 서명 검증](https://github.com/jcy565/DroidDeck/actions/runs/51579925014) 성공: v50 ARM64·v2/v3·기존 단일 CI 인증서. `ai-quality-apk-check`를 검증된 클린 `1cb5fddd`로 FF 후 [정식 빌드](https://github.com/jcy565/DroidDeck/actions/runs/51580163627) 및 Android/Native/Model 검사 시작. 정식 실제 다운로드 검증 전 A02 유지.
 - **21:30 KST:** 정식 [Build](https://github.com/jcy565/DroidDeck/actions/runs/51580163627)·Android·Native·Model 4종 성공, XML 6,630 통과·실패 0·1 스킵. [실제 Kotlin 다운로드 경로 검증](https://github.com/jcy565/DroidDeck/actions/runs/51585516219) 진행. A02는 검증 성공 전 유지, 실기 항목 별도.
+- **21:32 KST:** Preview 50 정식 APK 실제 앱 다운로드 전송 소스 검증 성공. [정식 검증 51585516219](https://github.com/jcy565/DroidDeck/actions/runs/51585516219), 실제 SHA·패키지 v50 ARM64·v2/v3 기존 CI 단일 인증서. A02 완료 증거 대장으로 이동; A03 및 실기 기능은 미완료.
 - **최신 방향:** 최적화는 게임별 전용 도구만 추가하는 방식으로 해결하지 않는다. AI가 설치된 게임의 실제 환경과 파일을 스스로 분석하고, 공통 포맷 어댑터와 검증된 실행 설정 도구를 선택하여 변경 계획을 세우는 범용 흐름이 중심이다. 게임별 특수 어댑터는 범용 흐름에서 필요할 때 보조적으로 쓸 수 있을 뿐이다.
 
 ## P0 — 현재 사용 불가 기능 복구(다음 배포의 필수 기준)
 
 ### A. 빌드/배포 재개
-- [ ] A02 Preview 50 검증: 전체 Android·Native·Model·Build·추가 필수 워크플로 통과, 실제 ZIP/APK 해시·패키지·ARM64·서명 확인. 격리 후 정식 FF 승격 및 실제 앱 다운로드 경로 검증. 실기 설치는 별도.
 - [ ] A03 사용자 기존 설치본에서 백업/재설치 없이 개인 서명 업데이트·데이터 보존을 확인. 기존 설정과 모델 유지; 기기 승인/개인키 입력은 사용자 제어.
 
 ### B. 내장 AI 채팅·모델
@@ -112,6 +112,7 @@
 - [ ] K05 실제 사용 과정 재검증을 우선으로 버그와 완료된 기능만 다음 테스트 버전에 통합. 릴리스 후 회귀 재오픈; 사용자 기기 확인 없는 결과는 명확하게 분리.
 
 ## 완료 증거 대장 (미완료 목록과 별도)
+- A02 | 정식 Preview 50 격리/정식 CI 4종, APK 및 실제 Kotlin 다운로드 경로 검증 | `1cb5fdddc1ae43fd8a3bc2bac8b8215bd7c17fa1` | [정식 build 51580163627](https://github.com/jcy565/DroidDeck/actions/runs/51580163627), [Android 51580163607](https://github.com/jcy565/DroidDeck/actions/runs/51580163607) 6630 통과·1 스킵·실패 0, [정식 APK 검증 51585516219](https://github.com/jcy565/DroidDeck/actions/runs/51585516219) | 실제 기기 설치·기능 확인은 A03 및 별도 항목 | 2026-12-24 21:32 KST.
 - A01 | 중지 원인 확인 및 정상 실행 재개 | 1b89c567ede2bedbe30bde9fcea396dc0e92f03a | [Android 51569464749](https://github.com/jcy565/DroidDeck/actions/runs/51569464749) 실행 중 확인 | 실기 해당 없음, 기능 검사 결과 대기 | 2026-12-24 19:52 KST.
 - 정식 Preview 49 다운로드 및 CI 검증이라는 부분 단계: 위 체크포인트 링크 참조. 전체 사용자 기능을 완료로 처리하지 않음.
 - 항목 완료 시 다음 형식으로 추가: `ID | 완료 조건 | 버전/커밋 | 검사 링크 | 실제 기기·게임 검증 증거 | 날짜`. 증거 없는 항목은 이 대장에 넣지 않는다.
