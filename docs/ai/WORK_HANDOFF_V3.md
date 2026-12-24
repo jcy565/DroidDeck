@@ -347,6 +347,11 @@
 - PR #4 receipt 8043268361 일치. 972b5c29c01e5fd8a8152736416dee422bfcff99 push Android 51646271531 suite 139567058396 success. XML ZIP 17794080566 SHA256 35bcbe9a06719fb3681da9f87ad6fcaca4de0c56e3aefa4ec129dda47748696f 일치, 전체 6,655 중 **6,654 통과·1 스킵·실패/오류 0**. GraphicsInventoryTest 7/7, addedShortcutLaunchIdUsesOnlyItsOwnSignedOrUnsignedCompatdataAndRestoresSettings 직접 검사 통과. 등록된 자기 shortcut prefix만 탐색·설정 변경·FPS cap 원래 launch ID 보존·원복과 다른 파일/세이브 보호 확인. 실제 Epic/S23+ 실행 미확인. 51646271531 처리 완료.
 - 다음 clean 2faf466c3c83af247b9a8bef9e01e52b65a4d649 대기. 정식 57 빌드 51645866439 아직 진행·다른 세 가지 성공, canonical 57 전체 및 실제 전송 검증 후에만 다음 버전 통합. 현재 56 최신 검증 완료, 미완료 항목 유지.
 
+## 2026-12-25 03:59 KST · Preview 57 정식 4종 성공, 실제 업데이트 전송 검증
+
+- PR #4 receipt 8043311613 일치. 정식 f81dcba03acee44dc77d2d69cf84b5e4ec5e0db7 build 51645866439, unit 51645866241, native 51645866221, model 51645866278 전부 성공. XML ZIP 17793755451 SHA256 033d6959bf90732fb69a8d479125a2e68ec9196d2edb46d9aa0ad3073143a58b 일치: 6,653 통과·1 스킵·실패/오류 0, UnitySetupDiagnosis 6/6, UnityLaunchStatus 8/8, UnityFallback 5/5, GeneralAiChat 9/9. 실제 Q4/Q6 호스트 채팅·그래픽 추천 성공, 최고 RSS 2,959,003,648 / 3,888,136,192 B. 4종 receipt 처리 완료. 실기 미검증.
+- **정식 Kotlin 실제 전송 검사 사전등록:** suite 139565875191 ZIP 17793069530 125504658 B SHA256 ed41099c53714e300e3bf1da44865a4492c1dbd27fef38c7b6b66ba322f986dc. dot-preview57-canonical-apk-verify commit c18d33247018bac2cedb055d7a69823064a87400 push run **51648548658** 진행 중. dot-preview57-canonical-verifier-ready → PR #4 github-actions[bot] DROIDDECK_CI_COMPLETE_V1, commit=c18d33247018bac2cedb055d7a69823064a87400, apk_verify=51648548658:<결론>. 실제 PreviewDownload 직접 전송·APK v57 ARM64·v2/v3·단일 pinned signer 로그 확인 후 A02 최신 57 기록. 다음 검증된 추가 게임 경로 clean 2faf466c 이후 58 후보 포장. 현재 최신 검증 완료 56 유지.
+
 ## 최신 인계 · 2026-12-20 KST
 
 - **최우선 · 정식 49 900204728cacba8a37f22508f3646b7d707f9ea6 실기 채팅·한패 실패 제보**. 원인 미확정. 신규 포맷·최적화 보류. 아래는 소스 추적이며 실제 모델·폰 검증 아님. Preview 50 격리 2007342513fea4f614d62896cfe33a1c1f439bf8 runs 여전히 0, 승격 금지.
