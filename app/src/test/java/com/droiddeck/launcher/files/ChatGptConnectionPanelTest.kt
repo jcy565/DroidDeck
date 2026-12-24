@@ -51,7 +51,7 @@ class ChatGptConnectionPanelTest {
         compose.setContent {
             DroidDeckTheme {
                 Column(Modifier.verticalScroll(rememberScrollState())) {
-                    GameAiPanel("Hades II", root, false, gameId = "1145350", steamId = 1145350)
+                    GameAiPanel("Hades II", root, false, gameId = "1145350", steamId = 1145350, graphicsIo = kotlinx.coroutines.Dispatchers.Unconfined)
                 }
             }
         }

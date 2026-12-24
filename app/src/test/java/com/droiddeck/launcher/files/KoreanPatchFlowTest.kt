@@ -723,7 +723,7 @@ class KoreanPatchFlowTest {
         val translated = "등불 켜기 (Left Mouse Button)"
         val root = showFerry(document) { source ->
             calls.add(source)
-            if (calls.size < 3) throw java.util.concurrent.TimeoutException("decode timeout")
+            if (calls.size < 3) throw com.droiddeck.launcher.session.AppEventLog.ModelFailure(com.droiddeck.launcher.session.AppEventLog.Hint.ENGINE_DEADLINE)
             translated
         }
         tap("AI 설정")
@@ -749,7 +749,7 @@ class KoreanPatchFlowTest {
         assertMissingChoice()
         assertTrue(calls.isEmpty())
         tap("이 항목 AI 번역")
-        awaitText("유효한 한국어 번역 초안을 생성하지 못했습니다. 연결 상태를 확인하거나 직접 편집하세요.")
+        awaitText("번역 실패 [DD-PATCH-TRANSLATE-ENGINE_DEADLINE] · AI 엔진이 180초 안에 이 요청을 끝내지 못했어요.")
         assertMissingChoice()
         assertEquals(listOf(choice), calls)
         assertArrayEquals(KoreanProperties.encode(manual), saved.readBytes())
@@ -760,7 +760,7 @@ class KoreanPatchFlowTest {
         assertMissingChoice()
         assertEquals(listOf(choice), calls)
         tap(batch)
-        awaitText("이번 작업 · AI 생성 0개 · 새로 저장 0개 · 실패 1개\n이 파일 · 유효한 저장본 11개 · 검토 필요 1개\n실패한 항목은 다시 시도하거나 직접 편집하세요.")
+        awaitText("이번 작업 · AI 생성 0개 · 새로 저장 0개 · 실패 1개\n이 파일 · 유효한 저장본 11개 · 검토 필요 1개\n번역 첫 실패 [DD-PATCH-TRANSLATE-ENGINE_DEADLINE] · AI 엔진이 180초 안에 이 요청을 끝내지 못했어요.\n실패한 항목은 다시 시도하거나 직접 편집하세요.")
         assertMissingChoice()
         assertEquals(listOf(choice, choice), calls)
         assertArrayEquals(KoreanProperties.encode(manual), saved.readBytes())
@@ -814,7 +814,7 @@ class KoreanPatchFlowTest {
             }
         }
         tap(batch)
-        awaitText("이번 작업 · AI 생성 1개 · 새로 저장 1개 · 실패 1개\n이 파일 · 유효한 저장본 1개 · 검토 필요 3개\n실패한 항목은 다시 시도하거나 직접 편집하세요.")
+        awaitText("이번 작업 · AI 생성 1개 · 새로 저장 1개 · 실패 1개\n이 파일 · 유효한 저장본 1개 · 검토 필요 3개\n번역 첫 실패 [DD-PATCH-TRANSLATE-NO_DRAFT] · 사용할 수 있는 번역을 얻지 못했어요.\n실패한 항목은 다시 시도하거나 직접 편집하세요.")
         tap(batch)
         awaitText("남은 항목은 한국어가 포함됐거나 글자가 없어 자동 번역에서 제외했어요. 직접 검토할 수 있어요.")
         compose.onNodeWithText(batch).assertIsNotEnabled()
