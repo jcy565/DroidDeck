@@ -142,6 +142,11 @@
 - Preview51 canonical retry attempt2 진행 중, 정확한 relay 692373e7e62a30ad97ba0519ec498904f3923a61 run51602837246. 반복되는 KoreanPatchFlowTest 비동기 완료 대기 실패를 제거하기 위해 테스트 경로만 명시적으로 제어 가능한 디스패처 도입. 앱의 실제 기본 Dispatchers.IO, 파일 거래/승인/백업/복원 코드 그대로 유지. 기존 검사를 삭제·상한 완화하지 않으며 실제 파일 바이트·새 대화 복원·변경 기록 검사 모두 유지. 기기 오류 해결이라고 단정하지 않음.
 - clean dot-after52-resource-restore-regression 296ad4054d8fbeb0a6b8bec28a3adc7195f00bf1 (Preview52 clean a5598053d021674a6be48bdb2322125dd64a73dd 자식) 3파일: GameAiPanel resourceIo (기본 IO), ContentStudio 작업 io 매개변수, tiny fixture test만 Unconfined로 deterministic 실제 작업. 별도 dot-after52-resource-restore-check isolated 90eee10297e638303ac96840b36f6594a3225b7b unit run51602996616 진행 중, Kotlin KoreanPatchFlowTest 전체 44개. dot-after52-resource-restore-ready → PR#4 github-actions[bot] DROIDDECK_CI_COMPLETE_V1 commit=90eee10297e638303ac96840b36f6594a3225b7b unit_tests=51602996616:<결론>. 독립 XML 후 다음 후보 통합. 기존 Preview51 및 Preview52 진행 중인 시도에 변경 없음.
 
+## 2026-12-24 23:25 KST · Preview 51 정식 Android 재검사 성공, 앱 전송 검증 사전등록
+
+- PR #4 receipt 8036077766 정확히 일치: clean 5ed50febfcd2ec1cdacb90b9feae3579d4da43fe run 51598280894 attempt2 공개 API suite139431128837 success, job159495352904. 새 XML ZIP 17776080057 7802008 B SHA256 10a9bf9a940b8c1980fb4f4c94fdbcbb2c4049caecc3bc8fbda4a3dd95a1e470 일치, 6636 통과/1 스킵/실패·오류0, KoreanPatchFlowTest44/44, ChatGptConnectionPanel4/4, AI chat4+5/9. 앞선 동일 SHA build/native/model도 success, 초기 intermittent 실패 기록 유지. 재검사 receipt 처리 완료.
+- **정식 앱 전송 검증 사전등록:** canonical Build 51598280928 suite139431128923 ZIP17774981394 125443218 B SHA256 727f6d756712294e9c3039f84ab74f735ab03bec45b077aa15508d7f9b8ecad7. dot-preview51-canonical-apk-verify commit175c11f42fd7a70fecf276a1e385c119251ab82a run51604247393 실행 중. 실제 Kotlin PreviewDownload를 실행해 GitHub 직접 전송·정확한 ZIP SHA 및 APK package/version51/ARM64/v2/v3/기존 단일 CI signer 검증. dot-preview51-canonical-verifier-ready → PR#4 github-actions[bot] DROIDDECK_CI_COMPLETE_V1 commit=175c11f42fd7a70fecf276a1e385c119251ab82a apk_verify=51604247393:<결론> 정확한 독립 확인. 성공 전 배포 알림 금지. Preview52 별도 검사 진행 중. 사용자의 개인 서명/설치/실기 기능 불확실 유지.
+
 ## 최신 인계 · 2026-12-20 KST
 
 - **최우선 · 정식 49 900204728cacba8a37f22508f3646b7d707f9ea6 실기 채팅·한패 실패 제보**. 원인 미확정. 신규 포맷·최적화 보류. 아래는 소스 추적이며 실제 모델·폰 검증 아님. Preview 50 격리 2007342513fea4f614d62896cfe33a1c1f439bf8 runs 여전히 0, 승격 금지.
