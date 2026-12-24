@@ -39,6 +39,10 @@
 - PR #4 receipt 8032937228 일치. 정식 `1cb5fdddc1ae43fd8a3bc2bac8b8215bd7c17fa1` build 51580163627 (compile 159425177989 / aggregate 159436769963), unit 51580163607 (159419988209), native 51580163544, model 51580163789 모두 성공. 동일 push 추가 run 없음. Android XML ZIP 17765863870 SHA256 `a182ab8bba71499deba12b783f555553c979f1426d392c58dd1f7e5ca3d7923f` 일치; 6,630 통과·실패/오류 0·1 스킵. 정식 4종 receipt 처리 완료.
 - **정식 다운로드 경로 검사 사전등록** build suite 139379975505, 실제 ZIP 17767737548 125,439,122 B SHA256 `24e8a4c0ed41ba8faad6c6989cbe20b302d7a93ba3c7a6029003c5ca5e5589e7`. `dot-preview50-canonical-apk-verify` commit `61a103642f090b49ab704e3047112685f1311c77` push **51585516219** 실행 중; 실제 소스 PreviewDownload Kotlin으로 GitHub 직접 ZIP 전송, SHA·패키지 버전 50 ARM64·단일 기존 CI v2/v3 signer 검사. `dot-preview50-canonical-verifier-ready` PR #4 github-actions[bot] DROIDDECK_CI_COMPLETE_V1, commit=61a103642f090b49ab704e3047112685f1311c77, apk_verify=51585516219:<결론>. 로그 출력 성공 검증 후 A02 완료 및 사용자 안내. 개인 서명·설치·실기 기능은 별도.
 
+## 2026-12-24 21:32 KST · 정식 Preview 50 배포 검증 완료
+
+- PR #4 receipt 8032984108 정확히 일치, `61a103642f090b49ab704e3047112685f1311c77` production Kotlin verifier 51585516219 job 159437801255 success. 실제 로그 GitHub 직접 전송 api.github.com → productionresultssa4.blob.core.windows.net, mirror 없음. suite 139379975505, ZIP 17767737548 125439122 B SHA256 `24e8a4c0ed41ba8faad6c6989cbe20b302d7a93ba3c7a6029003c5ca5e5589e7`; APK SHA256 `48ef81eaa3af92ee762e9e2ad511dadb99010304eca7bae6d8ff306faaa70331`, awaiting-local-signature, com.droiddeck.launcher.ai v50 ARM64 offline AI, v1/v2/v3 true, 실제 CI signer 수 1 인증서 a40da80a59d170caa950cf15c18c454d47a39b26989d8b640ecd745ba71bf5dc. A02 완료, 미완료 57개. 51585516219 처리 완료. 개인 서명·설치·실기 채팅/한패/GPT/XUnity는 미검증, 기존 기능 항목 유지. 사용자 업데이트 안내 예정.
+
 ## 최신 인계 · 2026-12-20 KST
 
 - **최우선 · 정식 49 900204728cacba8a37f22508f3646b7d707f9ea6 실기 채팅·한패 실패 제보**. 원인 미확정. 신규 포맷·최적화 보류. 아래는 소스 추적이며 실제 모델·폰 검증 아님. Preview 50 격리 2007342513fea4f614d62896cfe33a1c1f439bf8 runs 여전히 0, 승격 금지.
