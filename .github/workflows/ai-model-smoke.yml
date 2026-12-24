@@ -2,14 +2,14 @@ name: AI model inference smoke test
 on:
   workflow_dispatch:
   push:
-    branches: [ai-quality-first-models, ai-quality-apk-check]
+    branches: [dot-after53-graphics-short-reason-check]
     paths-ignore:
       - "**/*.md"
       - "docs/**"
 permissions:
   contents: read
 concurrency:
-  group: ai-model-smoke
+  group: ai-model-smoke-graphics-short-reason
   cancel-in-progress: true
 jobs:
   model-smoke:
@@ -140,6 +140,7 @@ jobs:
                   print(f"{time.monotonic()-started:.1f}s actual graphics recommendation: {answer}",flush=True)
               if answer.startswith("```json\n") and answer.endswith("\n```"):
                   answer=answer[len("```json\n"):-len("\n```")].strip()
+              print(f"Bounded graphics JSON: {len(answer.encode())} bytes", flush=True)
               data=json.loads(answer)
               assert isinstance(data,dict) and set(data)=={"changes"} and isinstance(data["changes"],list) and len(data["changes"])<=6
               ids=set()
@@ -149,7 +150,7 @@ jobs:
                   _,before,kind,choices=fields[row["id"]]
                   value=row["value"]
                   assert isinstance(value,str) and value!=before and value in choices
-                  assert isinstance(row["reason"],str) and 1<=len(row["reason"])<=160 and row["reason"]!="한국어로 짧은 변경 이유"
+                  assert isinstance(row["reason"],str) and 1<=len(row["reason"])<=32 and re.search(r"[가-힣]",row["reason"]) and not any(ord(c)<32 for c in row["reason"]) and row["reason"]!="한국어로 짧은 변경 이유"
               return data["changes"]
           high={1:("Graphics/ShadowQuality","4","quality",["0","1","2","3"]),2:("TextureQuality","4","quality",["0","1","2","3"]),3:("MotionBlur","true","toggle",["false"]),4:("DroidDeck fixed resolution height","1080","runtime_resolution",["720"])}
           low={1:("Graphics/ShadowQuality","0","quality",[]),2:("TextureQuality","0","quality",[]),3:("MotionBlur","false","toggle",[]),4:("DroidDeck fixed resolution height","720","runtime_resolution",[])}
