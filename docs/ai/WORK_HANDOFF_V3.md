@@ -326,6 +326,11 @@
 ## 2026-12-25 03:23 KST · Preview56 정식 앱 다운로드 검증 완료
 - PR4 receipt8042445421 확인: 실제 Kotlin PreviewDownload direct GitHub verifier51642959904 job159629897455, suite139548794497 ZIP17790812843 125504658 bytes SHA256 689a938754a132e59dfdd7442231f306e0d021b95e0996f05b6f110217e76a04 APK8355238ff28cb7c9140816250d3d82744c46c95e31eb355274967aa1ed04c44c code56 com.droiddeck.launcher.ai ARM64 v2/v3 true 단일 CI a40da80a59d170caa950cf15c18c454d47a39b26989d8b640ecd745ba71bf5dc awaiting-local-signature. Canonical f27128532a2e5995f77505f3d6d8844e706f1ca5. A02 증거 갱신, 기능 58개 유지. 실제 휴대폰 인증·설치 및 저메모리 복구 미확인. 57 격리 검사 진행.
 
+## 2026-12-25 03:39 KST · Preview 57 격리 전체 성공, APK 독립 검증
+
+- PR #4 receipt 8042843445 일치, 격리 48beb7b69f9675457b873ac72b28c40cd2770d88 build 51641810461, unit 51641810370, native 51641810299, model 51641810294 모두 성공. Android XML ZIP 17790684896 SHA256 b7c867f6fbefbdef436b2f22aed34f777a320803c4548cbff344a2d50150d11b 직접 일치: 6,653 통과·1 스킵·실패/오류 0, UnitySetupDiagnosis 6/6, UnityLaunchStatus 8/8, UnityFallback 5/5, GeneralAiChat 9/9. 실제 Q4/Q6 호스트 채팅 및 변화하는 그래픽 분석 성공, 각각 최고 RSS 2,958,966,784/3,888,185,344 B. 실기 미검증. 이전 4종 receipt 처리 완료, 정식 56 유지.
+- **다음 APK 독립 검사 사전등록:** suite 139554411842, ZIP 17791562800 125504658 B SHA256 093a5547680dad636cff17ef1a918d17d1c6864d6096783e025b3ebcd77809af. dot-preview57-isolated-apk-verify commit d06ca8b9bbc7dd728e778780aed62566297274bf push run **51645706341** 실행 중. dot-preview57-isolated-verifier-ready → PR #4 github-actions[bot] DROIDDECK_CI_COMPLETE_V1, commit=d06ca8b9bbc7dd728e778780aed62566297274bf, apk_verify=51645706341:<결론>. 실제 APK v57 ARM64·v2/v3·단일 기존 서명 로그 검증 후 clean f81dcba03acee44dc77d2d69cf84b5e4ec5e0db7 정식 fast-forward 검토. 정식 별도 4종과 실제 Kotlin 전송 검사까지 56 유지. 58개 기능/실기 항목 유지.
+
 ## 최신 인계 · 2026-12-20 KST
 
 - **최우선 · 정식 49 900204728cacba8a37f22508f3646b7d707f9ea6 실기 채팅·한패 실패 제보**. 원인 미확정. 신규 포맷·최적화 보류. 아래는 소스 추적이며 실제 모델·폰 검증 아님. Preview 50 격리 2007342513fea4f614d62896cfe33a1c1f439bf8 runs 여전히 0, 승격 금지.
