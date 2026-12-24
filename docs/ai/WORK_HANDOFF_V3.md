@@ -424,6 +424,11 @@
 - clean 3d20ce9bc156e30ae19bfc1ebec3a022ed4454d4 (dot-preview59-core), 검증된 1643c7538385b7decb24a3a9116036fd566e6f3f에서 versionCode 59만 변경. 대형 게임 settings 탐색 공정 예산 및 JSON 개행 대사 번역/검토/원복 포함. Unreal 별도 시험 진행 중, 59 미포함. 최신 정식 58 유지.
 - **격리 전체 패키지 사전등록:** dot-preview59-package-check commit 48a2b088332b091b01b96e0a70a338cd23741adf, clean 대비 workflow 4개 필터만 변경 확인. build=51660511033, unit_tests=51660511044, native=51660511005, model=51660511011 실제 push 진행. dot-preview59-package-ready → PR #4 github-actions[bot] DROIDDECK_CI_COMPLETE_V1, commit=48a2b088332b091b01b96e0a70a338cd23741adf, 위 4개 ID:<결론> 정확히 독립 검사. 성공 시 별도 isolated APK→정식 FF/4종→실제 Kotlin 전송·서명 필수. 58개 기능/실기 항목 유지.
 
+## 2026-12-25 05:29 KST · Unreal 사용자 그래픽 scope 회귀 통과
+
+- PR #4 receipt 8045448968 일치. ad0f79685f4cffc767c35df76c33984f9a08b184 Android 51659287039 suite 139603915301 success. XML ZIP 17798567861 SHA256 84a813c7fbfadef1eba8c9967e4bc829803f083897a78611c22b68192fe1249a 직접 일치: 6,658 통과·1 스킵·실패/오류 0. GraphicsInventoryTest 9/9, observedUnrealUserSettingsAreScopedWithoutReadingSaveGamesOrInventingValues 0.074초; LanguageTableTest 9/9, KoreanBuildTest 28/28. 실제 공통 게임 설정 scope 발견 및 해상도 쌍·품질·대소문자·범위·변경/원복·다른 파일/SaveGames 보존·복수 후보 거부 검사 성공. 실제 Unreal 상용 게임 및 FPS 미검증.
+- 다음 clean a64937d6381a7e9d053c69a91e1f8bce29fa29da은 현재 59 격리와 별도. 59 clean 3d20ce9b는 부모 1643c753에서 versionCode만 변경했으므로 59 정식 검증 후 해당 두 파일을 적용할 후속 후보 검토; 59 기존 빌드 중복 금지. 최신 검증 완료 58 유지, 58개 기능 항목 유지. 51659287039 처리 완료.
+
 ## 최신 인계 · 2026-12-20 KST
 
 - **최우선 · 정식 49 900204728cacba8a37f22508f3646b7d707f9ea6 실기 채팅·한패 실패 제보**. 원인 미확정. 신규 포맷·최적화 보류. 아래는 소스 추적이며 실제 모델·폰 검증 아님. Preview 50 격리 2007342513fea4f614d62896cfe33a1c1f439bf8 runs 여전히 0, 승격 금지.
