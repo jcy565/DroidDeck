@@ -47,6 +47,53 @@ class GraphicsInventoryTest {
         assertTrue(settings.readText().contains("RenderScale = 100"))
     }
 
+    @Test fun addedShortcutLaunchIdUsesOnlyItsOwnSignedOrUnsignedCompatdataAndRestoresSettings() {
+        val context = org.robolectric.RuntimeEnvironment.getApplication()
+        val root = temp.newFolder("epic-graphics").canonicalFile
+        val compatdata = temp.newFolder("steamapps").resolve("compatdata").apply { mkdirs() }
+        // Same encoding used by AddedGames, not a Steam app ID or a guessed folder.
+        val appId = 0x81234567L
+        val launchId = java.lang.Long.toUnsignedString((appId shl 32) or 0x02000000L)
+        val prefix = compatdata.resolve("$appId/pfx").apply { mkdirs() }
+        val legacy = compatdata.resolve("${appId.toInt()}/pfx").apply { mkdirs() }
+        val other = compatdata.resolve("${appId+1}/pfx").apply { mkdirs() }
+        val original = "ShadowQuality=4\n"
+        val own = put(prefix,"drive_c/users/steamuser/AppData/Local/Game/graphics.ini",original)
+        val signed = put(legacy,"drive_c/users/steamuser/AppData/Local/Game/graphics.ini","ShadowQuality=3")
+        val foreign = put(other,"drive_c/users/steamuser/AppData/Local/Game/graphics.ini","ShadowQuality=5")
+        val save = put(prefix,"drive_c/users/steamuser/Saved Games/Game/profile.sav","unchanged")
+        val report = GraphicsInventory.inspect(root,prefix,launchId)
+        assertTrue(report.prefixVerified)
+        assertEquals(listOf("4"),report.fields.map { it.current })
+        assertEquals(listOf("3"),GraphicsInventory.inspect(root,legacy,launchId).fields.map { it.current })
+        assertFalse(GraphicsInventory.inspect(root,other,launchId).prefixVerified)
+        assertFalse(GraphicsInventory.inspect(root,prefix,java.lang.Long.toUnsignedString((appId shl 32) or 0x01000000L)).prefixVerified)
+        val link = temp.newFolder("fake-prefix").resolve("compatdata/$appId/pfx")
+        link.parentFile!!.mkdirs()
+        java.nio.file.Files.createSymbolicLink(link.toPath(),prefix.toPath())
+        assertFalse(GraphicsInventory.inspect(root,link,launchId).prefixVerified)
+        val runtime = GraphicsOptimizationCoordinator.options(context,launchId,report.fields.size+1)
+        val graphics = report.fields.single()
+        val cap = runtime.single { it.field.kind == "runtime_fps_limit" }.field
+        val changes = GraphicsInventory.parseProposal(
+            """{"changes":[{"id":${graphics.id},"value":"2","reason":"그림자 부하 절감"},{"id":${cap.id},"value":"30","reason":"프레임 상한"}]}""",
+            report.fields + runtime.map { it.field })
+        val key = requireNotNull(com.droiddeck.launcher.session.SessionPrefs.fpsLimitKey(com.droiddeck.launcher.session.SessionService.MODE_RUN,launchId))
+        val previous = com.droiddeck.launcher.session.SessionPrefs.savedFpsLimit(context,key)
+        GraphicsOptimizationCoordinator.apply(context,root,prefix,launchId,report,runtime,changes)
+        assertEquals("ShadowQuality=2\n",own.readText())
+        assertEquals(30,com.droiddeck.launcher.session.SessionPrefs.savedFpsLimit(context,key))
+        assertTrue(GraphicsOptimizationCoordinator.hasBackup(context,root,prefix,launchId))
+        assertTrue(runCatching { GraphicsOptimizationCoordinator.restore(context,root,other,launchId) }.isFailure)
+        assertEquals(30,com.droiddeck.launcher.session.SessionPrefs.savedFpsLimit(context,key))
+        GraphicsOptimizationCoordinator.restore(context,root,prefix,launchId)
+        assertEquals(original,own.readText())
+        assertEquals(previous,com.droiddeck.launcher.session.SessionPrefs.savedFpsLimit(context,key))
+        assertEquals("ShadowQuality=3",signed.readText())
+        assertEquals("ShadowQuality=5",foreign.readText())
+        assertEquals("unchanged",save.readText())
+    }
+
     @Test fun acceptsModelChoiceOnlyForObservedSafeNumericAndBooleanFields() {
         val root = temp.newFolder("example").canonicalFile
         put(root,"graphics.ini","ShadowQuality=4\nVSync=true\nResolutionWidth=1920\nResolutionHeight=1080\n")

@@ -98,10 +98,23 @@ internal object GraphicsInventory {
     }.getOrNull()
 
     internal fun verifiedPrefix(prefix: File?, gameId: String?): File? {
-        if (gameId == null || !gameId.matches(Regex("[0-9]{1,19}"))) return null
+        if (gameId == null || !gameId.matches(Regex("[0-9]{1,20}"))) return null
+        val id = gameId.toULongOrNull()?.takeIf { it.toString() == gameId && it > 0uL } ?: return null
+        // AddedGames stores the shortcut launch ID as (appId << 32) | 0x02000000.
+        // Library.protonPrefix uses its 32-bit appId and also recognizes the signed
+        // legacy directory name. Keep the original launch ID for the runtime cap
+        // and transaction receipt; only derive the exact allowed prefix names.
+        val names = when {
+            id <= 0xffffffffuL -> setOf(gameId)
+            (id and 0xffffffffuL) == 0x02000000uL && (id shr 32) >= 0x80000000uL -> {
+                val appId = id shr 32
+                setOf(appId.toString(), appId.toInt().toString())
+            }
+            else -> return null
+        }
         val dir = prefix?.let(::canonicalDir) ?: return null
-        // Do not read a shared prefix or a different Steam game's profile.
-        if (dir.name != "pfx" || dir.parentFile?.name != gameId || dir.parentFile?.parentFile?.name != "compatdata") return null
+        // Do not read a shared prefix or a different game's profile.
+        if (dir.name != "pfx" || dir.parentFile?.name !in names || dir.parentFile?.parentFile?.name != "compatdata") return null
         return dir
     }
 
