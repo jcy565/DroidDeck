@@ -315,6 +315,10 @@
 - 실제 코드에서 XUnity 설치 review가 허용된 app-storage alias를 canonical root로 해석하지만, '번역 도구 실행 기록 확인'은 원래 alias root를 직접 넘겨 UnityLaunchStatus가 UNREADABLE을 반환하는 불일치 확인. 동일 UnitySetup.resolve 경계 검증 뒤 canonical root에서 정확한 설치 영수증의 시각 이후 로그만 확인하도록 수정. 임의 symlink/다른 로그/pending receipt/오래된 로그 차단 유지. 테스트는 Epic alias fixture fresh/old/linked/pending. 게임 파일·설치 보호 조건·Proton 설정은 변경하지 않음. 실제 게임 로드 및 한글 표시 미확인.
 - clean 7fb56a088a9ccf80f94648de22c4045f4c09f57e tree a6b3bc55c22d763981d3c82e0809658c34005dae branch dot-after56-xunity-launch-alias, isolated29bae7982f02c4832fef82f6504df28b86a8a795 branch dot-after56-xunity-launch-alias-check unit run51640347265. PR4 receipt commit=29bae7982f02c4832fef82f6504df28b86a8a795 / unit_tests=51640347265:<conclusion>. 릴레이 dot-after56-xunity-launch-alias-ready. 실제 설치가 막힌 원인과 별개, 설치 성공으로 표시하지 않음.
 
+## 2026-12-25 03:15 KST · XUnity 경로 별칭 검사 통과 / Preview57 후보
+- PR4 receipt8042218351 확인: isolated29bae7982f02c4832fef82f6504df28b86a8a795 run51640347265 suite139550244676 XML17791475482 SHA256 e34d6e23f8c225c54afe374aaf8003b680559fdd3456db54c44571b32e1ce245. 실제 XML 19/19, UnitySetupDiagnosisTest6/6(신규 Epic alias 로그 포함), UnityLaunchStatusTest8/8, UnityFallbackTest5/5. 게임 설치/실행/한글 표시 별도.
+- clean57 f81dcba03acee44dc77d2d69cf84b5e4ec5e0db7 tree9c35c63431b9ace33b80ce7d17b5d1c010e0cc82, isolated48beb7b69f9675457b873ac72b28c40cd2770d88 branch dot-preview57-package-check. PR4 receipt 사전등록 commit=48beb7b69f9675457b873ac72b28c40cd2770d88 build51641810461/unit_tests51641810370/native51641810299/model51641810294. relay dot-preview57-package-ready. 56 정식 실제 다운로드 검사 후에만 승격. 55 최신 검증 설치본.
+
 ## 최신 인계 · 2026-12-20 KST
 
 - **최우선 · 정식 49 900204728cacba8a37f22508f3646b7d707f9ea6 실기 채팅·한패 실패 제보**. 원인 미확정. 신규 포맷·최적화 보류. 아래는 소스 추적이며 실제 모델·폰 검증 아님. Preview 50 격리 2007342513fea4f614d62896cfe33a1c1f439bf8 runs 여전히 0, 승격 금지.
