@@ -241,6 +241,10 @@
 - clean dot-after53-gettext-mo b98afa954b78511516b0539ee0cb3c0791b4cd4e (검증된 53 clean54a7d46a8a9e935b120b45c733568ffc6aebf177 자식). GNU [MO 파일 사양](https://www.gnu.org/software/gettext/manual/html_node/MO-Files.html) 기반 revision0 양쪽 endian, 명시적 영어/한국어 UTF-8 카탈로그만. 기존 원문 lookup key·헤더·문맥·해시·발견한 기존 한국어·복수형은 보존, 유효한 영어 번역값 또는 Korean 빈 단수만 AI 검토 대상. 실제 파일은 새 번역 바이트 append 및 해당 번역 offset/length만 갱신, 결과 재파싱 검증, 원본/세이브·다른 파일 보존. 일반 locale/LC_MESSAGES 경로만, 무결성 sidecar·보호 경로·비지원 revision/encoding 거부. 한패 버튼 탐지·별도 MO 검토 메뉴·실제 ContentTransactions 승인/백업/원복 경로 연결. 기존 Unity 기능 유지. 별도 PO→MO 변환을 주장하지 않음. 실제 게임에서 MO 로드/한글 표시 아직 미검증, 합성 fixture 2 endian 실제 파일 적용/복원 검사 추가.
 - **사전등록** dot-after53-gettext-mo-check isolated eee3552e2f7b84b80c95e0830968e584efbc82da unit51618864881 진행, GettextMoTest·KoreanPatchFlowTest·GettextPoTest·KoreanBuildTest·LanguageTableTest. dot-after53-gettext-mo-ready → PR#4 github-actions[bot] DROIDDECK_CI_COMPLETE_V1 commit=eee3552e2f7b84b80c95e0830968e584efbc82da unit_tests=51618864881:<결론>. 독립 XML 및 실제 게임 파일 승인 흐름 확인. 별도 device observation 후보는 아직 검증 중. 다음 Preview 통합 여부는 검사 후 판단. 정식53 검증 완료 유지, 기능 완료 체크리스트 58개 유지.
 
+## 2026-12-25 00:55 KST · 실제 장치 관측 컨텍스트 추천 검증 완료
+
+- PR#4 receipt8038594159 정확 일치 isolated664087876ddfbfdfa1c14ac23916ed1e0e97fba7 unit51617862209/model51617862293 성공. XML ZIP17781926234 SHA256 a5e73cd51e464db8812137e0505fdd9b06e477346d5117ac294dd727e5dc93ee 일치 RuntimeReview3/3·GraphicsInventory6/6. 실제 Q4 job159546012596 high 그림자4→1·텍스처4→2·런타임1080→720 (105.6초), mixed 텍스처2→0·런타임720 (79.3초), peak2958987264 B. Q6 job159546013024 high 그림자4→1·텍스처4→3·런타임720 (132.9초), mixed 텍스처2→1·런타임720 (82.2초), peak3888201728 B. 두 실제 모델은 같은 입력 관측에서 품질/성능 선택이 달라도 실제 게임파일과 실행 설정을 함께 제안, low no-op. 기기 성능·FPS 미확인. receipt 처리 완료. clean41cfff52e9a8cc267c5fcc3485d762a04f8de33b 검증된 새 장치 사실 후보, 실패 속도 후보는 제외. MO 별도 실제 파일 테스트51618864881 대기 후 두 기능을 54 후보에 통합 검토. 정식53 유지, 58개 체크리스트 유지.
+
 ## 최신 인계 · 2026-12-20 KST
 
 - **최우선 · 정식 49 900204728cacba8a37f22508f3646b7d707f9ea6 실기 채팅·한패 실패 제보**. 원인 미확정. 신규 포맷·최적화 보류. 아래는 소스 추적이며 실제 모델·폰 검증 아님. Preview 50 격리 2007342513fea4f614d62896cfe33a1c1f439bf8 runs 여전히 0, 승격 금지.
