@@ -393,6 +393,12 @@
 - PR #4 receipt 8044536053 일치. 51655958989 job 159673265917 실제 로그 suite 139574298807, ZIP SHA 814b7a75d865c7503385513773d3a76b5ff8ee4d1520ff66e253ebb1132384ee, APK SHA f1dd692b0364a2be0970181ec326ef421a49af7af4e500b625ad4f2ab0b62131, awaiting-local-signature, com.droiddeck.launcher.ai v58 ARM64, v2/v3 true, signer 1 기존 CI 인증서 a40da80a59d170caa950cf15c18c454d47a39b26989d8b640ecd745ba71bf5dc 검증. 51655958989 처리 완료.
 - clean 58 vs 57: 2 ahead 0 behind, GraphicsInventory.kt/GraphicsInventoryTest.kt/version-code 3파일만 변경. ai-quality-apk-check f81dcba03acee44dc77d2d69cf84b5e4ec5e0db7 → dae0e680774e907940ef016732a4cc3125f75f75 비강제 FF 성공, main/release 변경 없음. **정식 CI 사전등록:** build=51656089902, unit_tests=51656089737, native=51656089702, model=51656089789. dot-preview58-canonical-ready → PR #4 github-actions[bot] DROIDDECK_CI_COMPLETE_V1, commit=dae0e680774e907940ef016732a4cc3125f75f75, 위 4개 ID:<결론> 확인. 이후 실제 정식 Kotlin 전송·APK 검사. 최신 검증 완료 57 유지, 실기 미확인. 별도 59 검색 budget 및 JSON 줄 대사 검사와 중복 승격 금지.
 
+## 2026-12-25 04:54 KST · JSON 개행 회귀의 이전 기대값 검사 갱신
+
+- PR #4 receipt 8044601187 일치. 4e7557b82b06bb80b290cd153708af8f24f5ed22 Android 51654754947 job 159669261819 failure. XML ZIP 17797195867 SHA256 be270dfe922319dfa8f2572b83657b24481a50732d680190c092e23343a8a785 직접 일치, 6,657 전체: 6,655 통과·1 실패·1 스킵·0 오류. KoreanBuildTest 28/28 (신규 multiline scan/draft/render/apply/restore 포함) 성공. 유일 실패 LanguageTableTest.escapedJsonStillRejectsUnsupportedValues line49, 새로 지원한 \\n을 이전에는 지원하지 않아 거부해야 한다는 기대값. 이 결과를 완료로 간주하지 않음.
+- clean 1643c7538385b7decb24a3a9116036fd566e6f3f dot-after58-json-dialogue-lines-retest 부모 94170b23. LanguageTableTest.kt만 변경: 명시적 LF·CRLF parse/부분 번역 및 원래 escape 방식 보존을 실제 assert로 추가, lone CR·tab 추가 거부 및 이전 Unicode/control/잘못된 escape 거부 전부 유지. 실제 프로덕션 코드 변경 없음, 검사 삭제/비활성화 없음. 51654754947 처리 완료.
+- **격리 재검사 사전등록:** dot-after58-json-dialogue-lines-retest-check a9686b1e963f8c0308c7537d7008277555fefc0c push unit_tests=51656623103 진행. dot-after58-json-dialogue-lines-retest-ready → PR #4 github-actions[bot] DROIDDECK_CI_COMPLETE_V1, commit=a9686b1e963f8c0308c7537d7008277555fefc0c, unit_tests=51656623103:<결론>. 실제 Android XML 및 신규/이전 검사 확인 뒤 다음 버전 통합. 정식 58 후보 검사 진행 중, 최신 verified 57 유지, 실기 미확인.
+
 ## 최신 인계 · 2026-12-20 KST
 
 - **최우선 · 정식 49 900204728cacba8a37f22508f3646b7d707f9ea6 실기 채팅·한패 실패 제보**. 원인 미확정. 신규 포맷·최적화 보류. 아래는 소스 추적이며 실제 모델·폰 검증 아님. Preview 50 격리 2007342513fea4f614d62896cfe33a1c1f439bf8 runs 여전히 0, 승격 금지.
