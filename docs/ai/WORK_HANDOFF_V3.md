@@ -367,6 +367,12 @@
 - 실제 Build job 159650239283 Xbox ARM64 backend 실패: xodus-cli commands::run::tests::dlc_workspace_keeps_live_descendants_then_sweeps_after_the_last_owner_exits (run.rs:1357), assertion left 0 right 1; 331 통과·1 실패·3 ignore. APK compile 이후 단계 skipped. 57 대비 clean 58은 GraphicsInventory.kt, GraphicsInventoryTest.kt, version-code 세 파일만 수정하였으며 Xbox 소스 변경 없음. 경쟁 상태 가능성이나 확정 아님. 테스트 생략·조건 완화 없이 같은 소스 실패 job 재실행, public run attempt=2 in_progress 확인. 첫 4종 receipt 처리 완료.
 - **재시도 결과 사전등록:** 동일 격리 head cbc0c2abc21794da0fe57b7729b1b4b43b1c5291, branch dot-preview58-package-check, build run 51648812800 attempt2. dot-preview58-package-retry-ready → PR #4 github-actions[bot] DROIDDECK_CI_COMPLETE_V1, commit=cbc0c2abc21794da0fe57b7729b1b4b43b1c5291, build_attempt2=51648812800:<결론>. 실제 attempt2 terminal 확인, 이전 성공 3종 및 재시도 build 결과·별도 APK 검사 후 승격 검토. 동일 실패 반복 시 로그 분석, 무한 재시도 금지. 57 최신 verified 유지, 실기 58개 항목 유지.
 
+## 2026-12-25 04:22 KST · 범용 그래픽 실제 설정 탐색 누락 수정
+
+- 소스 확인: 공통 GraphicsInventory가 게임 설치 폴더부터 모든 경로를 하나의 4,000 방문/32 파일/32 필드 예산으로 순회하여 대형 게임 설치 폴더나 Documents의 많은 리소스에 예산을 전부 쓰면 실제 AppData/Local 등 설정 경로를 전혀 검사하지 못할 수 있음. 폰의 특정 게임에서 실제 동일 원인이었는지는 미확인.
+- 별도 clean 29d558b70b671cb019e98f812264371c4d95e43f (dot-after58-graphics-scan-budget, 부모 58 clean dae0e680), GraphicsInventory.kt와 GraphicsInventoryTest.kt 2파일. 검증된 게임 전용 설정 폴더를 설치 폴더보다 먼저 검사, 각 남은 scope에 남은 전역 예산을 배분해 다른 경로가 고갈되지 않도록 처리. 총 원래 한도·민감 경로 제외·canonical/no-symlink·ID 보호·실제 스칼라/변경 검증 유지. 검사 중단시 일부 검사 표기. 4,005 설치 리소스 및 4,005 Documents 리소스 합성 예제에서 다른 AppData 그래픽 설정 발견·원복·save 보존·방문 상한 검사 추가. 실제 게임 미확인.
+- **격리 Android 사전등록:** dot-after58-graphics-scan-budget-check fc2998460b45c901fdd6f8de5700e74e56a44d6c push unit_tests=51651862959. dot-after58-graphics-scan-budget-ready → PR #4 github-actions[bot] DROIDDECK_CI_COMPLETE_V1, commit=fc2998460b45c901fdd6f8de5700e74e56a44d6c, unit_tests=51651862959:<결론>. 독립 XML 확인 후 58 결과와 별도로 후속 후보 통합 검토. 정식 57 최신 검증 유지, 58 build attempt2 진행.
+
 ## 최신 인계 · 2026-12-20 KST
 
 - **최우선 · 정식 49 900204728cacba8a37f22508f3646b7d707f9ea6 실기 채팅·한패 실패 제보**. 원인 미확정. 신규 포맷·최적화 보류. 아래는 소스 추적이며 실제 모델·폰 검증 아님. Preview 50 격리 2007342513fea4f614d62896cfe33a1c1f439bf8 runs 여전히 0, 승격 금지.
