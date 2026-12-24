@@ -466,6 +466,11 @@
 - canonical 59 검증 완료 후 clean parent 3d20ce9bc156e30ae19bfc1ebec3a022ed4454d4 + 검증된 Unreal 설정 경로 및 UI 자동 재조사 tree cb6193ca7fd4a76e0a6dd1816c5c5a378baa9db9 + version-code 60 으로 clean 0ee3d95007c26d6aa7d2e9a986c1350616f4a90a tree 0fa8e62a77afafb549534e09c53980ae89a4acb1. 비교 정확히 GraphicsInventory.kt, UniversalGraphicsAnalysis.kt, GraphicsInventoryTest.kt, UniversalGraphicsFlowTest.kt, version-code 5개 파일. 60 실제 설치는 미확인.
 - isolated 31875065eb3ad4b4acc07d110fb64ccf27c55730 tree 15d58cd591db8abc437a3805d45a9152a445a121, dot-preview60-package-check; clean 대비 4 workflow만. 등록 receipt DROIDDECK_CI_COMPLETE_V1 / commit=31875065eb3ad4b4acc07d110fb64ccf27c55730 / build=51668385695:<conclusion> / unit_tests=51668385703:<conclusion> / native=51668385631:<conclusion> / model=51668385730:<conclusion>. 네 검사와 독립 APK 성공 전 canonical 59 이동 금지. 실기 기능 항목 58개 유지.
 
+## 2026-12-25 06:45 KST · Preview 60 격리 4종 통과 / APK 독립 검사 등록
+
+- PR #4 bot receipt 8047193505 정확히 isolated 31875065eb3ad4b4acc07d110fb64ccf27c55730. build 51668385695 / unit 51668385703 / native 51668385631 / model 51668385730 모두 success. XML 17802597803 SHA256 61a0770784579d54188532729da8b70533c1dc95a8436daeed1d3d554e50119d: 6,659 passed / 1 skipped / 0 failures or errors, GraphicsInventory 9/9, UniversalGraphicsFlow 1/1. 실제 Q4/Q6 AI 대화 self-test·그래픽 추천 성공, peak RSS 2,959,028,224 / 3,888,226,304 B. 호스트 검사이고 S23+ 확인 아님.
+- build suite 139629901842 attempt 1, ZIP 17803485946 125504658 B SHA256 53939fb2961e888591f7af2d8cae0448b95189f25e2487bf1adce49d12a4c6ae. 독립 APK verifier dot-preview60-isolated-apk-verify SHA aa97f459bc0701fc7c70ad65bd908244603177d7 run 51672360923. 등록 receipt DROIDDECK_CI_COMPLETE_V1 / commit=aa97f459bc0701fc7c70ad65bd908244603177d7 / apk_verify=51672360923:<conclusion>. 검증 전 canonical 59 그대로.
+
 ## 최신 인계 · 2026-12-20 KST
 
 - **최우선 · 정식 49 900204728cacba8a37f22508f3646b7d707f9ea6 실기 채팅·한패 실패 제보**. 원인 미확정. 신규 포맷·최적화 보류. 아래는 소스 추적이며 실제 모델·폰 검증 아님. Preview 50 격리 2007342513fea4f614d62896cfe33a1c1f439bf8 runs 여전히 0, 승격 금지.
