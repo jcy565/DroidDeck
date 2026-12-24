@@ -342,6 +342,11 @@
 - clean 2faf466c3c83af247b9a8bef9e01e52b65a4d649 (dot-after57-added-graphics-prefix, 부모 정식 57 후보) GraphicsInventory.kt 및 GraphicsInventoryTest.kt 2파일만 수정. 정확한 64비트 shortcut marker와 high bit 확인 후 자체 32비트 signed/unsigned 경로명만 인정. 직접 Steam ID 및 canonical/no-symlink 검사 유지, 다른 게임·공유 경로·잘못된 marker 거부. 런타임 FPS 및 거래 기록의 원래 launchId 유지. 합성 예제로 자기 prefix의 설정 발견, signed 경로, 다른 ID와 symlink 거부, 원래 launchId로 FPS와 설정 일괄 적용/정확 원복 및 다른 파일/세이브 무변경 검사 추가. 실제 Android/상점 구동은 미확인.
 - **독립 Android 사전등록:** dot-after57-added-graphics-prefix-check commit 972b5c29c01e5fd8a8152736416dee422bfcff99, push unit_tests=51646271531. dot-after57-added-graphics-prefix-ready → PR #4 github-actions[bot] DROIDDECK_CI_COMPLETE_V1, commit=972b5c29c01e5fd8a8152736416dee422bfcff99, unit_tests=51646271531:<결론>. XML 검사와 실제 대상 시험 성공 후 57 정식 확인 결과와 별도로 다음 버전 통합 검토. 기존 57 정식 4종 진행 중, 최신 verified 56 유지.
 
+## 2026-12-25 03:57 KST · 추가 게임 그래픽 경로 회귀 성공
+
+- PR #4 receipt 8043268361 일치. 972b5c29c01e5fd8a8152736416dee422bfcff99 push Android 51646271531 suite 139567058396 success. XML ZIP 17794080566 SHA256 35bcbe9a06719fb3681da9f87ad6fcaca4de0c56e3aefa4ec129dda47748696f 일치, 전체 6,655 중 **6,654 통과·1 스킵·실패/오류 0**. GraphicsInventoryTest 7/7, addedShortcutLaunchIdUsesOnlyItsOwnSignedOrUnsignedCompatdataAndRestoresSettings 직접 검사 통과. 등록된 자기 shortcut prefix만 탐색·설정 변경·FPS cap 원래 launch ID 보존·원복과 다른 파일/세이브 보호 확인. 실제 Epic/S23+ 실행 미확인. 51646271531 처리 완료.
+- 다음 clean 2faf466c3c83af247b9a8bef9e01e52b65a4d649 대기. 정식 57 빌드 51645866439 아직 진행·다른 세 가지 성공, canonical 57 전체 및 실제 전송 검증 후에만 다음 버전 통합. 현재 56 최신 검증 완료, 미완료 항목 유지.
+
 ## 최신 인계 · 2026-12-20 KST
 
 - **최우선 · 정식 49 900204728cacba8a37f22508f3646b7d707f9ea6 실기 채팅·한패 실패 제보**. 원인 미확정. 신규 포맷·최적화 보류. 아래는 소스 추적이며 실제 모델·폰 검증 아님. Preview 50 격리 2007342513fea4f614d62896cfe33a1c1f439bf8 runs 여전히 0, 승격 금지.
