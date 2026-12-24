@@ -80,6 +80,11 @@
 - 사용자 GPT 연결 후 `ChatGPT 미연결 / ChatGPT 작업 실패 · 네트워크·계정 권한을 확인하세요.` 실제 화면 확인. 이전 callback 'Return to DroidDeck AI'는 승인/거부를 같은 문구로 반환해 성공 단계 특정 불가. [OpenAI 공식 SIWC](https://developers.openai.com/siwc/token-sharing-open-source/sign-in) 확인(issued client_id, 정확한 callback, 코드 교환, OIDC 서명, 권한; invalid_grant 재인가) 및 [Cookbook](https://developers.openai.com/cookbook/articles/sign-in-with-chatgpt) issued ID 먼저 안전 보관 안내.
 - 새 clean `b72013fa5b0da35222ed934349945d8548cb6950` (`dot-after50-gpt-login-diagnostics`, 부모 7901a02e 4GB 후보). 승인 거부/응답 대기/토큰 HTTP·invalid_grant/identity 검증/secure save 단계별 비민감 DD-GPT-LOGIN-... 코드와 정확한 브라우저 안내. 첫 승인에서 돌려받은 issued client ID만 보호 저장소에 pending으로 유지, 일회용 코드 만료 후 중복 등록 없이 새 인증, 검증 전 계정·토큰 변경 금지, 등록 충돌 거부. 계정 토큰/raw 서버 오류를 메시지에 노출하지 않음. 2개 회귀 테스트 추가, 실제 원인 미확정. 3종 통합 결과 확인 뒤 이 child 및 새 버전 전체 검증. 정식 50 유지.
 
+## 2026-12-24 22:16 KST · 사용자 재요청: 범용 AI 게임 최적화 구현 시작
+
+- 사용자 22:11 `게임 최적화도` 재요청. FPS-only/게임명별 UI로 완료하지 않는 원칙 유지. 기존 승인 Codex thread read latest turn completed, supportsSendMessage null, Dot 직접 작업. 핵심 오류 수정본(4GB/ChatGPT/XUnity/업데이트)과 별도 브랜치에서 진행하며 실기 확인 전 기능 완료 표시 금지.
+- 클린 `3ccdcf3329aacc679563782982ca55a7a29d443e` (`dot-after50-universal-graphics-analysis` 부모 GPT b72013fa). 6파일 변경: 범용 설치 루트 및 등록 ID와 일치하는 per-game Steam compatdata/pfx의 사용자 Documents/Saved Games/AppData 설정 후보를 크기·깊이·파일 수 제한, symlink 및 민감 이름·세이브 제외. INI/CFG/JSON/SJSON/settings의 실제 숫자·불리언 그래픽 값만 안전 분류, JSON 중복 키 거부·경로 식별. OfflineAi의 전용 그래픽 지시로 실제 후보 ID와 기기 runtime 관측을 제공해 로컬 AI가 변경안·이유 생성, 없거나 모호하면 적용하지 않음. 모델 반환 ID·유형·범위·해상도 쌍 검증, raw config/absolute path/개인 데이터 전송 없음. 기존 게임 그래픽 창 상단에 공통 분석/성능·균형·화질 추천 버튼 연결, 레거시 FPS 수동 영역과 구분 및 **추천안 검토 전용** 명시. 기본 계획 테스트(두 형식·정확한 별도 prefix·저장 제외·새로운 ID/범위 거부·입력 변화에 따른 계획 후보 차이) 작성. Android·host 실제 AI 출력 미검증. 이 후보는 51 핵심 오류 패키지와 분리하고 우선 소스 검증 후 일괄 적용/원복 설계(F07) 구현. 실제 게임/실기 확인 전 F01~F09 유지.
+
 ## 최신 인계 · 2026-12-20 KST
 
 - **최우선 · 정식 49 900204728cacba8a37f22508f3646b7d707f9ea6 실기 채팅·한패 실패 제보**. 원인 미확정. 신규 포맷·최적화 보류. 아래는 소스 추적이며 실제 모델·폰 검증 아님. Preview 50 격리 2007342513fea4f614d62896cfe33a1c1f439bf8 runs 여전히 0, 승격 금지.
