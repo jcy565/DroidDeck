@@ -48,6 +48,11 @@
 - Preview 50 사용 가능 안내 전송 완료(21:32). 사용자 스크린샷은 경량 Nanbeige4.3-3B Q4_K_M 검증 완료였으나 채팅/한패 실패. 기존 정식 호스트 모델 smoke는 `initial` Q6_K만 다운로드·검사하므로 Q4_K_M 실제 출력 검증은 별도 필요. Codex 기존 승인 thread latestTurn completed, supportsSendMessage null 상태 확인; 중복 전송 없이 Dot 직접 수행.
 - 등록된 실제 Q4 모델 `13e6af49c47760a4f05cb438ca6d0828ff351f937e9f3fd78ae87a54b23c67d8` / 2,793,675,360 bytes를 source pin에서 검증하고, 기존 native host smoke + 실제 일반 인사·숫자 변수 번역 + 기존 도구 선택 검사를 돌린다. 앱 코드/정식 ref 변경 없이 isolated `dot-preview50-light-model-check` `f748f9f9358eab733d1807361634d4eea329064c` push model run **51585888847** 실행 중. `dot-preview50-light-model-ready` → PR #4 github-actions[bot] exact receipt DROIDDECK_CI_COMPLETE_V1, commit=f748f9f9358eab733d1807361634d4eea329064c, model=51585888847:<결론>. 실제 로그 결과 확인 후 실패 원인 분석 및 다음 범용 최적화/P0 작업; 호스트 성공은 Galaxy에서 실제 작동을 뜻하지 않음. 57개 항목 유지.
 
+## 2026-12-24 21:40 KST · 실제 Q4 호스트 추론 성공 및 채팅 진단 보강
+
+- PR #4 receipt 8033178953 일치. `f748f9f9358eab733d1807361634d4eea329064c` model 51585888847 job 159439053087 success. 실제 로그 model SHA·파일 길이 검증 성공, Q4 실물 호스트 `TRANSLATION=게임 시작: {name}` (RSS 4,260,265,984 B). 실제 일반 인사 27.5초, 숫자 변수 번역 10.6초 `저장 실패했습니다. %d초 후 다시 시도하세요.` 정상. 파일/리소스 도구 선택 정상, 최대 관측 RSS 4,289,302,528 B. Android/S23+와 호스트 메모리·응답 시간은 비교 불가. 대역 아닌 실제 모델 검증 성공, 그러나 실제 기기 실패 원인 미확정. Q4 재다운로드 불필요, B01/B02/B07/D03 유지. 51585888847 처리 완료.
+- **다음 P0 코드:** clean `e87fd0b8042b71f90e55b9e1006d834440d5b40c` (`dot-after50-chat-diagnostics`) 정확히 4개 소스/테스트. GeneralAiChat와 OfflineAi 사용 중 잘못된 출력은 MODEL_OUTPUT, 선택 검증 모델 상실은 NO_MODEL로 구별. 실패 응답·도구 내용 노출 없이 질문 보존/재시도/오류 코드/앱 로그 경로 검사. 기기 실패 확정 수정이 아니라 진단 보강. 기존 50 정식 변경 없음. `dot-after50-chat-diagnostics-check` SHA `c75b0db641b2032c8cc8bdf99a980fa89aa75656` push Android **51586999675** 실행 중. `dot-after50-chat-diagnostics-ready` → PR #4 github-actions[bot] DROIDDECK_CI_COMPLETE_V1, commit=c75b0db641b2032c8cc8bdf99a980fa89aa75656, unit_tests=51586999675:<결론> 사전 등록. 실제 로그·XML 독립 검사 후 P0와 범용 F 작업 연결. 57개 유지.
+
 ## 최신 인계 · 2026-12-20 KST
 
 - **최우선 · 정식 49 900204728cacba8a37f22508f3646b7d707f9ea6 실기 채팅·한패 실패 제보**. 원인 미확정. 신규 포맷·최적화 보류. 아래는 소스 추적이며 실제 모델·폰 검증 아님. Preview 50 격리 2007342513fea4f614d62896cfe33a1c1f439bf8 runs 여전히 0, 승격 금지.
