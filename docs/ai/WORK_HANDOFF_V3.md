@@ -311,6 +311,10 @@
 - PR4 receipt8041910712 검증: independent run51639623145 job159618794839 suite139535035857, ZIP SHA256 e9f41ee1e6505fd36dd5762ab6a916a245a1216b2d8a378256756c33672bcd25, APK9764d0af16673ec9a94e626b7a65fc957310f6d0e7098514e43d435665bac7e0 code56 ARM64 v2/v3 true 기존 CI 단일 인증서. 실제 GitHub artifact ZIP 직접 다운로드로 XML17788544597 digest 일치, 6652 pass/1 skip/0 fail; OfflineAiPrompt6/6, LocalAiConversation2/2, GeneralAiChatFlow5/5, GeneralAiChat4/4, AiQualityModel1/1. 실기 저메모리 복구는 미검증.
 - canonical55 5a6030b1a6f26548e192c85a94d9f4fe98df806d 대비 클린56 f27128532a2e5995f77505f3d6d8844e706f1ca5 2 ahead/0 behind, 3 의도 파일만 확인 후 FF non-force 성공. 정식 CI 등록 PR4 receipt commit=f27128532a2e5995f77505f3d6d8844e706f1ca5 / build51639839444 / unit_tests51639839007 / native51639839001 / model51639839098. relay dot-preview56-canonical-ready. 실제 Kotlin 전송 검증 성공 전 최신 설치 후보55.
 
+## 2026-12-25 03:06 KST · XUnity Epic 설치 경로 alias 실행 로그 진단 후보
+- 실제 코드에서 XUnity 설치 review가 허용된 app-storage alias를 canonical root로 해석하지만, '번역 도구 실행 기록 확인'은 원래 alias root를 직접 넘겨 UnityLaunchStatus가 UNREADABLE을 반환하는 불일치 확인. 동일 UnitySetup.resolve 경계 검증 뒤 canonical root에서 정확한 설치 영수증의 시각 이후 로그만 확인하도록 수정. 임의 symlink/다른 로그/pending receipt/오래된 로그 차단 유지. 테스트는 Epic alias fixture fresh/old/linked/pending. 게임 파일·설치 보호 조건·Proton 설정은 변경하지 않음. 실제 게임 로드 및 한글 표시 미확인.
+- clean 7fb56a088a9ccf80f94648de22c4045f4c09f57e tree a6b3bc55c22d763981d3c82e0809658c34005dae branch dot-after56-xunity-launch-alias, isolated29bae7982f02c4832fef82f6504df28b86a8a795 branch dot-after56-xunity-launch-alias-check unit run51640347265. PR4 receipt commit=29bae7982f02c4832fef82f6504df28b86a8a795 / unit_tests=51640347265:<conclusion>. 릴레이 dot-after56-xunity-launch-alias-ready. 실제 설치가 막힌 원인과 별개, 설치 성공으로 표시하지 않음.
+
 ## 최신 인계 · 2026-12-20 KST
 
 - **최우선 · 정식 49 900204728cacba8a37f22508f3646b7d707f9ea6 실기 채팅·한패 실패 제보**. 원인 미확정. 신규 포맷·최적화 보류. 아래는 소스 추적이며 실제 모델·폰 검증 아님. Preview 50 격리 2007342513fea4f614d62896cfe33a1c1f439bf8 runs 여전히 0, 승격 금지.
