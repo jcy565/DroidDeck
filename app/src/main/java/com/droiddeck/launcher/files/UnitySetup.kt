@@ -14,7 +14,10 @@ internal object UnitySetup {
     private val baseDirs = listOf("BepInEx/plugins/XUnity.AutoTranslator", "BepInEx/plugins/XUnity.ResourceRedirector")
     private val unsafe = Regex("anti.?cheat|battleye|easyanticheat|multiplayer|online|gameguard|denuvo|xigncode|nprotect|\\beac\\b", RegexOption.IGNORE_CASE)
     enum class BlockReason(val detail: String) {
-        FOLDER("게임 설치 폴더를 안전하게 확인할 수 없어요."),
+        FOLDER("등록된 설치 폴더가 없어요. 저장소 연결과 게임 설치 위치를 확인한 뒤 다시 시도하세요."),
+        ACCESS("설치 폴더를 읽을 수 없어요. 저장소 접근 권한을 확인하고 다시 시도하세요."),
+        ALIAS("설치 경로에 확인되지 않은 연결이 있어요. 실제 게임 폴더를 다시 등록하세요."),
+        EPIC("Epic 설치 기록과 선택한 게임 또는 실행 파일이 달라요. 라이브러리를 새로고침한 뒤 다시 시도하세요."),
         IL2CPP("이 게임은 Unity IL2CPP예요. 이 버전의 자동 설치는 Windows x64 Mono만 지원해요."),
         RUNTIME("정식 Windows Unity Mono 게임을 확인하지 못했어요."),
         LINK("게임 폴더에 연결 파일이 있어 자동 설치하지 않아요."),
@@ -35,8 +38,9 @@ internal object UnitySetup {
         if (!condition) throw Blocked(reason)
     }
     enum class Source(val title: String) { en("영어"), ja("일본어") }
+    data class Epic(val id: String, val exe: String)
     data class Plan(val game: File, val source: Source, val removing: Boolean, val google: Boolean,
-                    val clean: Boolean = false, val recovering: Boolean = false, val identity: String = "") {
+                    val clean: Boolean = false, val recovering: Boolean = false, val identity: String = "", val epic: Epic? = null) {
         val directories get() = (if (clean) listOf("BepInEx", "BepInEx/core", "BepInEx/config", "BepInEx/plugins")
             else emptyList()) + baseDirs + (if (google) listOf(UnityPins.GOOGLE.substringBeforeLast('/')) else emptyList())
         val plugins get() = if (google) UnityPins.plugin else UnityPins.plugin - UnityPins.GOOGLE
@@ -122,8 +126,52 @@ internal object UnitySetup {
         }
     }
 
-    fun review(root: File, files: File, source: Source, google: Boolean = false): Plan {
-        ensure(root.absoluteFile == root.canonicalFile && root.isDirectory, BlockReason.FOLDER)
+    // Only the OS storage prefix can be an alias. Never follow a game or library link.
+    internal fun resolve(selected: File, files: File): File = try {
+        ensure(selected.isAbsolute && selected.toPath().none { it.toString() == ".." }, BlockReason.ALIAS)
+        val path = selected.toPath().normalize()
+        val anchor = when {
+            path.startsWith(files.absoluteFile.toPath()) -> files.absoluteFile
+            path.startsWith("/sdcard") || path.startsWith("/storage/self/primary") -> {
+                val alias = File(if (path.startsWith("/sdcard")) "/sdcard" else "/storage/self/primary")
+                @Suppress("DEPRECATION")
+                val primary = android.os.Environment.getExternalStorageDirectory()
+                ensure(Files.isSameFile(alias.toPath(), primary.toPath()), BlockReason.ALIAS)
+                alias
+            }
+            else -> File("/")
+        }
+        val tail = anchor.toPath().relativize(path)
+        ensure(tail.toString().isNotEmpty(), BlockReason.ALIAS)
+        var target = anchor.canonicalFile
+        for (segment in tail) {
+            target = File(target,segment.toString())
+            ensure(!Files.isSymbolicLink(target.toPath()), BlockReason.ALIAS)
+        }
+        ensure(!Files.notExists(target.toPath(),NOFOLLOW_LINKS), BlockReason.FOLDER)
+        ensure(target.isDirectory && target.canRead(), BlockReason.ACCESS)
+        ensure(target == selected.canonicalFile && Files.isSameFile(path,target.toPath()), BlockReason.ALIAS)
+        target
+    } catch (_: java.io.IOException) { throw Blocked(BlockReason.ACCESS) }
+      catch (_: SecurityException) { throw Blocked(BlockReason.ACCESS) }
+
+    private fun registered(root: File, epic: Epic): Boolean = runCatching {
+        val file = File(root,".droiddeck-store.json")
+        require(Files.isRegularFile(file.toPath(), NOFOLLOW_LINKS) && file.length() in 1L..262144L)
+        val bytes = ByteArray(file.length().toInt().also { require(it in 1..262144) })
+        java.io.DataInputStream(Files.newInputStream(file.toPath(),NOFOLLOW_LINKS)).use {
+            it.readFully(bytes)
+            require(it.read() == -1)
+        }
+        val record = org.json.JSONObject(bytes.decodeToString(throwOnInvalidSequence = true))
+        record.getString("store") == "epic" && epic.id.isNotBlank() && record.getString("id") == epic.id &&
+            record.optString("state","installed") == "installed" &&
+            record.getString("exe").replace('\\','/') == epic.exe && '/' !in epic.exe && '\\' !in epic.exe &&
+            epic.exe.endsWith(".exe",true) && Files.isRegularFile(File(root,epic.exe).toPath(),NOFOLLOW_LINKS)
+    }.getOrDefault(false)
+
+    fun review(selected: File, files: File, source: Source, google: Boolean = false, epic: Epic? = null): Plan {
+        val root = resolve(selected, files)
         val previous = try { installed(root, files) }
         catch (_: IllegalArgumentException) { throw Blocked(BlockReason.MODIFIED) }
         val plan = previous ?: Plan(root, source, false, google)
@@ -132,6 +180,7 @@ internal object UnitySetup {
             catch (_: IllegalArgumentException) { throw Blocked(BlockReason.MODIFIED) }
             return plan
         }
+        if (epic != null) ensure(registered(root, epic), BlockReason.EPIC)
         val runtime = UnityToolGuide.detect(root)
         ensure(runtime?.runtime != UnityToolGuide.Runtime.IL2CPP, BlockReason.IL2CPP)
         ensure(runtime == UnityToolGuide(UnityToolGuide.Runtime.MONO, false), BlockReason.RUNTIME)
@@ -148,6 +197,7 @@ internal object UnitySetup {
         val data = root.listFiles()?.singleOrNull { it.isDirectory && it.name.endsWith("_Data") }
             ?: throw Blocked(BlockReason.RUNTIME)
         val exe = checked(root, data.name.removeSuffix("_Data") + ".exe")
+        if (epic != null) ensure(exe.name == epic.exe, BlockReason.EPIC)
         val assembly = checked(root, data.name + "/Managed/Assembly-CSharp.dll")
         ensure(validImage(exe) && validImage(assembly, managed = true), BlockReason.BINARY)
         val identity = listOf(exe, assembly, checked(root, "UnityPlayer.dll"),
@@ -160,7 +210,7 @@ internal object UnitySetup {
                 listOf("version.dll", "dinput8.dll", "dxgi.dll", "doorstop_libs", "melonloader", "mods", "plugins")
             ensure(reserved.none { it in names }, BlockReason.COLLISION)
             ensure(names.count { it.endsWith(".exe") } == 1, BlockReason.MULTIPLE_EXE)
-            return plan.copy(clean = true, identity = identity)
+            return plan.copy(clean = true, identity = identity, epic = epic)
         }
         for ((path, digest) in UnityPins.loader) ensure(matches(checked(root, path), digest), BlockReason.LOADER)
         val log = checked(root, "BepInEx/LogOutput.log")
@@ -176,7 +226,7 @@ internal object UnitySetup {
             val file = checked(root, path)
             ensure(!file.exists() && file.parentFile?.list()?.none { it.equals(file.name, true) } != false, BlockReason.COLLISION)
         }
-        return plan.copy(identity = identity)
+        return plan.copy(identity = identity, epic = epic)
     }
 
     // The exact archive digest pins its central directory, entry attributes and compression methods.
@@ -217,7 +267,7 @@ internal object UnitySetup {
         require(plan.removing || (offlineConfirmed && (!plan.google || transferConfirmed)))
         checkActive()
         check(!SessionState.running && SessionState.phase in setOf(SessionPhase.IDLE, SessionPhase.FAILED))
-        require(review(root, files, plan.source, plan.google) == plan)
+        require(review(root, files, plan.source, plan.google, plan.epic) == plan)
         val plugin = if (plan.removing) null else cached ?: download(UnityRelease.MONO)
         checkActive()
         val loader = if (plan.clean && !plan.removing) download(UnityRelease.LOADER) else null
@@ -233,20 +283,20 @@ internal object UnitySetup {
             (if (plan.clean) stage(requireNotNull(loaderZip), loader = true) else emptyMap())
         synchronized(SessionState.startLock) {
             check(!SessionState.running && SessionState.phase in setOf(SessionPhase.IDLE, SessionPhase.FAILED))
-            require(review(root, files, plan.source, plan.google) == plan)
-            val record = receipt(files, root)
+            require(review(root, files, plan.source, plan.google, plan.epic) == plan)
+            val record = receipt(files, plan.game)
             val pending = File(record.path + ".pending")
             if (plan.removing) {
                 if (!plan.recovering) Files.move(record.toPath(), pending.toPath())
                 for (path in plan.files.asReversed()) {
-                    val file = checked(root, path)
+                    val file = checked(plan.game, path)
                     if (file.exists()) {
                         require(matches(file, plan.hashes.getValue(path)))
                         Files.delete(file.toPath())
                     }
                 }
                 for (dir in plan.directories.asReversed()) {
-                    val folder = checked(root, dir)
+                    val folder = checked(plan.game, dir)
                     if (folder.list()?.isEmpty() == true) Files.delete(folder.toPath())
                 }
                 Files.delete(pending.toPath())
@@ -263,13 +313,13 @@ internal object UnitySetup {
             Files.newOutputStream(pending.toPath(), CREATE_NEW).use { it.write(value.toByteArray()) }
             try {
                 for (dir in plan.directories) {
-                    val file = checked(root, dir)
+                    val file = checked(plan.game, dir)
                     Files.createDirectory(file.toPath())
                     created.add(file)
                 }
                 for (path in plan.files) {
                     val data = if (path == CONFIG) plan.config.toByteArray() else staged.getValue(path)
-                    write(checked(root, path), data)
+                    write(checked(plan.game, path), data)
                 }
                 verifyInstalled(plan)
                 Files.move(pending.toPath(), record.toPath())

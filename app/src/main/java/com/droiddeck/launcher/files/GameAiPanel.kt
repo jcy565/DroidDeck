@@ -41,6 +41,7 @@ internal fun GameAiPanel(title: String, root: File, sessionRunning: Boolean, ide
                          localKorean: ((String) -> String)? = null,
                          graphicsIo: CoroutineDispatcher = Dispatchers.IO,
                          addedScope: String? = null,
+                         epicInstall: UnitySetup.Epic? = null,
                          localChat: ((String, String) -> String)? = null) {
     val context = LocalContext.current.applicationContext
     val translateKorean = localKorean ?: { source: String ->
@@ -407,7 +408,7 @@ internal fun GameAiPanel(title: String, root: File, sessionRunning: Boolean, ide
                                 onClick = { patchTools = scan.tools })
                     }
                 }
-                patchTools?.let { options -> key(root) { HanpaToolCard(root, title, options) } }
+                patchTools?.let { options -> key(root) { HanpaToolCard(root, title, options, epicInstall) } }
             }
             val note = when {
                 sessionRunning -> "게임을 종료하면 한패와 최적화를 사용할 수 있어요."

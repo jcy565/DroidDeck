@@ -22,3 +22,11 @@ AI 설정 → 설치한 XUnity 관리 · 제거 checks the installed files befor
 UnityFallbackTest covers runtime classification, priority, malformed downloads and allowlisted links. KoreanPatchFlowTest covers the missing-language screen. UnitySetupSmoke.kt is a host-only integration check with a synthetic game layout. Supply the verified loader ZIP, Mono ZIP and IL2CPP ZIP in that order. It reads official binaries only as data. No game binaries are distributed. This host had no ADB, emulator, KVM, Wine or Proton, and no authorized Unity test player was bundled. The synthetic headers are test data only.
 
 **Crying Suns** is a pending manual compatibility check. Record edition, build, runtime markers, available offline language tables, loader status, Korean font rendering, translation behavior and restoration separately. No retail or demo build, Android handset, Proton setup or provider response has been tested. A demo observation must never establish retail compatibility.
+
+## Preview 50 · Epic installation identity
+
+GameDetail prefers StoresState's installed folder. EpicBackend uses StoreInstallRoot.folderFor under the selected library (internal linuxfs/root/Games/Stores/Epic). EpicClientLibrary imports InstallLocation and LaunchExecutable through its guest-to-host mapping. Use that selected host directory only. Recheck the installed Epic sidecar ID and root-level executable against the single Unity data directory before transfer and again before writing. Steam does not inherit Epic metadata. Never search sibling installations by display title.
+
+Only normalize dot segments and verified Android storage prefixes. Reject parent traversal, linked descendants and mismatched registration. Recheck the original selection, write through the reviewed canonical directory, and require confirmation for Epic. Folder, access, alias and registration errors have separate codes. Fix the registration or remount storage before retrying. No signed redirect URL or path is logged.
+
+Crying Suns names in tests are synthetic. The actual Epic binary name, runtime and reason for the reported FOLDER error remain unconfirmed. No device or retail game was used.

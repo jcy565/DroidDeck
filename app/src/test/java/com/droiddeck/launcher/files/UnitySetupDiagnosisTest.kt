@@ -6,6 +6,7 @@ import org.junit.Test
 import org.junit.rules.TemporaryFolder
 import java.io.File
 
+@org.junit.runner.RunWith(org.robolectric.RobolectricTestRunner::class)
 class UnitySetupDiagnosisTest {
     @get:Rule val temp = TemporaryFolder()
 
@@ -32,5 +33,62 @@ class UnitySetupDiagnosisTest {
             "Example_Data/Managed/Assembly-CSharp.dll")
         assertEquals(UnitySetup.BlockReason.BINARY, blocked(game(*files)))
         assertEquals(UnitySetup.BlockReason.ONLINE, blocked(game(*files, "EasyAntiCheat/marker.txt")))
+    }
+
+    @Test fun epicAppStorageAliasResolvesOnlyTheSelectedGame() {
+        val real = temp.newFolder("real").canonicalFile
+        val alias = java.nio.file.Files.createSymbolicLink(temp.root.resolve("files").toPath(), real.toPath()).toFile()
+        val path = "linuxfs/root/Games/Stores/Epic/Crying Suns"
+        val selected = alias.resolve(path)
+        selected.mkdirs()
+        listOf("UnityPlayer.dll", "MonoBleedingEdge/EmbedRuntime/mono-2.0-bdwgc.dll",
+            "Crying Suns_Data/Managed/Assembly-CSharp.dll").forEach {
+            selected.resolve(it).apply { parentFile!!.mkdirs(); writeText("fixture") }
+        }
+        val error = runCatching { UnitySetup.review(selected,alias,UnitySetup.Source.en) }.exceptionOrNull()
+        assertEquals(UnitySetup.BlockReason.BINARY,(error as UnitySetup.Blocked).reason)
+    }
+
+    internal fun epicFixture(root: File): UnitySetup.Epic {
+        val reg = UnitySetup.Epic("fixture-id","Crying Suns.exe")
+        root.mkdirs()
+        val pe = java.nio.ByteBuffer.allocate(512).order(java.nio.ByteOrder.LITTLE_ENDIAN)
+        pe.putShort(0,0x5a4d).putInt(60,64).putInt(64,0x4550).putShort(68,0x8664.toShort())
+        pe.putShort(88,0x20b).putInt(312,1).putInt(316,72)
+        for (path in listOf(reg.exe,"UnityPlayer.dll","MonoBleedingEdge/EmbedRuntime/mono-2.0-bdwgc.dll",
+                "Crying Suns_Data/Managed/Assembly-CSharp.dll")) {
+            root.resolve(path).apply { parentFile!!.mkdirs(); writeBytes(pe.array()) }
+        }
+        root.resolve(".droiddeck-store.json").writeText(
+            """{"store":"epic","id":"fixture-id","title":"Crying Suns","exe":"Crying Suns.exe"}""")
+        return reg
+    }
+
+    @Test fun epicIdentityAndLinkBoundariesAreRecheckedBeforeTransfer() {
+        val files = temp.newFolder().canonicalFile
+        val game = files.resolve("linuxfs/root/Games/Stores/Epic/Crying Suns")
+        val epic = epicFixture(game)
+        val selected = game.parentFile!!.resolve("./Crying Suns")
+        val plan = UnitySetup.review(selected,files,UnitySetup.Source.en,epic=epic)
+        assertEquals(game,plan.game)
+        assertTrue(plan.clean)
+        val linked = files.resolve("redirect")
+        java.nio.file.Files.createSymbolicLink(linked.toPath(),game.toPath())
+        for (unsafe in listOf(linked,game.resolve("../Crying Suns"))) {
+            assertEquals(UnitySetup.BlockReason.ALIAS,assertThrows(UnitySetup.Blocked::class.java) {
+                UnitySetup.review(unsafe,files,UnitySetup.Source.en,epic=epic)
+            }.reason)
+        }
+        val record = game.resolve(".droiddeck-store.json")
+        val original = record.readText()
+        for (bad in listOf("fixture-id" to "other","epic" to "steam","Crying Suns.exe" to "../Crying Suns.exe")) {
+            record.writeText(original.replace(bad.first,bad.second))
+            assertEquals(UnitySetup.BlockReason.EPIC,assertThrows(UnitySetup.Blocked::class.java) {
+                UnitySetup.execute(selected,files,plan,null,true,false,{}) { fail("unexpected transfer"); byteArrayOf() }
+            }.reason)
+        }
+        record.writeText(original)
+        assertEquals(plan,UnitySetup.review(selected,files,UnitySetup.Source.en,epic=epic))
+        assertFalse(game.resolve("BepInEx").exists())
     }
 }

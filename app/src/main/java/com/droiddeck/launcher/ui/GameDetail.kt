@@ -352,6 +352,9 @@ internal fun GameDetail(
                                 }
                                 GameTab.ACHIEVEMENTS -> achievementState?.let { st -> AchievementsTab(StoreAchievements.forSource(store?.id)?.label.orEmpty(), st) }
                                 GameTab.AI -> if (aiRoot != null) key(key, aiRoot) { com.droiddeck.launcher.files.GameAiPanel(title, aiRoot, s.sessionRunning, "$source:$favoriteKey", gameId = game?.gameIdString, prefix = prefix, steamId = game?.takeIf { Library.fromSteamClient(it) }?.appId,
+                                    epicInstall = installed?.sidecar?.takeIf { it.store == Store.EPIC }?.let {
+                                        com.droiddeck.launcher.files.UnitySetup.Epic(it.id, it.exe)
+                                    },
                                     addedScope = game?.takeIf { selected ->
                                         selected.library == Library.ADDED && selected.source == Library.ADDED &&
                                             selected.gameFiles == aiRoot && selected.appId < 0 &&

@@ -336,6 +336,33 @@ class KoreanPatchFlowTest {
         assertEquals(files,root.walk().filter { it.isFile }.associate { it.relativeTo(root).path to it.readText() })
     }
 
+    @Test fun epicUnityRegistrationCanBeCorrectedAndReviewedWithoutTransfer() {
+        val root = temp.newFolder("Epic").canonicalFile.resolve("Crying Suns")
+        val epic = UnitySetupDiagnosisTest().epicFixture(root)
+        val record = root.resolve(".droiddeck-store.json")
+        val original = record.readText()
+        record.writeText(original.replace("fixture-id","different"))
+        compose.setContent {
+            DroidDeckTheme {
+                Column(Modifier.verticalScroll(rememberScrollState())) {
+                    GameAiPanel("Crying Suns",root.parentFile!!.resolve("./Crying Suns"),false,epicInstall=epic)
+                }
+            }
+        }
+        tap("한패 만들기")
+        tap("이 게임에 번역 도구 설치")
+        awaitText(UnitySetup.Blocked(UnitySetup.BlockReason.EPIC).userText)
+        record.writeText(original)
+        tap("이 게임에 번역 도구 설치")
+        awaitText("XUnity 한국어 설정")
+        awaitText(root.path)
+        compose.onNodeWithText("설치 승인").assertIsNotEnabled()
+        compose.onNodeWithText("취소").performClick()
+        assertFalse(root.resolve("BepInEx").exists())
+        assertFalse(root.resolve("winhttp.dll").exists())
+        assertEquals(original,record.readText())
+    }
+
     @Test fun noLanguageResourceOffersOptionalUnityDownloadOnlyAfterHanpaTap() {
         val root = temp.newFolder("unity-example")
         val files = listOf("UnityPlayer.dll", "Sample_Data/Managed/Assembly-CSharp.dll",

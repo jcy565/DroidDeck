@@ -21,7 +21,16 @@ internal enum class UnityRelease(val filename: String, val size: Int, private va
         require(bytes.size == size && sha(bytes) == digest) { "공식 ZIP 검증 실패" }
     }
 
-    fun fetch(check: () -> Unit, progress: (Int) -> Unit): ByteArray {
+    class Failure(code: String) : java.io.IOException("공식 ZIP을 받지 못했어요. 연결을 확인하고 다시 시도하세요. [DD-XUNITY-$code]")
+
+    fun fetch(check: () -> Unit, progress: (Int) -> Unit): ByteArray = try {
+        request(check, progress)
+    } catch (failure: Failure) { throw failure }
+      catch (_: java.net.SocketTimeoutException) { throw Failure("TIMEOUT") }
+      catch (_: java.io.IOException) { throw Failure("NETWORK") }
+      catch (_: IllegalArgumentException) { throw Failure("VERIFY") }
+
+    private fun request(check: () -> Unit, progress: (Int) -> Unit): ByteArray {
         var next = URL(url)
         repeat(4) { hop ->
             check()
@@ -33,14 +42,14 @@ internal enum class UnityRelease(val filename: String, val size: Int, private va
                 connection.readTimeout = 30000
                 connection.useCaches = false
                 connection.setRequestProperty("Accept-Encoding", "identity")
-                when (connection.responseCode) {
+                when (val status = connection.responseCode) {
                     301, 302, 303, 307, 308 -> next = URL(next, requireNotNull(connection.getHeaderField("Location")))
                     200 -> return connection.inputStream.use { read(it, check, progress) }
-                    else -> error("GitHub 다운로드 실패")
+                    else -> throw Failure("HTTP-$status")
                 }
             } finally { connection.disconnect() }
         }
-        error("다운로드 경로 확인 실패")
+        throw Failure("REDIRECT")
     }
 
     private fun read(input: InputStream, check: () -> Unit, progress: (Int) -> Unit): ByteArray {

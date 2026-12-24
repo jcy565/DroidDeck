@@ -15,7 +15,7 @@ import java.io.File
 import kotlinx.coroutines.*
 
 @Composable
-internal fun HanpaToolCard(root: File, title: String, guide: UnityToolGuide) {
+internal fun HanpaToolCard(root: File, title: String, guide: UnityToolGuide, epic: UnitySetup.Epic? = null) {
     val browser = LocalUriHandler.current
     val ctx = LocalContext.current.applicationContext
     val scope = rememberCoroutineScope()
@@ -37,7 +37,11 @@ internal fun HanpaToolCard(root: File, title: String, guide: UnityToolGuide) {
         scope.launch {
             try { block() }
             catch (cancel: CancellationException) { throw cancel }
-            catch (blocked: UnitySetup.Blocked) { message = blocked.userText }
+            catch (blocked: UnitySetup.Blocked) {
+                android.util.Log.w("UnitySetup", "DD-XUNITY-${blocked.reason.name}")
+                message = blocked.userText
+            }
+            catch (failure: UnityRelease.Failure) { message = failure.message.orEmpty() }
             catch (_: Exception) { message = error }
             finally { busy = false }
         }
@@ -107,9 +111,9 @@ internal fun HanpaToolCard(root: File, title: String, guide: UnityToolGuide) {
                         val requestedSource = source
                         val requestedGoogle = google
                         val reviewed = withContext(Dispatchers.IO) {
-                            UnitySetup.review(root, ctx.filesDir, requestedSource, requestedGoogle)
+                            UnitySetup.review(root, ctx.filesDir, requestedSource, requestedGoogle, epic)
                         }
-                        if (installed || requestedGoogle) {
+                        if (installed || requestedGoogle || epic != null || reviewed.game != root) {
                             plan = reviewed
                             message = ""
                         } else {
