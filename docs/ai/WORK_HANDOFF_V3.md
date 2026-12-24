@@ -147,6 +147,10 @@
 - PR #4 receipt 8036077766 정확히 일치: clean 5ed50febfcd2ec1cdacb90b9feae3579d4da43fe run 51598280894 attempt2 공개 API suite139431128837 success, job159495352904. 새 XML ZIP 17776080057 7802008 B SHA256 10a9bf9a940b8c1980fb4f4c94fdbcbb2c4049caecc3bc8fbda4a3dd95a1e470 일치, 6636 통과/1 스킵/실패·오류0, KoreanPatchFlowTest44/44, ChatGptConnectionPanel4/4, AI chat4+5/9. 앞선 동일 SHA build/native/model도 success, 초기 intermittent 실패 기록 유지. 재검사 receipt 처리 완료.
 - **정식 앱 전송 검증 사전등록:** canonical Build 51598280928 suite139431128923 ZIP17774981394 125443218 B SHA256 727f6d756712294e9c3039f84ab74f735ab03bec45b077aa15508d7f9b8ecad7. dot-preview51-canonical-apk-verify commit175c11f42fd7a70fecf276a1e385c119251ab82a run51604247393 실행 중. 실제 Kotlin PreviewDownload를 실행해 GitHub 직접 전송·정확한 ZIP SHA 및 APK package/version51/ARM64/v2/v3/기존 단일 CI signer 검증. dot-preview51-canonical-verifier-ready → PR#4 github-actions[bot] DROIDDECK_CI_COMPLETE_V1 commit=175c11f42fd7a70fecf276a1e385c119251ab82a apk_verify=51604247393:<결론> 정확한 독립 확인. 성공 전 배포 알림 금지. Preview52 별도 검사 진행 중. 사용자의 개인 서명/설치/실기 기능 불확실 유지.
 
+## 2026-12-24 23:26 KST · 정식 Preview 51 배포 검증 완료
+
+- PR#4 receipt 8036145170 정확 일치: canonical Kotlin verifier 175c11f42fd7a70fecf276a1e385c119251ab82a run51604247393 job159500291086 success. 실제 PreviewDownload GitHub 직접 api.github.com → productionresultssa16.blob.core.windows.net, mirror 없음, suite139431128923, ZIP17774981394 125443218 B SHA256 727f6d756712294e9c3039f84ab74f735ab03bec45b077aa15508d7f9b8ecad7; APK c613cd2405d0f66f937a06cdb04c1af77175922d3bc4b3f63bce083e44eb47ac, com.droiddeck.launcher.ai v51 ARM64, v1/v2/v3 true, 단일 기존 CI cert a40da80a59d170caa950cf15c18c454d47a39b26989d8b640ecd745ba71bf5dc. 51604247393 처리 완료. 정식 Preview51 앱 내 다운로드 가능 확인, 개인 서명·설치·실기 기능은 미확인. 52 범용 최적화 격리 검사/한패 복원 결정적 테스트 진행 중. 사용자가 밤새 개발 및 중간보고 생략 요청했으므로 52의 결과를 기다려 최신 유용한 검증 빌드 안내 예정. 기능 체크리스트 항목 유지.
+
 ## 최신 인계 · 2026-12-20 KST
 
 - **최우선 · 정식 49 900204728cacba8a37f22508f3646b7d707f9ea6 실기 채팅·한패 실패 제보**. 원인 미확정. 신규 포맷·최적화 보류. 아래는 소스 추적이며 실제 모델·폰 검증 아님. Preview 50 격리 2007342513fea4f614d62896cfe33a1c1f439bf8 runs 여전히 0, 승격 금지.
