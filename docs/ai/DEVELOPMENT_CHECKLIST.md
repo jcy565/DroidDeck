@@ -14,7 +14,7 @@
 - 정식 Preview 49: [빌드 및 테스트](https://github.com/jcy565/DroidDeck/actions/runs/51360813765), [실제 ZIP 전송 및 서명 확인](https://github.com/jcy565/DroidDeck/actions/runs/51366984534). Android 6,614 통과, 1 스킵, 실패 0. 실제 기기 전체 기능은 미검증.
 - 실기 제보: 한패·AI 채팅 중 실제 사용 실패, XUnity Epic판 Crying Suns DD-XUNITY-FOLDER, AI 설정에 GPT 연결 버튼 없음, Hades II에서 FPS 제한만 표시. 경량 모델 Q4_K_M의 기기 검증 완료는 확인되었으나 실제 채팅/한패 작동 증거는 아님.
 - Preview 50 클린 후보 [e3eb8abd](https://github.com/jcy565/DroidDeck/commit/e3eb8abde362030734e698b64920f8570286907e): UnityFS+OpenTTD+Epic XUnity 수정, 격리 [20073425](https://github.com/jcy565/DroidDeck/commit/2007342513fea4f614d62896cfe33a1c1f439bf8) CI 실행 미생성으로 승격 금지. XUnity 합성 호스트 4/4와 공식 ZIP 검증은 확인, 실제 Epic 게임 미확인.
-- 중앙 GPT 연결 UI/실제 응답 시험·현재/대상 모델 이름 표시·FPS 제한만 가능한 경우의 표시를 로컬 수정으로 작성했으나 아직 GitHub 커밋·컴파일·배포 전. 재개 시 코드부터 검토·통합한다.
+- 중앙 GPT 연결 UI/실제 응답 시험·현재/대상 모델 이름 표시·FPS 제한만 가능한 경우의 공통 안내를 클린 [0d4a812d](https://github.com/jcy565/DroidDeck/commit/0d4a812d111effbe25b888a7831aeefc7b9b7e43) (`dot-preview50-core-settings`)에 저장. 격리 Android 전용 [4503e07c](https://github.com/jcy565/DroidDeck/commit/4503e07c6ce60e5c01367c1235f14cfdcc734497) (`dot-preview50-core-settings-check`)은 unit workflow 필터만 다르며 push 완료, 현재 실행 ID 미생성. 실제 Android 컴파일/시험·로그인·응답·실기·배포 모두 미확인. 체크리스트 항목 유지.
 - **최신 방향:** 최적화는 게임별 전용 도구만 추가하는 방식으로 해결하지 않는다. AI가 설치된 게임의 실제 환경과 파일을 스스로 분석하고, 공통 포맷 어댑터와 검증된 실행 설정 도구를 선택하여 변경 계획을 세우는 범용 흐름이 중심이다. 게임별 특수 어댑터는 범용 흐름에서 필요할 때 보조적으로 쓸 수 있을 뿐이다.
 
 ## P0 — 현재 사용 불가 기능 복구(다음 배포의 필수 기준)
