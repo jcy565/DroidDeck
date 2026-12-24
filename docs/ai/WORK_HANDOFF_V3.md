@@ -361,6 +361,12 @@
 - clean dae0e680774e907940ef016732a4cc3125f75f75 (dot-preview58-core) 부모 검증된 2faf466c3c83af247b9a8bef9e01e52b65a4d649에서 versionCode 58만 변경. 정식 57 유지, 기존 main/release 및 사용자 데이터 변경 없음.
 - **격리 전체 패키지 사전등록:** dot-preview58-package-check commit cbc0c2abc21794da0fe57b7729b1b4b43b1c5291, build=51648812800, unit_tests=51648812727, native=51648812786, model=51648812758 실제 push 진행/대기 확인. dot-preview58-package-ready → PR #4 github-actions[bot] DROIDDECK_CI_COMPLETE_V1, commit=cbc0c2abc21794da0fe57b7729b1b4b43b1c5291, 위 4개 ID:<결론> 독립 검증. 모두 성공 후 별도 APK 서명/무결성 검사, 정식 FF 및 4종·실제 Kotlin 전송 검사 필수. 실기 미검증 및 기능 58개 유지.
 
+## 2026-12-25 04:18 KST · Preview 58 격리 빌드 실패 분석 및 동일 소스 재검사
+
+- PR #4 receipt 8043778623 일치. 격리 cbc0c2abc21794da0fe57b7729b1b4b43b1c5291 build 51648812800 attempt1 failure, unit 51648812727/native 51648812786/model 51648812758 success. XML ZIP 17793779096 SHA256 c79112735a4903f18fae818625cc718c449e35e3bc580e807e14fe01a7d7136f 직접 일치, 6,654 통과·1 스킵·실패/오류 0, GraphicsInventoryTest 7/7 신규 추가 게임 설정·FPS·원복 검사 성공. 실제 Q4/Q6 호스트 대화·그래픽 추천 성공, 최고 RSS 2,958,999,552 / 3,888,152,576 B.
+- 실제 Build job 159650239283 Xbox ARM64 backend 실패: xodus-cli commands::run::tests::dlc_workspace_keeps_live_descendants_then_sweeps_after_the_last_owner_exits (run.rs:1357), assertion left 0 right 1; 331 통과·1 실패·3 ignore. APK compile 이후 단계 skipped. 57 대비 clean 58은 GraphicsInventory.kt, GraphicsInventoryTest.kt, version-code 세 파일만 수정하였으며 Xbox 소스 변경 없음. 경쟁 상태 가능성이나 확정 아님. 테스트 생략·조건 완화 없이 같은 소스 실패 job 재실행, public run attempt=2 in_progress 확인. 첫 4종 receipt 처리 완료.
+- **재시도 결과 사전등록:** 동일 격리 head cbc0c2abc21794da0fe57b7729b1b4b43b1c5291, branch dot-preview58-package-check, build run 51648812800 attempt2. dot-preview58-package-retry-ready → PR #4 github-actions[bot] DROIDDECK_CI_COMPLETE_V1, commit=cbc0c2abc21794da0fe57b7729b1b4b43b1c5291, build_attempt2=51648812800:<결론>. 실제 attempt2 terminal 확인, 이전 성공 3종 및 재시도 build 결과·별도 APK 검사 후 승격 검토. 동일 실패 반복 시 로그 분석, 무한 재시도 금지. 57 최신 verified 유지, 실기 58개 항목 유지.
+
 ## 최신 인계 · 2026-12-20 KST
 
 - **최우선 · 정식 49 900204728cacba8a37f22508f3646b7d707f9ea6 실기 채팅·한패 실패 제보**. 원인 미확정. 신규 포맷·최적화 보류. 아래는 소스 추적이며 실제 모델·폰 검증 아님. Preview 50 격리 2007342513fea4f614d62896cfe33a1c1f439bf8 runs 여전히 0, 승격 금지.
