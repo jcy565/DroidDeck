@@ -105,6 +105,7 @@ internal object ModelDownloads {
 
     private suspend fun ModelTransfer.update(ctx: Context, checkOnly: Boolean, epoch: Long, verifySaved: Boolean, useLight: Boolean?) {
         var step = AppEventLog.Step.LOOKUP
+        var targetName: String? = null
         try {
             AiGameGate.check(epoch)
             if (!verifySaved) status("모델 목록 확인 중")
@@ -117,6 +118,7 @@ internal object ModelDownloads {
             }
             AiGameGate.check(epoch)
             val candidate = offered
+            targetName = candidate.name
             val envelope = offeredEnvelope
             if (envelope == null) {
                 val intact = withContext(Dispatchers.IO) {
@@ -217,7 +219,7 @@ internal object ModelDownloads {
             AppEventLog.record(ctx, AppEventLog.Work.MODEL, step, AppEventLog.Result.FAILED, hint, phase, seconds)
             val next = if (hint == AppEventLog.Hint.WORKER_LOW_MEMORY && AiModelCatalog.selected(ctx) != AiModelCatalog.light)
                 " 유튜브나 작은 화면 재생을 끄고 재검증하거나 경량 모델을 선택할 수 있어요." else ""
-            status("${step.title} 실패 [$code] · ${hint.title}$next 설정의 앱 로그에서 확인할 수 있어요.")
+            status((targetName?.let { "$it · " } ?: "") + "${step.title} 실패 [$code] · ${hint.title}$next 설정의 앱 로그에서 확인할 수 있어요.")
         }
     }
 }
@@ -269,7 +271,11 @@ internal fun AiModelPanel(sessionRunning: Boolean, onReadyChanged: (Boolean) -> 
         }
         Text("AI 추론 상한: ${ModelResourceSummary.format(OfflineAi.RAM_BUDGET_BYTES)} 미만 · AI에 이만큼의 RAM을 미리 확보하는 것은 아니에요.")
         val measured = remember(state.revision, selected) { HighQualityAiModel.measuredPeak(ctx, selected) }
-        if (installed && measured > 0) Text("지난 기기 검증에서 AI가 사용한 최대 RAM: ${ModelResourceSummary.format(measured)}")
+        if (installed && measured > 0) {
+            Text("지난 기기 검증에서 AI가 사용한 최대 RAM: ${ModelResourceSummary.format(measured)}")
+            if ((resources?.availableRamBytes ?: Long.MAX_VALUE) < measured)
+                Text("현재 여유 RAM이 이전 추론 최대치보다 적어요. 다른 앱을 닫고 다시 시도하세요. 경량 파일은 삭제하지 않아도 돼요.", color = MaterialTheme.colorScheme.onSurfaceVariant)
+        }
         TextButton(enabled = !busy, onClick = { resourceRefresh++ }) { Text("여유 공간·RAM 다시 확인") }
         Text("AI 업데이트는 이전 모델 파일을 자동 삭제하지 않습니다.")
         val lightSelected = selected == AiModelCatalog.light

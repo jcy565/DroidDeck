@@ -15,6 +15,12 @@ jobs:
   model-smoke:
     runs-on: ubuntu-24.04
     timeout-minutes: 40
+    strategy:
+      fail-fast: false
+      matrix:
+        profile: [initial, light]
+    env:
+      AI_MODEL_PROFILE: ${{ matrix.profile }}
     steps:
       - uses: actions/checkout@v4
         with:
@@ -31,11 +37,15 @@ jobs:
           import hashlib, os, re, subprocess
           from pathlib import Path
           code = Path('app/src/main/java/com/droiddeck/launcher/files/AiModelCatalog.kt').read_text()
-          match = re.search(r'val initial = Model\(\d+,\s*"[^"]+",\s*"(https://huggingface\.co/[^"]+)",\s*"([a-f0-9]{64})",\s*(\d+)L,', code)
+          profile = os.environ['AI_MODEL_PROFILE']
+          assert profile in ('initial', 'light')
+          match = re.search(r'val ' + re.escape(profile) + r' = Model\(\d+,\s*"[^"]+",\s*"(https://huggingface\.co/[^"]+)",\s*"([a-f0-9]{64})",\s*(\d+)L,', code)
           if not match:
-              raise SystemExit('Unable to read pinned default model')
+              raise SystemExit('Unable to read pinned model profile')
           url, expected, size = match.groups()
-          path = Path(os.environ['RUNNER_TEMP']) / 'model.gguf'
+          path = Path(os.environ['RUNNER_TEMP']) / (expected + '.gguf')
+          with open(os.environ['GITHUB_ENV'], 'a') as env:
+              env.write(f'AI_MODEL_PATH={path}\n')
           subprocess.run(['curl','-fSL','--proto','=https','--proto-redir','=https','--retry','2','--connect-timeout','20','--max-time','900','-o',str(path),url], check=True)
           assert path.stat().st_size == int(size), 'Model size mismatch'
           with path.open('rb') as f:
@@ -72,7 +82,7 @@ jobs:
                   auto answer = infer(argv[1], input, 4096, true);
                   std::cout << answer;
                   std::cerr << "PEAK_RSS=" << last_peak_rss.load() << std::endl;
-                  return last_peak_rss.load() > 0 && last_peak_rss.load() < 6000000000LL ? 0 : 4;
+                  return last_peak_rss.load() > 0 && last_peak_rss.load() < 4000000000LL ? 0 : 4;
               }
               try {
                   const std::string prompt = "<|im_start|>system\nTranslate game text to Korean. Preserve all variables exactly. Output only the translated line.<|im_end|>\n<|im_start|>user\nStart game {name}<|im_end|>\n<|im_start|>assistant\n<think>\n\n</think>\n\n";
@@ -89,7 +99,7 @@ jobs:
         shell: bash
         run: |
           set -euo pipefail
-          "$RUNNER_TEMP/ai-host-build/ai_smoke" "$RUNNER_TEMP/model.gguf" | tee "$RUNNER_TEMP/ai-smoke.log"
+          "$RUNNER_TEMP/ai-host-build/ai_smoke" "$AI_MODEL_PATH" | tee "$RUNNER_TEMP/ai-smoke.log"
           python3 - <<'PY'
           import os, re
           from pathlib import Path
@@ -98,9 +108,9 @@ jobs:
           assert match, 'Missing smoke output'
           translation, rss = match.groups()
           assert '{name}' in translation and re.search(r'[가-힣]', translation), 'Invalid Korean translation'
-          assert 0 < int(rss) < 6000000000, 'RSS budget exceeded'
+          assert 0 < int(rss) < 4000000000, 'RSS budget exceeded'
           print('Host inference smoke passed; Android device measurement still required')
           PY
       - name: Exercise empty inventory chat and a structured tool call on the pinned model
         run: |
-          python3 tools/offline-ai/chat_smoke.py "$RUNNER_TEMP/ai-host-build/ai_smoke" "$RUNNER_TEMP/model.gguf"
+          python3 tools/offline-ai/chat_smoke.py "$RUNNER_TEMP/ai-host-build/ai_smoke" "$AI_MODEL_PATH"

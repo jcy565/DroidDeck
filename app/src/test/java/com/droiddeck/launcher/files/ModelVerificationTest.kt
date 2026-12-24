@@ -54,6 +54,15 @@ class ModelVerificationTest {
         assertEquals(listOf(GameConfigPreview.Change("price", "100", "200")), preview.changes)
     }
 
+    @Test fun compactChatStartsWithLessContextUnderMemoryPressure() {
+        assertEquals(listOf(1024), OfflineAi.contextSchedule(2_150_000_000L, true, false))
+        assertEquals(listOf(2048,1024), OfflineAi.contextSchedule(3_050_000_000L, true, false))
+        assertEquals(listOf(4096,2048,1024), OfflineAi.contextSchedule(4_000_000_000L, true, false))
+        assertEquals(listOf(4096,2048,1024), OfflineAi.contextSchedule(2_150_000_000L, false, false))
+        assertEquals(listOf(1024), OfflineAi.contextSchedule(3_050_000_000L, false, true))
+        assertEquals(4_000_000_000L, OfflineAi.RAM_BUDGET_BYTES)
+    }
+
     @Test fun workerRepliesKeepStrictRssAndNeverLogProviderText() {
         fun reply(peak: Long, error: String? = null) = OfflineAi.checkedReply(
             AiWorkerClient.Result("fixture".toByteArray(), peak, error))

@@ -18,7 +18,7 @@ std::mutex inference_mutex;
 std::once_flag backend_once;
 std::atomic<bool> cancelled{false};
 std::atomic<int64_t> last_peak_rss{0};
-constexpr int64_t rss_budget = 6000000000LL;
+constexpr int64_t rss_budget = 4000000000LL;
 constexpr std::string_view low_memory_file = "13e6af49c47760a4f05cb438ca6d0828ff351f937e9f3fd78ae87a54b23c67d8.gguf";
 constexpr bool low_memory_weights(std::string_view path) {
     const auto slash = path.find_last_of('/');
@@ -178,8 +178,9 @@ std::string infer(const std::string& path, const std::string& prompt, int contex
         auto mp = llama_model_default_params();
         mp.load_mode = LLAMA_LOAD_MODE_MMAP;
         mp.n_gpu_layers = 0;
-        // This name is derived from the SHA-256 already verified by the app catalog.
-        if (low_memory_weights(path)) mp.use_extra_bufts = false;
+        // The 4 GB worker budget applies to every supported profile. Avoid additional
+        // repacked weight buffers; keep the SHA-verified original model memory-mapped.
+        mp.use_extra_bufts = false;
         mp.progress_callback = [](float, void* data) -> bool {
             return !cancelled.load() && !static_cast<MemoryGuard*>(data)->failed();
         };
@@ -204,7 +205,7 @@ std::string infer(const std::string& path, const std::string& prompt, int contex
                                  tokens.data(), max_prompt, false, true);
     if (n <= 0 || n > max_prompt) throw std::runtime_error("Input too long; shorten the excerpt");
     const int actual_context = fitted_context(context_size, n, max_output);
-    const int batch_size = actual_context >= 4096 ? 128 : 64;
+    const int batch_size = actual_context >= 4096 ? 64 : 32;
     struct AbortState { Clock::time_point deadline; MemoryGuard* memory; };
     AbortState abort_state{deadline, &memory};
     using ContextPtr = std::unique_ptr<llama_context, decltype(&llama_free)>;

@@ -98,6 +98,39 @@ class GeneralAiChatFlowTest {
         compose.onNodeWithTag("general_chat_input").assertTextContains("질문 보존")
     }
 
+    @Test fun invalidModelReplyDoesNotLeakToolOutputAndCanRetry() {
+        val root = temp.newFolder("invalid-output")
+        val calls = CopyOnWriteArrayList<String>()
+        val question = "안녕"
+        val raw = "{\"tool\":\"read_text\",\"private\":\"PRIVATE_MODEL_OUTPUT_FIXTURE\"}"
+        compose.setContent {
+            DroidDeckTheme {
+                Column(Modifier.verticalScroll(rememberScrollState())) {
+                    GameAiPanel("DroidDeck AI", root, false, general = true, localChat = { input, _ ->
+                        calls.add(input)
+                        if (calls.size == 1) raw else "반가워요."
+                    })
+                }
+            }
+        }
+        val input = compose.onNodeWithTag("general_chat_input")
+        val send = compose.onNodeWithText("AI에게 보내기")
+        input.performScrollTo().performTextReplacement(question)
+        send.performScrollTo().assertIsEnabled().performClick()
+        awaitText("DD-CHAT-REPLY-MODEL_OUTPUT")
+        input.assertTextContains(question)
+        compose.onNodeWithText("PRIVATE_MODEL_OUTPUT_FIXTURE", substring = true).assertDoesNotExist()
+        val ctx = org.robolectric.RuntimeEnvironment.getApplication()
+        val log = com.droiddeck.launcher.session.AppEventLog.read(ctx).orEmpty()
+        assertTrue(log.contains("DD-CHAT-REPLY-MODEL_OUTPUT"))
+        assertFalse(log.contains("PRIVATE_MODEL_OUTPUT_FIXTURE"))
+        send.performScrollTo().assertIsEnabled().performClick()
+        awaitText("반가워요.")
+        compose.onNodeWithText("DD-CHAT-REPLY-MODEL_OUTPUT").assertDoesNotExist()
+        assertEquals(listOf(question, question), calls.toList())
+        assertTrue(root.listFiles().isNullOrEmpty())
+    }
+
     @Test fun failedSendPreservesDraftAndRetryReturnsReadOnlyAnswer() {
         val root = temp.newFolder("retry")
         val calls = CopyOnWriteArrayList<Pair<String, String>>()
