@@ -440,6 +440,12 @@
 - 등록된 PR #4 bot receipt 8045865454: isolated `48a2b088332b091b01b96e0a70a338cd23741adf`, build 51660511033 / unit 51660511044 / native 51660511005 / model 51660511011 모두 success. XML 17797859239 SHA256 `cc5b6d05e505da2a8a903d09e2eb464cbba80f25e233f46e42c6125eb6a2fdfe`: 6,657 passed / 1 skipped / 0 failures or errors. GraphicsInventory 8/8, KoreanBuild 28/28, LanguageTable 9/9. 실제 Q4/Q6 모델 self-test 및 그래픽 추천 성공; peak RSS 2,958,958,592 / 3,888,173,056 B. 실기기 확인은 아님.
 - APK ZIP artifact 17798154945, 125504658 B, SHA256 `ae42c2bb5badaa5a8db3902dfadb252baaf71ca77d4c05048d112f0fbb8c4284`; build suite 139607350151 attempt 1. 독립 검증 브랜치 dot-preview59-isolated-apk-verify, commit `b1378c63e501173c0188e5997f727eb29aff8484`, run 51664213361. 등록 receipt: DROIDDECK_CI_COMPLETE_V1 / commit=b1378c63e501173c0188e5997f727eb29aff8484 / apk_verify=51664213361:<conclusion>. 실제 검증 결과 전 canonical 이동 금지. 최신 설치 후보는 여전히 58; 서명/실기기 미확인.
 
+## 2026-12-25 05:48 KST · Preview 59 독립 APK 통과 / canonical 네 검사 등록
+
+- PR #4 receipt 8045904904, verifier 51664213361 job 159700558496 실제 로그 검증. Suite 139607350151, ZIP SHA256 ae42c2bb5badaa5a8db3902dfadb252baaf71ca77d4c05048d112f0fbb8c4284, APK SHA256 5b103902c1cb21895c959802f459f5b646e764138884f804b79c34996263a6b5, package com.droiddeck.launcher.ai v59 ARM64, v2/v3 true, single pinned CI signer. 사용자 로컬 서명 대기.
+- canonical 58 dae0e680774e907940ef016732a4cc3125f75f75 → clean 59 3d20ce9bc156e30ae19bfc1ebec3a022ed4454d4, 4 commits ahead / 0 behind, 정확히 GraphicsInventory/LanguageTable 및 3 테스트와 version-code 총 6 파일. FF non-force lease 성공, main 변경 없음.
+- canonical 59 등록 receipt DROIDDECK_CI_COMPLETE_V1 / commit=3d20ce9bc156e30ae19bfc1ebec3a022ed4454d4 / build=51664347168:<conclusion> / unit_tests=51664347269:<conclusion> / native=51664347155:<conclusion> / model=51664347148:<conclusion>. 모두 끝난 뒤 실제 XML/모델 확인, production PreviewDownload 독립 검증 필요. 마지막 검증 완료는 58. 59는 canonical 빌드 중이며 설치 가능/실기기 성공 주장 금지.
+
 ## 최신 인계 · 2026-12-20 KST
 
 - **최우선 · 정식 49 900204728cacba8a37f22508f3646b7d707f9ea6 실기 채팅·한패 실패 제보**. 원인 미확정. 신규 포맷·최적화 보류. 아래는 소스 추적이며 실제 모델·폰 검증 아님. Preview 50 격리 2007342513fea4f614d62896cfe33a1c1f439bf8 runs 여전히 0, 승격 금지.
