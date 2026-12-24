@@ -399,6 +399,11 @@
 - clean 1643c7538385b7decb24a3a9116036fd566e6f3f dot-after58-json-dialogue-lines-retest 부모 94170b23. LanguageTableTest.kt만 변경: 명시적 LF·CRLF parse/부분 번역 및 원래 escape 방식 보존을 실제 assert로 추가, lone CR·tab 추가 거부 및 이전 Unicode/control/잘못된 escape 거부 전부 유지. 실제 프로덕션 코드 변경 없음, 검사 삭제/비활성화 없음. 51654754947 처리 완료.
 - **격리 재검사 사전등록:** dot-after58-json-dialogue-lines-retest-check a9686b1e963f8c0308c7537d7008277555fefc0c push unit_tests=51656623103 진행. dot-after58-json-dialogue-lines-retest-ready → PR #4 github-actions[bot] DROIDDECK_CI_COMPLETE_V1, commit=a9686b1e963f8c0308c7537d7008277555fefc0c, unit_tests=51656623103:<결론>. 실제 Android XML 및 신규/이전 검사 확인 뒤 다음 버전 통합. 정식 58 후보 검사 진행 중, 최신 verified 57 유지, 실기 미확인.
 
+## 2026-12-25 05:08 KST · JSON 여러 줄 대사 한패 재검사 통과
+
+- PR #4 receipt 8044955057 일치. a9686b1e963f8c0308c7537d7008277555fefc0c Android 51656623103 suite 139596347834 success. XML ZIP 17798095699 SHA256 8d3900affcd1740156ba8218a33f643c977f5ce97946c35750b887131e930046 직접 일치: 6,657 통과·1 스킵·실패/오류 0. KoreanBuildTest 28/28(신규 전체 scan/draft/render/apply/restore 0.109초), LanguageTableTest 9/9(명시 LF/CRLF 구조 유지 및 미지원 escape 거부), GraphicsInventoryTest 8/8(대형 게임 탐색 회귀 포함). 51656623103 처리 완료. 실제 게임 전체 번역/화면 및 갤럭시 실기 미확인.
+- 다음 clean 1643c7538385b7decb24a3a9116036fd566e6f3f (검증된 fair scan 부모 포함) 대기. 정식 58 build 51656089902 아직 진행, 3종 성공. 최신 정식 57 verified 유지. 58 실제 전송·APK 확인 후 59 후보 통합 패키징. 기능 58개 유지.
+
 ## 최신 인계 · 2026-12-20 KST
 
 - **최우선 · 정식 49 900204728cacba8a37f22508f3646b7d707f9ea6 실기 채팅·한패 실패 제보**. 원인 미확정. 신규 포맷·최적화 보류. 아래는 소스 추적이며 실제 모델·폰 검증 아님. Preview 50 격리 2007342513fea4f614d62896cfe33a1c1f439bf8 runs 여전히 0, 승격 금지.
