@@ -2,14 +2,14 @@ name: AI model inference smoke test
 on:
   workflow_dispatch:
   push:
-    branches: [ai-quality-first-models, ai-quality-apk-check]
+    branches: [dot-after50-universal-graphics-prompt-check]
     paths-ignore:
       - "**/*.md"
       - "docs/**"
 permissions:
   contents: read
 concurrency:
-  group: ai-model-smoke
+  group: ai-model-smoke-universal-graphics-prompt
   cancel-in-progress: true
 jobs:
   model-smoke:
@@ -114,3 +114,43 @@ jobs:
       - name: Exercise empty inventory chat and a structured tool call on the pinned model
         run: |
           python3 tools/offline-ai/chat_smoke.py "$RUNNER_TEMP/ai-host-build/ai_smoke" "$AI_MODEL_PATH"
+
+      - name: Actual graphics recommendation from the app prompt and changing observations
+        shell: bash
+        run: |
+          python3 - <<'PY'
+          import json, os, re, subprocess, tempfile, time
+          from pathlib import Path
+          source = Path("app/src/main/java/com/droiddeck/launcher/files/OfflineAi.kt").read_text()
+          line = next(l for l in source.splitlines() if "if (graphicsOptimization) return " in l)
+          system = json.loads(line.split("return ",1)[1].strip().removesuffix(" +"))
+          def run(fields):
+              rows = "\n".join(f"{i}: {key}={value} ({kind}) allowed={','.join(choices) or 'none'}" for i,(key,value,kind,choices) in fields.items())
+              excerpt = "Device/runtime data: Android phone, free RAM 2150 MiB; no measured FPS.\nGraphics scalar candidates:\n" + rows
+              prompt = system + "<|im_start|>user\n게임 내부 설정과 드루이드덱 실행 설정을 함께 성능 우선으로 최적화\n--- Graphics observations ---\n" + excerpt + "<|im_end|>\n<|im_start|>assistant\n<think>\n\n</think>\n\n"
+              with tempfile.NamedTemporaryFile() as f:
+                  f.write(prompt.encode()); f.flush()
+                  started = time.monotonic()
+                  answer = subprocess.check_output([str(Path(os.environ["RUNNER_TEMP"])/"ai-host-build/ai_smoke"),os.environ["AI_MODEL_PATH"],f.name],timeout=210,text=True).strip()
+                  print(f"{time.monotonic()-started:.1f}s actual graphics recommendation: {answer}",flush=True)
+              if answer.startswith("```json\n") and answer.endswith("\n```"):
+                  answer=answer[len("```json\n"):-len("\n```")].strip()
+              data=json.loads(answer)
+              assert isinstance(data,dict) and set(data)=={"changes"} and isinstance(data["changes"],list) and len(data["changes"])<=6
+              ids=set()
+              for row in data["changes"]:
+                  assert set(row)=={"id","value","reason"} and type(row["id"]) is int and row["id"] in fields and row["id"] not in ids
+                  ids.add(row["id"])
+                  _,before,kind,choices=fields[row["id"]]
+                  value=row["value"]
+                  assert isinstance(value,str) and value!=before and value in choices
+                  assert isinstance(row["reason"],str) and 1<=len(row["reason"])<=160 and row["reason"]!="한국어로 짧은 변경 이유"
+              return data["changes"]
+          high={1:("Graphics/ShadowQuality","4","quality",["0","1","2","3"]),2:("TextureQuality","4","quality",["0","1","2","3"]),3:("MotionBlur","true","toggle",["false"]),4:("DroidDeck fixed resolution height","1080","runtime_resolution",["720"])}
+          low={1:("Graphics/ShadowQuality","0","quality",[]),2:("TextureQuality","0","quality",[]),3:("MotionBlur","false","toggle",[]),4:("DroidDeck fixed resolution height","720","runtime_resolution",[])}
+          first=run(high); second=run(low)
+          assert any(row["id"] in (1,2,3) for row in first), "Actual model did not choose any observed game setting improvement"
+          assert any(row["id"] == 4 for row in first), "Actual model did not select available per-game runtime resolution improvement"
+          assert not second, "Already-low settings must not be changed to invalid or higher values for performance"
+          print("Actual model selected validated settings from observations and respected changed input; no device benchmark")
+          PY
