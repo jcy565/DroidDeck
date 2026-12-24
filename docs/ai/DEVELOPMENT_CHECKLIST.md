@@ -16,6 +16,7 @@
 - Preview 50 클린 후보 [e3eb8abd](https://github.com/jcy565/DroidDeck/commit/e3eb8abde362030734e698b64920f8570286907e): UnityFS+OpenTTD+Epic XUnity 수정, 격리 [20073425](https://github.com/jcy565/DroidDeck/commit/2007342513fea4f614d62896cfe33a1c1f439bf8) CI 실행 미생성으로 승격 금지. XUnity 합성 호스트 4/4와 공식 ZIP 검증은 확인, 실제 Epic 게임 미확인.
 - 중앙 GPT 연결 UI/실제 응답 시험·현재/대상 모델 이름 표시·FPS 제한만 가능한 경우의 공통 안내를 클린 [0d4a812d](https://github.com/jcy565/DroidDeck/commit/0d4a812d111effbe25b888a7831aeefc7b9b7e43) (`dot-preview50-core-settings`)에 저장. 격리 Android 전용 [4503e07c](https://github.com/jcy565/DroidDeck/commit/4503e07c6ce60e5c01367c1235f14cfdcc734497) (`dot-preview50-core-settings-check`)은 unit workflow 필터만 다르며 push 완료, 현재 실행 ID 미생성. 실제 Android 컴파일/시험·로그인·응답·실기·배포 모두 미확인. 체크리스트 항목 유지.
 - 한패 실패 원인 보존(C01과 구별, B01/D03/I04 진단 단계): [db51d474](https://github.com/jcy565/DroidDeck/commit/db51d4745acd67aba32c53481c1612912c8e39db) (`dot-preview50-hanpa-diagnostics`, `0d4a812d`의 자식). 모델 워커·시간제한·메모리 실패와 출력 검증 실패의 첫 비민감 오류 코드 보존, 자동/개별/일괄 번역 검토 및 앱 로그에 표시, 회귀 테스트 소스 추가. Android 시험 미실행·미배포·실기 원인 미확정; 항목 제거 금지.
+- **CI 중지 원인 확인 (12월 24일 19:49 KST):** [저장소 Actions 페이지](https://github.com/jcy565/DroidDeck/actions)가 포크의 GitHub Actions 사용량 규모로 워크플로가 중지되었으며 유지관리자가 다시 활성화할 수 있다고 안내. 오너에게 재활성화 경로를 전달함. 이전 격리 2개 SHA의 push runs 0 확인. 설정 재활성화 및 실제 새 검사 시작까지 A01 미완료. 정식 49 유지, 유료 결제나 검사 우회 금지.
 - **최신 방향:** 최적화는 게임별 전용 도구만 추가하는 방식으로 해결하지 않는다. AI가 설치된 게임의 실제 환경과 파일을 스스로 분석하고, 공통 포맷 어댑터와 검증된 실행 설정 도구를 선택하여 변경 계획을 세우는 범용 흐름이 중심이다. 게임별 특수 어댑터는 범용 흐름에서 필요할 때 보조적으로 쓸 수 있을 뿐이다.
 
 ## P0 — 현재 사용 불가 기능 복구(다음 배포의 필수 기준)
