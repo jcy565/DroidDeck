@@ -251,6 +251,11 @@
 - **Preview54 clean dot-preview54-device-mo 89f59956eea54d13363a0b3a5096b25de76cf9a1**, canonical53 clean54a7d46a8a9e935b120b45c733568ffc6aebf177 자식; verified device clean41cfff52의 3파일과 MO cleanb98afa95의 8파일을 정확한 독립 소스로 합침(충돌 없음), 실제 장치 예제 model workflow 보강을 정식에도 유지, version54. 속도 회귀 실험 미포함.
 - **격리 4종 사전등록** dot-preview54-package-check 03ee2dd44d2351705dd49d6b1f282fe90e99f7e0, build=51620725222, unit_tests=51620725330, native=51620725159, model=51620725204. 4 workflow filter/concurrency만 변경. dot-preview54-package-ready → PR#4 github-actions[bot] DROIDDECK_CI_COMPLETE_V1 commit=03ee2dd44d2351705dd49d6b1f282fe90e99f7e0 위 4개 ID:<결론> 정확 확인. 전체 검사 및 실제 격리 APK 서명, 정식53→54 FF 이후 정식 4종 및 실제 Kotlin 앱 다운로드 검증 전 배포 금지. 정식53 검증 완료 상태 유지. 58개 사항은 실제 기기 증거 전 완료 처리 금지.
 
+## 2026-12-25 01:32 KST · Preview54 격리 네 검사 성공 및 서명 검증 사전등록
+
+- PR#4 receipt8039576293 정확 일치: isolated03ee2dd44d2351705dd49d6b1f282fe90e99f7e0 build51620725222, unit51620725330, native51620725159, model51620725204 모두 성공. XML ZIP17783336897 SHA256 d9460da21a58982300b0b26c466d0470a58e4d5695174840fbb6801186cf4305 일치, 6649 통과/1 스킵/0 실패·오류, MO2/2·PO2/2·GraphicsInventory6/6·KoreanPatchFlow44/44·RuntimeReview3/3. 실제 Q4 job159555607495 high/mixed/low 성공 RSS 최고 2959052800 B, Q6 job159555607832 동일 성공 최고 3888140288 B, 게임 실기·FPS 미확인. 해당 receipt 처리 완료.
+- **격리 APK 검증 사전등록:** dot-preview54-isolated-apk-verify commit2b747a5789c66fe1fed6994a537c84901f06b0d5 run51625746800; build suite139494748333 ZIP17783901643 125496466 B SHA256 1a90c092f91b49f0936610c4358c1f2283f98c7f1fab1e571e1584e819368b21. dot-preview54-isolated-verifier-ready → PR#4 github-actions[bot] DROIDDECK_CI_COMPLETE_V1 commit=2b747a5789c66fe1fed6994a537c84901f06b0d5 apk_verify=51625746800:<결론> 실제 aapt/apksigner/ARM64/기존 단일 signer 독립 확인 후 53→54 non-force FF 검토. 정식 4종 및 실제 Kotlin 다운로드 별도 검증 이후만 배포 알림. 정식53 검증 완료 유지. 58개 기능은 실기 증거 없이 완료 처리 금지.
+
 ## 최신 인계 · 2026-12-20 KST
 
 - **최우선 · 정식 49 900204728cacba8a37f22508f3646b7d707f9ea6 실기 채팅·한패 실패 제보**. 원인 미확정. 신규 포맷·최적화 보류. 아래는 소스 추적이며 실제 모델·폰 검증 아님. Preview 50 격리 2007342513fea4f614d62896cfe33a1c1f439bf8 runs 여전히 0, 승격 금지.
