@@ -41,7 +41,7 @@ internal object UniversalGraphicsChanges {
         }
     }
 
-    private fun restoreAll(storage: File, groups: List<Group>) {
+    private fun verifyAll(storage: File, groups: List<Group>) {
         // Preflight every file and original backup before writing any file.
         for (group in groups) {
             val rows = ContentTransactions.record(storage,group.root,group.folder).getJSONArray("files")
@@ -56,7 +56,16 @@ internal object UniversalGraphicsChanges {
                 }
             }
         }
+    }
+
+    private fun restoreAll(storage: File, groups: List<Group>) {
+        verifyAll(storage,groups)
         groups.asReversed().forEach { ContentTransactions.restore(storage,it.root,it.folder) }
+    }
+
+    internal fun verifyRestore(base: File, root: File, prefix: File?, id: String?) {
+        val history = storage(base,root)
+        verifyAll(history,pending(history,eligible(root,prefix,id)))
     }
 
     fun apply(base: File, root: File, prefix: File?, id: String?, reviewed: GraphicsInventory.Report,

@@ -25,6 +25,7 @@ import kotlinx.coroutines.withContext
 internal fun UniversalGraphicsAnalysis(context: Context, root: File, prefix: File?, gameId: String?,
                                        modelReady: Boolean, sessionRunning: Boolean) {
     var report by remember(root,prefix,gameId) { mutableStateOf<GraphicsInventory.Report?>(null) }
+    var runtime by remember(root,prefix,gameId) { mutableStateOf<List<GraphicsOptimizationCoordinator.RuntimeOption>>(emptyList()) }
     var recommendations by remember(root,prefix,gameId) { mutableStateOf<List<GraphicsInventory.Recommendation>?>(null) }
     var status by remember(root,prefix,gameId) { mutableStateOf("") }
     var busy by remember(root,prefix,gameId) { mutableStateOf(false) }
@@ -38,14 +39,16 @@ internal fun UniversalGraphicsAnalysis(context: Context, root: File, prefix: Fil
         status = "게임 설정 파일 분석 중"
         try {
             val task = coroutineContext
-            val (data, existing) = withContext(Dispatchers.IO) {
+            val (data, options, existing) = withContext(Dispatchers.IO) {
                 AiGameGate.work {
                     val selected = UnitySetup.resolve(root,context.filesDir)
-                    GraphicsInventory.inspect(selected,prefix,gameId) { task.ensureActive(); AiGameGate.check() } to
-                        runCatching { UniversalGraphicsChanges.hasBackup(context.noBackupFilesDir,selected,prefix,gameId) }.getOrNull()
+                    val inventory = GraphicsInventory.inspect(selected,prefix,gameId) { task.ensureActive(); AiGameGate.check() }
+                    Triple(inventory, GraphicsOptimizationCoordinator.options(context,gameId,inventory.fields.size+1),
+                        runCatching { GraphicsOptimizationCoordinator.hasBackup(context,selected,prefix,gameId) }.getOrNull())
                 }
             }
             report = data
+            runtime = options
             backup = existing == true
             backupUnknown = existing == null
             recommendations = null
@@ -65,9 +68,10 @@ internal fun UniversalGraphicsAnalysis(context: Context, root: File, prefix: Fil
                 val task = coroutineContext
                 recommendations = withContext(Dispatchers.IO) {
                     AiGameGate.work {
-                        val fresh = GraphicsInventory.inspect(root,prefix,gameId) { task.ensureActive(); AiGameGate.check() }
-                        require(fresh == source) { "설정이 바뀌었어요." }
-                        val (excerpt,offered) = GraphicsInventory.excerpt(fresh,RuntimeReview.inspect(context,gameId,GraphicsInventory.verifiedPrefix(prefix,gameId)))
+                        val fresh = GraphicsInventory.inspect(UnitySetup.resolve(root,context.filesDir),prefix,gameId) { task.ensureActive(); AiGameGate.check() }
+                        require(fresh == source && runtime == GraphicsOptimizationCoordinator.options(context,gameId,fresh.fields.size+1)) { "설정이 바뀌었어요." }
+                        val offeredReport = fresh.copy(fields = runtime.map { it.field } + fresh.fields)
+                        val (excerpt,offered) = GraphicsInventory.excerpt(offeredReport,RuntimeReview.inspect(context,gameId,GraphicsInventory.verifiedPrefix(prefix,gameId)))
                         require(offered.isNotEmpty())
                         val output = OfflineAi.analyze(context, "${goal.title} 게임 그래픽 최적화", excerpt, graphicsOptimization = true)
                         task.ensureActive()
@@ -93,18 +97,18 @@ internal fun UniversalGraphicsAnalysis(context: Context, root: File, prefix: Fil
                 val task = coroutineContext
                 withContext(Dispatchers.IO) {
                     val game = UnitySetup.resolve(root,context.filesDir)
-                    if (restore) UniversalGraphicsChanges.restore(context.noBackupFilesDir,game,prefix,gameId)
-                    else UniversalGraphicsChanges.apply(context.noBackupFilesDir,game,prefix,gameId,
-                        requireNotNull(source),requireNotNull(selected)) { task.ensureActive(); AiGameGate.check() }
+                    if (restore) GraphicsOptimizationCoordinator.restore(context,game,prefix,gameId)
+                    else GraphicsOptimizationCoordinator.apply(context,game,prefix,gameId,
+                        requireNotNull(source),runtime,requireNotNull(selected)) { task.ensureActive(); AiGameGate.check() }
                 }
                 backup = !restore
                 recommendations = null
-                status = if (restore) "게임 설정 원본 복원 완료." else "게임 설정 파일 저장 검증 완료 · 실제 실행에서 사용되는 값/FPS는 미측정."
+                status = if (restore) "게임 설정 및 실행 설정 원복 완료." else "게임/실행 설정 저장 검증 완료 · 실제 실행에서 사용되는 값/FPS는 미측정."
             } catch (e: CancellationException) { throw e }
             catch (_: Exception) {
                 status = "설정 변경 또는 복원을 끝내지 못했어요. 백업 상태를 확인하세요."
                 val existing = withContext(Dispatchers.IO) {
-                    runCatching { UniversalGraphicsChanges.hasBackup(context.noBackupFilesDir,
+                    runCatching { GraphicsOptimizationCoordinator.hasBackup(context,
                         UnitySetup.resolve(root,context.filesDir),prefix,gameId) }.getOrNull()
                 }
                 backup = existing == true
@@ -119,6 +123,7 @@ internal fun UniversalGraphicsAnalysis(context: Context, root: File, prefix: Fil
             Text("확인한 설정 파일 ${data.examined}개 · 그래픽 항목 ${data.fields.size}개" +
                 if (data.partial) " · 일부 검사" else "", modifier = Modifier.testTag("generic_graphics_inventory"))
             Text(if (data.prefixVerified) "게임 전용 Proton 설정 경로 확인" else "게임 전용 Proton 경로 미확인 · 설치 폴더만 분석")
+            Text("검증된 게임별 실행 설정 ${runtime.size}개 · FPS는 상한이며 실제 FPS가 아닙니다.")
             if (data.fields.isEmpty()) Text("지원하는 실제 그래픽 설정값을 찾지 못했어요. FPS 제한만으로 자동 최적화를 완료했다고 표시하지 않아요.")
             if (!modelReady) Text("AI 추천에는 검증된 내장 모델이 필요해요.")
             for (goal in GraphicsGoal.entries) {
@@ -133,10 +138,12 @@ internal fun UniversalGraphicsAnalysis(context: Context, root: File, prefix: Fil
             Text("${it.field.current} → ${it.proposed} · ${it.reason}")
         }
         if (!recommendations.isNullOrEmpty()) {
-            Text("위 값만 백업 후 변경해요. 게임 파일 설정 적용이며 드라이버·실행 설정 통합은 아직 지원하지 않아요. 실측 FPS 없음.",
+            Text("위 게임 파일과 검증된 게임별 실행 설정만 백업 후 함께 변경해요. 공유 드라이버는 변경하지 않아요. 실측 FPS 없음.",
                 color = MaterialTheme.colorScheme.onSurfaceVariant)
-            Button(enabled = !busy && !sessionRunning && !backup && !backupUnknown, onClick = { applyOrRestore(false) },
-                modifier = Modifier.testTag("generic_graphics_apply")) { Text("검토한 게임 설정 적용") }
+            val hasGameChange = recommendations.orEmpty().any { !it.field.kind.startsWith("runtime_") }
+            if (!hasGameChange) Text("게임 내부 설정 추천이 없어 통합 최적화를 적용하지 않아요.")
+            Button(enabled = !busy && !sessionRunning && !backup && !backupUnknown && hasGameChange, onClick = { applyOrRestore(false) },
+                modifier = Modifier.testTag("generic_graphics_apply")) { Text("검토한 게임 설정 일괄 적용") }
         }
         if (backup) Button(enabled = !busy && !sessionRunning && !backupUnknown, onClick = { applyOrRestore(true) },
             modifier = Modifier.testTag("generic_graphics_restore")) { Text("AI 게임 설정 원복") }

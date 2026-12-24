@@ -40,7 +40,7 @@ internal object GraphicsInventory {
         "framelimit" to "fps", "fpslimit" to "fps", "frameratelimit" to "fps", "maxfps" to "fps"
     )
 
-    data class Field(val id: Int, val scope: String, val file: String, val key: String, val current: String, val kind: String, val digest: String)
+    data class Field(val id: Int, val scope: String, val file: String, val key: String, val current: String, val kind: String, val digest: String, val choices: List<String> = emptyList())
     data class Report(val fields: List<Field>, val examined: Int, val partial: Boolean, val prefixVerified: Boolean)
     data class Recommendation(val field: Field, val proposed: String, val reason: String)
     private data class Found(val key: String, val value: String, val kind: String)
@@ -216,7 +216,8 @@ internal object GraphicsInventory {
         val out = StringBuilder("Device/runtime data: ").append(runtime.take(600)).append("\nGraphics scalar candidates:\n")
         val offered = mutableListOf<Field>()
         for (field in report.fields) {
-            val row = "${field.id}: ${field.key}=${field.current} (${field.kind})\n"
+            val row = "${field.id}: ${field.key}=${field.current} (${field.kind})" +
+                (if (field.choices.isNotEmpty()) " allowed=" + field.choices.joinToString(",") else "") + "\n"
             if (out.length + row.length > 2050) break
             out.append(row)
             offered += field
@@ -258,6 +259,7 @@ internal object GraphicsInventory {
                 "height" -> b in 200.0..4320.0 && b % 1.0 == 0.0
                 "scale" -> b in 0.25..200.0 && (a <= 2.0) == (b <= 2.0)
                 "fps" -> b in 0.0..360.0 && b % 1.0 == 0.0
+                "runtime_resolution", "runtime_fps_limit" -> proposed in field.choices
                 else -> false
             })
             Recommendation(field,proposed,reason)

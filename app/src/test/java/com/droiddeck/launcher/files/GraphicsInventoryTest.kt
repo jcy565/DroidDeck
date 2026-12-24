@@ -104,4 +104,34 @@ class GraphicsInventoryTest {
         assertFalse(UniversalGraphicsChanges.hasBackup(backups,root,prefix,"1145350"))
     }
 
+    @Test fun gameFileAndRuntimeCapApplyTogetherAndConflictProtectsBoth() {
+        val context=org.robolectric.RuntimeEnvironment.getApplication()
+        val root=temp.newFolder("integrated-game").canonicalFile
+        val file=put(root,"graphics.ini","ShadowQuality=4\nTextureQuality=3\n")
+        val original=file.readBytes()
+        val gameId="123"
+        val report=GraphicsInventory.inspect(root,null,gameId)
+        val runtime=GraphicsOptimizationCoordinator.options(context,gameId,report.fields.size+1)
+        val fps=runtime.single { it.field.kind=="runtime_fps_limit" }.field
+        val graphic=report.fields.single { it.key=="ShadowQuality" }
+        val offered=report.fields+runtime.map { it.field }
+        val proposal="""{"changes":[{"id":${graphic.id},"value":"2","reason":"그림자 부하 절감"},{"id":${fps.id},"value":"30","reason":"프레임 상한으로 발열 제어"}]}"""
+        val review=GraphicsInventory.parseProposal(proposal,offered)
+        assertTrue(runCatching { GraphicsInventory.parseProposal(proposal.replace("\"value\":\"30\"","\"value\":\"31\""),offered) }.isFailure)
+        val key=requireNotNull(com.droiddeck.launcher.session.SessionPrefs.fpsLimitKey(com.droiddeck.launcher.session.SessionService.MODE_RUN,gameId))
+        val oldCap=com.droiddeck.launcher.session.SessionPrefs.savedFpsLimit(context,key)
+        GraphicsOptimizationCoordinator.apply(context,root,null,gameId,report,runtime,review)
+        assertEquals("ShadowQuality=2\nTextureQuality=3\n",file.readText())
+        assertEquals(30,com.droiddeck.launcher.session.SessionPrefs.savedFpsLimit(context,key))
+        assertTrue(GraphicsOptimizationCoordinator.hasBackup(context,root,null,gameId))
+        file.appendText("# user edit\n")
+        assertTrue(runCatching { GraphicsOptimizationCoordinator.restore(context,root,null,gameId) }.isFailure)
+        assertEquals(30,com.droiddeck.launcher.session.SessionPrefs.savedFpsLimit(context,key))
+        file.writeText("ShadowQuality=2\nTextureQuality=3\n")
+        GraphicsOptimizationCoordinator.restore(context,root,null,gameId)
+        assertArrayEquals(original,file.readBytes())
+        assertEquals(oldCap,com.droiddeck.launcher.session.SessionPrefs.savedFpsLimit(context,key))
+        assertFalse(GraphicsOptimizationCoordinator.hasBackup(context,root,null,gameId))
+    }
+
 }
