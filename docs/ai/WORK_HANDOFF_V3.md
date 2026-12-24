@@ -266,6 +266,10 @@
 - clean dot-after54-local-chat-probe dbf9a3a5b0e3ba2b6dedfeec1fbd9cc7af4ce9da (54 clean89f59956eea54d13363a0b3a5096b25de76cf9a1 자식), 5파일. AI 설정에 '내장 AI 실제 대화 시험' 버튼, 기존 선택·기기 검증 모델을 그대로 사용, 실제 일반 대화 엔진/워커의 한국어 인사 응답 UI에 표시. 별도 모델 다운로드·재검증·외부 전송·게임/계정/대화 기록 사용 없음. 모델 작업과 busy gate 공유, 게임 실행 중 금지, 검증된 모델 확인, 취소 및 기존 정확한 RAM/워커/출력 오류를 DD-CHAT-LOCAL_TEST 코드로 앱 로그에 기록. 실제 모델 host 스모크에도 같은 고정 질문/빈 context/한국어 결과검증 추가. 기기 성공 여부는 사용자 실제 버튼 시험 전 미확인.
 - **사전등록** dot-after54-local-chat-probe-check isolated18f62411190954e6cb7e390990636057cbe63078 unit_tests=51626169909 (LocalAiConversationProbeTest, GeneralAiChatTest/Flow, AiQualityModelTest), model=51626169974 (기존 Q4/Q6 실제 일반/툴/번역/범용 그래픽 및 고정 빈 context 대화 시험). dot-after54-local-chat-probe-ready → PR#4 github-actions[bot] DROIDDECK_CI_COMPLETE_V1 commit=18f62411190954e6cb7e390990636057cbe63078 위 2개 ID:<결론> 독립 검사. 54 정식 4종 및 실제 전송 검증은 별도 그대로. 기능 체크리스트 실기 검증 전 유지.
 
+## 2026-12-25 01:49 KST · Preview55 내장 AI 실제 대화 검증 및 전체 후보 검사
+- PR #4 receipt 8039973292 검증 완료: 격리 18f62411190954e6cb7e390990636057cbe63078, unit 51626169909 및 model 51626169974 성공. XML 17785580246 SHA256 432f9e07526f0463778437ddaf0263541b89e119fe1787618ac3e370a553574c, suite 139510040946. 실제 LocalAiConversationProbeTest 2/2, GeneralAiChatFlowTest 5/5, GeneralAiChatTest 4/4, AiQualityModelTest 1/1. 실모델 Q4/Q6 고정 한국어 대화 시험 성공(RSS 각각 2,928,914,432 / 3,858,243,584 bytes), 범용 그래픽 회귀 성공. 실기기 미검증.
+- Preview55 clean 5a6030b1a6f26548e192c85a94d9f4fe98df806d, tree 2026808e6c60f7b2821046dbede93e7e1e635b4a; isolated cfa4b46d7aabe9a46bc8223940e8dc39e754ee27 (dot-preview55-package-check). 사전등록 PR #4 봇 수신: build=51628152242, unit_tests=51628152216, native=51628152260, model=51628152204. 릴레이 dot-preview55-package-ready. 네 검사와 APK 검증 후에만 승격 검토. Preview54 canonical unit 실패 확인, 릴레이 대기 중; 원인 분석 전 55 승격 금지. 최신 검증 설치 후보는 53.
+
 ## 최신 인계 · 2026-12-20 KST
 
 - **최우선 · 정식 49 900204728cacba8a37f22508f3646b7d707f9ea6 실기 채팅·한패 실패 제보**. 원인 미확정. 신규 포맷·최적화 보류. 아래는 소스 추적이며 실제 모델·폰 검증 아님. Preview 50 격리 2007342513fea4f614d62896cfe33a1c1f439bf8 runs 여전히 0, 승격 금지.
