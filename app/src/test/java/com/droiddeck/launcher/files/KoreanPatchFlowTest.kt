@@ -215,7 +215,10 @@ class KoreanPatchFlowTest {
         compose.setContent {
             DroidDeckTheme {
                 Column(Modifier.verticalScroll(rememberScrollState())) {
-                    GameAiPanel("Packed",root,false,identity = identity.value,localKorean = { calls.add(it); "대기 {name} %d" })
+                    // Use the real resource transaction and UI, with a deterministic dispatcher
+                    // for this tiny local fixture; application defaults remain Dispatchers.IO.
+                    GameAiPanel("Packed",root,false,identity = identity.value,localKorean = { calls.add(it); "대기 {name} %d" },
+                        resourceIo = Dispatchers.Unconfined)
                 }
             }
         }

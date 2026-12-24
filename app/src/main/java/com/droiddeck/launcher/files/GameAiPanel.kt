@@ -42,7 +42,8 @@ internal fun GameAiPanel(title: String, root: File, sessionRunning: Boolean, ide
                          graphicsIo: CoroutineDispatcher = Dispatchers.IO,
                          addedScope: String? = null,
                          epicInstall: UnitySetup.Epic? = null,
-                         localChat: ((String, String) -> String)? = null) {
+                         localChat: ((String, String) -> String)? = null,
+                         resourceIo: CoroutineDispatcher = Dispatchers.IO) {
     val context = LocalContext.current.applicationContext
     val translateKorean = localKorean ?: { source: String ->
         OfflineAi.analyze(context, KoreanAiTranslator.QUESTION, source, translation = true)
@@ -1199,7 +1200,7 @@ internal fun GameAiPanel(title: String, root: File, sessionRunning: Boolean, ide
         val id=if (restored) history.lastOrNull { it.first.startsWith("리소스 적용 ") && it.second.substringBefore('\n')==folder }?.first?.substringAfterLast(' ')
             else java.util.UUID.randomUUID().toString().take(8)
         record(if (restored) "복원 완료 ${id.orEmpty()}" else "리소스 적용 $id","$folder\n$message")
-    }, discovered, localKorean) { discovered=emptyList(); resources=null; undoTarget=null } } }
+    }, discovered, localKorean, resourceIo) { discovered=emptyList(); resources=null; undoTarget=null } } }
     modStudio?.let { ModStudioDialog(root, it, initialRequest = prefill) { modStudio = null } }
 }
 

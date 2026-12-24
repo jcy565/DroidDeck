@@ -21,7 +21,7 @@ import java.io.File
 import kotlinx.coroutines.*
 
 private class StudioState(val ctx:Context,val root:File,val tool:StudioTool,val scope:CoroutineScope,
-                          val discovered:List<String>,val localKorean:((String)->String)?,
+                          val discovered:List<String>,val localKorean:((String)->String)?,val io:CoroutineDispatcher,
                           val target:String?,val done:(String,String,Boolean)->Unit,val close:()->Unit) {
     val storage=ctx.applicationContext.noBackupFilesDir
     var job by mutableStateOf<Job?>(null)
@@ -53,7 +53,7 @@ private class StudioState(val ctx:Context,val root:File,val tool:StudioTool,val 
             try {
                 val task=coroutineContext[Job]!!
                 val check={ task.ensureActive(); AiGameGate.check(epoch) }
-                withContext(Dispatchers.IO) {
+                withContext(io) {
                     if (write) StudioTool.locked { check(); work(check) }
                     else AiGameGate.work { check(); work(check) }
                 }
@@ -331,11 +331,11 @@ private class StudioState(val ctx:Context,val root:File,val tool:StudioTool,val 
 }
 
 @Composable internal fun ContentStudio(root:File,steamId:Int?,initial:StudioTool,question:String,target:String?,done:(String,String,Boolean)->Unit,
-    discovered:List<String>,localKorean:((String)->String)?,close:()->Unit) {
+    discovered:List<String>,localKorean:((String)->String)?,io:CoroutineDispatcher=Dispatchers.IO,close:()->Unit) {
     val ctx=LocalContext.current
     val scope=rememberCoroutineScope()
     var activeTab by remember { mutableStateOf(initial) }
-    val state=remember(activeTab) { StudioState(ctx,root,activeTab,scope,discovered,localKorean,target,done,close).apply { request=if (activeTab==initial) question else "" } }
+    val state=remember(activeTab) { StudioState(ctx,root,activeTab,scope,discovered,localKorean,io,target,done,close).apply { request=if (activeTab==initial) question else "" } }
     LaunchedEffect(state) { state.scan("",if (activeTab==initial) question else "",steamId) }
     with(state) {
         AlertDialog(onDismissRequest={ if (job==null) { if (confirm!=null) confirm=null else close() } },
