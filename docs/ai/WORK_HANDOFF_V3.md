@@ -202,6 +202,11 @@
 
 - PR#4 receipt8037769985 정확 일치: actual Kotlin verifier2e43ebef000caea4f38ea21c878c2ef9af5b7206 run51614106355 job159533377860 success. 실제 PreviewDownload GitHub 직접 전송 api.github.com → productionresultssa30.blob.core.windows.net, suite139462832066, ZIP17779162707 125480082 B SHA256 5511db858e292eb74d6ce3bd473d76eebbb3d5b5633dac64bea4e30782cb6a69; APK SHA256 `255a3164134d2f4878ee3d1417b42370fa3762af80034aa0843e4a9e4e37fd4c`, com.droiddeck.launcher.ai v52 ARM64, v1/v2/v3 true, single CI certificate a40da80a59d170caa950cf15c18c454d47a39b26989d8b640ecd745ba71bf5dc. 51614106355 receipt 처리 완료. 정식52 다운로드 가능 검증 완료. 사용자 개인 서명/설치/실제 동작 및 FPS는 미검증. Preview53 격리 APK verifier 별도 진행. 사용자 야간 중간보고 생략 요청, 이후 최신 검증 빌드 안내. 58개 기능 항목 유지.
 
+## 2026-12-25 00:27 KST · Preview53 격리 APK 검증 성공 및 정식 FF
+
+- PR#4 receipt8037799067 정확 일치: verifier2e3ecc8031d9138a296ae303e323aefe37dc25ac run51614291698 job159534004656 success. 실제 suite139462303455 ZIP SHA256 5789c4199dc35f98a44f611770e6689314ef0e1d9fb592638a77ff443ef8e33a, APK d830b2f2c1f44bbb2fb669b5bd86f73eb0eea0165666641b8257bd16841bed52, com.droiddeck.launcher.ai v53 ARM64, v2/v3 true, 단일 기존 CI cert a40da80a59d170caa950cf15c18c454d47a39b26989d8b640ecd745ba71bf5dc. Receipt 처리 완료. 기존 정식52 검증 성공 확인, 53 비교 3 ahead 0 behind, 8 파일, 서명/배포 설정 변경 없음. ai-quality-apk-check 296ad4054d8fbeb0a6b8bec28a3adc7195f00bf1→54a7d46a8a9e935b120b45c733568ffc6aebf177 비강제 FF 성공.
+- **정식 4종 사전등록:** build=51614616480, unit_tests=51614616366, native=51614616415, model=51614616375 진행. dot-preview53-canonical-ready → PR#4 github-actions[bot] DROIDDECK_CI_COMPLETE_V1 commit=54a7d46a8a9e935b120b45c733568ffc6aebf177 위 4개 ID:<결론>. 모두 실제 XML/모델 확인 후 실제 Kotlin 직접 다운로드·서명 검사. 이전 정식52 검증 완료 유지, 53 배포·실기 미검증. 58개 기능 체크리스트 유지.
+
 ## 최신 인계 · 2026-12-20 KST
 
 - **최우선 · 정식 49 900204728cacba8a37f22508f3646b7d707f9ea6 실기 채팅·한패 실패 제보**. 원인 미확정. 신규 포맷·최적화 보류. 아래는 소스 추적이며 실제 모델·폰 검증 아님. Preview 50 격리 2007342513fea4f614d62896cfe33a1c1f439bf8 runs 여전히 0, 승격 금지.
