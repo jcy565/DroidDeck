@@ -34,6 +34,11 @@
 - PR #4 receipt 8032089863 일치, 51579925014 job 159419169706 success. 로그 실제 출력 suite 139366863011 ZIP SHA `7c94a38dda7067a0bd50f6a243347c4134233b9aa3d5ea8817fa6d27d1f95917`, APK SHA `dc8b182b684d32dedf4e240a06b3681767bedf270dba056676f3f7d8b6cbe194`, aapt com.droiddeck.launcher.ai versionCode 50 ARM64, v1/v2/v3 true, signer 수 1 및 실제 CI cert a40da80a59d170caa950cf15c18c454d47a39b26989d8b640ecd745ba71bf5dc 검증. 51579925014 처리 완료. 49 대비 8 ahead 0 behind, 32 파일 변경, signing/workflow 변경 없음.
 - 기존 `ai-quality-apk-check` ref 900204728cacba8a37f22508f3646b7d707f9ea6 → clean `1cb5fdddc1ae43fd8a3bc2bac8b8215bd7c17fa1` 비강제 FF 완료. main/release 변경 없음. **정식 네 가지 워크플로 사전등록** build=51580163627, unit_tests=51580163607, native=51580163544, model=51580163789. `dot-preview50-canonical-ready` → PR #4 github-actions[bot] DROIDDECK_CI_COMPLETE_V1, commit=1cb5fdddc1ae43fd8a3bc2bac8b8215bd7c17fa1, 위 4개 ID:<결론> 정확히 검증. 추가 manifest/XR 있으면 확인. 이후 정식 실제 Kotlin PreviewDownload ZIP 전송 및 서명 검사를 별도 실시. 아직 정식 APK 다운로드 검증 완료 아님, A02 유지·사용자 배포 알림 안 함.
 
+## 2026-12-24 21:30 KST · 정식 4종 성공, 실제 다운로드 검증
+
+- PR #4 receipt 8032937228 일치. 정식 `1cb5fdddc1ae43fd8a3bc2bac8b8215bd7c17fa1` build 51580163627 (compile 159425177989 / aggregate 159436769963), unit 51580163607 (159419988209), native 51580163544, model 51580163789 모두 성공. 동일 push 추가 run 없음. Android XML ZIP 17765863870 SHA256 `a182ab8bba71499deba12b783f555553c979f1426d392c58dd1f7e5ca3d7923f` 일치; 6,630 통과·실패/오류 0·1 스킵. 정식 4종 receipt 처리 완료.
+- **정식 다운로드 경로 검사 사전등록** build suite 139379975505, 실제 ZIP 17767737548 125,439,122 B SHA256 `24e8a4c0ed41ba8faad6c6989cbe20b302d7a93ba3c7a6029003c5ca5e5589e7`. `dot-preview50-canonical-apk-verify` commit `61a103642f090b49ab704e3047112685f1311c77` push **51585516219** 실행 중; 실제 소스 PreviewDownload Kotlin으로 GitHub 직접 ZIP 전송, SHA·패키지 버전 50 ARM64·단일 기존 CI v2/v3 signer 검사. `dot-preview50-canonical-verifier-ready` PR #4 github-actions[bot] DROIDDECK_CI_COMPLETE_V1, commit=61a103642f090b49ab704e3047112685f1311c77, apk_verify=51585516219:<결론>. 로그 출력 성공 검증 후 A02 완료 및 사용자 안내. 개인 서명·설치·실기 기능은 별도.
+
 ## 최신 인계 · 2026-12-20 KST
 
 - **최우선 · 정식 49 900204728cacba8a37f22508f3646b7d707f9ea6 실기 채팅·한패 실패 제보**. 원인 미확정. 신규 포맷·최적화 보류. 아래는 소스 추적이며 실제 모델·폰 검증 아님. Preview 50 격리 2007342513fea4f614d62896cfe33a1c1f439bf8 runs 여전히 0, 승격 금지.
