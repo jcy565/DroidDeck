@@ -307,6 +307,10 @@
 - PR4 receipt 8041850894 확인: isolated64569d41cddb619d8f12fd405982044e3365d47b build51634997027/unit51634997038/native51634996973/model51634996991 모두 성공. XML17788544597 GitHub SHA256 709e963027830e256dc42788296ee39c9f5c1689950a9be2033646c773805762 (다운로드 재시도, 독립 검사 전 승격 금지). 실제 Q4/Q6 한국어 대화와 그래픽 입력 변화 테스트 성공; peak RSS2958970880/3888304128 bytes. 스마트폰 저메모리 재현 미확인.
 - APK artifact17788869114 125504658 bytes ZIP SHA256 e9f41ee1e6505fd36dd5762ab6a916a245a1216b2d8a378256756c33672bcd25 suite139535035857. verifier commit077af45c14ba456d45d14002bf6952888e97c222, branch dot-preview56-isolated-apk-verify, run51639623145 사전등록. PR4 receipt commit=077af45c14ba456d45d14002bf6952888e97c222 / apk_verify=51639623145:<conclusion>. 릴레이 dot-preview56-isolated-verifier-ready. 독립 XML 및 APK 검증 후에만 55→56 FF 검토.
 
+## 2026-12-25 03:03 KST · Preview56 독립 XML/APK 검증 성공 및 정식 검사
+- PR4 receipt8041910712 검증: independent run51639623145 job159618794839 suite139535035857, ZIP SHA256 e9f41ee1e6505fd36dd5762ab6a916a245a1216b2d8a378256756c33672bcd25, APK9764d0af16673ec9a94e626b7a65fc957310f6d0e7098514e43d435665bac7e0 code56 ARM64 v2/v3 true 기존 CI 단일 인증서. 실제 GitHub artifact ZIP 직접 다운로드로 XML17788544597 digest 일치, 6652 pass/1 skip/0 fail; OfflineAiPrompt6/6, LocalAiConversation2/2, GeneralAiChatFlow5/5, GeneralAiChat4/4, AiQualityModel1/1. 실기 저메모리 복구는 미검증.
+- canonical55 5a6030b1a6f26548e192c85a94d9f4fe98df806d 대비 클린56 f27128532a2e5995f77505f3d6d8844e706f1ca5 2 ahead/0 behind, 3 의도 파일만 확인 후 FF non-force 성공. 정식 CI 등록 PR4 receipt commit=f27128532a2e5995f77505f3d6d8844e706f1ca5 / build51639839444 / unit_tests51639839007 / native51639839001 / model51639839098. relay dot-preview56-canonical-ready. 실제 Kotlin 전송 검증 성공 전 최신 설치 후보55.
+
 ## 최신 인계 · 2026-12-20 KST
 
 - **최우선 · 정식 49 900204728cacba8a37f22508f3646b7d707f9ea6 실기 채팅·한패 실패 제보**. 원인 미확정. 신규 포맷·최적화 보류. 아래는 소스 추적이며 실제 모델·폰 검증 아님. Preview 50 격리 2007342513fea4f614d62896cfe33a1c1f439bf8 runs 여전히 0, 승격 금지.
