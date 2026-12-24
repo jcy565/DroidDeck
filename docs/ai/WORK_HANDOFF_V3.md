@@ -303,6 +303,10 @@
 ## 2026-12-25 02:40 KST · Preview55 정식 설치 후보 검증 완료
 - PR4 receipt 8041365877 확인: actual Kotlin PreviewDownload 직접 GitHub download verifier51636228905 job159607491734, suite139528975358, ZIP17788945237 125504658 bytes SHA256 990a99b718373e07846900e5a3cd204c8421e3c5127bbd357470530b473bd1aa, APK a30a1ab7843bf56c309f970cfe2a456a901cd8223420d99c3f81176c8367eec5, package com.droiddeck.launcher.ai code55 ARM64 v2/v3 true, 단일 CI a40da80a59d170caa950cf15c18c454d47a39b26989d8b640ecd745ba71bf5dc, awaiting-local-signature. Canonical 5a6030b1a6f26548e192c85a94d9f4fe98df806d. 체크리스트 A02 갱신/58개 기능 미완료 유지. 실제 휴대폰 인증·설치·대화·한패·게임 최적화 미확인. Preview56 격리 진행.
 
+## 2026-12-25 03:01 KST · Preview56 격리 4종 성공, APK 독립 검증 중
+- PR4 receipt 8041850894 확인: isolated64569d41cddb619d8f12fd405982044e3365d47b build51634997027/unit51634997038/native51634996973/model51634996991 모두 성공. XML17788544597 GitHub SHA256 709e963027830e256dc42788296ee39c9f5c1689950a9be2033646c773805762 (다운로드 재시도, 독립 검사 전 승격 금지). 실제 Q4/Q6 한국어 대화와 그래픽 입력 변화 테스트 성공; peak RSS2958970880/3888304128 bytes. 스마트폰 저메모리 재현 미확인.
+- APK artifact17788869114 125504658 bytes ZIP SHA256 e9f41ee1e6505fd36dd5762ab6a916a245a1216b2d8a378256756c33672bcd25 suite139535035857. verifier commit077af45c14ba456d45d14002bf6952888e97c222, branch dot-preview56-isolated-apk-verify, run51639623145 사전등록. PR4 receipt commit=077af45c14ba456d45d14002bf6952888e97c222 / apk_verify=51639623145:<conclusion>. 릴레이 dot-preview56-isolated-verifier-ready. 독립 XML 및 APK 검증 후에만 55→56 FF 검토.
+
 ## 최신 인계 · 2026-12-20 KST
 
 - **최우선 · 정식 49 900204728cacba8a37f22508f3646b7d707f9ea6 실기 채팅·한패 실패 제보**. 원인 미확정. 신규 포맷·최적화 보류. 아래는 소스 추적이며 실제 모델·폰 검증 아님. Preview 50 격리 2007342513fea4f614d62896cfe33a1c1f439bf8 runs 여전히 0, 승격 금지.
