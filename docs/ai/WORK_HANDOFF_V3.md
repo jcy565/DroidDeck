@@ -198,6 +198,10 @@
 - PR#4 receipt8037749732 정확 일치: isolated783a00317032d8a6bfeacea367add34477edaced build51609308536, unit51609308402, native51609308484, model51609308388 전부 성공. XML ZIP17778768221 SHA256 72a57dd6ef6ef5f083d00e8287f1e1f668fb8094bc891775d8cbb4975b527c1c 일치 6646 통과/1 스킵/0 실패·오류, GettextPo2/2, GraphicsDiagnostics2/2, GraphicsInventory6/6, KoreanBuild27/27, KoreanPatchFlow44/44, LanguageTable8/8. 실제 Q4 job159517305949, Q6 job159517306453 high/mixed/low model 검사 정상, 최대 RSS Q4 2959020032/Q6 3888185344 B. Receipt 처리 완료. 기기 게임/FPS/PO 로드 미확인.
 - **격리 APK verifier 사전등록:** dot-preview53-isolated-apk-verify commit2e3ecc8031d9138a296ae303e323aefe37dc25ac run51614291698, build suite139462303455 ZIP17780125986 125488274 B SHA256 5789c4199dc35f98a44f611770e6689314ef0e1d9fb592638a77ff443ef8e33a, 기존 pinned signer/ARM64/manifest 검증. dot-preview53-isolated-verifier-ready → PR#4 github-actions[bot] DROIDDECK_CI_COMPLETE_V1 commit=2e3ecc8031d9138a296ae303e323aefe37dc25ac apk_verify=51614291698:<결론>. 성공 시에도 52 정식 Kotlin 전송 verifier 성공 확인 전 정식53 승격 금지. 이후 52→53 clean54a7d46a8a9e935b120b45c733568ffc6aebf177 비강제 FF 및 별도 정식 4종·앱 전송 검사. 58개 기능 항목 유지.
 
+## 2026-12-25 00:26 KST · 정식 Preview52 앱 전송/서명 검증 성공
+
+- PR#4 receipt8037769985 정확 일치: actual Kotlin verifier2e43ebef000caea4f38ea21c878c2ef9af5b7206 run51614106355 job159533377860 success. 실제 PreviewDownload GitHub 직접 전송 api.github.com → productionresultssa30.blob.core.windows.net, suite139462832066, ZIP17779162707 125480082 B SHA256 5511db858e292eb74d6ce3bd473d76eebbb3d5b5633dac64bea4e30782cb6a69; APK SHA256 `255a3164134d2f4878ee3d1417b42370fa3762af80034aa0843e4a9e4e37fd4c`, com.droiddeck.launcher.ai v52 ARM64, v1/v2/v3 true, single CI certificate a40da80a59d170caa950cf15c18c454d47a39b26989d8b640ecd745ba71bf5dc. 51614106355 receipt 처리 완료. 정식52 다운로드 가능 검증 완료. 사용자 개인 서명/설치/실제 동작 및 FPS는 미검증. Preview53 격리 APK verifier 별도 진행. 사용자 야간 중간보고 생략 요청, 이후 최신 검증 빌드 안내. 58개 기능 항목 유지.
+
 ## 최신 인계 · 2026-12-20 KST
 
 - **최우선 · 정식 49 900204728cacba8a37f22508f3646b7d707f9ea6 실기 채팅·한패 실패 제보**. 원인 미확정. 신규 포맷·최적화 보류. 아래는 소스 추적이며 실제 모델·폰 검증 아님. Preview 50 격리 2007342513fea4f614d62896cfe33a1c1f439bf8 runs 여전히 0, 승격 금지.
