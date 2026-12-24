@@ -53,7 +53,17 @@ internal class ChatGptPlanAi(private val context: Context) {
 
     private val store = AiCredentials(context, "droiddeck_siwc_v1", "droiddeck_siwc_v1")
     private val prefs = context.getSharedPreferences("droiddeck_siwc_host_v1", Context.MODE_PRIVATE)
-    data class Account(val email: String, val connected: Boolean, val paused: Boolean)
+    data class Account(val email: String, val connected: Boolean, val paused: Boolean, val signedIn: Boolean = connected)
+
+    internal enum class ConnectionTest(val label: String) {
+        SUCCESS("ChatGPT 실제 응답 확인 완료"),
+        NOT_CONNECTED("ChatGPT 구독 사용 권한이 없습니다"),
+        PAUSED("구독 사용이 중지되었습니다. 사용량 설정을 확인하세요"),
+        AUTH("인증 또는 구독 권한이 거부되었습니다"),
+        LIMIT("ChatGPT 사용 한도에 도달했습니다"),
+        NETWORK("네트워크 연결 또는 응답 대기 중 오류"),
+        RESPONSE("ChatGPT 응답을 완료하지 못했습니다")
+    }
 
     private fun load(): JSONObject = store.load().let { if (it.isBlank()) JSONObject() else JSONObject(it) }
     private fun save(record: JSONObject) = store.save(record.toString())
@@ -65,7 +75,8 @@ internal class ChatGptPlanAi(private val context: Context) {
 
     fun account(): Account = synchronized(lock) {
         val r = load()
-        Account(r.optString("email"), r.optString("access").isNotBlank() && planGranted(r.optString("scope")), r.optBoolean("paused"))
+        val signedIn = r.optString("access").isNotBlank() && r.optString("id").isNotBlank()
+        Account(r.optString("email"), signedIn && planGranted(r.optString("scope")), r.optBoolean("paused"), signedIn)
     }
 
     private fun connect(url: String, token: String? = null): HttpURLConnection {
@@ -297,6 +308,29 @@ internal class ChatGptPlanAi(private val context: Context) {
         }
         check(planGranted(r.optString("scope")))
         return r.getString("access")
+    }
+
+    /** User-triggered only. No personal/game data or paid API fallback. */
+    fun testConnection(): ConnectionTest {
+        val status = account()
+        if (!status.connected) return ConnectionTest.NOT_CONNECTED
+        if (status.paused) return ConnectionTest.PAUSED
+        return try {
+            analyze("Reply with a short greeting.", "")
+            ConnectionTest.SUCCESS
+        } catch (e: kotlinx.coroutines.CancellationException) {
+            throw e
+        } catch (e: HttpFailure) {
+            when (e.status) {
+                401, 403 -> ConnectionTest.AUTH
+                429 -> ConnectionTest.LIMIT
+                else -> ConnectionTest.RESPONSE
+            }
+        } catch (_: java.io.IOException) {
+            ConnectionTest.NETWORK
+        } catch (_: Exception) {
+            ConnectionTest.RESPONSE
+        }
     }
 
     private fun chooseModel(token: String): String {

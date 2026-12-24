@@ -686,10 +686,17 @@ internal fun GameAiPanel(title: String, root: File, sessionRunning: Boolean, ide
                         }
                         if (!checked) Text("게임 그래픽 설정을 확인하는 중이에요.")
                         if (filtersUnavailable) Text("텍스처 설정을 읽지 못했어요. 닫았다 다시 열어 주세요.")
-                        if (!witcher && !transportDetected && checked && !filtersUnavailable && resolutionPlan == null && bundles.isEmpty() && arenaPlans.isEmpty() && filters.balanced == null && filters.standard == null && filters.quality == null)
-                            Text("변경할 수 있는 게임 그래픽 설정이 없어요.")
+                        val fpsOnly = !witcher && !transportDetected && checked && !filtersUnavailable &&
+                            resolutionPlan == null && bundles.isEmpty() && arenaPlans.isEmpty() &&
+                            filters.balanced == null && filters.standard == null && filters.quality == null
+                        if (fpsOnly) {
+                            Text("현재 지원 범위 · FPS 제한만 변경 가능",
+                                modifier = Modifier.testTag("optimization_fps_only"))
+                            Text("게임 내부 해상도·그래픽 품질·수직 동기화는 변경되지 않아요. 자동 그래픽 최적화가 아닙니다.")
+                            Text("$title · 게임 내부 설정의 자동 변경은 현재 지원되지 않습니다.")
+                        }
                         Text("FPS 설정")
-                        Text("FPS 제한은 최대 목표값이에요. 실제 프레임을 높이거나 보장하지 않아요. 공유 드라이버·렌더러는 변경하지 않아요.")
+                        Text("FPS 제한은 최대값이에요. 실제 프레임을 높이거나 보장하지 않아요. 공유 드라이버·렌더러는 변경하지 않아요.")
                         Text("현재: " + if (current == 0) "제한 없음" else "$current FPS")
                         Actions {
                             for (fps in listOf(0, 30, 40, 45, 60, 90, 120)) {

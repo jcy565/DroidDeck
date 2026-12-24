@@ -252,6 +252,8 @@ internal fun AiModelPanel(sessionRunning: Boolean, onReadyChanged: (Boolean) -> 
         if (automatic && !sessionRunning) { ModelDownloads.start(ctx, true) }
     }
     Column {
+        ChatGptConnectionPanel(sessionRunning)
+        HorizontalDivider()
         Text("AI 모델 관리", style = MaterialTheme.typography.titleMedium)
         Text(selected.name + when {
             installed -> " · 검증 완료"
@@ -287,7 +289,7 @@ internal fun AiModelPanel(sessionRunning: Boolean, onReadyChanged: (Boolean) -> 
             ModelDownloads.start(ctx, checkOnly = false, useLight = !lightSelected)
         }) {
             val action = if (lightSelected) "기존 모델로 돌아가기" else "경량 모델 선택"
-            Text(action + if (HighQualityAiModel.installed(ctx, alternate)) " · 저장된 파일 사용"
+            Text("$action · ${alternate.name}" + if (HighQualityAiModel.installed(ctx, alternate)) " · 저장된 파일 사용"
                 else " · %.2f GB 다운로드".format(Locale.ROOT, alternate.size / 1_000_000_000.0))
         }
         if (busy) { LinearProgressIndicator(); TextButton(onClick = { ModelDownloads.pause() }) { Text("일시중지") } }
