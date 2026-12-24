@@ -70,6 +70,7 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.platform.LocalClipboardManager
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.ImeAction
@@ -145,7 +146,7 @@ internal fun UpdatesPage(s: FrontEndState, a: FrontEndActions, modifier: Modifie
                     UpdateWatch.setAutomatic(context, automatic, u.follow)
                 }
                 if (!me.updatable) Text("현재 설치본의 서명으로는 자체 업데이트가 불가능합니다. 개인 서명본을 확인하세요.")
-                if (u.catalog == null) Text("게시된 개인 서명 카탈로그가 없습니다. 기기 서명 Preview는 위에서 별도로 확인하세요.")
+                if (u.catalog == null) Text("게시된 개인 서명 카탈로그가 없습니다. 기기 서명 Preview는 위에서 별도로 확인하세요.", color = colors.onSurfaceVariant)
                 LabBuilds(s.sessionRunning, header = { SectionLabel(stringResource(R.string.lab_builds)) }, onRebuild = if (agentReady) { info ->
                     com.droiddeck.launcher.agent.AgentHost.send(context, context.getString(R.string.agent_rebuild_lab, info.label))
                     context.startActivity(android.content.Intent(context, com.droiddeck.launcher.FrontEndActivity::class.java)
@@ -349,6 +350,7 @@ private fun StatusPanel(s: FrontEndState, u: UpdatesState, ua: UpdatesActions, m
     val installBlock = release?.let { AppUpdates.installBlock(it, me) }
     class Look(val tint: Color, val status: String, val headline: String, val detail: String?)
     val look = when {
+        u.readyAction != null && u.reviewedHash != null -> Look(pal.good, "검증 완료", "설치 준비 완료", null)
         !me.updatable -> Look(colors.onSurfaceVariant, stringResource(R.string.upd_signed_status), stringResource(R.string.upd_signed_headline),
             stringResource(R.string.upd_signed_detail))
         catalog == null -> Look(colors.onSurfaceVariant, if (u.checking) stringResource(R.string.common_checking) else stringResource(R.string.upd_not_checked), stringResource(R.string.upd_title), null)
@@ -397,11 +399,7 @@ private fun StatusPanel(s: FrontEndState, u: UpdatesState, ua: UpdatesActions, m
         val button = release?.apk?.size?.takeIf { it > 0 }?.let { " · ${megabytes(it)}" }.orEmpty()
         Box(Modifier.padding(top = 14.dp)) {
             when {
-                u.stage != null -> Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                    Text(if (u.percent >= 0) stringResource(R.string.upd_stage_percent, u.stage, u.percent) else stringResource(R.string.upd_stage, u.stage), fontSize = 14.sp, fontWeight = FontWeight.SemiBold, color = colors.onBackground)
-                    if (u.percent >= 0) LinearProgressIndicator(progress = { u.percent / 100f }, modifier = Modifier.fillMaxWidth().height(6.dp).clip(CircleShape))
-                    else LinearProgressIndicator(modifier = Modifier.fillMaxWidth().height(6.dp).clip(CircleShape))
-                }
+                u.stage != null || (u.readyAction != null && u.reviewedHash != null) -> UpdateStageContent(u, ua, s.sessionRunning)
                 offered && installBlock != null -> Unit
                 offer == Offer.UPDATE -> PrimaryButton(stringResource(R.string.upd_update_button, button), enabled = installable, main = true, fill = true,
                     modifier = Modifier.fillMaxWidth()) { ua.onInstall(release!!) }
@@ -860,6 +858,27 @@ private fun ago(millis: Long): String {
 }
 
 @Composable
+internal fun UpdateStageContent(u: UpdatesState, actions: UpdatesActions, running: Boolean) {
+    val colors = MaterialTheme.colorScheme
+    val label = u.readyAction
+    val hash = u.reviewedHash
+    Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+        if (label != null && hash != null) {
+            Text(u.stage ?: "다운로드 검증 완료", color = colors.onSurface, fontWeight = FontWeight.SemiBold)
+            Text(if (running) "게임을 종료하면 설치할 수 있어요." else "다운로드가 끝났어요. 아래 버튼을 눌러 설치를 계속하세요.", color = colors.onSurfaceVariant)
+            androidx.compose.material3.Button(enabled = !running, onClick = { actions.onFinishTransfer(hash) },
+                modifier = Modifier.fillMaxWidth().testTag("update_ready_install_card")) { Text(label) }
+        } else if (u.stage != null) {
+            Text(if (u.percent >= 0) stringResource(R.string.upd_stage_percent, u.stage, u.percent) else stringResource(R.string.upd_stage, u.stage),
+                fontSize = 14.sp, fontWeight = FontWeight.SemiBold, color = colors.onBackground)
+            val progress = Modifier.fillMaxWidth().height(6.dp).clip(CircleShape).testTag("update_stage_progress")
+            if (u.percent >= 0) LinearProgressIndicator(progress = { u.percent / 100f }, modifier = progress)
+            else LinearProgressIndicator(modifier = progress)
+        }
+    }
+}
+
+@Composable
 internal fun UpdateTransferControls(u: UpdatesState, actions: UpdatesActions, running: Boolean) {
     if (u.transferMessage.isNotEmpty()) Text(u.transferMessage)
     u.transferId?.let { id ->
@@ -879,8 +898,9 @@ internal fun UpdateTransferControls(u: UpdatesState, actions: UpdatesActions, ru
     }
     u.readyAction?.let { label ->
         val hash = u.reviewedHash ?: return
-        Text(u.stage.orEmpty())
-        TextButton(enabled = !running, onClick = { actions.onFinishTransfer(hash) }) { Text(label) }
+        Text(u.stage.orEmpty(), color = MaterialTheme.colorScheme.onSurface)
+        Text("다운로드 완료 · 설치를 계속하려면 아래 버튼을 누르세요.", color = MaterialTheme.colorScheme.onSurfaceVariant)
+        androidx.compose.material3.Button(enabled = !running, modifier = Modifier.fillMaxWidth().testTag("update_ready_install_top"), onClick = { actions.onFinishTransfer(hash) }) { Text(label) }
         TextButton(onClick = { actions.onDiscardTransfer(hash) }) { Text("다운로드 대기 해제") }
     }
 }

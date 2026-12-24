@@ -7,8 +7,7 @@ import android.content.Intent
 import android.os.Handler
 import android.os.Looper
 import androidx.compose.foundation.layout.Column
-import androidx.compose.ui.test.onNodeWithText
-import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.*
 import com.droiddeck.launcher.BuildConfig
 import com.droiddeck.launcher.UpdatesMenu
 import com.droiddeck.launcher.ui.PreviewDownloadButton
@@ -104,6 +103,34 @@ class UpdateDownloadServiceTest {
         compose.onNodeWithText("다운로드 대기 해제").performClick()
         assertFalse(file.exists())
         assertFalse(UpdateTransfer.state.busy)
+    }
+
+    @Test fun verifiedDownloadCardShowsInstallInsteadOfEndlessProgress() {
+        val hash = "c".repeat(64)
+        val ready = androidx.compose.runtime.mutableStateOf(com.droiddeck.launcher.ui.UpdatesState(
+            stage = "검증 완료 · 버전 50 · 1cb5fdddc1", reviewedHash = hash, readyAction = "기기 인증 후 서명"))
+        val running = androidx.compose.runtime.mutableStateOf(false)
+        val clicked = mutableListOf<String>()
+        compose.setContent {
+            androidx.compose.material3.MaterialTheme {
+                com.droiddeck.launcher.ui.UpdateStageContent(ready.value,
+                    UpdatesActions(onFinishTransfer = { clicked.add(it) }), running.value)
+            }
+        }
+        compose.onNodeWithTag("update_stage_progress").assertDoesNotExist()
+        compose.onNodeWithText("다운로드가 끝났어요. 아래 버튼을 눌러 설치를 계속하세요.").assertExists()
+        compose.onNodeWithTag("update_ready_install_card").assertIsEnabled().performClick()
+        assertEquals(listOf(hash), clicked)
+        compose.runOnIdle { running.value = true }
+        compose.onNodeWithTag("update_ready_install_card").assertIsNotEnabled()
+        compose.onNodeWithText("게임을 종료하면 설치할 수 있어요.").assertExists()
+        compose.runOnIdle {
+            running.value = false
+            ready.value = com.droiddeck.launcher.ui.UpdatesState(stage = "기기 인증 대기", reviewedHash = hash)
+        }
+        compose.onNodeWithTag("update_ready_install_card").assertDoesNotExist()
+        compose.onNodeWithTag("update_stage_progress").assertExists()
+        assertEquals(listOf(hash), clicked)
     }
 
     @Test fun notificationCancellationAndFailedRetryNeverBecomeSignable() {
