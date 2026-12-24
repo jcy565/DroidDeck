@@ -14,12 +14,12 @@ import java.util.regex.PatternSyntaxException
 
 internal object AppEventLog {
     enum class Work(val title: String) {
-        APP("앱 실행"), MODEL("내장 모델 설치"), PATCH("한패 초안"), CHAT("AI 대화"), UPDATE("앱 업데이트")
+        APP("앱 실행"), MODEL("내장 모델 설치"), PATCH("한패 초안"), CHAT("AI 대화"), UPDATE("앱 업데이트"), GRAPHICS("게임 최적화")
     }
 
     enum class Step(val title: String) {
         RUN("실행 중"), LOOKUP("목록 확인"), DOWNLOAD("파일 다운로드"), VERIFY("기기 검증"),
-        TRANSLATE("번역 생성"), REPLY("답변 생성")
+        TRANSLATE("번역 생성"), REPLY("답변 생성"), GRAPHICS_SCAN("게임 설정 분석"), GRAPHICS_RECOMMEND("AI 추천 검증"), GRAPHICS_APPLY("검토한 설정 적용"), GRAPHICS_RESTORE("게임 설정 복원")
     }
 
     enum class Result(val title: String) {
@@ -70,6 +70,8 @@ internal object AppEventLog {
         MODEL_HTTP("모델 서버의 응답을 확인할 수 없어요. 연결을 확인한 뒤 다시 시도하세요."),
         MODEL_SPACE("모델을 저장할 공간이 부족해요. 여유 공간을 확보하세요."),
         MODEL_SHORT("모델 전송이 끝나기 전에 끊겼어요. 설치에서 다시 확인하세요."),
+        GRAPHICS_STALE("게임 설정이 분석 이후 바뀌었어요. 다시 분석해 주세요."),
+        GRAPHICS_PLAN("AI가 유효한 설정 변경안을 반환하지 않았어요. 파일은 변경하지 않았어요."),
         UNKNOWN("이 단계에서 작업을 마치지 못했어요.")
     }
 

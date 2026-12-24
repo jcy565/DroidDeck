@@ -13,12 +13,30 @@ import androidx.compose.runtime.*
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.unit.dp
+import com.droiddeck.launcher.session.AppEventLog
+import com.droiddeck.launcher.session.AppEventLog.Hint
+import com.droiddeck.launcher.session.AppEventLog.Step
 import java.io.File
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
+
+/** The log carries only fixed support IDs, not raw file paths, model output or exception text. */
+internal object GraphicsDiagnostics {
+    internal fun describe(step: Step, error: Throwable): Pair<Hint,String> {
+        val hint = AppEventLog.hint(error)
+        val code = requireNotNull(AppEventLog.errorCode(AppEventLog.Work.GRAPHICS,step,AppEventLog.Result.FAILED,hint))
+        return hint to "${hint.title} [$code]"
+    }
+
+    fun fail(context: Context, step: Step, error: Throwable): String {
+        val (hint,message) = describe(step,error)
+        AppEventLog.record(context,AppEventLog.Work.GRAPHICS,step,AppEventLog.Result.FAILED,hint)
+        return message
+    }
+}
 
 /** Common analysis and approved game-file changes. A saved setting is not a benchmark. */
 @Composable
@@ -37,6 +55,7 @@ internal fun UniversalGraphicsAnalysis(context: Context, root: File, prefix: Fil
         if (sessionRunning) return@LaunchedEffect
         busy = true
         status = "게임 설정 파일 분석 중"
+        recommendations = null
         try {
             val task = coroutineContext
             val (data, options, existing) = withContext(Dispatchers.IO) {
@@ -54,7 +73,12 @@ internal fun UniversalGraphicsAnalysis(context: Context, root: File, prefix: Fil
             recommendations = null
             status = ""
         } catch (e: CancellationException) { throw e }
-        catch (_: Exception) { status = "게임 설정 파일을 확인하지 못했어요." }
+        catch (e: Exception) {
+            report = null
+            runtime = emptyList()
+            backupUnknown = true
+            status = "게임 설정 파일을 확인하지 못했어요. " + GraphicsDiagnostics.fail(context,Step.GRAPHICS_SCAN,e)
+        }
         finally { busy = false }
     }
     fun recommend(goal: GraphicsGoal) {
@@ -69,21 +93,26 @@ internal fun UniversalGraphicsAnalysis(context: Context, root: File, prefix: Fil
                 recommendations = withContext(Dispatchers.IO) {
                     AiGameGate.work {
                         val fresh = GraphicsInventory.inspect(UnitySetup.resolve(root,context.filesDir),prefix,gameId) { task.ensureActive(); AiGameGate.check() }
-                        require(fresh == source && runtime == GraphicsOptimizationCoordinator.options(context,gameId,fresh.fields.size+1)) { "설정이 바뀌었어요." }
+                        if (fresh != source || runtime != GraphicsOptimizationCoordinator.options(context,gameId,fresh.fields.size+1))
+                            throw AppEventLog.ModelFailure(Hint.GRAPHICS_STALE)
                         val originals = runtime.map { it.field } + fresh.fields
                         val offeredReport = fresh.copy(fields = GraphicsInventory.choicesForGoal(originals,goal))
                         val (excerpt,offered) = GraphicsInventory.actionableExcerpt(offeredReport,RuntimeReview.inspect(context,gameId,GraphicsInventory.verifiedPrefix(prefix,gameId)))
                             ?: return@work emptyList()
                         val output = OfflineAi.analyze(context, "${goal.title} 게임 그래픽 최적화", excerpt, graphicsOptimization = true)
                         task.ensureActive()
-                        GraphicsInventory.parseProposal(output,offered,strictChoices=true).map { change ->
-                            change.copy(field = originals.single { it.id == change.field.id })
+                        AppEventLog.modelCheck(Hint.GRAPHICS_PLAN) {
+                            GraphicsInventory.parseProposal(output,offered,strictChoices=true).map { change ->
+                                change.copy(field = originals.single { it.id == change.field.id })
+                            }
                         }
                     }
                 }
                 status = if (recommendations.isNullOrEmpty()) "확실한 변경안을 찾지 못했어요." else "추천안 생성 완료 · 아직 변경하지 않았어요."
             } catch (e: CancellationException) { throw e }
-            catch (_: Exception) { status = "AI 추천안을 생성하거나 검증하지 못했어요. 설정 변경은 하지 않았어요." }
+            catch (e: Exception) {
+                status = "AI 추천 실패 · 설정 변경 없음. " + GraphicsDiagnostics.fail(context,Step.GRAPHICS_RECOMMEND,e)
+            }
             finally { busy = false }
         }
     }
@@ -107,9 +136,11 @@ internal fun UniversalGraphicsAnalysis(context: Context, root: File, prefix: Fil
                 backup = !restore
                 recommendations = null
                 status = if (restore) "게임 설정 및 실행 설정 원복 완료." else "게임/실행 설정 저장 검증 완료 · 실제 실행에서 사용되는 값/FPS는 미측정."
+                AppEventLog.record(context,AppEventLog.Work.GRAPHICS,if (restore) Step.GRAPHICS_RESTORE else Step.GRAPHICS_APPLY,AppEventLog.Result.DONE)
             } catch (e: CancellationException) { throw e }
-            catch (_: Exception) {
-                status = "설정 변경 또는 복원을 끝내지 못했어요. 백업 상태를 확인하세요."
+            catch (e: Exception) {
+                status = "설정 변경 또는 복원을 끝내지 못했어요. 백업 상태를 확인하세요. " +
+                    GraphicsDiagnostics.fail(context,if (restore) Step.GRAPHICS_RESTORE else Step.GRAPHICS_APPLY,e)
                 val existing = withContext(Dispatchers.IO) {
                     runCatching { GraphicsOptimizationCoordinator.hasBackup(context,
                         UnitySetup.resolve(root,context.filesDir),prefix,gameId) }.getOrNull()
