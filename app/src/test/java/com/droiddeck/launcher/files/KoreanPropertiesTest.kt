@@ -55,6 +55,30 @@ class KoreanPropertiesTest {
         }
     }
 
+    @Test fun numericPercentagesArePreservedWithVariablesAndRealFormatTokens() {
+        val source = "Damage +10.5% to {target}; refund 1,000% (%d uses, %% shown)"
+        val translated = "피해 +10.5% 증가 {target}; 1,000% 환급 (%d회, %% 표시)"
+        KoreanProperties.validate(source, translated)
+        KoreanProperties.validate("HP 50% remaining", "체력 50%남음")
+        assertEquals("+10.5%", KoreanProperties.nextPlaceholder(source, "피해 "))
+        for (invalid in listOf(
+            translated.replace("+10.5%", "-10.5%"),
+            translated.replace("1,000%", "1000%"),
+            translated.replace("+10.5%", "+11%"),
+            translated.replace("%d", "%s"),
+        )) {
+            assertThrows(IllegalArgumentException::class.java) { KoreanProperties.validate(source, invalid) }
+        }
+        for (ambiguous in listOf("Rate %", "Rate 10%2", "Rate 10%_")) {
+            assertThrows(IllegalArgumentException::class.java) { KoreanProperties.validate(ambiguous, "비율 10%") }
+        }
+        val original = "damage=Damage +10.5% to {target}\r\n"
+        val patch = KoreanProperties.Project(path, mapOf(
+            "damage" to KoreanProperties.Translation(KoreanProperties.digest("Damage +10.5% to {target}"), "피해 +10.5% 증가 {target}")
+        ))
+        assertEquals("damage=피해 +10.5% 증가 {target}\r\n", KoreanProperties.render(original, patch))
+    }
+
     @Test fun rejectsWrongTargetAndTrailingData() {
         val bytes = KoreanProperties.encode(project)
         assertThrows(IllegalArgumentException::class.java) { KoreanProperties.decode(bytes.inputStream(), "other") }
