@@ -78,6 +78,15 @@ internal object UnitySetup {
     private fun receipt(files: File, game: File) =
         File(files, "xunity-564-" + UnityRelease.sha(game.canonicalPath.toByteArray()))
 
+    /** Use the same validated registered path as install/review. A permitted app-storage
+     * alias is not a different game; arbitrary links still fail closed. */
+    fun inspectLaunch(selected: File, files: File): UnityLaunchStatus.Result = runCatching {
+        val root = resolve(selected, files)
+        val installedAt = launchRecordNotBefore(root, files)
+            ?: return UnityLaunchStatus.Result.UNREADABLE
+        UnityLaunchStatus.inspect(root, installedAt)
+    }.getOrDefault(UnityLaunchStatus.Result.UNREADABLE)
+
     fun launchRecordNotBefore(root: File, files: File): Long? {
         val plan = installed(root, files) ?: return null
         if (plan.recovering) return null

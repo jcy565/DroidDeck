@@ -128,4 +128,32 @@ class UnitySetupDiagnosisTest {
         assertEquals(plan,UnitySetup.review(selected,files,UnitySetup.Source.en,epic=epic))
         assertFalse(game.resolve("BepInEx").exists())
     }
+
+    @Test fun installedEpicAliasReadsOnlyFreshValidatedGameLog() {
+        val real = temp.newFolder("log-real").canonicalFile
+        val alias = java.nio.file.Files.createSymbolicLink(temp.root.resolve("log-files").toPath(), real.toPath()).toFile()
+        val path = "linuxfs/root/Games/Stores/Epic/Crying Suns"
+        val selected = alias.resolve(path)
+        val game = real.resolve(path).also { it.mkdirs() }
+        val receipt = real.resolve("xunity-564-" + UnityRelease.sha(game.canonicalPath.toByteArray()))
+        receipt.writeText("en0L")
+        val install = 1_735_000_000_000L
+        java.nio.file.Files.setLastModifiedTime(receipt.toPath(), java.nio.file.attribute.FileTime.fromMillis(install))
+        val log = game.resolve("BepInEx/LogOutput.log").also { it.parentFile!!.mkdirs() }
+        log.writeText("[Message: BepInEx] BepInEx 5.4.23.6 - example\n[Info: BepInEx] Loading [XUnity Auto Translator 5.6.4]\n")
+        java.nio.file.Files.setLastModifiedTime(log.toPath(), java.nio.file.attribute.FileTime.fromMillis(install - 5000))
+        assertEquals(UnityLaunchStatus.Result.OLD_LOG, UnitySetup.inspectLaunch(selected,alias))
+        java.nio.file.Files.setLastModifiedTime(log.toPath(), java.nio.file.attribute.FileTime.fromMillis(install + 5000))
+        assertEquals(UnityLaunchStatus.Result.LOAD_ATTEMPT, UnitySetup.inspectLaunch(selected,alias))
+        val redirect = real.resolve("redirect")
+        java.nio.file.Files.createSymbolicLink(redirect.toPath(),game.toPath())
+        assertEquals(UnityLaunchStatus.Result.UNREADABLE, UnitySetup.inspectLaunch(redirect,real))
+        val pending = File(receipt.path + ".pending")
+        assertTrue(receipt.renameTo(pending))
+        assertEquals(UnityLaunchStatus.Result.UNREADABLE, UnitySetup.inspectLaunch(selected,alias))
+        assertTrue(pending.renameTo(receipt))
+        assertTrue(log.delete())
+        java.nio.file.Files.createSymbolicLink(log.toPath(), temp.newFile("unrelated.log").toPath())
+        assertEquals(UnityLaunchStatus.Result.UNREADABLE, UnitySetup.inspectLaunch(selected,alias))
+    }
 }

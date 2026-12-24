@@ -59,9 +59,7 @@ internal fun HanpaToolCard(root: File, title: String, guide: UnityToolGuide, epi
                 TextButton(enabled = !busy, onClick = {
                     action("로더 실행 기록을 확인하지 못했어요. [DD-XUNITY-LOG]") {
                         launchStatus = withContext(Dispatchers.IO) {
-                            val installedAt = UnitySetup.launchRecordNotBefore(root, ctx.filesDir)
-                            if (installedAt == null) UnityLaunchStatus.Result.UNREADABLE
-                            else UnityLaunchStatus.inspect(root, installedAt)
+                            UnitySetup.inspectLaunch(root, ctx.filesDir)
                         }
                     }
                 }) { Text("번역 도구 실행 기록 확인") }
