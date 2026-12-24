@@ -227,6 +227,11 @@
 
 - PR#4 receipt8038283098 정확 일치: canonical Kotlin verifier8f4da61b10c0776c8ee13a9b809609a72d4d3b67 run51617344522 job159544269072 success. 실제 앱 PreviewDownload GitHub 직접 api.github.com → productionresultssa18.blob.core.windows.net; suite139477366709, ZIP17779988025 125488274 B SHA256 fd04e29965979a96d03ccc02c51c9548117083187a70401b396a517f92060823; APK SHA256 678f97a4c50061feff36442f0209b029d8b3b98862e586350eaf95d3f7b3f48d, com.droiddeck.launcher.ai v53 ARM64, v1/v2/v3 true, 기존 단일 CI cert a40da80a59d170caa950cf15c18c454d47a39b26989d8b640ecd745ba71bf5dc. Receipt 처리 완료. 정식53 다운로드 가능 검증 완료, PO 빈 단수 한국어 번역과 최적화 단계별 실패 로그 추가. 실제 개인 서명·설치·게임에서 한국어 표시/AI 응답/FPS 미확인. 야간 중간보고 생략 요청에 따라 다음 검사와 최신 버전 결과를 묶어서 안내. 기능 체크리스트 항목 유지.
 
+## 2026-12-25 00:47 KST · 실제 기기 관측 기반 최적화 컨텍스트 보강 후보
+
+- clean dot-after53-device-observations 41cfff52e9a8cc267c5fcc3485d762a04f8de33b (검증 완료 53 clean54a7d46a8a9e935b120b45c733568ffc6aebf177 자식), 3파일. Android에서 직접 읽은 SoC 문자열/API, 사용 가능한 CPU 코어 수, RAM 여유/전체, 창 해상도·화면 Hz, 광고된 Vulkan 기능·열 상태를 범용 AI 입력에 제공하고 기기 정보 한국어 요약 표시. 실제 게임 GPU 렌더러/FPS/드라이버는 확인 못했음을 명시, 전역 설정·계정·일련번호·Android ID는 추가 수집하지 않음. 설정 분석·추천 검증·안전 적용 및 원복 유지. 실제 기기 성능 미측정.
+- 사전등록 isolated dot-after53-device-observations-check 664087876ddfbfdfa1c14ac23916ed1e0e97fba7, unit_tests=51617862209 (RuntimeReviewTest·GraphicsInventoryTest), model=51617862293 (실제 Q4/Q6, SoC/CPU/RAM/해상도/Vulkan/열 상태 예제 관측 high/mixed/low 동일 검사). Native 소스 불변. dot-after53-device-observations-ready → PR#4 github-actions[bot] DROIDDECK_CI_COMPLETE_V1 commit=664087876ddfbfdfa1c14ac23916ed1e0e97fba7 위 2개 ID:<결론>. 실제 모델 추천 성공 검증 후 다음 버전 통합. 정식53 검증 완료 유지. 짧은 사유 속도 실험 별도.
+
 ## 최신 인계 · 2026-12-20 KST
 
 - **최우선 · 정식 49 900204728cacba8a37f22508f3646b7d707f9ea6 실기 채팅·한패 실패 제보**. 원인 미확정. 신규 포맷·최적화 보류. 아래는 소스 추적이며 실제 모델·폰 검증 아님. Preview 50 격리 2007342513fea4f614d62896cfe33a1c1f439bf8 runs 여전히 0, 승격 금지.
