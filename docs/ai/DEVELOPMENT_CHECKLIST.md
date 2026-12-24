@@ -32,6 +32,7 @@
 - **22:22 KST:** 범용 설정 파일의 실제 변경/원복 소스 `7aacb4dc` 추가: 검토한 exact scalar만 수정, 원본 SHA·바이트·BOM/CRLF·세이브 보호, 다중 게임 전용 경로 백업 및 충돌/rollback. [타깃 Android 검사](https://github.com/jcy565/DroidDeck/actions/runs/51593777723) 진행. Runtime/driver 통합 및 실제 모델 추천/게임 검증은 미완료; F 항목 유지.
 - **22:31–22:34 KST:** 범용 실제 설정 파일 합성 [GraphicsInventoryTest 3/3](https://github.com/jcy565/DroidDeck/actions/runs/51593777723) 통과, [실제 Q4/Q6 AI 설정 추천 검사](https://github.com/jcy565/DroidDeck/actions/runs/51595541980) 진행. 클린 `fef9ed85`에서 실제 게임파일 + 지원되는 게임별 DroidDeck 해상도/FPS 상한 동시 AI 선택과 일괄 승인/백업/원복 추가; [통합 타깃 Android 검사](https://github.com/jcy565/DroidDeck/actions/runs/51596108143) 진행. 실기·범용 드라이버·전후 FPS 미검증, F01~F09 유지.
 - **22:43 KST:** 실제 그래픽 모델 [51595541980](https://github.com/jcy565/DroidDeck/actions/runs/51595541980) 실패: Q6 빈 변경+부연, Q4 예시 복제 및 타입 오류. 검증 거부가 정상. `0f8f9315`에서 기존 후보 허용 값과 목표 제약, JSON 전용 native grammar, strict choices 적용. [Android](https://github.com/jcy565/DroidDeck/actions/runs/51597356274)·[Native](https://github.com/jcy565/DroidDeck/actions/runs/51597356223)·[실제 Q4/Q6](https://github.com/jcy565/DroidDeck/actions/runs/51597356275) 재검증. F 항목 유지.
+- **23:26 KST:** 정식 Preview 51 clean `5ed50febfcd2ec1cdacb90b9feae3579d4da43fe` 4종 통과(정식 Android 재실행 6,636 통과, 1 스킵, 실패/오류 0), [실제 Kotlin 직접 다운로드·APK 서명 검증](https://github.com/jcy565/DroidDeck/actions/runs/51604247393) 완료. 4GB 상한, 오탐 분류, 채팅/GPT 오류 진단, 업데이트 준비 카드 포함. 실제 기기 설치·기능 해결은 미확인. 범용 AI 최적화는 두 실물 모델 high/mixed 추천 검사를 통과했으며 [Preview 52 격리 패키지](https://github.com/jcy565/DroidDeck/actions/runs/51601128330) 검사 중. 기능 항목 58개 유지.
 - **최신 방향:** 최적화는 게임별 전용 도구만 추가하는 방식으로 해결하지 않는다. AI가 설치된 게임의 실제 환경과 파일을 스스로 분석하고, 공통 포맷 어댑터와 검증된 실행 설정 도구를 선택하여 변경 계획을 세우는 범용 흐름이 중심이다. 게임별 특수 어댑터는 범용 흐름에서 필요할 때 보조적으로 쓸 수 있을 뿐이다.
 
 ## P0 — 현재 사용 불가 기능 복구(다음 배포의 필수 기준)
@@ -121,6 +122,7 @@
 - [ ] K05 실제 사용 과정 재검증을 우선으로 버그와 완료된 기능만 다음 테스트 버전에 통합. 릴리스 후 회귀 재오픈; 사용자 기기 확인 없는 결과는 명확하게 분리.
 
 ## 완료 증거 대장 (미완료 목록과 별도)
+- A02 | 정식 Preview 51 재검사 및 실제 앱 다운로드·APK 인증 | `5ed50febfcd2ec1cdacb90b9feae3579d4da43fe` | [Build](https://github.com/jcy565/DroidDeck/actions/runs/51598280928), [Android attempt2](https://github.com/jcy565/DroidDeck/actions/runs/51598280894) 6636 통과·1 스킵·실패 0, [실제 Kotlin 검증](https://github.com/jcy565/DroidDeck/actions/runs/51604247393) | 실제 기기 설치·기능 확인은 A03 및 별도 | 2026-12-24 23:26 KST.
 - A02 | 정식 Preview 50 격리/정식 CI 4종, APK 및 실제 Kotlin 다운로드 경로 검증 | `1cb5fdddc1ae43fd8a3bc2bac8b8215bd7c17fa1` | [정식 build 51580163627](https://github.com/jcy565/DroidDeck/actions/runs/51580163627), [Android 51580163607](https://github.com/jcy565/DroidDeck/actions/runs/51580163607) 6630 통과·1 스킵·실패 0, [정식 APK 검증 51585516219](https://github.com/jcy565/DroidDeck/actions/runs/51585516219) | 실제 기기 설치·기능 확인은 A03 및 별도 항목 | 2026-12-24 21:32 KST.
 - A01 | 중지 원인 확인 및 정상 실행 재개 | 1b89c567ede2bedbe30bde9fcea396dc0e92f03a | [Android 51569464749](https://github.com/jcy565/DroidDeck/actions/runs/51569464749) 실행 중 확인 | 실기 해당 없음, 기능 검사 결과 대기 | 2026-12-24 19:52 KST.
 - 정식 Preview 49 다운로드 및 CI 검증이라는 부분 단계: 위 체크포인트 링크 참조. 전체 사용자 기능을 완료로 처리하지 않음.
