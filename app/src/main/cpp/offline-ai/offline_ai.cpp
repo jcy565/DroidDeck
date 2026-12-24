@@ -38,14 +38,12 @@ ws ::= [ \t\r\n]*
 
 // Syntax constraint only: the actual model still selects an ID and a value.
 // Kotlin independently rejects non-offered IDs, types, values or unsafe plans.
-constexpr const char* graphics_review_grammar = R"gbnf(root ::= ws "{" ws "\"changes\"" ws ":" ws "[" ws (entry (ws "," ws entry)*)? ws "]" ws "}" ws
-entry ::= "{" ws "\"id\"" ws ":" ws id ws "," ws "\"value\"" ws ":" ws scalar ws "," ws "\"reason\"" ws ":" ws reason ws "}"
+constexpr const char* graphics_review_grammar = R"gbnf(root ::= "{\"changes\":[" (entry ("," entry){0,5})? "]}"
+entry ::= "{\"id\":" id ",\"value\":" scalar ",\"reason\":" reason "}"
 id ::= [1-9] [0-9]*
 scalar ::= "\"" ("true" | "false" | "on" | "off" | "yes" | "no" | [0-9]+ ("." [0-9]+)?) "\""
-reason ::= "\"" character+ "\""
-character ::= [^"\\\x00-\x1f] | "\\" ["\\/bfnrt] | "\\u" hex hex hex hex
-hex ::= [0-9a-fA-F]
-ws ::= [ \t\r\n]*
+reason ::= "\"" character{1,32} "\""
+character ::= [^"\\\x00-\x1f]
 )gbnf";
 
 // Preserve the caller's input and full output allowance; fit only unused KV capacity.
