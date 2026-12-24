@@ -223,6 +223,10 @@
 - PR#4 receipt8038225556 정확 일치: canonical54a7d46a8a9e935b120b45c733568ffc6aebf177 build51614616480, unit51614616366, native51614616415, model51614616375 전부 성공. XML ZIP17780453650 SHA256 6e9c92a4eb7a1b20ae7e5b2db4bc4dcf1116f7b939e6442bffe3eff8e0cc6b17 일치, 6646 통과/1 스킵/0 실패, GettextPo2/2·GraphicsDiagnostics2/2·GraphicsInventory6/6·KoreanBuild27/27·KoreanPatchFlow44/44·LanguageTable8/8. 실제 Q6 job159535104132 및 Q4 job159535104624 high/mixed/low 검증 통과, host peak Q6 3888181248 / Q4 2959044608 B. 실제 게임/FPS 미확인. 해당 4종 receipt 처리 완료.
 - **정식 Kotlin 전송 검증 사전등록:** build suite139477366709 ZIP17779988025 125488274 B SHA256 fd04e29965979a96d03ccc02c51c9548117083187a70401b396a517f92060823. dot-preview53-canonical-apk-verify commit8f4da61b10c0776c8ee13a9b809609a72d4d3b67 run51617344522, 실제 PreviewDownload 경로·ZIP/APK 해시·manifest/ARM64/v2/v3/단일 기존 CI signer. dot-preview53-canonical-verifier-ready → PR#4 github-actions[bot] DROIDDECK_CI_COMPLETE_V1 commit=8f4da61b10c0776c8ee13a9b809609a72d4d3b67 apk_verify=51617344522:<결론> 정확 확인 후 배포 안내. 실제 개인 서명/설치/게임 기능 미확인. 최신 검증 완료 52; 53 실제 앱 전송 검사 전 확정 금지.
 
+## 2026-12-25 00:44 KST · 정식 Preview53 앱 전송 및 서명 검증 완료
+
+- PR#4 receipt8038283098 정확 일치: canonical Kotlin verifier8f4da61b10c0776c8ee13a9b809609a72d4d3b67 run51617344522 job159544269072 success. 실제 앱 PreviewDownload GitHub 직접 api.github.com → productionresultssa18.blob.core.windows.net; suite139477366709, ZIP17779988025 125488274 B SHA256 fd04e29965979a96d03ccc02c51c9548117083187a70401b396a517f92060823; APK SHA256 678f97a4c50061feff36442f0209b029d8b3b98862e586350eaf95d3f7b3f48d, com.droiddeck.launcher.ai v53 ARM64, v1/v2/v3 true, 기존 단일 CI cert a40da80a59d170caa950cf15c18c454d47a39b26989d8b640ecd745ba71bf5dc. Receipt 처리 완료. 정식53 다운로드 가능 검증 완료, PO 빈 단수 한국어 번역과 최적화 단계별 실패 로그 추가. 실제 개인 서명·설치·게임에서 한국어 표시/AI 응답/FPS 미확인. 야간 중간보고 생략 요청에 따라 다음 검사와 최신 버전 결과를 묶어서 안내. 기능 체크리스트 항목 유지.
+
 ## 최신 인계 · 2026-12-20 KST
 
 - **최우선 · 정식 49 900204728cacba8a37f22508f3646b7d707f9ea6 실기 채팅·한패 실패 제보**. 원인 미확정. 신규 포맷·최적화 보류. 아래는 소스 추적이며 실제 모델·폰 검증 아님. Preview 50 격리 2007342513fea4f614d62896cfe33a1c1f439bf8 runs 여전히 0, 승격 금지.
