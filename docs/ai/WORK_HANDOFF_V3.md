@@ -212,6 +212,12 @@
 - 실제 52/53 host high 모델 추론에 약 81~151초 걸렸고 앱 native 180초 제한이 있어 저사양 휴대폰에서는 타임아웃 우려. 실제 휴대폰 지연은 미측정. clean dot-after53-graphics-compact f2f83d57a6fe6d86efc7be781a01bfde7eea7844 (Preview53 clean54a7d46a8a9e935b120b45c733568ffc6aebf177 자식), native graphics 전용 JSON grammar만 kompact(공백·줄바꿈 불필요한 토큰 제한, 1~32자 reason, 최대 6개), prompt 짧은 6~24자 한국어 사유, 최대 4개 유용한 변경. 기존 실제 관측 후보, AI 선택 및 strict 검증·게임파일/실행 통합/원복·일반 채팅/번역 출력은 보존. 속도·안정성 실제 결과로만 판단, 모델 추천 검사 완화 금지.
 - 사전등록 isolated dot-after53-graphics-compact-check 48baa28ad21d7936d3e9f36aa6bfa849fc7ccc2c, unit_tests=51614898762 (GraphicsInventoryTest/AiQualityModelTest), native=51614898817, model=51614898855 실제 Q4/Q6 기존 high/mixed/low 동일 테스트 및 compact JSON/32자 이내 한국어 reason 추가. dot-after53-graphics-compact-ready → PR#4 github-actions[bot] DROIDDECK_CI_COMPLETE_V1 commit=48baa28ad21d7936d3e9f36aa6bfa849fc7ccc2c 위 3개 ID:<결론>. 실제 출력 및 시간·RSS 확인, 모델 결과 실패 시 안전한 개선 및 재시험. 53 정식 검사 변경 없음.
 
+## 2026-12-25 00:37 KST · compact 추천 실패 분석 및 기존 문법 유지 재시험
+
+- PR#4 receipt8038077408 정확 일치, isolated48baa28ad21d7936d3e9f36aa6bfa849fc7ccc2c unit51614898762/native51614898817 성공, model51614898855 실패. XML ZIP17781200382 SHA256 01870764c1e46a4cfa12d5dcfdae10608620e48fa1fc5daf7b4312684f24fba2 일치 GraphicsInventory6/6·AiQualityModel1/1. 실제 Q4 job159536073812와 Q6 job159536074213 모두 기존 chat/translation/도구 검사 성공했으나 high에서 빈 changes(32.6/37.3초), mixed Q4만 텍스처+런타임 추천(39.8초), Q6 런타임만 추천(41.6초). 따라서 속도가 빨라도 실제 원했던 추천 실패, compact 후보 승격 금지. 검사를 완화하지 않음. 기존 receipt 처리 완료.
+- 새 clean dot-after53-graphics-short-reason 298546185b28997587e2a64e1a971e31c159afac (검증된 53 clean54a7d46a8a9e935b120b45c733568ffc6aebf177 자식, 실패 compact 후보 아님): 기존 성공한 JSON whitespace 문법/프롬프트의 대부분 유지, reason 생성 1~32자 상한만 적용 및 짧은 한국어 사유 요구. 원래 high/mixed/low 조건 그대로, Korean 1~32자/제어문자 제외 검증, 출력 길이·실제 지연 측정. 공백까지 제한하는 compact 실험은 폐기, 원래 추천 능력이 핵심. 물리 기기 성능은 미확인.
+- 사전등록 dot-after53-graphics-short-reason-check isolated4d5ded5a1d677a33687ef0907dac2661d562fff0 unit_tests=51616441023, native=51616441007, model=51616440998. dot-after53-graphics-short-reason-ready → PR#4 github-actions[bot] DROIDDECK_CI_COMPLETE_V1 commit=4d5ded5a1d677a33687ef0907dac2661d562fff0 위 3개 ID:<결론> 검사. 53 정식 검사 진행 중 그대로, 실제 지연·추천 검사 실패 시 시간 단축을 위해 정확성 희생하지 않음.
+
 ## 최신 인계 · 2026-12-20 KST
 
 - **최우선 · 정식 49 900204728cacba8a37f22508f3646b7d707f9ea6 실기 채팅·한패 실패 제보**. 원인 미확정. 신규 포맷·최적화 보류. 아래는 소스 추적이며 실제 모델·폰 검증 아님. Preview 50 격리 2007342513fea4f614d62896cfe33a1c1f439bf8 runs 여전히 0, 승격 금지.
