@@ -497,6 +497,11 @@
 - PR #4 bot receipt 8048142239 정확히 isolated 1b593c8e27256b56b4b35d738dccf884096b6aec run 51675857355 suite 139651155650 attempt 1 success. XML 17804498904 (8,045,805 B) SHA256 91748f8ea144e1a0308b364a595a7e9664a44210abe9415cc9f4098fe24745f7: 6,661 passed / 1 skipped / 0 failures or errors. KoreanPropertiesTest 6/6 (numericPercentagesArePreservedWithVariablesAndRealFormatTokens 0.004s), KoreanAiTranslatorTest 10/10 (validPercentageDraftRemainsOffline 0.001s). 실제 수동 후 생성/검증 경로에서 백분율·변수·CRLF 유지, 변경 숫자 거부, 적합한 내장 초안 외부 전송 경로 미호출. 모델 응답 주입 테스트; S23+ 실제 모델 번역 미확인.
 - clean c6cc69953deafb5294c443511d3b405b0b1ae09a tree 110974cfc39a3cfa0b0f8b9a819e6d0c5ec105ec 검증. 60에는 미포함, 최신 검증된 업데이트 후보 60 그대로.
 
+## 2026-12-25 07:28 KST · Preview 61 오프라인 백분율 한패 실제 모델 검증 등록
+
+- 검증된 숫자 % 회귀 수정에 실제 앱 TRANSLATION_SYSTEM 프롬프트의 부호·소수 포함 숫자 백분율 정확 보존 요구 추가. 기존 chat_smoke.py 실제 Q4/Q6 모델 검사에 "Damage +10.5% to {target}" 입력을 사용하고 +10.5%와 {target} 정확한 순서·수·한국어 한 줄 여부 확인; 기존 모든 모델 체크 유지. 모델 실제 응답 아직 미검증. 단순 UI 표시 변경이 아닌 실제 오프라인 번역 경로.
+- canonical60 parent 0ee3d95007c26d6aa7d2e9a986c1350616f4a90a → clean 61 dfb7e06aedc8971aaf0ab26dc1a62251d28f4703 tree 809bbff433ae3e57e833da89a7b51010b2275036. 비교 정확히 KoreanProperties.kt, OfflineAi.kt, KoreanAiTranslatorTest.kt, KoreanPropertiesTest.kt, chat_smoke.py, version-code 총 6 파일. isolated 1582df55aaa0239d60e8bb416a31e6c2f12e5c0d tree dae88d1a57893a5a55161815acfc6b527cb36730 branch dot-preview61-package-check, clean 비교 workflow 4종만. 등록 receipt DROIDDECK_CI_COMPLETE_V1 / commit=1582df55aaa0239d60e8bb416a31e6c2f12e5c0d / build=51678279713:<conclusion> / unit_tests=51678279702:<conclusion> / native=51678279712:<conclusion> / model=51678279690:<conclusion>. 검사 및 독립 APK 검증 전 canonical60 변경 금지.
+
 ## 최신 인계 · 2026-12-20 KST
 
 - **최우선 · 정식 49 900204728cacba8a37f22508f3646b7d707f9ea6 실기 채팅·한패 실패 제보**. 원인 미확정. 신규 포맷·최적화 보류. 아래는 소스 추적이며 실제 모델·폰 검증 아님. Preview 50 격리 2007342513fea4f614d62896cfe33a1c1f439bf8 runs 여전히 0, 승격 금지.
