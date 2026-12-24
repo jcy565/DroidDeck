@@ -1,0 +1,332 @@
+package com.droiddeck.launcher.files
+
+import java.io.File
+import java.nio.file.FileVisitResult
+import java.nio.file.Files
+import java.nio.file.LinkOption.NOFOLLOW_LINKS
+import java.nio.file.Path
+import java.nio.file.SimpleFileVisitor
+import java.nio.file.attribute.BasicFileAttributes
+import java.util.Locale
+import org.json.JSONObject
+import org.json.JSONTokener
+
+/** A bounded, read-only inventory across file formats, never a lookup by game name.
+ * Only known graphics scalar fields reach the local model; files and other fields never do.
+ * A file's existence does not prove it is the currently active graphics configuration.
+ */
+internal object GraphicsInventory {
+    private const val MAX_BYTES = 24000
+    private const val MAX_VISITS = 4000
+    private const val MAX_FILES = 32
+    private const val MAX_FIELDS = 32
+    private val extensions = setOf("ini", "cfg", "json", "sjson", "settings")
+    private val sensitive = Regex("(?i)^(?:save|saves|savegames|userdata|profiles?|credentials?|accounts?|auth|tokens?|cache|logs?|registry|system32|windows|screenshots?|mods?|backup|backups)$")
+    private val privateName = Regex("(?i)save|credential|secret|token|password|cookie|account|license|private|login|auth|registry|keychain|anticheat")
+    private val candidate = Regex("(?i)(?:graphics|graphic|video|display|render|quality|settings|config).*")
+    private val scalar = Regex("(?i)(?:true|false|on|off|yes|no|[+-]?[0-9]{1,7}(?:\\.[0-9]{1,6})?)")
+    private val assigned = Regex("""^\s*"?([A-Za-z][A-Za-z0-9_. -]{0,79})"?\s*=\s*(true|false|on|off|yes|no|[+-]?[0-9]{1,7}(?:\.[0-9]{1,6})?)\s*,?\s*$""", RegexOption.IGNORE_CASE)
+    private val groups = mapOf(
+        "shadowquality" to "quality", "shadowdetail" to "quality", "texturequality" to "quality",
+        "texturedetail" to "quality", "effectsquality" to "quality", "postprocessquality" to "quality",
+        "foliagequality" to "quality", "viewdistancequality" to "quality", "graphicsquality" to "quality",
+        "antialiasingquality" to "quality", "reflectionquality" to "quality",
+        "vsync" to "toggle", "busevsync" to "toggle", "verticalsync" to "toggle",
+        "motionblur" to "toggle", "bloom" to "toggle", "ambientocclusion" to "toggle",
+        "raytracing" to "toggle", "raytracingenabled" to "toggle", "shadows" to "toggle",
+        "resolutionwidth" to "width", "resolutionx" to "width", "screenwidth" to "width", "resx" to "width",
+        "resolutionheight" to "height", "resolutiony" to "height", "screenheight" to "height", "resy" to "height",
+        "renderscale" to "scale", "resolutionscale" to "scale", "screenpercentage" to "scale",
+        "framelimit" to "fps", "fpslimit" to "fps", "frameratelimit" to "fps", "maxfps" to "fps"
+    )
+
+    data class Field(val id: Int, val scope: String, val file: String, val key: String, val current: String, val kind: String, val digest: String, val choices: List<String> = emptyList())
+    data class Report(val fields: List<Field>, val examined: Int, val partial: Boolean, val prefixVerified: Boolean)
+    data class Recommendation(val field: Field, val proposed: String, val reason: String)
+    private data class Found(val key: String, val value: String, val kind: String)
+
+    private fun safeName(name: String) = name.length in 1..160 && name.none { it.isISOControl() || it in "\\:" } &&
+        name !in setOf(".", "..") && !privateName.containsMatchIn(name)
+    private fun normalized(s: String) = s.lowercase(Locale.ROOT).filter(Char::isLetterOrDigit)
+    private fun graphicsKind(key: String): String? {
+        if (key.split('/').any { privateName.containsMatchIn(it) }) return null
+        val leaf = key.substringAfterLast('/').substringAfterLast('.')
+        return groups[normalized(leaf)]
+    }
+
+    private fun fields(text: String, extension: String): List<Found> {
+        require(text.length <= MAX_BYTES && '\u0000' !in text)
+        val values = mutableListOf<Pair<String, String>>()
+        if (extension == "json") {
+            values.addAll(JsonModPreview.scalarValues(text).toList())
+        } else {
+            var section = ""
+            for (raw in text.lineSequence()) {
+                require(raw.length <= 4096)
+                val line = raw.trim()
+                if (line.startsWith("[") && line.endsWith("]")) {
+                    section = line.drop(1).dropLast(1)
+                    continue
+                }
+                val match = assigned.matchEntire(raw) ?: continue
+                val key = match.groupValues[1].trim()
+                val value = match.groupValues[2]
+                values += (if (section.isEmpty()) key else "$section/$key") to value
+            }
+        }
+        // Ambiguous keys (including repeated ones in unparsed SJSON nested blocks) are not offered.
+        val unique = values.groupBy { it.first.lowercase(Locale.ROOT) }.values.filter { it.size == 1 }.map { it.single() }
+        return unique.mapNotNull { (key,value) ->
+            if (key.length > 100 || key.any(Char::isISOControl) || !scalar.matches(value)) return@mapNotNull null
+            val kind = graphicsKind(key) ?: return@mapNotNull null
+            val number = value.toDoubleOrNull()
+            val valid = when(kind) {
+                "toggle" -> number == null || number == 0.0 || number == 1.0
+                "quality" -> number != null && number in 0.0..5.0 && number % 1.0 == 0.0
+                "width" -> number != null && number in 320.0..7680.0 && number % 1.0 == 0.0
+                "height" -> number != null && number in 200.0..4320.0 && number % 1.0 == 0.0
+                "scale" -> number != null && number in 0.25..200.0
+                "fps" -> number != null && number in 0.0..360.0 && number % 1.0 == 0.0
+                else -> false
+            }
+            if (valid) Found(key,value,kind) else null
+        }
+    }
+
+    private fun canonicalDir(file: File): File? = runCatching {
+        file.absoluteFile.takeIf { it == it.canonicalFile && Files.isDirectory(it.toPath(), NOFOLLOW_LINKS) }
+    }.getOrNull()
+
+    internal fun verifiedPrefix(prefix: File?, gameId: String?): File? {
+        if (gameId == null || !gameId.matches(Regex("[0-9]{1,19}"))) return null
+        val dir = prefix?.let(::canonicalDir) ?: return null
+        // Do not read a shared prefix or a different Steam game's profile.
+        if (dir.name != "pfx" || dir.parentFile?.name != gameId || dir.parentFile?.parentFile?.name != "compatdata") return null
+        return dir
+    }
+
+    internal fun scopedRoots(root: File, prefix: File?, gameId: String?): List<Pair<String,File>> {
+        val base = requireNotNull(canonicalDir(root))
+        val ownedPrefix = verifiedPrefix(prefix,gameId)
+        val scanRoots = mutableListOf("설치 폴더" to base)
+        ownedPrefix?.let {
+            for (dir in listOf("Documents", "Saved Games", "AppData/Local", "AppData/Roaming", "AppData/LocalLow")) {
+                canonicalDir(File(it,"drive_c/users/steamuser/$dir"))?.let { f -> scanRoots += "게임 전용 $dir" to f }
+            }
+        }
+        return scanRoots
+    }
+
+    fun inspect(root: File, prefix: File?, gameId: String?, check: () -> Unit = {}): Report {
+        val scanRoots = scopedRoots(root,prefix,gameId)
+        val ownedPrefix = verifiedPrefix(prefix,gameId)
+        val out = mutableListOf<Field>()
+        var visits = 0
+        var examined = 0
+        var partial = false
+        for ((scope, folder) in scanRoots) {
+            val start = folder.toPath()
+            if (visits >= MAX_VISITS || examined >= MAX_FILES || out.size >= MAX_FIELDS) { partial = true; break }
+            Files.walkFileTree(start, emptySet(), 6, object : SimpleFileVisitor<Path>() {
+                private fun advance(): FileVisitResult {
+                    check()
+                    if (++visits > MAX_VISITS || examined >= MAX_FILES || out.size >= MAX_FIELDS) {
+                        partial = true; return FileVisitResult.TERMINATE
+                    }
+                    return FileVisitResult.CONTINUE
+                }
+                override fun preVisitDirectory(dir: Path, attrs: BasicFileAttributes): FileVisitResult {
+                    val step = advance()
+                    if (step != FileVisitResult.CONTINUE) return step
+                    if (dir != start && (!safeName(dir.fileName.toString()) || sensitive.matches(dir.fileName.toString()))) return FileVisitResult.SKIP_SUBTREE
+                    return step
+                }
+                override fun visitFile(file: Path, attrs: BasicFileAttributes): FileVisitResult {
+                    val step = advance()
+                    if (step != FileVisitResult.CONTINUE) return step
+                    if (attrs.isDirectory) { partial = true; return step }
+                    if (!attrs.isRegularFile || attrs.size() !in 1L..MAX_BYTES.toLong()) return step
+                    val name = file.fileName.toString()
+                    val ext = name.substringAfterLast('.').lowercase(Locale.ROOT)
+                    if (!safeName(name) || ext !in extensions || !candidate.matches(name.substringBeforeLast('.')) &&
+                        !Regex("(?i).*(?:graphics|video|display|render|settings|config).*").matches(name.substringBeforeLast('.'))) return step
+                    val path = start.relativize(file).toString()
+                    if (path.length > 180 || !GameAgent.safe(path) || path.split('/').any { !safeName(it) }) return step
+                    examined++
+                    val found = runCatching {
+                        val target = file.toFile()
+                        require(target.absoluteFile == target.canonicalFile && Files.isRegularFile(file, NOFOLLOW_LINKS))
+                        val bytes = ContentTransactions.read(target,MAX_BYTES)
+                        val text = bytes.decodeToString(throwOnInvalidSequence = true).removePrefix("\uFEFF")
+                        require(target.absoluteFile == target.canonicalFile)
+                        fields(text,ext) to ContentTransactions.hash(bytes)
+                    }.getOrNull() ?: return step
+                    for (field in found.first) {
+                        if (out.size == MAX_FIELDS) { partial = true; break }
+                        out += Field(out.size + 1, scope, path, field.key, field.value, field.kind, found.second)
+                    }
+                    return step
+                }
+                override fun visitFileFailed(file: Path, exc: java.io.IOException): FileVisitResult {
+                    partial = true; return advance()
+                }
+            })
+        }
+        return Report(out.toList(),examined,partial,ownedPrefix != null)
+    }
+
+    internal fun rewrite(original: ByteArray, extension: String, changes: List<Recommendation>): ByteArray {
+        require(changes.isNotEmpty() && changes.all { it.field.digest == ContentTransactions.hash(original) })
+        val raw = original.decodeToString(throwOnInvalidSequence = true)
+        val text = raw.removePrefix("\uFEFF")
+        val before = fields(text,extension).associate { it.key to it.value }
+        val updates = changes.associate { it.field.key to it.proposed }
+        require(updates.size == changes.size && changes.all { before[it.field.key] == it.field.current })
+        val changed = if (extension == "json") JsonModPreview.preview(text,updates).proposed else {
+            var section = ""
+            val seen = mutableSetOf<String>()
+            val replacements = mutableListOf<Pair<IntRange,String>>()
+            for (line in Regex("[^\\r\\n]+|\\r\\n|\\r|\\n").findAll(text)) {
+                val trimmed = line.value.trim()
+                if (trimmed.startsWith("[") && trimmed.endsWith("]")) {
+                    section = trimmed.drop(1).dropLast(1)
+                    continue
+                }
+                val match = assigned.matchEntire(line.value) ?: continue
+                val key = match.groupValues[1].trim()
+                val full = if (section.isEmpty()) key else "$section/$key"
+                val after = updates[full] ?: continue
+                require(seen.add(full))
+                val value = requireNotNull(match.groups[2]).range
+                replacements += (line.range.first + value.first..line.range.first + value.last) to after
+            }
+            require(seen == updates.keys)
+            StringBuilder(text).apply {
+                replacements.sortedByDescending { it.first.first }.forEach { (range,value) ->
+                    replace(range.first,range.last+1,value)
+                }
+            }.toString()
+        }
+        require(fields(changed,extension).associate { it.key to it.value } == before + updates)
+        return ((if (raw.startsWith("\uFEFF")) "\uFEFF" else "") + changed).toByteArray(Charsets.UTF_8)
+    }
+
+    /** Conservative allowed scalar alternatives, not a game profile and not an AI answer.
+     * The model decides which of these existing keys should change and explains why.
+     * Empty alternatives are visible as "none" and cannot be selected by the model.
+     */
+    internal fun choicesForGoal(fields: List<Field>, goal: GraphicsGoal): List<Field> {
+        fun directed(old: Double, next: Double, midpoint: Double): Boolean = when (goal) {
+            GraphicsGoal.PERFORMANCE -> next < old
+            GraphicsGoal.QUALITY -> next > old
+            GraphicsGoal.BALANCED -> kotlin.math.abs(next-midpoint) < kotlin.math.abs(old-midpoint)
+        }
+        val pairs = fields.filter { it.kind in setOf("width","height") }.groupBy { it.scope to it.file }
+        return fields.map { f ->
+            val old = f.current.toDoubleOrNull()
+            val choices = when(f.kind) {
+                "quality" -> if (old != null) (0..5).filter { directed(old,it.toDouble(),2.0) }.map(Int::toString) else emptyList()
+                "toggle" -> {
+                    // Lower expensive effects for performance. Preserve the observed boolean representation.
+                    val desired = when(goal) {
+                        GraphicsGoal.QUALITY -> true
+                        else -> false
+                    }
+                    val pair = listOf(listOf("false","true"),listOf("off","on"),listOf("no","yes"),listOf("0","1"))
+                        .firstOrNull { f.current in it }
+                    listOfNotNull(pair?.get(if (desired) 1 else 0)?.takeUnless { it == f.current })
+                }
+                "scale" -> if (old == null) emptyList() else {
+                    val values = if (old <= 2) listOf("0.5","0.67","0.75","0.85","1.0") else listOf("50","67","75","85","100")
+                    values.filter { directed(old,it.toDouble(),if (old<=2) 0.85 else 85.0) }
+                }
+                "width","height" -> {
+                    val pair = pairs[f.scope to f.file].orEmpty()
+                    val width = pair.singleOrNull { it.kind == "width" }?.current?.toDoubleOrNull()
+                    val height = pair.singleOrNull { it.kind == "height" }?.current?.toDoubleOrNull()
+                    if (width == null || height == null || width * 9 != height * 16) emptyList()
+                    else listOf(720,1080).filter { directed(height,it.toDouble(),720.0) }.map {
+                        (if(f.kind=="height") it else (it*16/9)).toString()
+                    }
+                }
+                "fps" -> if (old == null || goal == GraphicsGoal.QUALITY) emptyList()
+                         else listOf("30","40","45","60").filter { old == 0.0 || it.toDouble()<old }
+                "runtime_resolution" -> f.choices.filter { old != null && directed(old,it.toDouble(),720.0) }
+                "runtime_fps_limit" -> if(old==null || goal==GraphicsGoal.QUALITY) emptyList()
+                                       else f.choices.filter { it.toDouble() > 0 && (old==0.0 || it.toDouble()<old) }
+                else -> emptyList()
+            }
+            f.copy(choices=choices)
+        }
+    }
+
+    // Local AI sees bounded observations, never raw config, absolute paths, saves or credentials.
+    fun excerpt(report: Report, runtime: String): Pair<String,List<Field>> {
+        val out = StringBuilder("Device/runtime data: ").append(runtime.take(600)).append("\nGraphics scalar candidates:\n")
+        val offered = mutableListOf<Field>()
+        for (field in report.fields) {
+            val row = "${field.id}: ${field.key}=${field.current} (${field.kind})" +
+                " allowed=" + (field.choices.takeIf { it.isNotEmpty() }?.joinToString(",") ?: "none") + "\n"
+            if (out.length + row.length > 2050) break
+            out.append(row)
+            offered += field
+        }
+        return out.toString() to offered
+    }
+
+    /** No-op observations are not choices. Do not ask the model to invent a change. */
+    internal fun actionableExcerpt(report: Report, runtime: String): Pair<String,List<Field>>? {
+        val eligible = report.copy(fields = report.fields.filter { it.choices.isNotEmpty() })
+        val result = excerpt(eligible,runtime)
+        if (result.second.none { !it.kind.startsWith("runtime_") }) return null
+        return result
+    }
+
+    fun parseProposal(raw: String, offered: List<Field>, strictChoices: Boolean = false): List<Recommendation> {
+        require(raw.length <= 8000)
+        val clean = raw.trim().let {
+            if (it.startsWith("```json\n") && it.endsWith("\n```")) it.substringAfter('\n').removeSuffix("\n```") else it
+        }
+        val reader = JSONTokener(clean)
+        val obj = reader.nextValue() as? JSONObject ?: error("Invalid plan")
+        require(reader.nextClean() == '\u0000' && obj.keys().asSequence().toSet() == setOf("changes"))
+        val rows = obj.getJSONArray("changes")
+        require(rows.length() in 0..6)
+        val seen = mutableSetOf<Int>()
+        val recommendations = (0 until rows.length()).map { i ->
+            val row = rows.getJSONObject(i)
+            require(row.keys().asSequence().toSet() == setOf("id","value","reason"))
+            val id = (row.get("id") as? Number)?.toInt() ?: error("Invalid ID")
+            require(row.get("id").toString() == id.toString() && seen.add(id))
+            val field = offered.single { it.id == id }
+            val proposed = row.get("value") as? String ?: error("Invalid value")
+            val reason = row.get("reason") as? String ?: error("Invalid reason")
+            if (strictChoices || field.choices.isNotEmpty()) require(proposed in field.choices)
+            require(proposed.length <= 16 && scalar.matches(proposed) && proposed != field.current &&
+                reason.length in 1..160 && reason.none(Char::isISOControl))
+            val a = field.current.toDoubleOrNull()
+            val b = proposed.toDoubleOrNull()
+            require((a == null) == (b == null))
+            if (a == null) {
+                val family = listOf(setOf("true","false"),setOf("on","off"),setOf("yes","no")).single { field.current.lowercase(Locale.ROOT) in it }
+                require(proposed.lowercase(Locale.ROOT) in family)
+            } else require(b != null && when (field.kind) {
+                "toggle" -> b in setOf(0.0,1.0)
+                "quality" -> b in 0.0..5.0 && b % 1.0 == 0.0
+                "width" -> b in 320.0..7680.0 && b % 1.0 == 0.0
+                "height" -> b in 200.0..4320.0 && b % 1.0 == 0.0
+                "scale" -> b in 0.25..200.0 && (a <= 2.0) == (b <= 2.0)
+                "fps" -> b in 0.0..360.0 && b % 1.0 == 0.0
+                "runtime_resolution", "runtime_fps_limit" -> proposed in field.choices
+                else -> false
+            })
+            Recommendation(field,proposed,reason)
+        }
+        val resolution = recommendations.filter { it.field.kind in setOf("width","height") }
+        for ((_, pair) in resolution.groupBy { it.field.scope to it.field.file }) {
+            require(pair.map { it.field.kind }.toSet() == setOf("width","height") && pair.size == 2)
+            require(pair.single { it.field.kind == "width" }.proposed.toInt()*9 == pair.single { it.field.kind == "height" }.proposed.toInt()*16)
+        }
+        return recommendations
+    }
+}

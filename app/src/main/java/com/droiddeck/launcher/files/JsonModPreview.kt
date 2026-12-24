@@ -82,6 +82,18 @@ internal object JsonModPreview {
         }
     }
 
+    /** Read-only strict scalar inventory; strings are never returned. */
+    internal fun scalarValues(original: String): Map<String, String> {
+        require(original.length <= 24000)
+        val scanner = Scanner(original)
+        scanner.ws()
+        require(scanner.i < original.length && original[scanner.i] in "{[")
+        scanner.value("", 0)
+        scanner.ws()
+        require(scanner.i == original.length)
+        return scanner.scalars.mapValues { (_, span) -> original.substring(span.start, span.end) }
+    }
+
     fun preview(original: String, updates: Map<String, String>): GameConfigPreview.Preview {
         require(original.length <= 24000 && updates.size in 1..20)
         val scanner = Scanner(original)

@@ -12,7 +12,7 @@ import org.json.JSONObject
 /** Fixed targets, journaled backups and verified recovery for resource patches and mod sets. */
 internal object ContentTransactions {
     const val maxSize = 16 * 1024 * 1024
-    val formats = setOf("png","bundle","unity3d","assets","pak","ini","cfg","json")
+    val formats = setOf("png","bundle","unity3d","assets","pak","ini","cfg","json","sjson","settings")
     data class Edit(val path: String, val original: ByteArray, val next: ByteArray)
     fun hash(bytes: ByteArray) = MessageDigest.getInstance("SHA-256").digest(bytes).joinToString("") { "%02x".format(it) }
 

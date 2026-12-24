@@ -1,0 +1,176 @@
+package com.droiddeck.launcher.files
+
+import java.io.File
+import org.junit.Assert.*
+import org.junit.Rule
+import org.junit.Test
+import org.junit.rules.TemporaryFolder
+import org.junit.runner.RunWith
+import org.robolectric.RobolectricTestRunner
+import org.robolectric.annotation.Config
+
+@RunWith(RobolectricTestRunner::class)
+@Config(sdk = [34], application = android.app.Application::class)
+class GraphicsInventoryTest {
+    @get:Rule val temp = TemporaryFolder()
+    private fun put(root: File, path: String, value: String) = root.resolve(path).apply {
+        parentFile!!.mkdirs()
+        writeText(value)
+    }
+
+    @Test fun discoversActualFieldsAcrossFormatsAndOnlyVerifiedPrefixWithoutSaveData() {
+        val root = temp.newFolder("game").canonicalFile
+        val ini = put(root,"config/graphics.ini","[Graphics]\nShadowQuality=3\nTextureQuality=2\nPassword=PRIVATE_FIXTURE\n")
+        val json = put(root,"display.json","""{"graphics":{"VSync":true,"ShadowQuality":4},"account":{"RenderScale":100},"name":"PRIVATE_FIXTURE"}""")
+        put(root,"saves/graphics.ini","[Graphics]\nShadowQuality=5")
+        put(root,"credentials/settings.ini","[Graphics]\nShadowQuality=5")
+        val prefix = temp.newFolder("steamapps").resolve("compatdata/1145350/pfx").apply { mkdirs() }
+        val settings = put(prefix,"drive_c/users/steamuser/Saved Games/Game/GlobalSettingsWin.sjson","{\n VSync = false\n RenderScale = 100\n}\n")
+        put(prefix,"drive_c/users/steamuser/Saved Games/Game/Profile1.sav","Secret=PRIVATE_FIXTURE")
+        val other = prefix.parentFile!!.parentFile!!.resolve("22/pfx").apply { mkdirs() }
+        put(other,"drive_c/users/steamuser/Documents/video.ini","VSync=true")
+        val report = GraphicsInventory.inspect(root,prefix,"1145350")
+        assertTrue(report.prefixVerified)
+        assertEquals(setOf("3","2","true","4","false","100"),report.fields.map { it.current }.toSet())
+        assertTrue(report.fields.none { it.file.contains("saves",true) || it.key.contains("account",true) })
+        val (prompt,offered) = GraphicsInventory.excerpt(report,"RAM 3 GB, real FPS not measured")
+        assertEquals(report.fields,offered)
+        assertFalse(prompt.contains("PRIVATE_FIXTURE"))
+        assertFalse(prompt.contains(root.path))
+        assertFalse(prompt.contains("Profile1"))
+        assertTrue(prompt.contains("ShadowQuality=3"))
+        assertTrue(prompt.contains("RenderScale=100"))
+        assertFalse(GraphicsInventory.inspect(root,other,"1145350").prefixVerified)
+        assertEquals(4,GraphicsInventory.inspect(root,other,"1145350").fields.size)
+        assertTrue(ini.readText().contains("PRIVATE_FIXTURE"))
+        assertTrue(json.readText().contains("ShadowQuality"))
+        assertTrue(settings.readText().contains("RenderScale = 100"))
+    }
+
+    @Test fun acceptsModelChoiceOnlyForObservedSafeNumericAndBooleanFields() {
+        val root = temp.newFolder("example").canonicalFile
+        put(root,"graphics.ini","ShadowQuality=4\nVSync=true\nResolutionWidth=1920\nResolutionHeight=1080\n")
+        put(root,"video.json","""{"ShadowQuality":2,"ShadowQuality":4}""")
+        val report = GraphicsInventory.inspect(root,null,null)
+        assertEquals(4,report.fields.size)
+        val shadow = report.fields.single { it.key == "ShadowQuality" }
+        val sync = report.fields.single { it.key == "VSync" }
+        val width = report.fields.single { it.kind == "width" }
+        val valid = """{"changes":[{"id":${shadow.id},"value":"2","reason":"그림자 부하를 줄여요"},{"id":${sync.id},"value":"false","reason":"동기화를 조정해요"}]}"""
+        val changes = GraphicsInventory.parseProposal(valid,report.fields)
+        assertEquals(listOf("2","false"),changes.map { it.proposed })
+        assertTrue(runCatching { GraphicsInventory.parseProposal(valid.replace("\"value\":\"2\"","\"value\":\"20\""),report.fields) }.isFailure)
+        assertTrue(runCatching { GraphicsInventory.parseProposal(valid.replace("\"id\":${shadow.id}","\"id\":999"),report.fields) }.isFailure)
+        assertTrue(runCatching { GraphicsInventory.parseProposal(valid.replace("\"value\":\"false\"","\"value\":\"1\""),report.fields) }.isFailure)
+        assertTrue(runCatching { GraphicsInventory.parseProposal("""{"changes":[{"id":${width.id},"value":"1280","reason":"축소"}]}""",report.fields) }.isFailure)
+        assertTrue(GraphicsInventory.parseProposal("""{"changes":[]}""",report.fields).isEmpty())
+        val changed = root.resolve("graphics.ini")
+        changed.writeText(changed.readText().replace("ShadowQuality=4","ShadowQuality=1"))
+        val updated = GraphicsInventory.inspect(root,null,null)
+        assertNotEquals(GraphicsInventory.excerpt(report,"same").first,GraphicsInventory.excerpt(updated,"same").first)
+    } 
+    @Test fun oneApprovalRewritesOnlyReviewedScalarsAcrossGameAndPrefixAndRestoresBytes() {
+        val root = temp.newFolder("game-apply").canonicalFile
+        val backups = temp.newFolder("backups").canonicalFile
+        val ini = put(root,"graphics.ini","\uFEFF[Graphics]\r\nShadowQuality = 3\r\nMusicVolume=80\r\n")
+        val prefix = temp.newFolder("steamapps").resolve("compatdata/1145350/pfx").apply { mkdirs() }
+        val sjson = put(prefix,"drive_c/users/steamuser/Saved Games/Synthetic/GameSettings.sjson","{\n  VSync = true,\n  DialogueVolume = 70,\n}\n")
+        val save = put(prefix,"drive_c/users/steamuser/Saved Games/Synthetic/Profile.sav","unchanged")
+        val originalIni = ini.readBytes()
+        val originalSjson = sjson.readBytes()
+        val report = GraphicsInventory.inspect(root,prefix,"1145350")
+        val shadow = report.fields.single { it.key.endsWith("ShadowQuality") }
+        val vsync = report.fields.single { it.key == "VSync" }
+        val proposal = """{"changes":[{"id":${shadow.id},"value":"1","reason":"그림자 부하 절감"},{"id":${vsync.id},"value":"false","reason":"동기화 변경"}]}"""
+        val reviewed = GraphicsInventory.parseProposal(proposal,report.fields)
+        ini.appendText("; external change\r\n")
+        assertTrue(runCatching { UniversalGraphicsChanges.apply(backups,root,prefix,"1145350",report,reviewed) }.isFailure)
+        assertFalse(UniversalGraphicsChanges.hasBackup(backups,root,prefix,"1145350"))
+        ini.writeBytes(originalIni)
+        UniversalGraphicsChanges.apply(backups,root,prefix,"1145350",report,reviewed)
+        assertEquals("\uFEFF[Graphics]\r\nShadowQuality = 1\r\nMusicVolume=80\r\n",ini.readText())
+        assertEquals("{\n  VSync = false,\n  DialogueVolume = 70,\n}\n",sjson.readText())
+        assertEquals("unchanged",save.readText())
+        assertTrue(UniversalGraphicsChanges.hasBackup(backups,root,prefix,"1145350"))
+        val applied = ini.readBytes()
+        sjson.appendText("// external change\n")
+        assertTrue(runCatching { UniversalGraphicsChanges.restore(backups,root,prefix,"1145350") }.isFailure)
+        assertArrayEquals(applied,ini.readBytes())
+        sjson.writeText("{\n  VSync = false,\n  DialogueVolume = 70,\n}\n")
+        UniversalGraphicsChanges.restore(backups,root,prefix,"1145350")
+        assertArrayEquals(originalIni,ini.readBytes())
+        assertArrayEquals(originalSjson,sjson.readBytes())
+        assertEquals("unchanged",save.readText())
+        assertFalse(UniversalGraphicsChanges.hasBackup(backups,root,prefix,"1145350"))
+    }
+
+    @Test fun gameFileAndRuntimeCapApplyTogetherAndConflictProtectsBoth() {
+        val context=org.robolectric.RuntimeEnvironment.getApplication()
+        val root=temp.newFolder("integrated-game").canonicalFile
+        val file=put(root,"graphics.ini","ShadowQuality=4\nTextureQuality=3\n")
+        val original=file.readBytes()
+        val gameId="123"
+        val report=GraphicsInventory.inspect(root,null,gameId)
+        val runtime=GraphicsOptimizationCoordinator.options(context,gameId,report.fields.size+1)
+        val fps=runtime.single { it.field.kind=="runtime_fps_limit" }.field
+        val graphic=report.fields.single { it.key=="ShadowQuality" }
+        val offered=report.fields+runtime.map { it.field }
+        val proposal="""{"changes":[{"id":${graphic.id},"value":"2","reason":"그림자 부하 절감"},{"id":${fps.id},"value":"30","reason":"프레임 상한으로 발열 제어"}]}"""
+        val review=GraphicsInventory.parseProposal(proposal,offered)
+        assertTrue(runCatching { GraphicsInventory.parseProposal(proposal.replace("\"value\":\"30\"","\"value\":\"31\""),offered) }.isFailure)
+        val key=requireNotNull(com.droiddeck.launcher.session.SessionPrefs.fpsLimitKey(com.droiddeck.launcher.session.SessionService.MODE_RUN,gameId))
+        val oldCap=com.droiddeck.launcher.session.SessionPrefs.savedFpsLimit(context,key)
+        GraphicsOptimizationCoordinator.apply(context,root,null,gameId,report,runtime,review)
+        assertEquals("ShadowQuality=2\nTextureQuality=3\n",file.readText())
+        assertEquals(30,com.droiddeck.launcher.session.SessionPrefs.savedFpsLimit(context,key))
+        assertTrue(GraphicsOptimizationCoordinator.hasBackup(context,root,null,gameId))
+        file.appendText("# user edit\n")
+        assertTrue(runCatching { GraphicsOptimizationCoordinator.restore(context,root,null,gameId) }.isFailure)
+        assertEquals(30,com.droiddeck.launcher.session.SessionPrefs.savedFpsLimit(context,key))
+        file.writeText("ShadowQuality=2\nTextureQuality=3\n")
+        GraphicsOptimizationCoordinator.restore(context,root,null,gameId)
+        assertArrayEquals(original,file.readBytes())
+        assertEquals(oldCap,com.droiddeck.launcher.session.SessionPrefs.savedFpsLimit(context,key))
+        assertFalse(GraphicsOptimizationCoordinator.hasBackup(context,root,null,gameId))
+    }
+
+    @Test fun onlyActionableObservationsReachModelAndNoOpDoesNotInvokeIt() {
+        val root=temp.newFolder("actionable").canonicalFile
+        val target=put(root,"graphics.ini","ShadowQuality=0\nTextureQuality=3\nMotionBlur=false\n")
+        val report=GraphicsInventory.inspect(root,null,null)
+        val fields=GraphicsInventory.choicesForGoal(report.fields,GraphicsGoal.PERFORMANCE)
+        val (prompt,offered)=requireNotNull(GraphicsInventory.actionableExcerpt(report.copy(fields=fields),"RAM 2GB"))
+        assertEquals(listOf("TextureQuality"),offered.map { it.key })
+        assertFalse(prompt.contains("ShadowQuality"))
+        assertFalse(prompt.contains("MotionBlur"))
+        val bad=fields.single { it.key=="ShadowQuality" }
+        assertTrue(runCatching {
+            GraphicsInventory.parseProposal("""{"changes":[{"id":${bad.id},"value":"0","reason":"유지"}]}""",offered,strictChoices=true)
+        }.isFailure)
+        target.writeText("ShadowQuality=0\nTextureQuality=0\nMotionBlur=false\n")
+        val low=GraphicsInventory.inspect(root,null,null)
+        assertNull(GraphicsInventory.actionableExcerpt(low.copy(fields=GraphicsInventory.choicesForGoal(low.fields,GraphicsGoal.PERFORMANCE)),"RAM 2GB"))
+    }
+
+    @Test fun goalAlternativesDoNotInventIdsOrAllowAlreadyLowValuesToIncrease() {
+        val root=temp.newFolder("goal-candidates").canonicalFile
+        val target=put(root,"graphics.ini","ShadowQuality=4\nMotionBlur=true\n")
+        val initial=GraphicsInventory.inspect(root,null,null).fields
+        val high=GraphicsInventory.choicesForGoal(initial,GraphicsGoal.PERFORMANCE)
+        val quality=high.single { it.key=="ShadowQuality" }
+        assertEquals(listOf("0","1","2","3"),quality.choices)
+        val toggle=high.single { it.key=="MotionBlur" }
+        assertEquals(listOf("false"),toggle.choices)
+        assertTrue(runCatching {
+            GraphicsInventory.parseProposal("""{"changes":[{"id":${quality.id},"value":"5","reason":"잘못된 값"}]}""",high,strictChoices=true)
+        }.isFailure)
+        target.writeText("ShadowQuality=0\nMotionBlur=false\n")
+        val low=GraphicsInventory.choicesForGoal(GraphicsInventory.inspect(root,null,null).fields,GraphicsGoal.PERFORMANCE)
+        assertTrue(low.all { it.choices.isEmpty() })
+        assertTrue(GraphicsInventory.parseProposal("""{"changes":[]}""",low,strictChoices=true).isEmpty())
+        assertTrue(runCatching {
+            GraphicsInventory.parseProposal("""{"changes":[{"id":${quality.id},"value":"1","reason":"부하 증가"}]}""",low,strictChoices=true)
+        }.isFailure)
+    }
+
+}

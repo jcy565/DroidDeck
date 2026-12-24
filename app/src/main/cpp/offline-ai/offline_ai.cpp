@@ -36,6 +36,18 @@ ws ::= [ \t\r\n]*
 )gbnf";
 
 
+// Syntax constraint only: the actual model still selects an ID and a value.
+// Kotlin independently rejects non-offered IDs, types, values or unsafe plans.
+constexpr const char* graphics_review_grammar = R"gbnf(root ::= ws "{" ws "\"changes\"" ws ":" ws "[" ws (entry (ws "," ws entry)*)? ws "]" ws "}" ws
+entry ::= "{" ws "\"id\"" ws ":" ws id ws "," ws "\"value\"" ws ":" ws scalar ws "," ws "\"reason\"" ws ":" ws reason ws "}"
+id ::= [1-9] [0-9]*
+scalar ::= "\"" ("true" | "false" | "on" | "off" | "yes" | "no" | [0-9]+ ("." [0-9]+)?) "\""
+reason ::= "\"" character+ "\""
+character ::= [^"\\\x00-\x1f] | "\\" ["\\/bfnrt] | "\\u" hex hex hex hex
+hex ::= [0-9a-fA-F]
+ws ::= [ \t\r\n]*
+)gbnf";
+
 // Preserve the caller's input and full output allowance; fit only unused KV capacity.
 constexpr int fitted_context(int requested, int prompt_tokens, int output_tokens) {
     const int room = prompt_tokens + output_tokens + 32;
@@ -196,6 +208,7 @@ std::string infer(const std::string& path, const std::string& prompt, int contex
     if (context_size != 4096 && context_size != 2048 && context_size != 1024)
         throw std::runtime_error("Invalid context size");
     const bool resource_selection = prompt.rfind("<|im_start|>system\nDROIDDECK_RESOURCE_SELECTION\n", 0) == 0;
+    const bool graphics_review = prompt.rfind("<|im_start|>system\nDROIDDECK_GRAPHICS_REVIEW\n", 0) == 0;
     const bool edit_probe = is_edit_probe(shared != nullptr, prompt);
     const bool count_probe = is_count_probe(shared != nullptr, prompt);
     const int max_output = output_limit(resource_selection, edit_probe || count_probe);
@@ -255,8 +268,8 @@ std::string infer(const std::string& path, const std::string& prompt, int contex
     std::unique_ptr<llama_sampler, decltype(&llama_sampler_free)> sampler(
         llama_sampler_chain_init(llama_sampler_chain_default_params()), llama_sampler_free);
     if (!sampler) throw std::runtime_error("Cannot initialize sampler");
-    if (resource_selection || (edit_probe && low_memory_weights(path))) {
-        auto* grammar = llama_sampler_init_grammar(vocab, resource_selection ? "root ::= [0-8]" : edit_probe_grammar, "root");
+    if (resource_selection || graphics_review || (edit_probe && low_memory_weights(path))) {
+        auto* grammar = llama_sampler_init_grammar(vocab, resource_selection ? "root ::= [0-8]" : graphics_review ? graphics_review_grammar : edit_probe_grammar, "root");
         if (!grammar) throw std::runtime_error("Cannot initialize constrained output grammar");
         llama_sampler_chain_add(sampler.get(), grammar);
     }
@@ -283,7 +296,7 @@ std::string infer(const std::string& path, const std::string& prompt, int contex
             if (len < 0) throw std::runtime_error("Token conversion failed");
             result.append(large.data(), len);
         }
-        if (edit_probe && complete_probe_object(result)) break;
+        if ((edit_probe || graphics_review) && complete_probe_object(result)) break;
         if (brief) {
             const auto cut = result.find("\n\n", 1);
             if (cut != std::string::npos && cut >= 1) {
