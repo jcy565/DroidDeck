@@ -19,7 +19,7 @@ internal object AppEventLog {
 
     enum class Step(val title: String) {
         RUN("실행 중"), LOOKUP("목록 확인"), DOWNLOAD("파일 다운로드"), VERIFY("기기 검증"),
-        TRANSLATE("번역 생성"), REPLY("답변 생성"), GRAPHICS_SCAN("게임 설정 분석"), GRAPHICS_RECOMMEND("AI 추천 검증"), GRAPHICS_APPLY("검토한 설정 적용"), GRAPHICS_RESTORE("게임 설정 복원")
+        TRANSLATE("번역 생성"), REPLY("답변 생성"), LOCAL_TEST("내장 AI 대화 시험"), GRAPHICS_SCAN("게임 설정 분석"), GRAPHICS_RECOMMEND("AI 추천 검증"), GRAPHICS_APPLY("검토한 설정 적용"), GRAPHICS_RESTORE("게임 설정 복원")
     }
 
     enum class Result(val title: String) {

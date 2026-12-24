@@ -103,6 +103,43 @@ internal object ModelDownloads {
         owner.start(checkOnly) { update(ctx, checkOnly, epoch, verifySaved, useLight) }
     }
 
+    fun testConversation(context: Context) {
+        val ctx=context.applicationContext
+        if (SessionState.running) return
+        val model=AiModelCatalog.selected(ctx)
+        val epoch=AiGameGate.epoch()
+        owner.start(false) {
+            status("${model.name} · 내장 AI 실제 대화 시험 중")
+            try {
+                val job=currentCoroutineContext()
+                val answer=withContext(Dispatchers.IO) {
+                    AiGameGate.work {
+                        job.ensureActive()
+                        AiGameGate.check(epoch)
+                        if (AiModelCatalog.selected(ctx)!=model || !HighQualityAiModel.tested(ctx,model))
+                            throw AppEventLog.ModelFailure(AppEventLog.Hint.NO_MODEL)
+                        val result=LocalAiConversationProbe.answer { q,excerpt ->
+                            OfflineAi.analyze(ctx,q,excerpt,chat=true,answerOnly=true,brief=true)
+                        }
+                        job.ensureActive()
+                        AiGameGate.check(epoch)
+                        result
+                    }
+                }
+                AppEventLog.record(ctx,AppEventLog.Work.CHAT,AppEventLog.Step.LOCAL_TEST,AppEventLog.Result.DONE)
+                status("${model.name} · 실제 기기 대화 시험 성공\n$answer")
+            } catch(e: CancellationException) {
+                AppEventLog.record(ctx,AppEventLog.Work.CHAT,AppEventLog.Step.LOCAL_TEST,AppEventLog.Result.STOPPED)
+                throw e
+            } catch(e: Exception) {
+                val hint=AppEventLog.hint(e)
+                AppEventLog.record(ctx,AppEventLog.Work.CHAT,AppEventLog.Step.LOCAL_TEST,AppEventLog.Result.FAILED,hint)
+                val code=AppEventLog.errorCode(AppEventLog.Work.CHAT,AppEventLog.Step.LOCAL_TEST,AppEventLog.Result.FAILED,hint)
+                status("${model.name} · 실제 대화 시험 실패 [$code] · ${hint.title}")
+            }
+        }
+    }
+
     private suspend fun ModelTransfer.update(ctx: Context, checkOnly: Boolean, epoch: Long, verifySaved: Boolean, useLight: Boolean?) {
         var step = AppEventLog.Step.LOOKUP
         var targetName: String? = null
@@ -277,6 +314,10 @@ internal fun AiModelPanel(sessionRunning: Boolean, onReadyChanged: (Boolean) -> 
                 Text("현재 여유 RAM이 이전 추론 최대치보다 적어요. 다른 앱을 닫고 다시 시도하세요. 경량 파일은 삭제하지 않아도 돼요.", color = MaterialTheme.colorScheme.onSurfaceVariant)
         }
         TextButton(enabled = !busy, onClick = { resourceRefresh++ }) { Text("여유 공간·RAM 다시 확인") }
+        TextButton(enabled = installed && !busy && !sessionRunning,
+            onClick = { ModelDownloads.testConversation(ctx) }) { Text("내장 AI 실제 대화 시험") }
+        Text("기존 모델과 실제 대화 엔진으로 짧은 한국어 인사를 확인해요. 게임·계정 정보를 전송하지 않아요.",
+            color = MaterialTheme.colorScheme.onSurfaceVariant)
         Text("AI 업데이트는 이전 모델 파일을 자동 삭제하지 않습니다.")
         val lightSelected = selected == AiModelCatalog.light
         Text(if (lightSelected) "경량 모델 사용 중 · 기존 모델 파일 유지"

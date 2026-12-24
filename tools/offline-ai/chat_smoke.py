@@ -41,6 +41,15 @@ if __name__ == '__main__':
     answer = infer("안녕! 한국어로 짧게 인사해 줘.", "Crying Suns · Epic Games\n설치 폴더 방문 1 · 후보 0", answer_only=True)
     if '\n\n' in answer or not re.search("[가-힣]",answer) or '"tool"' in answer:
         raise ValueError("Empty-inventory chat did not return Korean prose")
+    probe_code = Path("app/src/main/java/com/droiddeck/launcher/files/LocalAiConversationProbe.kt").read_text()
+    probe_line = next(line for line in probe_code.splitlines() if "const val QUESTION = " in line)
+    probe_question = json.loads(probe_line.split(" = ",1)[1])
+    probe = infer(probe_question, "", answer_only=True)
+    if (not 1 <= len(probe) <= 400 or not re.search("[가-힣]",probe) or probe.startswith(("{", "```"))
+            or '"tool"' in probe.lower() or "NEED_EXTERNAL_AI" in probe.upper()):
+        raise ValueError("Actual local conversation self-test failed")
+    print("Actual local conversation self-test passed",flush=True)
+
     context = "Test game\n1=settings.ini\n2=error.log"
     question = "settings.ini의 내용을 읽는 도구를 호출해 줘. 도구 호출 JSON 하나만 출력해."
     for attempt in range(2):
