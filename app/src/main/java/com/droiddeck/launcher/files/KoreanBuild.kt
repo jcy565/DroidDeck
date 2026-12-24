@@ -11,7 +11,7 @@ internal object KoreanBuild {
     private val skip = Regex("""하지|만들지|말고|말아|취소|제거|오류|복원|삭제|방법|가능|설명|어떻게|알려|없는|하지마|안\s*해""")
     private val korean = Regex("""(?i)(^|[/_.-])(ko|kor|korean|koKR)([/_.-]|$)""")
     private val english = Regex("""(?i)(^|[/_.-])(en|eng|english|enUS)([/_.-]|$)""")
-    private val namedFile = Regex("""(?i)[^\s/]+\.(properties|json|xml|csv|tsv|ini)""")
+    private val namedFile = Regex("""(?i)[^\s/]+\.(properties|json|xml|csv|tsv|ini|po)""")
     fun requested(question: String) = request.containsMatchIn(question) &&
         action.containsMatchIn(question) && !skip.containsMatchIn(question)
 
@@ -109,7 +109,8 @@ internal object KoreanBuild {
                 fingerprints[path] = KoreanProperties.digest(text)
                 if (backups != null && GamePatchStore.findMatchingBackup(root, path, backups) != null) {
                     tables += Table(path, rows.size, applied = true)
-                } else if (korean.containsMatchIn(path) || rows.all { r -> r.source.any { it in '가'..'힣' } }) {
+                } else if ((korean.containsMatchIn(path) || rows.all { r -> r.source.any { it in '가'..'힣' } }) &&
+                    !(LanguageTable.fillsKorean(path,text) && rows.isNotEmpty())) {
                     existing += path
                     if (rows.isNotEmpty() && rows.all { r -> r.source.any { it in '가'..'힣' } })
                         koreanTextFound = true
@@ -159,6 +160,7 @@ internal object KoreanBuild {
         val detail = "엔진 단서 · $hints\n검사한 파일 ${result.files}개 · 언어 표 ${tables.size}개 · 읽기 또는 형식 오류 ${rejected}개" +
             (if (result.partial || files.size > 64) " · 일부만 검색" else "") +
             (if (rejectedCsv) "\n" + LanguageTable.unityProblem else "") +
+            (if (tables.any { it.path.endsWith(".po",true) }) "\nPO는 기존 한국어 UTF-8 원본 카탈로그의 빈 단수 번역만 채워요. 게임이 PO를 직접 읽는지 또는 MO 변환이 필요한지는 미확인." else "") +
             (if (existing.isEmpty()) "" else "\n한국어 후보 · ${existing.take(3).joinToString()} · 게임 내 언어 설정을 먼저 확인하세요.")
         // Do not guess between paths with the same explicitly requested filename,
         // even if only one could be parsed. The caller can show the valid options.

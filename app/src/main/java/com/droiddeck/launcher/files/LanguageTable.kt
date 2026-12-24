@@ -2,7 +2,7 @@ package com.droiddeck.launcher.files
 
 /** Keep every byte outside the translated value spans, including BOM and CRLF. */
 internal object LanguageTable {
-    val formats = setOf("properties","json","csv","tsv","xml","ini")
+    val formats = setOf("properties","json","csv","tsv","xml","ini","po")
     private val names = Regex("""(?i)(?:^|[/_.-])(?:i18n|l10n|lang(?:uages?)?|locales?|locali[sz]ations?|translations?|strings?|texts?|dialogues?|english|en|korean|ko)(?:[/_.-]|$)""")
     // Locale-keyed Unity-style JSON exported as a list of stable key/value records.
     private val namedRecords = Regex("""localizedText_[A-Za-z]{2,3}(?:[-_][A-Za-z0-9]{2,8})?\.json""", RegexOption.IGNORE_CASE)
@@ -14,7 +14,7 @@ internal object LanguageTable {
     }
     private fun recordFile(path: String) = namedRecords.matches(path.substringAfterLast('/'))
     fun candidate(path: String) = path.substringAfterLast('.').lowercase() in formats &&
-        (path.endsWith(".properties",true) || names.containsMatchIn(path) || recordFile(path))
+        (path.endsWith(".properties",true) || path.endsWith(".po",true) || names.containsMatchIn(path) || recordFile(path))
     private fun header(line: String, sep: Char) =
         line == "key${sep}value" || line == "\"key\"$sep\"value\"" ||
             line == "key$sep\"value\"" || line == "\"key\"${sep}value"
@@ -45,8 +45,8 @@ internal object LanguageTable {
         return UnityLayout(fields.size, fields.indexOf("English(en)"), fields.indexOf("Korean(ko)"))
     }
 
-    fun fillsKorean(path: String, text: String) = path.endsWith(".csv",true) &&
-        unityLayout(text.take(520).removePrefix("\uFEFF").substringBefore('\n').removeSuffix("\r"))?.koreanIndex != null
+    fun fillsKorean(path: String, text: String) = path.endsWith(".po",true) || (path.endsWith(".csv",true) &&
+        unityLayout(text.take(520).removePrefix("\uFEFF").substringBefore('\n').removeSuffix("\r"))?.koreanIndex != null)
 
     const val unityProblem = "Unity CSV 열·행 형식을 확인하세요. 다국어 표는 English(en)과 Korean(ko)이 하나씩 필요하며 중복·미지원 열은 제외합니다."
 
@@ -132,6 +132,7 @@ internal object LanguageTable {
         }
         val ext = path.substringAfterLast('.').lowercase()
         if (ext == "properties") return KoreanProperties.parse(text)
+        if (ext == "po") return GettextPo.read(text,targets)
         val rows = mutableListOf<KoreanProperties.Entry>()
         val seen = hashSetOf<String>()
         var pos = 0
@@ -435,7 +436,7 @@ internal object LanguageTable {
             if (value == entry.source) continue
             if (entry.key in targets) targets[entry.key] = value
             val encoded = if (entry.insideCsvQuotes) value.replace("\"", "\"\"")
-                else if (ext == "json") value.replace("\"", "\\\"")
+                else if (ext in setOf("json","po")) value.replace("\"", "\\\"")
                 else if (ext in setOf("csv","tsv") &&
                 (text.getOrNull(entry.range.first) == '"' || '"' in value || (ext == "csv" && ',' in value)))
                 "\"" + value.replace("\"","\"\"") + "\"" else value
