@@ -404,6 +404,12 @@
 - PR #4 receipt 8044955057 일치. a9686b1e963f8c0308c7537d7008277555fefc0c Android 51656623103 suite 139596347834 success. XML ZIP 17798095699 SHA256 8d3900affcd1740156ba8218a33f643c977f5ce97946c35750b887131e930046 직접 일치: 6,657 통과·1 스킵·실패/오류 0. KoreanBuildTest 28/28(신규 전체 scan/draft/render/apply/restore 0.109초), LanguageTableTest 9/9(명시 LF/CRLF 구조 유지 및 미지원 escape 거부), GraphicsInventoryTest 8/8(대형 게임 탐색 회귀 포함). 51656623103 처리 완료. 실제 게임 전체 번역/화면 및 갤럭시 실기 미확인.
 - 다음 clean 1643c7538385b7decb24a3a9116036fd566e6f3f (검증된 fair scan 부모 포함) 대기. 정식 58 build 51656089902 아직 진행, 3종 성공. 최신 정식 57 verified 유지. 58 실제 전송·APK 확인 후 59 후보 통합 패키징. 기능 58개 유지.
 
+## 2026-12-25 05:13 KST · 범용 AI의 Unreal 사용자 그래픽 파일 탐색 후보
+
+- 소스 원인: 공통 save 경로 보호가 정상적인 Unreal `Saved/Config`도 차단해 사용자 그래픽 파일을 놓칠 수 있음. 전역 민감 경로 필터를 완화하지 않고, 검증된 자기 Proton prefix의 AppData/Local 하위 최대 64개 직접 폴더에서 정확한 `Saved/Config/Windows[NoEditor]/GameUserSettings.ini` 정규 파일 **유일 후보**만 별도의 좁은 config scope로 제공. 다른 파일·SaveGames·symlink·공유/타게임 prefix를 제외하고 후보 복수면 자동 탐색 보류. 실제 게임 경로 확인은 아직 미실시.
+- 공식 [UGameUserSettings](https://dev.epicgames.com/documentation/en-us/unreal-engine/API/Runtime/Engine/GameFramework/UGameUserSettings?application_version=5.5) 및 [Unreal Console Variables](https://dev.epicgames.com/documentation/unreal-engine/unreal-engine-console-variables-reference) 근거로 기존 실제 ResolutionSizeX/Y 쌍, sg.ResolutionQuality 10..100 / 알려진 sg 품질 0..4 및 기존 True/False 대소문자 스타일 복원. LastUserConfirmed/benchmark/test 키 수정 안 함. 게임명별 프리셋/강제 지정이 아닌 동일 공통 분석/AI 후보/검증/원복 흐름. clean a64937d6381a7e9d053c69a91e1f8bce29fa29da (dot-after58-unreal-config-scope, 부모 1643c753), GraphicsInventory.kt/GraphicsInventoryTest.kt 2파일. 합성 정확한 scope·범위·해상도 쌍·원복·다른 파일/save 보존·복수 후보 거부 시험 추가.
+- **격리 Android 사전등록:** dot-after58-unreal-config-scope-check ad0f79685f4cffc767c35df76c33984f9a08b184 push unit_tests=51659287039. dot-after58-unreal-config-scope-ready → PR #4 github-actions[bot] DROIDDECK_CI_COMPLETE_V1, commit=ad0f79685f4cffc767c35df76c33984f9a08b184, unit_tests=51659287039:<결론>. 실제 XML 검증 후 다음 패키지 포함 여부 검토. 기존 58 정식 build 진행, 최신 57 verified 유지; 실제 게임 적용 및 FPS 미검증.
+
 ## 최신 인계 · 2026-12-20 KST
 
 - **최우선 · 정식 49 900204728cacba8a37f22508f3646b7d707f9ea6 실기 채팅·한패 실패 제보**. 원인 미확정. 신규 포맷·최적화 보류. 아래는 소스 추적이며 실제 모델·폰 검증 아님. Preview 50 격리 2007342513fea4f614d62896cfe33a1c1f439bf8 runs 여전히 0, 승격 금지.
