@@ -281,6 +281,10 @@
 ## 2026-12-25 02:03 KST · Preview54 정식 다운로드 및 APK 검증 완료
 - PR #4 receipt 8040403152 확인: 실제 production Kotlin PreviewDownload 직접 GitHub 전송 검증 run 51630305471 job 159587673124, suite 139509593309. ZIP 17786271967 125500562 bytes SHA256 0cc0c0ee72d061a78cef8c83035c2b18028baf5aa857d0e45e0a0babc2bf9419, APK d3ef4f67c8f83a2956dd8cb9a8ed2039a9d34e71144a1056d71e5e003351ecd7, com.droiddeck.launcher.ai versionCode 54 ARM64 native, 기존 CI 인증서 단일 a40da80a59d170caa950cf15c18c454d47a39b26989d8b640ecd745ba71bf5dc v2/v3 true, awaiting-local-signature. Canonical 89f59956eea54d13363a0b3a5096b25de76cf9a1. A02 체크리스트 증거만 갱신. 사용자 서명/실기 설치와 상용 게임 검증 별도. Preview55 전체 격리 검증 진행.
 
+## 2026-12-25 02:17 KST · Preview55 전체 격리 검사 성공, APK 독립 검증
+- PR4 receipt 8040722795 확인: isolated cfa4b46d7aabe9a46bc8223940e8dc39e754ee27, build51628152242, unit51628152216, native51628152260, model51628152204 성공. XML17785079715 SHA256 a3f96da26c05b32d0570be88645d2a8fde611b2b75582bca09188f5875a0f3d6: 6651 passed, 1 skipped, 0 failures. LocalAiConversationProbe 2/2, GeneralAiChatFlow 5/5, GeneralAiChat 4/4, AiQualityModel 1/1, PhysicalShortcutsDialog 13/13. 실제 모델 한국어 대화 Q4 21.3s / Q6 23.6s 응답 및 그래픽 입력 변경 회귀 성공, peak RSS 2,959,106,048 / 3,888,259,072 bytes. 스마트폰 시간/성공 미확인.
+- APK 17787690635 125504658 bytes ZIP SHA256 f6cd0fe6c06d8bf6fcb475a368d1e691ec13e38edc98f1c4d4ca52c66828adde suite139515635478. 독립 verifier 3c3625d8f0162d1902998aa7532bb51949f929a4 branch dot-preview55-isolated-apk-verify run51632696224 사전등록, PR4 receipt commit=3c3625d8f0162d1902998aa7532bb51949f929a4 / apk_verify=51632696224:<conclusion>. 릴레이 dot-preview55-isolated-verifier-ready. 확인 후 clean 5a6030b1a6f26548e192c85a94d9f4fe98df806d로 현재 canonical54에서 FF 검토. 정식 APK 및 실제 기기 검증 별도.
+
 ## 최신 인계 · 2026-12-20 KST
 
 - **최우선 · 정식 49 900204728cacba8a37f22508f3646b7d707f9ea6 실기 채팅·한패 실패 제보**. 원인 미확정. 신규 포맷·최적화 보류. 아래는 소스 추적이며 실제 모델·폰 검증 아님. Preview 50 격리 2007342513fea4f614d62896cfe33a1c1f439bf8 runs 여전히 0, 승격 금지.
