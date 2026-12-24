@@ -1,0 +1,64 @@
+name: Preview 59 isolated verification
+on:
+  push:
+    branches: [dot-preview59-isolated-apk-verify]
+permissions:
+  actions: read
+jobs:
+  verify:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - name: Check public suite artifact and Android package
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          test "$(gh api repos/jcy565/DroidDeck/branches/dot-preview59-package-check --jq .commit.sha)" = '48a2b088332b091b01b96e0a70a338cd23741adf'
+          SUITE=$(gh api repos/jcy565/DroidDeck/actions/runs/51660511033 | jq -er '. | select(.head_sha=="48a2b088332b091b01b96e0a70a338cd23741adf" and .head_branch=="dot-preview59-package-check" and .event=="push" and .path==".github/workflows/build.yml" and .conclusion=="success") | .check_suite_id')
+          test "$SUITE" = 139607350151
+          export SUITE
+          gh api repos/jcy565/DroidDeck/actions/artifacts/17798154945 | jq -e '.id==17798154945 and .name=="droiddeck-apk" and .expired==false and .size_in_bytes==125504658 and .digest=="sha256:ae42c2bb5badaa5a8db3902dfadb252baaf71ca77d4c05048d112f0fbb8c4284" and .workflow_run.id==51660511033 and .workflow_run.head_sha=="48a2b088332b091b01b96e0a70a338cd23741adf"'
+          gh api repos/jcy565/DroidDeck/actions/artifacts/17798154945/zip > github-artifact.zip
+          python3 - <<'PY'
+          import hashlib, json, urllib.request, urllib.parse, zipfile, shutil, os
+          print('Verified suite', int(os.environ['SUITE']))
+          with open('github-artifact.zip','rb') as f:
+              data = f.read(125504659)
+          digest = hashlib.sha256(data).hexdigest()
+          assert len(data) == 125504658 and digest == 'ae42c2bb5badaa5a8db3902dfadb252baaf71ca77d4c05048d112f0fbb8c4284'
+          print('Verified artifact ZIP', digest)
+          import io
+          with zipfile.ZipFile(io.BytesIO(data)) as z:
+              assert 2 <= len(z.namelist()) <= 32 and z.testzip() is None
+              m = json.loads(z.read('build-info.json'))
+              assert m['commit'] == '48a2b088332b091b01b96e0a70a338cd23741adf' and str(m['run']) == '51660511033'
+              assert m['versionCode'] == 59 and m['package'] == 'com.droiddeck.launcher.ai' and m['status'] == 'awaiting-local-signature'
+              assert 'lib/arm64-v8a/libdroiddeck_offline_ai.so' in zipfile.ZipFile(io.BytesIO(z.read('app-release.apk'))).namelist()
+              with z.open('app-release.apk') as f, open('app.apk','wb') as output:
+                  shutil.copyfileobj(f,output)
+              with open('app.apk','rb') as f:
+                  actual = hashlib.file_digest(f,'sha256').hexdigest()
+              assert actual == m['sha256'] == z.read('apk.sha256').decode().split()[0]
+              print('Verified APK', actual, m['status'])
+          PY
+          TOOLS=$(find "$ANDROID_HOME/build-tools" -name apksigner | sort -V | tail -1 | xargs dirname)
+          "$TOOLS/aapt" dump badging app.apk > manifest.txt
+          grep -q "^package: name='com.droiddeck.launcher.ai' versionCode='59'" manifest.txt
+          grep -q "^native-code:.*arm64-v8a" manifest.txt
+          grep -E "^package: name='com\.droiddeck\.launcher\.ai' versionCode='59'|^native-code:" manifest.txt
+          "$TOOLS/apksigner" verify --min-sdk-version 21 --verbose --print-certs app.apk > signature.txt
+          grep 'Verified using' signature.txt
+          grep -q 'Verified using v2 scheme .*: true' signature.txt
+          grep -q 'Verified using v3 scheme .*: true' signature.txt
+          grep -Ei 'certificate SHA-256 digest:|Number of signers:' signature.txt
+          python3 - <<'PYVERIFY'
+          import re
+          report = open("signature.txt").read()
+          digest = "a40da80a59d170caa950cf15c18c454d47a39b26989d8b640ecd745ba71bf5dc"
+          certs = [line for line in report.splitlines() if "certificate SHA-256 digest:" in line]
+          assert certs == ["V3.0 Signer: certificate SHA-256 digest: " + digest]
+          assert [line for line in report.splitlines() if line.startswith("Number of signers:")] == ["Number of signers: 1"]
+          print("Verified ARM64 offline AI library and CI signer")
+          PYVERIFY
