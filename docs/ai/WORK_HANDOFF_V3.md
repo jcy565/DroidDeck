@@ -471,6 +471,12 @@
 - PR #4 bot receipt 8047193505 정확히 isolated 31875065eb3ad4b4acc07d110fb64ccf27c55730. build 51668385695 / unit 51668385703 / native 51668385631 / model 51668385730 모두 success. XML 17802597803 SHA256 61a0770784579d54188532729da8b70533c1dc95a8436daeed1d3d554e50119d: 6,659 passed / 1 skipped / 0 failures or errors, GraphicsInventory 9/9, UniversalGraphicsFlow 1/1. 실제 Q4/Q6 AI 대화 self-test·그래픽 추천 성공, peak RSS 2,959,028,224 / 3,888,226,304 B. 호스트 검사이고 S23+ 확인 아님.
 - build suite 139629901842 attempt 1, ZIP 17803485946 125504658 B SHA256 53939fb2961e888591f7af2d8cae0448b95189f25e2487bf1adce49d12a4c6ae. 독립 APK verifier dot-preview60-isolated-apk-verify SHA aa97f459bc0701fc7c70ad65bd908244603177d7 run 51672360923. 등록 receipt DROIDDECK_CI_COMPLETE_V1 / commit=aa97f459bc0701fc7c70ad65bd908244603177d7 / apk_verify=51672360923:<conclusion>. 검증 전 canonical 59 그대로.
 
+## 2026-12-25 06:46 KST · Preview 60 독립 APK 통과 / canonical 검사 등록
+
+- PR #4 receipt 8047230337 verifier 51672360923 job 159727607063 실제 로그: suite 139629901842, ZIP SHA256 53939fb2961e888591f7af2d8cae0448b95189f25e2487bf1adce49d12a4c6ae, APK SHA256 8fbf5bab531582f55952e42bf84f2c770408e7f4828cbb9d1ca6d6342f9e9e3f, v60 com.droiddeck.launcher.ai ARM64, v2/v3 true, 기존 단일 CI signer. 사용자 기기 로컬 서명 대기.
+- canonical 59 3d20ce9bc156e30ae19bfc1ebec3a022ed4454d4 → clean 60 0ee3d95007c26d6aa7d2e9a986c1350616f4a90a, 정확히 5개 파일 / 1 ahead 0 behind 검증 후 non-force FF lease 성공. main 변경 없음.
+- canonical 등록 receipt DROIDDECK_CI_COMPLETE_V1 / commit=0ee3d95007c26d6aa7d2e9a986c1350616f4a90a / build=51672484407:<conclusion> / unit_tests=51672484296:<conclusion> / native=51672484254:<conclusion> / model=51672484240:<conclusion>. 4종 성공 후 actual PreviewDownload 독립 검사 필요. 마지막 검증 완료는 59, 현재 60 업데이트 후보 빌드 중.
+
 ## 최신 인계 · 2026-12-20 KST
 
 - **최우선 · 정식 49 900204728cacba8a37f22508f3646b7d707f9ea6 실기 채팅·한패 실패 제보**. 원인 미확정. 신규 포맷·최적화 보류. 아래는 소스 추적이며 실제 모델·폰 검증 아님. Preview 50 격리 2007342513fea4f614d62896cfe33a1c1f439bf8 runs 여전히 0, 승격 금지.
