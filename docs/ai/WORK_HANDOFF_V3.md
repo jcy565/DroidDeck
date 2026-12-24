@@ -429,6 +429,12 @@
 - PR #4 receipt 8045448968 일치. ad0f79685f4cffc767c35df76c33984f9a08b184 Android 51659287039 suite 139603915301 success. XML ZIP 17798567861 SHA256 84a813c7fbfadef1eba8c9967e4bc829803f083897a78611c22b68192fe1249a 직접 일치: 6,658 통과·1 스킵·실패/오류 0. GraphicsInventoryTest 9/9, observedUnrealUserSettingsAreScopedWithoutReadingSaveGamesOrInventingValues 0.074초; LanguageTableTest 9/9, KoreanBuildTest 28/28. 실제 공통 게임 설정 scope 발견 및 해상도 쌍·품질·대소문자·범위·변경/원복·다른 파일/SaveGames 보존·복수 후보 거부 검사 성공. 실제 Unreal 상용 게임 및 FPS 미검증.
 - 다음 clean a64937d6381a7e9d053c69a91e1f8bce29fa29da은 현재 59 격리와 별도. 59 clean 3d20ce9b는 부모 1643c753에서 versionCode만 변경했으므로 59 정식 검증 후 해당 두 파일을 적용할 후속 후보 검토; 59 기존 빌드 중복 금지. 최신 검증 완료 58 유지, 58개 기능 항목 유지. 51659287039 처리 완료.
 
+## 2026-12-25 05:32 KST · AI 그래픽 검토·적용·원복 UI 회귀 후보
+
+- 소스 확인: 적용/원복 후 이전 분석 report가 남아 재추천하면 stale 오류가 나거나 기존 백업이 있는데 새 추천 생성이 가능했음. clean 898b102eeafe98461caf58df1dab9f2219f7ec88 (dot-after58-universal-graphics-refresh, 부모 검증된 Unreal scope a64937d6)에서 UniversalGraphicsAnalysis.kt 및 신규 UniversalGraphicsFlowTest.kt 변경. 승인 적용/원복 직후 실제 파일/실행 설정/백업을 자동 재분석하고 이전 추천을 비워 새 값 표시. 완료 메시지 유지, 기존 백업이 있을 때 새 추천 차단 및 원복 안내. 실제 사용자 파일 승인 동작·실행 중 차단·원본 보호 유지. 테스트 전용 분석 lambda/dispatcher 주입(프로덕션 기본 OfflineAi 유지).
+- 합성 Robolectric UI 시험은 추천안 표시 후 승인 전 게임 파일/FPS 불변, UI 버튼으로 실제 설정 변경 및 FPS, 원복 후 재분석·재추천 가능, 원래 바이트 복구를 검사. 시험에서 모델 출력만 대역 사용; 실제 모델 추론 별도 CI, 실기 미확인.
+- **격리 Android 사전등록:** dot-after58-universal-graphics-refresh-check 05057d3a30ae99067a87552d1dec990777842c34 push unit_tests=51662047278. dot-after58-universal-graphics-refresh-ready → PR #4 github-actions[bot] DROIDDECK_CI_COMPLETE_V1, commit=05057d3a30ae99067a87552d1dec990777842c34, unit_tests=51662047278:<결론>. 실제 XML 확인 후 59 정식 검증 이후 Unreal scope와 다음 버전 통합 검토. 현재 59 격리 및 최신 verified 58 유지, 기능 58개 미완료.
+
 ## 최신 인계 · 2026-12-20 KST
 
 - **최우선 · 정식 49 900204728cacba8a37f22508f3646b7d707f9ea6 실기 채팅·한패 실패 제보**. 원인 미확정. 신규 포맷·최적화 보류. 아래는 소스 추적이며 실제 모델·폰 검증 아님. Preview 50 격리 2007342513fea4f614d62896cfe33a1c1f439bf8 runs 여전히 0, 승격 금지.
