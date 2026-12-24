@@ -12,6 +12,12 @@
 - **A01 완료:** 사용자 재활성화 후 정확한 격리 SHA `1b89c567ede2bedbe30bde9fcea396dc0e92f03a` / branch `dot-preview50-hanpa-diagnostics-check`, Android unit push run **51569464749** 실행 중을 확인. 최신 clean `db51d4745acd67aba32c53481c1612912c8e39db`는 이전 50 후보 + 중앙 ChatGPT 연결 설정 `0d4a812d` + 한패 실패 원인 보존. 이전 중지된 격리 실행은 중복하지 않는다. 정식 49 유지.
 - **Android 검사 사전등록** `dot-preview50-hanpa-diagnostics-ready` → PR #4 `github-actions[bot]` `DROIDDECK_CI_COMPLETE_V1`, commit=1b89c567ede2bedbe30bde9fcea396dc0e92f03a, unit_tests=51569464749:<결론>. 등록된 push·의미 있는 결과 확인 후 실패 원인 수정 또는 격리 4종 패키징/검증. 사용자 실기 미확인, 승격 금지.
 
+## 2026-12-24 20:11 KST · Android 실패 분석 및 재검사
+
+- 실제 PR #4 bot receipt 8030809991 검증: `1b89c567ede2bedbe30bde9fcea396dc0e92f03a` push Android **51569464749 failure** (job 159384281867). 아티팩트 17762460934 SHA-256 `7ee0acdb3bbd0b219f88f2b01fcf68c771ce68ab32f3a42560cad5b033338529` 일치. XML 6,631 전체, 6,627 통과, 3 실패, 1 스킵, 오류 0. ChatGptConnectionPanelTest의 Hades II 안내 대기 타임아웃 1건, KoreanPatchFlowTest의 변경된 실패 메시지 기대값 2건. GPT 진입점 검사는 통과했다. 실제 실기 여부는 아직 미확인.
+- 클린 `1cb5fdddc1ae43fd8a3bc2bac8b8215bd7c17fa1` (`dot-preview50-diagnostics-retest`): 프로덕션 기능은 그대로 유지; 기존 한패 흐름에서 정확한 ENGINE_DEADLINE·NO_DRAFT 코드/카운트/원본 보존을 함께 확인하도록 예상값 보강, Hades II 검사에 기존 테스트와 같은 Unconfined 그래픽 검사 디스패처 적용. 기존 검사 삭제·완화 없음. 정식 49 유지, A02 미완료.
+- **다음 Android 검사 사전등록:** `dot-preview50-diagnostics-retest-check` SHA `040cf055a778622f3e6f4846f21fbe4115b16a5c` push run **51572629764** 실행 중. `dot-preview50-diagnostics-retest-ready` → 기존 PR #4 `github-actions[bot]` `DROIDDECK_CI_COMPLETE_V1`, commit=040cf055a778622f3e6f4846f21fbe4115b16a5c, unit_tests=51572629764:<결론>. 독립 검증 후 성공 시 전체 격리 패키지 검사, 실패 시 실제 XML 확인. 이전 run 51569464749 처리 완료.
+
 ## 최신 인계 · 2026-12-20 KST
 
 - **최우선 · 정식 49 900204728cacba8a37f22508f3646b7d707f9ea6 실기 채팅·한패 실패 제보**. 원인 미확정. 신규 포맷·최적화 보류. 아래는 소스 추적이며 실제 모델·폰 검증 아님. Preview 50 격리 2007342513fea4f614d62896cfe33a1c1f439bf8 runs 여전히 0, 승격 금지.
