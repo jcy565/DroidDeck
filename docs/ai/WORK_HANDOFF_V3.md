@@ -179,6 +179,10 @@
 - PR#4 receipt8036913662 정확 일치: PO isolated76fe55620e46c84bf78910f893c6a05c8d2e7182 unit51607734168 success. XML ZIP17777383167 SHA256 fab22f1e8a79c2d6b974095b0df9267dc5a7437fdc7673a8f5d9dfc248ad1619 일치, GettextPoTest2/2 (실제 합성 파일 scan/draft/apply/restore), LanguageTableTest8/8, KoreanBuildTest27/27 성공. 기존 Korean UTF8 빈 단수 msgstr 지원; 실기 게임 MO/PO 로드 미확인. 이 receipt 처리 완료.
 - Preview53 clean dot-preview53-po-diagnostics 54a7d46a8a9e935b120b45c733568ffc6aebf177 = PO clean08a06c89 자식, 53 version-code만; 52 clean→진단→PO→53 lineage. 52 정식 절차와 분리. 격리 783a00317032d8a6bfeacea367add34477edaced 별도 패키지 검사 예정; ID 등록 후 relay. 기기 완료 체크리스트 항목 보류.
 
+## 2026-12-24 23:55 KST · Preview53 격리 패키지 사전등록
+
+- clean54a7d46a8a9e935b120b45c733568ffc6aebf177, isolated dot-preview53-package-check 783a00317032d8a6bfeacea367add34477edaced. 4 workflow filter/concurrency만 변경. build=51609308536, unit_tests=51609308402, native=51609308484, model=51609308388 진행 중. dot-preview53-package-ready → 기존 PR#4 github-actions[bot] DROIDDECK_CI_COMPLETE_V1 commit=783a00317032d8a6bfeacea367add34477edaced 위 4개 ID:<결론> 정확히 검증. 이전 52 정식 다운로드 검증 완료 전 53 정식 승격 금지. 실제 게임/기기 성공 미확인, 체크리스트 58개 유지.
+
 ## 최신 인계 · 2026-12-20 KST
 
 - **최우선 · 정식 49 900204728cacba8a37f22508f3646b7d707f9ea6 실기 채팅·한패 실패 제보**. 원인 미확정. 신규 포맷·최적화 보류. 아래는 소스 추적이며 실제 모델·폰 검증 아님. Preview 50 격리 2007342513fea4f614d62896cfe33a1c1f439bf8 runs 여전히 0, 승격 금지.
