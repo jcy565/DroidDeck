@@ -461,6 +461,11 @@
 - PR #4 bot receipt 8046557371, 실제 Kotlin PreviewDownload verifier `e7a3275d7dcf8b09fc256aec91941e52cb56a14d`, [run 51668115340](https://github.com/jcy565/DroidDeck/actions/runs/51668115340) job 159713490500 success. 앱 전송 소스가 GitHub 직접 API/공식 artifact redirect 사용, ZIP SHA256 228a226495f7c1501773f4197ef4182733141283d4414c9f1bb7bc7d7ff06fc7, suite 139618196340, APK SHA256 b5e1bcb597b7cd34fdf7ca5625a9b6960a17417060b58b6f47a1f79ead1f41b3. Package com.droiddeck.launcher.ai versionCode 59 ARM64, v2/v3 true, 단일 기존 CI signer a40da80a59d170caa950cf15c18c454d47a39b26989d8b640ecd745ba71bf5dc. 로컬 서명 대기.
 - canonical ai-quality-apk-check clean `3d20ce9bc156e30ae19bfc1ebec3a022ed4454d4` 동일 확인. 59 최신 검증된 업데이트 후보. 대형 설치/Prefix 탐색 예산 배분, JSON 여러 줄 한패 안전 처리 포함. 자동 검사 6,657 통과, 스킵 1, 실패 0. 실제 S23+ 설치/AI 대화/GPT/XUnity/한패/성능은 아직 미확인; 58 기능 인수 항목 유지. 60 후보은 별도 검증된 Unreal 설정 경로 및 범용 UI 적용/원복 후 자동 재분석을 통합할 예정.
 
+## 2026-12-25 06:17 KST · Preview 60 통합 격리 전체 검사 등록
+
+- canonical 59 검증 완료 후 clean parent 3d20ce9bc156e30ae19bfc1ebec3a022ed4454d4 + 검증된 Unreal 설정 경로 및 UI 자동 재조사 tree cb6193ca7fd4a76e0a6dd1816c5c5a378baa9db9 + version-code 60 으로 clean 0ee3d95007c26d6aa7d2e9a986c1350616f4a90a tree 0fa8e62a77afafb549534e09c53980ae89a4acb1. 비교 정확히 GraphicsInventory.kt, UniversalGraphicsAnalysis.kt, GraphicsInventoryTest.kt, UniversalGraphicsFlowTest.kt, version-code 5개 파일. 60 실제 설치는 미확인.
+- isolated 31875065eb3ad4b4acc07d110fb64ccf27c55730 tree 15d58cd591db8abc437a3805d45a9152a445a121, dot-preview60-package-check; clean 대비 4 workflow만. 등록 receipt DROIDDECK_CI_COMPLETE_V1 / commit=31875065eb3ad4b4acc07d110fb64ccf27c55730 / build=51668385695:<conclusion> / unit_tests=51668385703:<conclusion> / native=51668385631:<conclusion> / model=51668385730:<conclusion>. 네 검사와 독립 APK 성공 전 canonical 59 이동 금지. 실기 기능 항목 58개 유지.
+
 ## 최신 인계 · 2026-12-20 KST
 
 - **최우선 · 정식 49 900204728cacba8a37f22508f3646b7d707f9ea6 실기 채팅·한패 실패 제보**. 원인 미확정. 신규 포맷·최적화 보류. 아래는 소스 추적이며 실제 모델·폰 검증 아님. Preview 50 격리 2007342513fea4f614d62896cfe33a1c1f439bf8 runs 여전히 0, 승격 금지.
