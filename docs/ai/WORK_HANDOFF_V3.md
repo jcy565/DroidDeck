@@ -415,6 +415,10 @@
 - PR #4 receipt 8045177819 일치. 정식 dae0e680774e907940ef016732a4cc3125f75f75 build 51656089902, unit 51656089737, native 51656089702, model 51656089789 모두 성공. XML ZIP 17797851606 SHA256 4cc21c48a56708c07ab0a0491894e010a5fe2857e03a0834a7171337a53f5d47 직접 일치: 6,654 통과·1 스킵·실패/오류 0, GraphicsInventoryTest 7/7 및 추가 shortcut 검사 0.085초. 실제 Q4/Q6 호스트 대화·그래픽 추천 성공, 최고 RSS 2,959,024,128 / 3,888,209,920 B. 정식 4종 receipt 처리 완료.
 - **정식 실제 Kotlin 전송 사전등록:** suite 139594835172 ZIP 17798054014 125504658 B SHA256 dcc328ba2f9f2dc38abff083553ea211d516971fc884cb34ce478f61cc0adc69. dot-preview58-canonical-apk-verify commit daa697d4442cbabec5fbc8d032bd11d9fba7b4ad push run 51660231699 진행. dot-preview58-canonical-verifier-ready → PR #4 github-actions[bot] DROIDDECK_CI_COMPLETE_V1, commit=daa697d4442cbabec5fbc8d032bd11d9fba7b4ad, apk_verify=51660231699:<결론>. 실제 직접 전송, APK v58 ARM64 v2/v3 단일 pinned signer 로그 확인 후 A02 최신 기록. 다음 59은 검증 완료한 fair scan + JSON multiline clean 1643c753; Unreal 추가 후보는 시험 결과에 따라 별도. 최신 57 verified 유지; 실기 기능 미확인.
 
+## 2026-12-25 05:20 KST · Preview 58 정식 배포 후보 검증 완료
+
+- PR #4 receipt 8045227855 일치. 실제 Kotlin canonical verifier 51660231699 job 159687385537 success. GitHub 직접 api.github.com → productionresultssa11.blob.core.windows.net, mirror 없음. suite 139594835172 ZIP 17798054014 125504658 B SHA256 dcc328ba2f9f2dc38abff083553ea211d516971fc884cb34ce478f61cc0adc69, APK SHA256 8ceeb42b85cd3911dd92b8b02648c8618075f7d90bb531a78f7a8a47720c113a, awaiting-local-signature, com.droiddeck.launcher.ai versionCode 58 ARM64 offline AI, v2/v3 true, signer 1 기존 CI 인증서 a40da80a59d170caa950cf15c18c454d47a39b26989d8b640ecd745ba71bf5dc 일치. 51660231699 처리 완료. A02 최신 58 기록, 58개 기능 항목 유지. 실제 Galaxy 설치/실행 미확인. 야간 중간 보고 생략.
+
 ## 최신 인계 · 2026-12-20 KST
 
 - **최우선 · 정식 49 900204728cacba8a37f22508f3646b7d707f9ea6 실기 채팅·한패 실패 제보**. 원인 미확정. 신규 포맷·최적화 보류. 아래는 소스 추적이며 실제 모델·폰 검증 아님. Preview 50 격리 2007342513fea4f614d62896cfe33a1c1f439bf8 runs 여전히 0, 승격 금지.
