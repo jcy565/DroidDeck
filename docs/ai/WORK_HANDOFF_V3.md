@@ -270,6 +270,10 @@
 - PR #4 receipt 8039973292 검증 완료: 격리 18f62411190954e6cb7e390990636057cbe63078, unit 51626169909 및 model 51626169974 성공. XML 17785580246 SHA256 432f9e07526f0463778437ddaf0263541b89e119fe1787618ac3e370a553574c, suite 139510040946. 실제 LocalAiConversationProbeTest 2/2, GeneralAiChatFlowTest 5/5, GeneralAiChatTest 4/4, AiQualityModelTest 1/1. 실모델 Q4/Q6 고정 한국어 대화 시험 성공(RSS 각각 2,928,914,432 / 3,858,243,584 bytes), 범용 그래픽 회귀 성공. 실기기 미검증.
 - Preview55 clean 5a6030b1a6f26548e192c85a94d9f4fe98df806d, tree 2026808e6c60f7b2821046dbede93e7e1e635b4a; isolated cfa4b46d7aabe9a46bc8223940e8dc39e754ee27 (dot-preview55-package-check). 사전등록 PR #4 봇 수신: build=51628152242, unit_tests=51628152216, native=51628152260, model=51628152204. 릴레이 dot-preview55-package-ready. 네 검사와 APK 검증 후에만 승격 검토. Preview54 canonical unit 실패 확인, 릴레이 대기 중; 원인 분석 전 55 승격 금지. 최신 검증 설치 후보는 53.
 
+## 2026-12-25 01:50 KST · Preview54 정식 검사 재시도
+- 정식 unit 51626008513 attempt 1 XML 17784028727 SHA256 23dbe31bed0e7489c070d356d7e12dc9a080de28765970eded32c6ac1ff7bfb1: 6650 total, 1 failure, 1 skip. PhysicalShortcutsDialogTest.controllerBCancelsCaptureWithoutSaving failed in Robolectric ActivityController.windowFocusChanged before test body (NullPointerException); isolated same source passed. One retry of failed job accepted, same run ID 51626008513 currently in_progress; original relay 51626111722 still running, same registered receipt. No weakening tests, no release until passed. If repeats, investigate underlying cause rather than rerun blindly.
+- Preview55 isolated relay commit f5291663b3a4cd3d1d47bd6fe4794896004c7fbf run 51628227651 active.
+
 ## 최신 인계 · 2026-12-20 KST
 
 - **최우선 · 정식 49 900204728cacba8a37f22508f3646b7d707f9ea6 실기 채팅·한패 실패 제보**. 원인 미확정. 신규 포맷·최적화 보류. 아래는 소스 추적이며 실제 모델·폰 검증 아님. Preview 50 격리 2007342513fea4f614d62896cfe33a1c1f439bf8 runs 여전히 0, 승격 금지.
