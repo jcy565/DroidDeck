@@ -477,6 +477,11 @@
 - canonical 59 3d20ce9bc156e30ae19bfc1ebec3a022ed4454d4 → clean 60 0ee3d95007c26d6aa7d2e9a986c1350616f4a90a, 정확히 5개 파일 / 1 ahead 0 behind 검증 후 non-force FF lease 성공. main 변경 없음.
 - canonical 등록 receipt DROIDDECK_CI_COMPLETE_V1 / commit=0ee3d95007c26d6aa7d2e9a986c1350616f4a90a / build=51672484407:<conclusion> / unit_tests=51672484296:<conclusion> / native=51672484254:<conclusion> / model=51672484240:<conclusion>. 4종 성공 후 actual PreviewDownload 독립 검사 필요. 마지막 검증 완료는 59, 현재 60 업데이트 후보 빌드 중.
 
+## 2026-12-25 07:06 KST · canonical Preview 60 4종 통과 / 실제 앱 다운로드 검증 등록
+
+- PR #4 bot receipt 8047676635 정확히 canonical 0ee3d95007c26d6aa7d2e9a986c1350616f4a90a, build 51672484407 / unit 51672484296 / native 51672484254 / model 51672484240 success. XML 17802904531 SHA256 0960c321d115aa02a799901cb0950b5d3c355af6b3d975655c32ab930b94e7e1: 6,659 passed / 1 skipped / 0 failures or errors. GraphicsInventory 9/9, UniversalGraphicsFlow 1/1. 실제 Q4/Q6 대화 self-test·그래픽 추천 호스트 검사 성공, peak 2,958,999,552 / 3,888,193,536 B.
+- canonical suite 139641486429 attempt 1, artifact ZIP 17803513310 125504658 B SHA256 beba21aa8b1a10745ca751bb5af8e121597260ee5fb889416ad0eac3e61f92f3. 실제 Kotlin PreviewDownload 직접 GitHub 전송 및 APK 독립 검증 브랜치 dot-preview60-canonical-apk-verify SHA a069dea05ee9c5e4dd999c6d8522d9e4d4852704 run 51675318844. 등록 receipt DROIDDECK_CI_COMPLETE_V1 / commit=a069dea05ee9c5e4dd999c6d8522d9e4d4852704 / apk_verify=51675318844:<conclusion>. 성공 로그 검증 전 60 완료 주장 금지. 실제 S23+ 미확인.
+
 ## 최신 인계 · 2026-12-20 KST
 
 - **최우선 · 정식 49 900204728cacba8a37f22508f3646b7d707f9ea6 실기 채팅·한패 실패 제보**. 원인 미확정. 신규 포맷·최적화 보류. 아래는 소스 추적이며 실제 모델·폰 검증 아님. Preview 50 격리 2007342513fea4f614d62896cfe33a1c1f439bf8 runs 여전히 0, 승격 금지.
