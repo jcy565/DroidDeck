@@ -9,7 +9,8 @@ internal object FolderUsage {
     data class Report(val files: Int, val bytes: Long, val temporaryBytes: Long,
                       val candidates: List<String>, val partial: Boolean, val inputs: List<String>,
                       val languages: List<String> = emptyList(), val engines: Set<String> = emptySet(),
-                      val assets: List<String> = emptyList(), val unityAssetRoots: Set<String> = emptySet())
+                      val assets: List<String> = emptyList(), val unityAssetRoots: Set<String> = emptySet(),
+                      val gettextAssets: List<String> = emptyList())
 
     fun inspect(root: File, limit: Int = 10000, checkActive: () -> Unit = {}): Report {
         val start = root.toPath()
@@ -24,6 +25,7 @@ internal object FolderUsage {
         val languages = mutableListOf<String>()
         val engines = linkedSetOf<String>()
         val assets = mutableListOf<String>()
+        val gettextAssets = mutableListOf<String>()
         val bundles = sortedSetOf(compareByDescending<String> {
             LanguageTable.candidate(it.substringBeforeLast('.') + ".csv")
         }.thenBy { it })
@@ -59,6 +61,9 @@ internal object FolderUsage {
                     if (bundles.size > 4) bundles.remove(bundles.last())
                     if (unityAssetRoots.size < 5) unityAssetRoots.add(relative.first().toString())
                 }
+                if (!protected && GettextMo.candidate(rel) && attrs.size() in 28L..ContentTransactions.maxSize.toLong()) {
+                    if (gettextAssets.size < 8) gettextAssets.add(rel) else partial = true
+                }
                 val language = !protected && GameAgent.safe(rel) && LanguageTable.candidate(rel)
                 if (language) {
                     if (languages.size < 256) languages.add(rel) else partial = true
@@ -92,6 +97,6 @@ internal object FolderUsage {
                 return FileVisitResult.CONTINUE
             }
         })
-        return Report(files, bytes, temporary, candidates, partial, inputs.sorted(), languages.sorted(), engines, bundles.toList() + assets.sorted(), unityAssetRoots)
+        return Report(files, bytes, temporary, candidates, partial, inputs.sorted(), languages.sorted(), engines, bundles.toList() + assets.sorted(), unityAssetRoots, gettextAssets.sorted())
     }
 }

@@ -78,7 +78,7 @@ private class StudioState(val ctx:Context,val root:File,val tool:StudioTool,val 
             if (p in discovered) {
                 sources=PackedLanguage.discovered(root,p,original)
                 require(sources.isNotEmpty()) { "언어 표가 변경됐어요. 다시 검사하세요." }
-                status="Unity · 언어 표 ${sources.size}개"
+                status=if(p.endsWith(".mo",true)) "GNU MO · 언어 표 ${sources.size}개" else "Unity · 언어 표 ${sources.size}개"
             } else {
                 val pack=EnginePack.read(original)
                 sources=PackedLanguage.sources(pack)
@@ -294,7 +294,7 @@ private class StudioState(val ctx:Context,val root:File,val tool:StudioTool,val 
                         localKorean?.invoke(it) ?: OfflineAi.analyze(ctx,KoreanAiTranslator.QUESTION,it,translation=true)
                     }
                     status=""
-                    review=ResourceReview("압축 한패 · ${source.name}",listOf(result.edit),result.lines)
+                    review=ResourceReview((if (path.endsWith(".mo",true)) "GNU MO 한패 · " else "압축 한패 · ")+source.name,listOf(result.edit),result.lines)
                 } }) { Text(source.name) }
             }
         }
@@ -323,6 +323,7 @@ private class StudioState(val ctx:Context,val root:File,val tool:StudioTool,val 
     Button(onClick={ ask("위 ${r.edits.size}개 파일을 백업한 뒤 교체할까요?") {
         run("백업·적용·재검증 중",true) {
             bundles.forEach { UnityBundle.checkLayout(root,it.path) }
+            r.edits.filter { it.path.endsWith(".mo",true) }.forEach { GettextMo.checkLayout(root,it.path) }
             val folder=ContentTransactions.install(storage,root,r.edits,r.title)
             finish("${r.title} · ${r.edits.size}개 파일 적용 검증 완료 · 변경 복원에서 되돌릴 수 있습니다.",folder,false)
         }

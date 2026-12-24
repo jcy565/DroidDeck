@@ -157,6 +157,9 @@ internal fun UniversalGraphicsAnalysis(context: Context, root: File, prefix: Fil
             Text("확인한 설정 파일 ${data.examined}개 · 그래픽 항목 ${data.fields.size}개" +
                 if (data.partial) " · 일부 검사" else "", modifier = Modifier.testTag("generic_graphics_inventory"))
             Text(if (data.prefixVerified) "게임 전용 Proton 설정 경로 확인" else "게임 전용 Proton 경로 미확인 · 설치 폴더만 분석")
+            val hardware=remember(scanId,sessionRunning) { RuntimeReview.deviceObservations(context,korean=true) }
+            Text("기기 측정 정보 · $hardware", style=MaterialTheme.typography.bodySmall,
+                modifier=Modifier.testTag("generic_graphics_device"))
             Text("검증된 게임별 실행 설정 ${runtime.size}개 · FPS는 상한이며 실제 FPS가 아닙니다.")
             if (data.fields.isEmpty()) Text("지원하는 실제 그래픽 설정값을 찾지 못했어요. FPS 제한만으로 자동 최적화를 완료했다고 표시하지 않아요.")
             if (!modelReady) Text("AI 추천에는 검증된 내장 모델이 필요해요.")

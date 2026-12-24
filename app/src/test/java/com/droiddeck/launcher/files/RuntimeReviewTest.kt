@@ -17,6 +17,24 @@ class RuntimeReviewTest {
         assertTrue(a.load().isEmpty())
     }
 
+    @Test fun deviceObservationsSeparateMeasuredFactsFromUnknownGameRenderer() {
+        val c = RuntimeEnvironment.getApplication()
+        val device=RuntimeReview.deviceObservations(c)
+        assertTrue(device.contains("Android SDK"))
+        assertTrue(device.contains("SoC"))
+        assertTrue(device.contains("CPU available"))
+        assertTrue(device.contains("RAM free"))
+        assertTrue(device.contains("Vulkan advertised="))
+        assertTrue(device.contains("GPU renderer unknown"))
+        assertTrue(device.contains("screen"))
+        assertFalse(device.contains("Android ID"))
+        assertTrue(RuntimeReview.deviceObservations(c,korean=true).contains("실제 GPU 렌더러 미확인"))
+        val runtime=RuntimeReview.inspect(c,"123",null)
+        assertTrue(runtime.contains("game FPS limit="))
+        assertTrue(runtime.contains("not measured"))
+        assertTrue(runtime.contains("GPU renderer unknown"))
+    }
+
     @Test fun restoreGameCapAndRejectStaleProposal() {
         val c = RuntimeEnvironment.getApplication()
         val plan = RuntimeReview.preview(c,"123",30)

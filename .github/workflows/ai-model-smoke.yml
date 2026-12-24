@@ -131,7 +131,7 @@ jobs:
                   print("No actionable game-file candidates; no inference requested", flush=True)
                   return []
               rows = "\n".join(f"{i}: {key}={value} ({kind}) allowed={','.join(choices) or 'none'}" for i,(key,value,kind,choices) in fields.items())
-              excerpt = "Device/runtime data: Android phone, free RAM 2150 MiB; no measured FPS.\nGraphics scalar candidates:\n" + rows
+              excerpt = "Device/runtime data: Android SDK 34, SoC example SM8550, CPU available 8 cores, RAM free 2150/total 7598 MiB, window 1080x2340, screen 120 Hz, Vulkan advertised=true, GPU renderer unknown, thermal status 0 (not degrees).\nGraphics scalar candidates:\n" + rows
               prompt = system + "<|im_start|>user\n게임 내부 설정과 드루이드덱 실행 설정을 함께 성능 우선으로 최적화\n--- Graphics observations ---\n" + excerpt + "<|im_end|>\n<|im_start|>assistant\n<think>\n\n</think>\n\n"
               with tempfile.NamedTemporaryFile() as f:
                   f.write(prompt.encode()); f.flush()

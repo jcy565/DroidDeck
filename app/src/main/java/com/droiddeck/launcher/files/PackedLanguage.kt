@@ -25,6 +25,7 @@ internal object PackedLanguage {
     }
 
     fun discovered(root: File, path: String, bytes: ByteArray): List<Source> {
+        if (path.endsWith(".mo",true)) return GettextMo.source(root,path,bytes)
         if (!path.endsWith(".assets", true)) return sources(UnityBundle.read(root,path,bytes), indexedOnly = true)
         val pack = EnginePack.read(bytes)
         require(pack.kind == "Unity SerializedFile")
