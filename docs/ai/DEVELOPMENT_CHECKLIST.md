@@ -24,6 +24,7 @@
 - **20:58 KST:** [격리 APK 서명 검증](https://github.com/jcy565/DroidDeck/actions/runs/51579925014) 성공: v50 ARM64·v2/v3·기존 단일 CI 인증서. `ai-quality-apk-check`를 검증된 클린 `1cb5fddd`로 FF 후 [정식 빌드](https://github.com/jcy565/DroidDeck/actions/runs/51580163627) 및 Android/Native/Model 검사 시작. 정식 실제 다운로드 검증 전 A02 유지.
 - **21:30 KST:** 정식 [Build](https://github.com/jcy565/DroidDeck/actions/runs/51580163627)·Android·Native·Model 4종 성공, XML 6,630 통과·실패 0·1 스킵. [실제 Kotlin 다운로드 경로 검증](https://github.com/jcy565/DroidDeck/actions/runs/51585516219) 진행. A02는 검증 성공 전 유지, 실기 항목 별도.
 - **21:32 KST:** Preview 50 정식 APK 실제 앱 다운로드 전송 소스 검증 성공. [정식 검증 51585516219](https://github.com/jcy565/DroidDeck/actions/runs/51585516219), 실제 SHA·패키지 v50 ARM64·v2/v3 기존 CI 단일 인증서. A02 완료 증거 대장으로 이동; A03 및 실기 기능은 미완료.
+- **21:40 KST:** 실제 경량 Q4_K_M [host 51585888847](https://github.com/jcy565/DroidDeck/actions/runs/51585888847) 성공, 인사 27.5초/숫자 변수 번역 10.6초, 모델 SHA·RSS 확인. 실기와 구별. 클린 `e87fd0b8`에서 일반 채팅 실패의 MODEL_OUTPUT·NO_MODEL 분리, 질문 보존/재시도/로그 검증용 [Android 51586999675](https://github.com/jcy565/DroidDeck/actions/runs/51586999675) 실행. B01/B02/B04/B07 및 실기 항목 유지.
 - **최신 방향:** 최적화는 게임별 전용 도구만 추가하는 방식으로 해결하지 않는다. AI가 설치된 게임의 실제 환경과 파일을 스스로 분석하고, 공통 포맷 어댑터와 검증된 실행 설정 도구를 선택하여 변경 계획을 세우는 범용 흐름이 중심이다. 게임별 특수 어댑터는 범용 흐름에서 필요할 때 보조적으로 쓸 수 있을 뿐이다.
 
 ## P0 — 현재 사용 불가 기능 복구(다음 배포의 필수 기준)
