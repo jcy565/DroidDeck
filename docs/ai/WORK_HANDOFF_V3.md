@@ -285,6 +285,9 @@
 - PR4 receipt 8040722795 확인: isolated cfa4b46d7aabe9a46bc8223940e8dc39e754ee27, build51628152242, unit51628152216, native51628152260, model51628152204 성공. XML17785079715 SHA256 a3f96da26c05b32d0570be88645d2a8fde611b2b75582bca09188f5875a0f3d6: 6651 passed, 1 skipped, 0 failures. LocalAiConversationProbe 2/2, GeneralAiChatFlow 5/5, GeneralAiChat 4/4, AiQualityModel 1/1, PhysicalShortcutsDialog 13/13. 실제 모델 한국어 대화 Q4 21.3s / Q6 23.6s 응답 및 그래픽 입력 변경 회귀 성공, peak RSS 2,959,106,048 / 3,888,259,072 bytes. 스마트폰 시간/성공 미확인.
 - APK 17787690635 125504658 bytes ZIP SHA256 f6cd0fe6c06d8bf6fcb475a368d1e691ec13e38edc98f1c4d4ca52c66828adde suite139515635478. 독립 verifier 3c3625d8f0162d1902998aa7532bb51949f929a4 branch dot-preview55-isolated-apk-verify run51632696224 사전등록, PR4 receipt commit=3c3625d8f0162d1902998aa7532bb51949f929a4 / apk_verify=51632696224:<conclusion>. 릴레이 dot-preview55-isolated-verifier-ready. 확인 후 clean 5a6030b1a6f26548e192c85a94d9f4fe98df806d로 현재 canonical54에서 FF 검토. 정식 APK 및 실제 기기 검증 별도.
 
+## 2026-12-25 02:18 KST · Preview55 격리 APK 검증 및 정식 검사
+- PR4 receipt 8040772336 확인: independent 51632696224 job159595658089, suite139515635478, ZIP f6cd0fe6c06d8bf6fcb475a368d1e691ec13e38edc98f1c4d4ca52c66828adde, APK 022bf1a27d61ebc4c98f4b4a6a232608d4d62a2a50c2d95d7c8da0e503cfa0c7 v55 ARM64, v2/v3 기존 CI 단일 인증서, awaiting-local-signature. 비교 결과 clean55 5a6030b1a6f26548e192c85a94d9f4fe98df806d는 canonical54 기준 2 ahead/0 behind, 실제 대화 시험 코드/테스트/version만 변경. FF non-force canonical branch ai-quality-apk-check 성공. 정식 CI 등록: build51632851469, unit_tests51632851486, native51632851546, model51632851543, receipt commit=5a6030b1a6f26548e192c85a94d9f4fe98df806d. 릴레이 dot-preview55-canonical-ready. 실제 정식 앱 다운로드 검증 완료 전 최신 설치 후보54.
+
 ## 최신 인계 · 2026-12-20 KST
 
 - **최우선 · 정식 49 900204728cacba8a37f22508f3646b7d707f9ea6 실기 채팅·한패 실패 제보**. 원인 미확정. 신규 포맷·최적화 보류. 아래는 소스 추적이며 실제 모델·폰 검증 아님. Preview 50 격리 2007342513fea4f614d62896cfe33a1c1f439bf8 runs 여전히 0, 승격 금지.
