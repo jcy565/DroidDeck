@@ -93,6 +93,8 @@ class UpdateDownloadService : Service() {
         val failure = result.exceptionOrNull()
         val message = if (failure is PreviewDownload.Unavailable)
             "Preview 다운로드 실패 · 같은 빌드의 ZIP을 직접 선택하세요. [${failure.message}]"
+        else if (failure is PreviewSource.RateLimited)
+            "GitHub 조회 한도 초과 · 약 ${(failure.waitSeconds + 59L) / 60L}분 뒤 확인하거나 GitHub를 연결하세요."
         else "업데이트 다운로드 또는 검증 실패 · 네트워크와 저장 공간을 확인한 뒤 다시 선택하세요."
         main.post { complete(active,if (result.isSuccess) output else null,message) }
     }

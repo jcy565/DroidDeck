@@ -20,7 +20,7 @@ internal object PreviewSource {
     private val retryAtElapsedMs = LongArray(2)
     private val checks = listOf(CheckCache<Offer>(), CheckCache<Offer>())
 
-    // A preview is display-only here; starting an install always checks GitHub again.
+    // Regular checks are coalesced; transfers may reuse exact recently verified provenance.
     internal class CheckCache<T>(
         private val elapsed: () -> Long = android.os.SystemClock::elapsedRealtime,
     ) {
@@ -53,6 +53,55 @@ internal object PreviewSource {
     }
     data class Offer(val sha: String, val run: Long, val suite: Long, val artifact: Long,
                      val code: Int, val size: Long, val digest: String)
+    private const val DISPLAY_TTL_MS = 120_000L
+    private const val TRANSFER_TTL_MS = 15 * 60_000L
+    private fun verifiedPrefs(context: Context) = context.getSharedPreferences("verified-preview-v1", Context.MODE_PRIVATE)
+
+    internal fun persistedWait(now: Long, until: Long): Long? {
+        if (now < 0 || until <= now) return null
+        val remaining = until - now
+        return remaining.takeIf { it in 1..86_400_000L }?.let { (it + 999L) / 1000L }
+    }
+
+    internal fun encodeVerified(offer: Offer, checkedAt: Long): String = JSONObject().apply {
+        put("checkedAt", checkedAt)
+        put("sha", offer.sha)
+        put("run", offer.run)
+        put("suite", offer.suite)
+        put("artifact", offer.artifact)
+        put("code", offer.code)
+        put("size", offer.size)
+        put("digest", offer.digest)
+    }.toString()
+
+    internal fun decodeVerified(raw: String?, now: Long, installed: Int, maxAge: Long): Offer? = runCatching {
+        val obj = JSONObject(requireNotNull(raw))
+        val checkedAt = obj.getLong("checkedAt")
+        require(checkedAt > 0 && now >= checkedAt && now - checkedAt < maxAge && maxAge in 1..TRANSFER_TTL_MS)
+        val offer = Offer(obj.getString("sha"), obj.getLong("run"), obj.getLong("suite"),
+            obj.getLong("artifact"), obj.getInt("code"), obj.getLong("size"), obj.getString("digest"))
+        require(offer.sha.matches(Regex("[a-f0-9]{40}")) && offer.digest.matches(Regex("[a-f0-9]{64}")) &&
+            offer.code > installed && offer.code <= 2100000000 && offer.size in 1..limit &&
+            offer.run > 0 && offer.suite > 0 && offer.artifact > 0)
+        offer
+    }.getOrNull()
+
+    @Synchronized fun recentVerified(context: Context, maxAge: Long = TRANSFER_TTL_MS): Offer? =
+        decodeVerified(verifiedPrefs(context).getString("offer", null), System.currentTimeMillis(),
+            BuildConfig.VERSION_CODE, maxAge)
+
+    internal fun selectTransfer(artifact: Long, recent: Offer?, refresh: () -> Offer?): Offer {
+        require(artifact > 0)
+        // A previously verified offer is installable only for this exact artifact. The ZIP digest,
+        // APK pin, build metadata and installed-version checks still run during prepare/sign.
+        return (recent?.takeIf { it.artifact == artifact } ?: requireNotNull(refresh())).also {
+            require(it.artifact == artifact)
+        }
+    }
+
+    @Synchronized fun forTransfer(context: Context, artifact: Long): Offer =
+        selectTransfer(artifact, recentVerified(context)) { latest(context, fresh = true) }
+
     data class Ready(val input: File, val offer: Offer, val hash: String)
     data class Signed(val file: File, val code: Int, val digest: String)
 
@@ -130,8 +179,25 @@ internal object PreviewSource {
     fun latest(context: Context, fresh: Boolean = false): Offer? = AiGameGate.work {
         val token = GitHubPreviewLogin.token(context)
         val auth = if (token == null) 0 else 1
+        if (!fresh) recentVerified(context, DISPLAY_TTL_MS)?.let { return@work it }
+        // GitHub's public-IP backoff survives app restarts. Account login uses a separate limit.
+        if (token == null) persistedWait(System.currentTimeMillis(),
+            verifiedPrefs(context).getLong("anonymousRetryUntil", 0L))?.let { throw RateLimited(it) }
         try {
-            checks[auth].get(fresh) { lookup(token, auth) }
+            checks[auth].get(fresh) {
+                lookup(token, auth).also { offer ->
+                    // Only the complete trusted GitHub lookup writes this record, never an imported ZIP.
+                    val editor = verifiedPrefs(context).edit()
+                    if (offer == null) editor.remove("offer")
+                    else editor.putString("offer", encodeVerified(offer, System.currentTimeMillis()))
+                    editor.apply()
+                }
+            }
+        } catch (limited: RateLimited) {
+            if (token == null) verifiedPrefs(context).edit()
+                .putLong("anonymousRetryUntil", System.currentTimeMillis() + limited.waitSeconds.coerceIn(1L, 86_400L) * 1000L)
+                .apply()
+            throw limited
         } catch (expired: AuthorizationExpired) {
             if (token != null) GitHubPreviewLogin.forgetRejected(context, token)
             clearAuthorizationCache()
