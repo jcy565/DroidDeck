@@ -492,6 +492,11 @@
 - 실제 기존 검증식은 `Damage +10.5%` / `HP 50% remaining` 같은 게임 문자열의 숫자 뒤 %를 미지원 변수로 판단해 정상 번역도 NO_DRAFT 처리할 수 있음. 한국어 텍스트에서 숫자 백분율(부호, 소수, 천 단위) 자체를 정확히 보존하는 토큰으로 인정; 기존 %d, %% 및 {target} 태그 보호 유지, 백분율 값 변경과 모호한 % 표기는 거부. 새 테스트는 한패 결과 바이트/CRLF, 변경 값 거부, 정상 내장 AI 초안이 외부로 넘어가지 않는지 검사. 실제 모델 출력은 별도 확인.
 - clean c6cc69953deafb5294c443511d3b405b0b1ae09a tree 110974cfc39a3cfa0b0f8b9a819e6d0c5ec105ec, canonical60 대비 KoreanProperties.kt 및 KoreanPropertiesTest / KoreanAiTranslatorTest 총 3 파일. isolated 1b593c8e27256b56b4b35d738dccf884096b6aec tree 283ceae3a39d5479d500536a1d2d26ab495ba513 branch dot-after60-hanpa-percent-check, unit workflow 하나만 변경. 등록 receipt DROIDDECK_CI_COMPLETE_V1 / commit=1b593c8e27256b56b4b35d738dccf884096b6aec / unit_tests=51675857355:<conclusion>. 검사 전 배포 후보 60 유지.
 
+## 2026-12-25 07:26 KST · 오프라인 한패 숫자 백분율 회귀 검사 통과
+
+- PR #4 bot receipt 8048142239 정확히 isolated 1b593c8e27256b56b4b35d738dccf884096b6aec run 51675857355 suite 139651155650 attempt 1 success. XML 17804498904 (8,045,805 B) SHA256 91748f8ea144e1a0308b364a595a7e9664a44210abe9415cc9f4098fe24745f7: 6,661 passed / 1 skipped / 0 failures or errors. KoreanPropertiesTest 6/6 (numericPercentagesArePreservedWithVariablesAndRealFormatTokens 0.004s), KoreanAiTranslatorTest 10/10 (validPercentageDraftRemainsOffline 0.001s). 실제 수동 후 생성/검증 경로에서 백분율·변수·CRLF 유지, 변경 숫자 거부, 적합한 내장 초안 외부 전송 경로 미호출. 모델 응답 주입 테스트; S23+ 실제 모델 번역 미확인.
+- clean c6cc69953deafb5294c443511d3b405b0b1ae09a tree 110974cfc39a3cfa0b0f8b9a819e6d0c5ec105ec 검증. 60에는 미포함, 최신 검증된 업데이트 후보 60 그대로.
+
 ## 최신 인계 · 2026-12-20 KST
 
 - **최우선 · 정식 49 900204728cacba8a37f22508f3646b7d707f9ea6 실기 채팅·한패 실패 제보**. 원인 미확정. 신규 포맷·최적화 보류. 아래는 소스 추적이며 실제 모델·폰 검증 아님. Preview 50 격리 2007342513fea4f614d62896cfe33a1c1f439bf8 runs 여전히 0, 승격 금지.
