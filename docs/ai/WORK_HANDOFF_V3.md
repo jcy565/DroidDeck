@@ -166,6 +166,12 @@
 - clean dot-after52-graphics-diagnostics 441ef55de1be6ca47fb0d45acff71ea5b14b5490 (52 재검사 clean296ad4054d8fbeb0a6b8bec28a3adc7195f00bf1 자식), 3개 소스/테스트. 실제 설정 분석 실패/AI 추천·검증/적용/복원 구분, 기존 AI 워커·메모리·타임아웃 원인 보존, 변경된 설정/유효하지 않은 추천 별도 고정 코드, 앱 로그에 작업·단계·결과만 표시(장치·경로·모델 원문·자격증명 미포함). 재분석 실패 시 이전 후보/적용 상태 재사용 금지. 세부 오류 및 개인 텍스트 배제 검사 추가. 52 진행 중인 빌드 변경 없음. 기기 기능 완료 주장 금지.
 - 사전등록 dot-after52-graphics-diagnostics-check isolated01807b9f259e698f0e557a4998e441eba545c568 unit51605871567 진행 중, GraphicsInventoryTest6개 및 GraphicsDiagnosticsTest2개. dot-after52-graphics-diagnostics-ready → PR#4 github-actions[bot] DROIDDECK_CI_COMPLETE_V1 commit=01807b9f259e698f0e557a4998e441eba545c568 unit_tests=51605871567:<결론> 검증. 실패 분석 후 수정 또는 다음 버전 후보로 통합 검토. 52는 기존 독립 전체 컴파일/테스트/서명 흐름 계속 진행.
 
+## 2026-12-24 23:45 KST · 최적화 진단 통과, gettext PO 한패 후보
+
+- PR#4 receipt8036612808 정확 일치, isolated01807b9f259e698f0e557a4998e441eba545c568 unit51605871567 success, XML ZIP17776414109 SHA256 2a05eddc93f003a77043bbe9479c644db4e012da3f7b205b255680f87be3d170 일치 GraphicsInventoryTest 6/6, GraphicsDiagnosticsTest 2/2. 저메모리·오추천·설정 변경·복원 파일 오류 구별, 민감 원문/경로를 로그에 포함하지 않음 검사. 해당 receipt 처리 완료. 52 재검사 unit/native/model 성공, build 아직 실행 중(별도 등록 receipt 대기).
+- **다음 한패 형식 후보** clean dot-after52-gettext-po 08a06c896fb97cb0181fed4e2766365d0008fd47 (진단 clean441ef55de1be6ca47fb0d45acff71ea5b14b5490 자식), 4 파일: GNU [PO 파일 구조](https://www.gnu.org/software/gettext/manual/html_node/PO-Files.html) 근거로 기존 명시적 한국어 UTF-8 PO 파일의 빈 단수 msgstr만 안전하게 채움. msgid·msgctxt·주석·헤더·기존 번역 및 CRLF/BOM 보존, 복수형·fuzzy·obsolete·다른 locale·지원하지 않는 형식은 거부. 경로에 ko가 있어도 빈 번역이 있으면 실제 번역 대상에 포함. 게임에서 PO 직접 로드인지 MO 컴파일 필요 여부는 확인되지 않았음을 UI 안내, MO 임의 변경 금지. 합성 실제 파일 scan→draft→preview→apply→원복 및 부적합 파일 차단 테스트 추가. 단일 후보이며 실제 기기 검증 미실시.
+- 사전등록 dot-after52-gettext-po-check isolated76fe55620e46c84bf78910f893c6a05c8d2e7182 unit51607734168 (GettextPoTest, KoreanBuildTest, LanguageTableTest) 진행 중. dot-after52-gettext-po-ready → PR#4 github-actions[bot] DROIDDECK_CI_COMPLETE_V1 commit=76fe55620e46c84bf78910f893c6a05c8d2e7182 unit_tests=51607734168:<결론> 독립 XML 확인 후 수정 또는 다음 Preview 후보. 52 진행 중인 검증 변경 없이, 기기 실제 검증 전 체크리스트 완료 금지.
+
 ## 최신 인계 · 2026-12-20 KST
 
 - **최우선 · 정식 49 900204728cacba8a37f22508f3646b7d707f9ea6 실기 채팅·한패 실패 제보**. 원인 미확정. 신규 포맷·최적화 보류. 아래는 소스 추적이며 실제 모델·폰 검증 아님. Preview 50 격리 2007342513fea4f614d62896cfe33a1c1f439bf8 runs 여전히 0, 승격 금지.
