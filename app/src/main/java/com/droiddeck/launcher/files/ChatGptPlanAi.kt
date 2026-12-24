@@ -91,6 +91,38 @@ internal class ChatGptPlanAi(private val context: Context) {
     }
 
     private class HttpFailure(val status: Int, val code: String = "") : IllegalStateException("ChatGPT HTTP $status")
+
+    internal enum class LoginStage { PREPARE, CALLBACK, TOKEN, IDENTITY, SAVE }
+    internal enum class LoginReason(val text: String) {
+        DECLINED("브라우저에서 권한 승인이 취소됐어요."),
+        CALLBACK_TIMEOUT("브라우저 인증 응답을 받지 못했어요. 다시 연결하세요."),
+        INVALID_GRANT("일회용 인증 코드가 만료됐어요. 다시 연결하세요."),
+        AUTH("ChatGPT가 인증 또는 계정 권한을 거부했어요."),
+        NETWORK("서버에 연결하지 못했어요."),
+        RESPONSE("서버 응답 또는 계정 정보를 검증하지 못했어요."),
+        LOCAL("기기에 연결 정보를 저장하거나 읽지 못했어요.")
+    }
+    internal class LoginFailure(val stage: LoginStage, val reason: LoginReason, val status: Int? = null) :
+        IllegalStateException("DD-GPT-LOGIN-${stage.name}-${reason.name}" + (status?.let { "-$it" } ?: "")) {
+        val label get() = "ChatGPT 연결 실패 · ${reason.text} [$message]"
+    }
+    internal fun httpLoginFailure(stage: LoginStage, status: Int, code: String): LoginFailure {
+        val reason = when {
+            stage == LoginStage.TOKEN && code == "invalid_grant" -> LoginReason.INVALID_GRANT
+            status in 400..403 -> LoginReason.AUTH
+            else -> LoginReason.RESPONSE
+        }
+        return LoginFailure(stage, reason, status)
+    }
+    internal fun loginFailure(stage: LoginStage, error: Exception): LoginFailure {
+        if (error is LoginFailure) return error
+        if (error is HttpFailure) return httpLoginFailure(stage, error.status, error.code)
+        return LoginFailure(stage, when {
+            error is java.io.IOException -> LoginReason.NETWORK
+            stage == LoginStage.PREPARE || stage == LoginStage.SAVE -> LoginReason.LOCAL
+            else -> LoginReason.RESPONSE
+        })
+    }
     private fun bounded(input: InputStream, max: Int): ByteArray {
         val out = java.io.ByteArrayOutputStream()
         val buffer = ByteArray(4096)
@@ -107,7 +139,10 @@ internal class ChatGptPlanAi(private val context: Context) {
         val status = c.responseCode
         if (status !in 200..299) {
             val code = runCatching {
-                c.errorStream?.use { json(bounded(it, 65536)).optJSONObject("error")?.optString("code").orEmpty() }
+                c.errorStream?.use {
+                    val body = json(bounded(it, 65536))
+                    body.optJSONObject("error")?.optString("code") ?: (body.opt("error") as? String).orEmpty()
+                }
             }.getOrNull().orEmpty()
             throw HttpFailure(status, code)
         }
@@ -208,7 +243,11 @@ internal class ChatGptPlanAi(private val context: Context) {
                         }
                     }
                 } catch (_: Exception) { /* Reject malformed requests, never echo their content. */ }
-                val body = if (accepted != null || denied) "Return to DroidDeck AI." else "Invalid callback."
+                val body = when {
+                    denied -> "ChatGPT 권한 승인이 취소됐습니다. DroidDeck AI로 돌아가세요."
+                    accepted != null -> "인증 응답을 받았습니다. DroidDeck AI로 돌아가 연결 결과를 확인하세요."
+                    else -> "유효하지 않은 인증 응답입니다. DroidDeck AI에서 다시 시도하세요."
+                }
                 val status = if (accepted != null || denied) "200 OK" else "400 Bad Request"
                 runCatching {
                     it.getOutputStream().apply {
@@ -218,11 +257,11 @@ internal class ChatGptPlanAi(private val context: Context) {
                         flush()
                     }
                 }
-                if (denied) error("ChatGPT authorization declined")
+                if (denied) throw LoginFailure(LoginStage.CALLBACK, LoginReason.DECLINED)
                 if (accepted != null) return accepted
             }
         }
-        error("ChatGPT login timed out")
+        throw LoginFailure(LoginStage.CALLBACK, LoginReason.CALLBACK_TIMEOUT)
     }
 
     private fun updateTokens(record: JSONObject, tokens: JSONObject, initial: Boolean): JSONObject {
@@ -238,9 +277,19 @@ internal class ChatGptPlanAi(private val context: Context) {
             .put("expires", System.currentTimeMillis() + expiry * 1000)
     }
 
+    internal fun retainIssuedRegistration(current: JSONObject, issued: String): JSONObject {
+        require(issued.startsWith("oaiapp_") && current.optString("client").isBlank())
+        val pending = current.optString("pendingClient")
+        require(pending.isBlank() || pending == issued)
+        return JSONObject(current.toString()).put("pendingClient", issued)
+    }
+
     suspend fun signIn(): Account = withContext(Dispatchers.IO) {
+        var stage = LoginStage.PREPARE
+        try {
         val previous = synchronized(lock) { load() }
-        val client = previous.optString("client")
+        val verifiedClient = previous.optString("client")
+        val client = verifiedClient.ifBlank { previous.optString("pendingClient") }
         val state = randomString()
         val nonce = randomString()
         val verifier = randomString()
@@ -263,18 +312,39 @@ internal class ChatGptPlanAi(private val context: Context) {
                 context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse("$AUTHORIZE?" + form(params)))
                     .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
             }
+            stage = LoginStage.CALLBACK
             returned = receive(server, state, client)
         }
+        // Retain only the issued registration ID until identity and credentials are verified.
+        // A failed/expired one-time code must not create another registration on every retry.
+        stage = LoginStage.SAVE
+        if (verifiedClient.isBlank()) synchronized(lock) {
+            val current = load()
+            save(retainIssuedRegistration(current, returned.client))
+        }
+        stage = LoginStage.TOKEN
         val tokens = postForm(TOKEN, mapOf("grant_type" to "authorization_code", "client_id" to returned.client,
             "code" to returned.code, "code_verifier" to verifier, "redirect_uri" to redirect, "resource" to RESOURCE))
+        stage = LoginStage.IDENTITY
         val identity = validateIdentity(tokens.getString("id_token"), returned.client, nonce)
         val sub = identity.getString("sub")
-        if (client.isNotBlank()) require(previous.optString("sub") == sub && client == returned.client)
+        if (client.isNotBlank()) require(client == returned.client)
+        if (verifiedClient.isNotBlank()) require(previous.optString("sub") == sub)
         val record = JSONObject().put("client", returned.client).put("sub", sub)
             .put("email", identity.optString("email")).put("id", tokens.getString("id_token"))
             .put("paused", false)
-        synchronized(lock) { save(updateTokens(record, tokens, true)) }
+        stage = LoginStage.TOKEN
+        val updated = updateTokens(record, tokens, true)
+        stage = LoginStage.SAVE
+        synchronized(lock) {
+            val current = load()
+            check(current.optString("client") == verifiedClient)
+            if (verifiedClient.isBlank()) check(current.optString("pendingClient") == returned.client)
+            save(updated)
+        }
         account()
+        } catch (cancelled: kotlinx.coroutines.CancellationException) { throw cancelled }
+          catch (error: Exception) { throw loginFailure(stage, error) }
     }
 
     fun resumePlan() = synchronized(lock) {

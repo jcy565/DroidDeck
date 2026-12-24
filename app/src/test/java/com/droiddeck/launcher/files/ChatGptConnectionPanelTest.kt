@@ -25,6 +25,34 @@ class ChatGptConnectionPanelTest {
     @get:Rule val compose = createRobolectricComposeRule()
     @get:Rule val temporary = TemporaryFolder()
 
+    @Test fun loginFailureCodesAreSpecificAndNeverExposeServerDetails() {
+        val login = ChatGptPlanAi(RuntimeEnvironment.getApplication())
+        val expired = login.httpLoginFailure(ChatGptPlanAi.LoginStage.TOKEN, 400, "invalid_grant")
+        org.junit.Assert.assertEquals(ChatGptPlanAi.LoginReason.INVALID_GRANT, expired.reason)
+        org.junit.Assert.assertTrue(expired.label.contains("DD-GPT-LOGIN-TOKEN-INVALID_GRANT-400"))
+        val denied = login.httpLoginFailure(ChatGptPlanAi.LoginStage.TOKEN, 403, "PRIVATE_SERVER_ERROR")
+        org.junit.Assert.assertTrue(denied.label.contains("DD-GPT-LOGIN-TOKEN-AUTH-403"))
+        org.junit.Assert.assertFalse(denied.label.contains("PRIVATE_SERVER_ERROR"))
+        val local = login.loginFailure(ChatGptPlanAi.LoginStage.SAVE, IllegalStateException("PRIVATE_TOKEN"))
+        org.junit.Assert.assertTrue(local.label.contains("DD-GPT-LOGIN-SAVE-LOCAL"))
+        org.junit.Assert.assertFalse(local.label.contains("PRIVATE_TOKEN"))
+    }
+
+    @Test fun firstRegistrationRetainsOnlyPendingClientAndNeverReplacesExistingAccount() {
+        val login = ChatGptPlanAi(RuntimeEnvironment.getApplication())
+        val start = org.json.JSONObject()
+        val pending = login.retainIssuedRegistration(start, "oaiapp_fixture")
+        org.junit.Assert.assertFalse(start.has("pendingClient"))
+        org.junit.Assert.assertEquals("oaiapp_fixture", pending.getString("pendingClient"))
+        for (name in listOf("access", "refresh", "id", "scope", "sub", "client"))
+            org.junit.Assert.assertFalse(pending.has(name))
+        org.junit.Assert.assertEquals(pending.toString(), login.retainIssuedRegistration(pending, "oaiapp_fixture").toString())
+        org.junit.Assert.assertTrue(runCatching { login.retainIssuedRegistration(pending, "oaiapp_other") }.isFailure)
+        val existing = org.json.JSONObject().put("client", "oaiapp_current").put("access", "fixture-token")
+        org.junit.Assert.assertTrue(runCatching { login.retainIssuedRegistration(existing, "oaiapp_other") }.isFailure)
+        org.junit.Assert.assertEquals("fixture-token", existing.getString("access"))
+    }
+
     @Test fun gameAiSettingsExposeChatGptEvenWithoutLocalModel() {
         val context = RuntimeEnvironment.getApplication()
         context.getSharedPreferences("ai_model_ui", Context.MODE_PRIVATE)

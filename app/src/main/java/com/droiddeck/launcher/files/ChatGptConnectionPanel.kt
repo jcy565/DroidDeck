@@ -38,6 +38,8 @@ internal fun ChatGptConnectionPanel(sessionRunning: Boolean) {
                 refresh()
             } catch (e: CancellationException) {
                 throw e
+            } catch (failure: ChatGptPlanAi.LoginFailure) {
+                status = failure.label
             } catch (_: Exception) {
                 status = "ChatGPT 작업 실패 · 네트워크·계정 권한을 확인하세요."
             } finally {
