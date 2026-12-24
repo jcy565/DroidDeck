@@ -151,6 +151,12 @@
 
 - PR#4 receipt 8036145170 정확 일치: canonical Kotlin verifier 175c11f42fd7a70fecf276a1e385c119251ab82a run51604247393 job159500291086 success. 실제 PreviewDownload GitHub 직접 api.github.com → productionresultssa16.blob.core.windows.net, mirror 없음, suite139431128923, ZIP17774981394 125443218 B SHA256 727f6d756712294e9c3039f84ab74f735ab03bec45b077aa15508d7f9b8ecad7; APK c613cd2405d0f66f937a06cdb04c1af77175922d3bc4b3f63bce083e44eb47ac, com.droiddeck.launcher.ai v51 ARM64, v1/v2/v3 true, 단일 기존 CI cert a40da80a59d170caa950cf15c18c454d47a39b26989d8b640ecd745ba71bf5dc. 51604247393 처리 완료. 정식 Preview51 앱 내 다운로드 가능 확인, 개인 서명·설치·실기 기능은 미확인. 52 범용 최적화 격리 검사/한패 복원 결정적 테스트 진행 중. 사용자가 밤새 개발 및 중간보고 생략 요청했으므로 52의 결과를 기다려 최신 유용한 검증 빌드 안내 예정. 기능 체크리스트 항목 유지.
 
+## 2026-12-24 23:28 KST · 한패 복원 UI 전체 검사 성공 및 Preview52 통합 재검사
+
+- PR#4 receipt8036178067 정확 일치, isolated90eee10297e638303ac96840b36f6594a3225b7b unit run51602996616 success. XML ZIP17776040496 SHA256 e0f3f8ec730be0f8acd986eef9f8b32e9d398c483ba921f18cbc94d84f05d90b 일치, KoreanPatchFlowTest 44/44 성공·실패0. 실제 파일/백업·복원 검사를 유지한 테스트 scheduling 안정화. 기기 동작 미확인. 해당 receipt 처리 완료.
+- 별도 기존 Preview52 isolated8d5c7b0b8871429d92ff2abbc4af13a3da42de11 unit51601128336 failure 확인, native/model success, build 진행 중. XML ZIP17775665101 SHA256 e3ab8818371953161571e956c9f0fac9a4a40c6a79bd890982d04d250a3dcf29 일치, 총 6643 중 6641 통과/1 스킵/1 실패, GraphicsInventoryTest6/6, KoreanPatchFlowTest 43/44, 동일 packedDialogueWithoutLooseLanguagesNeedsReviewAndRestoresWholeBundle 10초 복원 dialog 대기. 아직 기존 4종 receipt 미도착, 별도로 처리해야 함. 기존 isolated는 출시 승격 금지.
+- **새 Preview52 clean** 296ad4054d8fbeb0a6b8bec28a3adc7195f00bf1 (dot-after52-resource-restore-regression, 기존 52 clean 자식) 그대로 version52, 변경한 세 파일의 실제 44개 검사 성공. **새 격리 4종 사전등록:** dot-preview52-restore-retest-check 20aaf368252dac99b0384e08f9796d0f0000a955, build=51604741545, unit_tests=51604741436, native=51604741462, model=51604741509 진행. workflow branch filter/concurrency만 변경. dot-preview52-restore-retest-ready → PR#4 github-actions[bot] DROIDDECK_CI_COMPLETE_V1 commit=20aaf368252dac99b0384e08f9796d0f0000a955 위 4개 ID:<결론>. 모두 실제 로그/XML/독립 APK 검증 후 51→52 non-force FF; 최종 Kotlin 다운로드 별도 검증. 기존 정식 Preview51 검증 완료 유지. 실제 기능 항목 보류.
+
 ## 최신 인계 · 2026-12-20 KST
 
 - **최우선 · 정식 49 900204728cacba8a37f22508f3646b7d707f9ea6 실기 채팅·한패 실패 제보**. 원인 미확정. 신규 포맷·최적화 보류. 아래는 소스 추적이며 실제 모델·폰 검증 아님. Preview 50 격리 2007342513fea4f614d62896cfe33a1c1f439bf8 runs 여전히 0, 승격 금지.
