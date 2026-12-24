@@ -42,7 +42,7 @@ constexpr const char* graphics_review_grammar = R"gbnf(root ::= ws "{" ws "\"cha
 entry ::= "{" ws "\"id\"" ws ":" ws id ws "," ws "\"value\"" ws ":" ws scalar ws "," ws "\"reason\"" ws ":" ws reason ws "}"
 id ::= [1-9] [0-9]*
 scalar ::= "\"" ("true" | "false" | "on" | "off" | "yes" | "no" | [0-9]+ ("." [0-9]+)?) "\""
-reason ::= "\"" character+ "\""
+reason ::= "\"" character{1,32} "\""
 character ::= [^"\\\x00-\x1f] | "\\" ["\\/bfnrt] | "\\u" hex hex hex hex
 hex ::= [0-9a-fA-F]
 ws ::= [ \t\r\n]*
