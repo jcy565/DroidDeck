@@ -134,4 +134,25 @@ class GraphicsInventoryTest {
         assertFalse(GraphicsOptimizationCoordinator.hasBackup(context,root,null,gameId))
     }
 
+    @Test fun goalAlternativesDoNotInventIdsOrAllowAlreadyLowValuesToIncrease() {
+        val root=temp.newFolder("goal-candidates").canonicalFile
+        val target=put(root,"graphics.ini","ShadowQuality=4\nMotionBlur=true\n")
+        val initial=GraphicsInventory.inspect(root,null,null).fields
+        val high=GraphicsInventory.choicesForGoal(initial,GraphicsGoal.PERFORMANCE)
+        val quality=high.single { it.key=="ShadowQuality" }
+        assertEquals(listOf("0","1","2","3"),quality.choices)
+        val toggle=high.single { it.key=="MotionBlur" }
+        assertEquals(listOf("false"),toggle.choices)
+        assertTrue(runCatching {
+            GraphicsInventory.parseProposal("""{"changes":[{"id":${quality.id},"value":"5","reason":"잘못된 값"}]}""",high,strictChoices=true)
+        }.isFailure)
+        target.writeText("ShadowQuality=0\nMotionBlur=false\n")
+        val low=GraphicsInventory.choicesForGoal(GraphicsInventory.inspect(root,null,null).fields,GraphicsGoal.PERFORMANCE)
+        assertTrue(low.all { it.choices.isEmpty() })
+        assertTrue(GraphicsInventory.parseProposal("""{"changes":[]}""",low,strictChoices=true).isEmpty())
+        assertTrue(runCatching {
+            GraphicsInventory.parseProposal("""{"changes":[{"id":${quality.id},"value":"1","reason":"부하 증가"}]}""",low,strictChoices=true)
+        }.isFailure)
+    }
+
 }

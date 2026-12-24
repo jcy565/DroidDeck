@@ -70,12 +70,15 @@ internal fun UniversalGraphicsAnalysis(context: Context, root: File, prefix: Fil
                     AiGameGate.work {
                         val fresh = GraphicsInventory.inspect(UnitySetup.resolve(root,context.filesDir),prefix,gameId) { task.ensureActive(); AiGameGate.check() }
                         require(fresh == source && runtime == GraphicsOptimizationCoordinator.options(context,gameId,fresh.fields.size+1)) { "설정이 바뀌었어요." }
-                        val offeredReport = fresh.copy(fields = runtime.map { it.field } + fresh.fields)
+                        val originals = runtime.map { it.field } + fresh.fields
+                        val offeredReport = fresh.copy(fields = GraphicsInventory.choicesForGoal(originals,goal))
                         val (excerpt,offered) = GraphicsInventory.excerpt(offeredReport,RuntimeReview.inspect(context,gameId,GraphicsInventory.verifiedPrefix(prefix,gameId)))
-                        require(offered.isNotEmpty())
+                        if (offered.none { it.choices.isNotEmpty() }) return@work emptyList()
                         val output = OfflineAi.analyze(context, "${goal.title} 게임 그래픽 최적화", excerpt, graphicsOptimization = true)
                         task.ensureActive()
-                        GraphicsInventory.parseProposal(output,offered)
+                        GraphicsInventory.parseProposal(output,offered,strictChoices=true).map { change ->
+                            change.copy(field = originals.single { it.id == change.field.id })
+                        }
                     }
                 }
                 status = if (recommendations.isNullOrEmpty()) "확실한 변경안을 찾지 못했어요." else "추천안 생성 완료 · 아직 변경하지 않았어요."

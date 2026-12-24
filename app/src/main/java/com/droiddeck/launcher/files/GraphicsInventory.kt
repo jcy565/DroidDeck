@@ -211,13 +211,62 @@ internal object GraphicsInventory {
         return ((if (raw.startsWith("\uFEFF")) "\uFEFF" else "") + changed).toByteArray(Charsets.UTF_8)
     }
 
+    /** Conservative allowed scalar alternatives, not a game profile and not an AI answer.
+     * The model decides which of these existing keys should change and explains why.
+     * Empty alternatives are visible as "none" and cannot be selected by the model.
+     */
+    internal fun choicesForGoal(fields: List<Field>, goal: GraphicsGoal): List<Field> {
+        fun directed(old: Double, next: Double, midpoint: Double): Boolean = when (goal) {
+            GraphicsGoal.PERFORMANCE -> next < old
+            GraphicsGoal.QUALITY -> next > old
+            GraphicsGoal.BALANCED -> kotlin.math.abs(next-midpoint) < kotlin.math.abs(old-midpoint)
+        }
+        val pairs = fields.filter { it.kind in setOf("width","height") }.groupBy { it.scope to it.file }
+        return fields.map { f ->
+            val old = f.current.toDoubleOrNull()
+            val choices = when(f.kind) {
+                "quality" -> if (old != null) (0..5).filter { directed(old,it.toDouble(),2.0) }.map(Int::toString) else emptyList()
+                "toggle" -> {
+                    // Lower expensive effects for performance. Preserve the observed boolean representation.
+                    val desired = when(goal) {
+                        GraphicsGoal.QUALITY -> true
+                        else -> false
+                    }
+                    val pair = listOf(listOf("false","true"),listOf("off","on"),listOf("no","yes"),listOf("0","1"))
+                        .firstOrNull { f.current in it }
+                    listOfNotNull(pair?.get(if (desired) 1 else 0)?.takeUnless { it == f.current })
+                }
+                "scale" -> if (old == null) emptyList() else {
+                    val values = if (old <= 2) listOf("0.5","0.67","0.75","0.85","1.0") else listOf("50","67","75","85","100")
+                    values.filter { directed(old,it.toDouble(),if (old<=2) 0.85 else 85.0) }
+                }
+                "width","height" -> {
+                    val pair = pairs[f.scope to f.file].orEmpty()
+                    val width = pair.singleOrNull { it.kind == "width" }?.current?.toDoubleOrNull()
+                    val height = pair.singleOrNull { it.kind == "height" }?.current?.toDoubleOrNull()
+                    if (width == null || height == null || width * 9 != height * 16) emptyList()
+                    else listOf(720,1080).filter { directed(height,it.toDouble(),720.0) }.map {
+                        (if(f.kind=="height") it else (it*16/9)).toString()
+                    }
+                }
+                "fps" -> if (old == null || goal == GraphicsGoal.QUALITY) emptyList()
+                         else listOf("30","40","45","60").filter { old == 0.0 || it.toDouble()<old }
+                "runtime_resolution" -> f.choices.filter { old != null && directed(old,it.toDouble(),720.0) }
+                "runtime_fps_limit" -> if(old==null || goal==GraphicsGoal.QUALITY) emptyList()
+                                       else f.choices.filter { it.toDouble() > 0 && (old==0.0 || it.toDouble()<old) }
+                else -> emptyList()
+            }
+            f.copy(choices=choices)
+        }
+    }
+
     // Local AI sees bounded observations, never raw config, absolute paths, saves or credentials.
     fun excerpt(report: Report, runtime: String): Pair<String,List<Field>> {
         val out = StringBuilder("Device/runtime data: ").append(runtime.take(600)).append("\nGraphics scalar candidates:\n")
         val offered = mutableListOf<Field>()
         for (field in report.fields) {
             val row = "${field.id}: ${field.key}=${field.current} (${field.kind})" +
-                (if (field.choices.isNotEmpty()) " allowed=" + field.choices.joinToString(",") else "") + "\n"
+                " allowed=" + (field.choices.takeIf { it.isNotEmpty() }?.joinToString(",") ?: "none") + "\n"
             if (out.length + row.length > 2050) break
             out.append(row)
             offered += field
@@ -225,7 +274,7 @@ internal object GraphicsInventory {
         return out.toString() to offered
     }
 
-    fun parseProposal(raw: String, offered: List<Field>): List<Recommendation> {
+    fun parseProposal(raw: String, offered: List<Field>, strictChoices: Boolean = false): List<Recommendation> {
         require(raw.length <= 8000)
         val clean = raw.trim().let {
             if (it.startsWith("```json\n") && it.endsWith("\n```")) it.substringAfter('\n').removeSuffix("\n```") else it
@@ -244,6 +293,7 @@ internal object GraphicsInventory {
             val field = offered.single { it.id == id }
             val proposed = row.get("value") as? String ?: error("Invalid value")
             val reason = row.get("reason") as? String ?: error("Invalid reason")
+            if (strictChoices || field.choices.isNotEmpty()) require(proposed in field.choices)
             require(proposed.length <= 16 && scalar.matches(proposed) && proposed != field.current &&
                 reason.length in 1..160 && reason.none(Char::isISOControl))
             val a = field.current.toDoubleOrNull()
@@ -267,6 +317,7 @@ internal object GraphicsInventory {
         val resolution = recommendations.filter { it.field.kind in setOf("width","height") }
         for ((_, pair) in resolution.groupBy { it.field.scope to it.field.file }) {
             require(pair.map { it.field.kind }.toSet() == setOf("width","height") && pair.size == 2)
+            require(pair.single { it.field.kind == "width" }.proposed.toInt()*9 == pair.single { it.field.kind == "height" }.proposed.toInt()*16)
         }
         return recommendations
     }
