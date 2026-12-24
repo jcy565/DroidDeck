@@ -1,0 +1,84 @@
+package com.droiddeck.launcher.files
+
+import android.app.Application
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.test.*
+import com.droiddeck.launcher.ui.DroidDeckTheme
+import com.droiddeck.launcher.ui.createRobolectricComposeRule
+import kotlinx.coroutines.Dispatchers
+import org.junit.Assert.*
+import org.junit.Rule
+import org.junit.Test
+import org.junit.rules.TemporaryFolder
+import org.junit.runner.RunWith
+import org.robolectric.RobolectricTestRunner
+import org.robolectric.annotation.Config
+import org.robolectric.annotation.GraphicsMode
+import java.util.concurrent.CopyOnWriteArrayList
+
+@RunWith(RobolectricTestRunner::class)
+@Config(sdk = [34], application = Application::class, qualifiers = "w420dp-h860dp-port")
+@GraphicsMode(GraphicsMode.Mode.NATIVE)
+class UniversalGraphicsFlowTest {
+    @get:Rule val compose = createRobolectricComposeRule()
+    @get:Rule val temp = TemporaryFolder()
+
+    private fun awaitText(text: String) {
+        compose.waitUntil(10_000) {
+            compose.onAllNodesWithText(text,substring = true).fetchSemanticsNodes().isNotEmpty()
+        }
+    }
+
+    @Test fun reviewApplyRestoreRefreshActualGameFilesAndRuntimeWithoutASecondManualScan() {
+        val context = org.robolectric.RuntimeEnvironment.getApplication()
+        val root = temp.newFolder("graphics-flow")
+        val original = "ShadowQuality=4\r\n"
+        val target = root.resolve("graphics.ini").apply { writeText(original) }
+        val gameId = "654321"
+        val key = requireNotNull(com.droiddeck.launcher.session.SessionPrefs.fpsLimitKey(
+            com.droiddeck.launcher.session.SessionService.MODE_RUN,gameId))
+        val previous = com.droiddeck.launcher.session.SessionPrefs.savedFpsLimit(context,key)
+        val prompts = CopyOnWriteArrayList<String>()
+        compose.setContent {
+            DroidDeckTheme {
+                Column(Modifier.verticalScroll(rememberScrollState())) {
+                    UniversalGraphicsAnalysis(context,root,null,gameId,true,false,Dispatchers.Unconfined,
+                        localAnalysis = { _, observation ->
+                            prompts.add(observation)
+                            val graphic = requireNotNull(Regex("(?m)^(\\d+): ShadowQuality=4 ").find(observation)).groupValues[1]
+                            val cap = requireNotNull(Regex("(?m)^(\\d+): FPS 상한=0 ").find(observation)).groupValues[1]
+                            """{"changes":[{"id":$graphic,"value":"2","reason":"그림자 부하 절감"},{"id":$cap,"value":"30","reason":"프레임 상한"}]}"""
+                        })
+                }
+            }
+        }
+        assertEquals(0,previous)
+        awaitText("그래픽 항목 1개")
+        val recommend = compose.onNodeWithTag("generic_graphics_performance")
+        recommend.performScrollTo().assertIsEnabled().performClick()
+        awaitText("추천안 생성 완료")
+        assertEquals(original,target.readText())
+        assertEquals(previous,com.droiddeck.launcher.session.SessionPrefs.savedFpsLimit(context,key))
+        awaitText("4 → 2")
+        compose.onNodeWithTag("generic_graphics_apply").performScrollTo().assertIsEnabled().performClick()
+        awaitText("게임/실행 설정 저장 검증 완료")
+        awaitText("이전 AI 설정을 먼저 원복")
+        assertEquals("ShadowQuality=2\r\n",target.readText())
+        assertEquals(30,com.droiddeck.launcher.session.SessionPrefs.savedFpsLimit(context,key))
+        recommend.assertIsNotEnabled()
+        compose.onNodeWithTag("generic_graphics_restore").performScrollTo().assertIsEnabled().performClick()
+        awaitText("게임 설정 및 실행 설정 원복 완료")
+        awaitText("그래픽 항목 1개")
+        compose.onNodeWithTag("generic_graphics_restore").assertDoesNotExist()
+        assertEquals(original,target.readText())
+        assertEquals(previous,com.droiddeck.launcher.session.SessionPrefs.savedFpsLimit(context,key))
+        recommend.performScrollTo().assertIsEnabled().performClick()
+        awaitText("추천안 생성 완료")
+        assertEquals(2,prompts.size)
+        assertTrue(prompts.all { "ShadowQuality=4" in it })
+        assertEquals(original,target.readText())
+    }
+}

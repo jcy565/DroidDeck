@@ -26,6 +26,16 @@ internal object GraphicsInventory {
     private val candidate = Regex("(?i)(?:graphics|graphic|video|display|render|quality|settings|config).*")
     private val scalar = Regex("(?i)(?:true|false|on|off|yes|no|[+-]?[0-9]{1,7}(?:\\.[0-9]{1,6})?)")
     private val assigned = Regex("""^\s*"?([A-Za-z][A-Za-z0-9_. -]{0,79})"?\s*=\s*(true|false|on|off|yes|no|[+-]?[0-9]{1,7}(?:\.[0-9]{1,6})?)\s*,?\s*$""", RegexOption.IGNORE_CASE)
+    private val unrealScope = "게임 전용 Unreal 사용자 그래픽 설정"
+    // Official Unreal console variables and UGameUserSettings; common engine
+    // fields, not a game-specific preset. Only observed, valid values are offered.
+    private val unrealQuality = setOf("antialiasingquality","effectsquality","foliagequality",
+        "globalilluminationquality","landscapequality","postprocessquality","reflectionquality",
+        "shadingquality","shadowquality","texturequality","viewdistancequality")
+    private fun unrealGroup(key: String) = key.substringAfterLast('/').lowercase(Locale.ROOT)
+        .takeIf { it.startsWith("sg.") }?.removePrefix("sg.")
+    private fun maxQuality(key: String) = if (unrealGroup(key) in unrealQuality) 4 else 5
+    private fun unrealScale(key: String) = unrealGroup(key) == "resolutionquality"
     private val groups = mapOf(
         "shadowquality" to "quality", "shadowdetail" to "quality", "texturequality" to "quality",
         "texturedetail" to "quality", "effectsquality" to "quality", "postprocessquality" to "quality",
@@ -50,7 +60,19 @@ internal object GraphicsInventory {
     private fun normalized(s: String) = s.lowercase(Locale.ROOT).filter(Char::isLetterOrDigit)
     private fun graphicsKind(key: String): String? {
         if (key.split('/').any { privateName.containsMatchIn(it) }) return null
+        unrealGroup(key)?.let { group ->
+            return when(group) {
+                "resolutionquality" -> "scale"
+                in unrealQuality -> "quality"
+                else -> null
+            }
+        }
         val leaf = key.substringAfterLast('/').substringAfterLast('.')
+        // Only use the actual requested screen size, not desired/last-confirmed fields.
+        if (key.substringBeforeLast('/').endsWith("GameUserSettings",true)) {
+            if (leaf.equals("ResolutionSizeX",true)) return "width"
+            if (leaf.equals("ResolutionSizeY",true)) return "height"
+        }
         return groups[normalized(leaf)]
     }
 
@@ -82,10 +104,10 @@ internal object GraphicsInventory {
             val number = value.toDoubleOrNull()
             val valid = when(kind) {
                 "toggle" -> number == null || number == 0.0 || number == 1.0
-                "quality" -> number != null && number in 0.0..5.0 && number % 1.0 == 0.0
+                "quality" -> number != null && number in 0.0..maxQuality(key).toDouble() && number % 1.0 == 0.0
                 "width" -> number != null && number in 320.0..7680.0 && number % 1.0 == 0.0
                 "height" -> number != null && number in 200.0..4320.0 && number % 1.0 == 0.0
-                "scale" -> number != null && number in 0.25..200.0
+                "scale" -> number != null && number in (if (unrealScale(key)) 10.0..100.0 else 0.25..200.0)
                 "fps" -> number != null && number in 0.0..360.0 && number % 1.0 == 0.0
                 else -> false
             }
@@ -118,6 +140,33 @@ internal object GraphicsInventory {
         return dir
     }
 
+    /** Only a single unambiguous observed GameUserSettings.ini in the existing
+     * game-owned prefix. Never open the surrounding Saved directory or SaveGames.
+     * The exact Config child becomes its own transaction scope, so the common
+     * sensitive path filter for "save" remains unchanged everywhere else. */
+    private fun unrealUserSettings(prefix: File): File? = runCatching {
+        val local = canonicalDir(File(prefix,"drive_c/users/steamuser/AppData/Local")) ?: return null
+        val children = Files.newDirectoryStream(local.toPath()).use { stream ->
+            stream.asSequence().take(65).toList()
+        }
+        if (children.size > 64) return null
+        val found = children.filter {
+            val name = it.fileName.toString()
+            safeName(name) && GameAgent.safe(name) && !sensitive.matches(name)
+        }.mapNotNull { canonicalDir(it.toFile()) }
+            .flatMap { game ->
+                listOf("Windows","WindowsNoEditor").mapNotNull { platform ->
+                    canonicalDir(File(game,"Saved/Config/$platform"))?.takeIf { dir ->
+                        val target = File(dir,"GameUserSettings.ini")
+                        target.absoluteFile == target.canonicalFile &&
+                            Files.isRegularFile(target.toPath(),NOFOLLOW_LINKS) &&
+                            target.length() in 1..MAX_BYTES.toLong()
+                    }
+                }
+            }
+        found.singleOrNull()
+    }.getOrNull()
+
     internal fun scopedRoots(root: File, prefix: File?, gameId: String?): List<Pair<String,File>> {
         val base = requireNotNull(canonicalDir(root))
         val ownedPrefix = verifiedPrefix(prefix,gameId)
@@ -126,6 +175,7 @@ internal object GraphicsInventory {
             for (dir in listOf("Documents", "Saved Games", "AppData/Local", "AppData/Roaming", "AppData/LocalLow")) {
                 canonicalDir(File(it,"drive_c/users/steamuser/$dir"))?.let { f -> scanRoots += "게임 전용 $dir" to f }
             }
+            unrealUserSettings(it)?.let { f -> scanRoots += unrealScope to f }
         }
         return scanRoots
     }
@@ -134,7 +184,7 @@ internal object GraphicsInventory {
         // Search the verified per-game user settings before a potentially huge
         // installation tree. Give each available scope a share of the remaining
         // global budget, so one large folder cannot starve every later scope.
-        val scanRoots = scopedRoots(root,prefix,gameId).sortedBy { it.first == "설치 폴더" }
+        val scanRoots = scopedRoots(root,prefix,gameId).sortedBy { if (it.first == unrealScope) 0 else if (it.first == "설치 폴더") 2 else 1 }
         val ownedPrefix = verifiedPrefix(prefix,gameId)
         val out = mutableListOf<Field>()
         var visits = 0
@@ -160,7 +210,7 @@ internal object GraphicsInventory {
                 override fun preVisitDirectory(dir: Path, attrs: BasicFileAttributes): FileVisitResult {
                     val step = advance()
                     if (step != FileVisitResult.CONTINUE) return step
-                    if (dir != start && (!safeName(dir.fileName.toString()) || sensitive.matches(dir.fileName.toString()))) return FileVisitResult.SKIP_SUBTREE
+                    if (dir != start && (scope == unrealScope || !safeName(dir.fileName.toString()) || sensitive.matches(dir.fileName.toString()))) return FileVisitResult.SKIP_SUBTREE
                     return step
                 }
                 override fun visitFile(file: Path, attrs: BasicFileAttributes): FileVisitResult {
@@ -169,6 +219,7 @@ internal object GraphicsInventory {
                     if (attrs.isDirectory) { partial = true; return step }
                     if (!attrs.isRegularFile || attrs.size() !in 1L..MAX_BYTES.toLong()) return step
                     val name = file.fileName.toString()
+                    if (scope == unrealScope && (file.parent != start || name != "GameUserSettings.ini")) return step
                     val ext = name.substringAfterLast('.').lowercase(Locale.ROOT)
                     if (!safeName(name) || ext !in extensions || !candidate.matches(name.substringBeforeLast('.')) &&
                         !Regex("(?i).*(?:graphics|video|display|render|settings|config).*").matches(name.substringBeforeLast('.'))) return step
@@ -247,7 +298,7 @@ internal object GraphicsInventory {
         return fields.map { f ->
             val old = f.current.toDoubleOrNull()
             val choices = when(f.kind) {
-                "quality" -> if (old != null) (0..5).filter { directed(old,it.toDouble(),2.0) }.map(Int::toString) else emptyList()
+                "quality" -> if (old != null) (0..maxQuality(f.key)).filter { directed(old,it.toDouble(),2.0) }.map(Int::toString) else emptyList()
                 "toggle" -> {
                     // Lower expensive effects for performance. Preserve the observed boolean representation.
                     val desired = when(goal) {
@@ -255,8 +306,18 @@ internal object GraphicsInventory {
                         else -> false
                     }
                     val pair = listOf(listOf("false","true"),listOf("off","on"),listOf("no","yes"),listOf("0","1"))
-                        .firstOrNull { f.current in it }
-                    listOfNotNull(pair?.get(if (desired) 1 else 0)?.takeUnless { it == f.current })
+                        .firstOrNull { f.current.lowercase(Locale.ROOT) in it }
+                    val before = f.current
+                    val lower = before.lowercase(Locale.ROOT)
+                    val next = pair?.get(if (desired) 1 else 0)?.takeUnless { it == lower }
+                    listOfNotNull(next?.let {
+                        when {
+                            before == lower -> it
+                            before == lower.uppercase(Locale.ROOT) -> it.uppercase(Locale.ROOT)
+                            before == lower.replaceFirstChar { c -> c.uppercaseChar() } -> it.replaceFirstChar { c -> c.uppercaseChar() }
+                            else -> null
+                        }
+                    })
                 }
                 "scale" -> if (old == null) emptyList() else {
                     val values = if (old <= 2) listOf("0.5","0.67","0.75","0.85","1.0") else listOf("50","67","75","85","100")
@@ -334,10 +395,10 @@ internal object GraphicsInventory {
                 require(proposed.lowercase(Locale.ROOT) in family)
             } else require(b != null && when (field.kind) {
                 "toggle" -> b in setOf(0.0,1.0)
-                "quality" -> b in 0.0..5.0 && b % 1.0 == 0.0
+                "quality" -> b in 0.0..maxQuality(field.key).toDouble() && b % 1.0 == 0.0
                 "width" -> b in 320.0..7680.0 && b % 1.0 == 0.0
                 "height" -> b in 200.0..4320.0 && b % 1.0 == 0.0
-                "scale" -> b in 0.25..200.0 && (a <= 2.0) == (b <= 2.0)
+                "scale" -> b in (if (unrealScale(field.key)) 10.0..100.0 else 0.25..200.0) && (a <= 2.0) == (b <= 2.0)
                 "fps" -> b in 0.0..360.0 && b % 1.0 == 0.0
                 "runtime_resolution", "runtime_fps_limit" -> proposed in field.choices
                 else -> false
