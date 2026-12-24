@@ -12,7 +12,9 @@ internal object KoreanProperties {
 
     private val line = Regex("[^\\r\\n]+")
     private val record = Regex("([A-Za-z0-9_.-]+)=([^\\r\\n]*)")
-    private val token = Regex("""%(?:\d+\$)?[-+0-9.]*[a-zA-Z%]|\{[A-Za-z0-9_.]+\}|</?[A-Za-z][^<>]*>""")
+    // Numeric percentages are literal game values, not printf placeholders. Preserve the
+    // exact signed value and its order while still rejecting ambiguous bare percent signs.
+    private val token = Regex("""(?<![0-9.,])[-+]?(?:[0-9]{1,3}(?:,[0-9]{3})+|[0-9]+)(?:\.[0-9]+)?%(?![A-Za-z0-9_%$])|%(?:\d+\$)?[-+0-9.]*[a-zA-Z%]|\{[A-Za-z0-9_.]+\}|</?[A-Za-z][^<>]*>""")
     fun digest(value: String): String = MessageDigest.getInstance("SHA-256")
         .digest(value.toByteArray()).joinToString("") { "%02x".format(it) }
 

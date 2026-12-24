@@ -7,6 +7,7 @@ import com.droiddeck.launcher.session.AppEventLog
 internal object KoreanAiTranslator {
     const val QUESTION = "Translate the supplied game text into Korean; return only one translated line."
     data class Draft(val text: String, val provider: String)
+    private val boldMarker = Regex("\\*\\*")
 
     fun translate(source: String, local: () -> String, plan: (() -> String)? = null,
                   free: (() -> String)? = null): Draft {
@@ -23,6 +24,8 @@ internal object KoreanAiTranslator {
                 AppEventLog.modelCheck(AppEventLog.Hint.NO_DRAFT) {
                     require(!text.contains(HybridAi.ESCALATE, ignoreCase = true))
                     KoreanProperties.validate(source, text)
+                    // Extra Markdown would show up literally in game dialogue.
+                    require(boldMarker.findAll(source).count() == boldMarker.findAll(text).count())
                     // This is only a conservative language heuristic, not a quality guarantee.
                     require(text.any { it in '\uac00'..'\ud7a3' })
                 }
