@@ -218,6 +218,11 @@
 - 새 clean dot-after53-graphics-short-reason 298546185b28997587e2a64e1a971e31c159afac (검증된 53 clean54a7d46a8a9e935b120b45c733568ffc6aebf177 자식, 실패 compact 후보 아님): 기존 성공한 JSON whitespace 문법/프롬프트의 대부분 유지, reason 생성 1~32자 상한만 적용 및 짧은 한국어 사유 요구. 원래 high/mixed/low 조건 그대로, Korean 1~32자/제어문자 제외 검증, 출력 길이·실제 지연 측정. 공백까지 제한하는 compact 실험은 폐기, 원래 추천 능력이 핵심. 물리 기기 성능은 미확인.
 - 사전등록 dot-after53-graphics-short-reason-check isolated4d5ded5a1d677a33687ef0907dac2661d562fff0 unit_tests=51616441023, native=51616441007, model=51616440998. dot-after53-graphics-short-reason-ready → PR#4 github-actions[bot] DROIDDECK_CI_COMPLETE_V1 commit=4d5ded5a1d677a33687ef0907dac2661d562fff0 위 3개 ID:<결론> 검사. 53 정식 검사 진행 중 그대로, 실제 지연·추천 검사 실패 시 시간 단축을 위해 정확성 희생하지 않음.
 
+## 2026-12-25 00:43 KST · 정식 Preview53 4종 성공, 앱 전송 검사 사전등록
+
+- PR#4 receipt8038225556 정확 일치: canonical54a7d46a8a9e935b120b45c733568ffc6aebf177 build51614616480, unit51614616366, native51614616415, model51614616375 전부 성공. XML ZIP17780453650 SHA256 6e9c92a4eb7a1b20ae7e5b2db4bc4dcf1116f7b939e6442bffe3eff8e0cc6b17 일치, 6646 통과/1 스킵/0 실패, GettextPo2/2·GraphicsDiagnostics2/2·GraphicsInventory6/6·KoreanBuild27/27·KoreanPatchFlow44/44·LanguageTable8/8. 실제 Q6 job159535104132 및 Q4 job159535104624 high/mixed/low 검증 통과, host peak Q6 3888181248 / Q4 2959044608 B. 실제 게임/FPS 미확인. 해당 4종 receipt 처리 완료.
+- **정식 Kotlin 전송 검증 사전등록:** build suite139477366709 ZIP17779988025 125488274 B SHA256 fd04e29965979a96d03ccc02c51c9548117083187a70401b396a517f92060823. dot-preview53-canonical-apk-verify commit8f4da61b10c0776c8ee13a9b809609a72d4d3b67 run51617344522, 실제 PreviewDownload 경로·ZIP/APK 해시·manifest/ARM64/v2/v3/단일 기존 CI signer. dot-preview53-canonical-verifier-ready → PR#4 github-actions[bot] DROIDDECK_CI_COMPLETE_V1 commit=8f4da61b10c0776c8ee13a9b809609a72d4d3b67 apk_verify=51617344522:<결론> 정확 확인 후 배포 안내. 실제 개인 서명/설치/게임 기능 미확인. 최신 검증 완료 52; 53 실제 앱 전송 검사 전 확정 금지.
+
 ## 최신 인계 · 2026-12-20 KST
 
 - **최우선 · 정식 49 900204728cacba8a37f22508f3646b7d707f9ea6 실기 채팅·한패 실패 제보**. 원인 미확정. 신규 포맷·최적화 보류. 아래는 소스 추적이며 실제 모델·폰 검증 아님. Preview 50 격리 2007342513fea4f614d62896cfe33a1c1f439bf8 runs 여전히 0, 승격 금지.
