@@ -261,6 +261,11 @@
 - PR#4 receipt8039637518 정확 일치: verifier2b747a5789c66fe1fed6994a537c84901f06b0d5 run51625746800 job159572443266 success. 실제 suite139494748333 ZIP SHA256 1a90c092f91b49f0936610c4358c1f2283f98c7f1fab1e571e1584e819368b21; APK 0e73c73fea1f548ad7c2e58b74210ba9ef3f043d8c399a2253730ec21692696c, com.droiddeck.launcher.ai v54 ARM64 v2/v3 true 기존 단일 CI cert a40da80a59d170caa950cf15c18c454d47a39b26989d8b640ecd745ba71bf5dc. Receipt 처리 완료. 53 대비 1 ahead/0 behind, 13파일, 키·배포 설정 불변, 모델 테스트 추가. ai-quality-apk-check 54a7d46a8a9e935b120b45c733568ffc6aebf177→89f59956eea54d13363a0b3a5096b25de76cf9a1 비강제 FF 완료.
 - **정식 검사 사전등록:** build=51626008522, unit_tests=51626008513, native=51626008504, model=51626008493 진행. dot-preview54-canonical-ready → PR#4 github-actions[bot] DROIDDECK_CI_COMPLETE_V1 commit=89f59956eea54d13363a0b3a5096b25de76cf9a1 위 4개 ID:<결론>. 실제 XML/실물 모델/정식 Kotlin 앱 직접 다운로드와 서명 별도 검사 전 사용자 배포 알림 금지. 53 이전 검증 완료 유지, 실기 기능/FPS 미검증.
 
+## 2026-12-25 01:36 KST · 기기 내장 AI 실제 대화 시험 후보
+
+- clean dot-after54-local-chat-probe dbf9a3a5b0e3ba2b6dedfeec1fbd9cc7af4ce9da (54 clean89f59956eea54d13363a0b3a5096b25de76cf9a1 자식), 5파일. AI 설정에 '내장 AI 실제 대화 시험' 버튼, 기존 선택·기기 검증 모델을 그대로 사용, 실제 일반 대화 엔진/워커의 한국어 인사 응답 UI에 표시. 별도 모델 다운로드·재검증·외부 전송·게임/계정/대화 기록 사용 없음. 모델 작업과 busy gate 공유, 게임 실행 중 금지, 검증된 모델 확인, 취소 및 기존 정확한 RAM/워커/출력 오류를 DD-CHAT-LOCAL_TEST 코드로 앱 로그에 기록. 실제 모델 host 스모크에도 같은 고정 질문/빈 context/한국어 결과검증 추가. 기기 성공 여부는 사용자 실제 버튼 시험 전 미확인.
+- **사전등록** dot-after54-local-chat-probe-check isolated18f62411190954e6cb7e390990636057cbe63078 unit_tests=51626169909 (LocalAiConversationProbeTest, GeneralAiChatTest/Flow, AiQualityModelTest), model=51626169974 (기존 Q4/Q6 실제 일반/툴/번역/범용 그래픽 및 고정 빈 context 대화 시험). dot-after54-local-chat-probe-ready → PR#4 github-actions[bot] DROIDDECK_CI_COMPLETE_V1 commit=18f62411190954e6cb7e390990636057cbe63078 위 2개 ID:<결론> 독립 검사. 54 정식 4종 및 실제 전송 검증은 별도 그대로. 기능 체크리스트 실기 검증 전 유지.
+
 ## 최신 인계 · 2026-12-20 KST
 
 - **최우선 · 정식 49 900204728cacba8a37f22508f3646b7d707f9ea6 실기 채팅·한패 실패 제보**. 원인 미확정. 신규 포맷·최적화 보류. 아래는 소스 추적이며 실제 모델·폰 검증 아님. Preview 50 격리 2007342513fea4f614d62896cfe33a1c1f439bf8 runs 여전히 0, 승격 금지.
