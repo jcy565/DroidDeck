@@ -18,6 +18,11 @@
 - 클린 `1cb5fdddc1ae43fd8a3bc2bac8b8215bd7c17fa1` (`dot-preview50-diagnostics-retest`): 프로덕션 기능은 그대로 유지; 기존 한패 흐름에서 정확한 ENGINE_DEADLINE·NO_DRAFT 코드/카운트/원본 보존을 함께 확인하도록 예상값 보강, Hades II 검사에 기존 테스트와 같은 Unconfined 그래픽 검사 디스패처 적용. 기존 검사 삭제·완화 없음. 정식 49 유지, A02 미완료.
 - **다음 Android 검사 사전등록:** `dot-preview50-diagnostics-retest-check` SHA `040cf055a778622f3e6f4846f21fbe4115b16a5c` push run **51572629764** 실행 중. `dot-preview50-diagnostics-retest-ready` → 기존 PR #4 `github-actions[bot]` `DROIDDECK_CI_COMPLETE_V1`, commit=040cf055a778622f3e6f4846f21fbe4115b16a5c, unit_tests=51572629764:<결론>. 독립 검증 후 성공 시 전체 격리 패키지 검사, 실패 시 실제 XML 확인. 이전 run 51569464749 처리 완료.
 
+## 2026-12-24 20:28 KST · Android 재검사 통과, 격리 전체 패키징
+
+- PR #4 receipt 8031319610 정확히 일치; retest `040cf055a778622f3e6f4846f21fbe4115b16a5c` run 51572629764 job 159394794402 success. XML ZIP 17763772075 8,006,676 B SHA256 `dde5d76758bb1ab308fee581b3026717d6fb0a9be56cae9c9feec54c6cfd866b` 일치. 6,631 전체 중 **6,630 통과, 1 스킵, 실패·오류 0**. ChatGptConnectionPanelTest 2/2, KoreanAiTranslatorTest 9/9, KoreanBuildTest 27/27, KoreanPatchFlowTest 44/44, UnityBundleTest 2/2, OpenTTD 5/5. 본폰 설치, 실제 AI 계정 응답, 실제 게임 기능은 미확인; 기존 A02 및 기능 항목 유지. 이전 51572629764 처리 완료.
+- **다음 격리 전체 패키지 사전등록:** clean `1cb5fdddc1ae43fd8a3bc2bac8b8215bd7c17fa1`, 격리 `dot-preview50-final-package-check` `870f60449c3689a60937cc6e4294a93c50762fa2`; 정확한 push 4개 Build **51575496506**, unit_tests **51575496500**, native **51575496672**, model **51575496616** 대기 확인. 4개 CI workflow 필터 및 모델 동시성만 변경. `dot-preview50-final-package-ready`에서 PR #4 github-actions[bot] receipt `DROIDDECK_CI_COMPLETE_V1`, commit=870f60449c3689a60937cc6e4294a93c50762fa2, build=51575496506:<결론>, unit_tests=51575496500:<결론>, native=51575496672:<결론>, model=51575496616:<결론>만 수락. 모두 terminal 독립 검증 및 ZIP/APK 출처·서명·해시 확인 후 정식 승격 검토. 기존 정식 49 유지.
+
 ## 최신 인계 · 2026-12-20 KST
 
 - **최우선 · 정식 49 900204728cacba8a37f22508f3646b7d707f9ea6 실기 채팅·한패 실패 제보**. 원인 미확정. 신규 포맷·최적화 보류. 아래는 소스 추적이며 실제 모델·폰 검증 아님. Preview 50 격리 2007342513fea4f614d62896cfe33a1c1f439bf8 runs 여전히 0, 승격 금지.
