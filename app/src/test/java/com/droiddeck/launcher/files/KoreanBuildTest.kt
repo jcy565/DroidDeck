@@ -184,6 +184,41 @@ class KoreanBuildTest {
         assertTrue(KoreanBuild.scan(root, "") {}.koreanTextFound)
     }
 
+    @Test fun escapedJsonDialogueLinesCreateDraftAndPreserveSeparatorsAndPaddingOnRestore() = fixture { root, work ->
+        val path = "locales/en/dialogue.json"
+        val original = "\uFEFF" + """{"dialogue":"  Approach {name}\n\nWait %d\r\nLeave now  ","menu":["Open\nNext","Back"]}""" + "\r\n"
+        val file = root.resolve(path).apply { parentFile!!.mkdirs(); writeText(original) }
+        val entries = LanguageTable.parse(path,original)
+        assertEquals(listOf("Approach {name}","Wait %d","Leave now","Open","Next","Back"),entries.map { it.source })
+        assertEquals(listOf("jsonLine.0.dialogue","jsonLine.2.dialogue","jsonLine.3.dialogue","jsonLine.0.menu.0","jsonLine.1.menu.0","menu.1"),entries.map { it.key })
+        val scan = KoreanBuild.scan(root,"한패 만들어줘") {}
+        assertEquals(6,scan.tables.single().count)
+        val summary = KoreanBuild.draftFromScan(root,work,scan,scan.tables.single(),{},{}) { line ->
+            when(line) {
+                "Approach {name}" -> "{name}에게 다가가기"
+                "Wait %d" -> "%d 대기"
+                "Leave now" -> "지금 떠나기"
+                "Open" -> "열기"
+                "Next" -> "다음"
+                "Back" -> "뒤로"
+                else -> error("Unexpected translation input")
+            }
+        }
+        assertEquals(6,summary.ready)
+        val project = KoreanBuild.projectFile(work,root,path).inputStream().use { KoreanProperties.decode(it,path) }
+        val rendered = LanguageTable.render(original,project)
+        assertEquals("\uFEFF" + """{"dialogue":"  {name}에게 다가가기\n\n%d 대기\r\n지금 떠나기  ","menu":["열기\n다음","뒤로"]}""" + "\r\n",rendered)
+        assertArrayEquals(original.toByteArray(),file.readBytes())
+        val backup = GamePatchStore.apply(root,path,original.toByteArray(),rendered.toByteArray(),work)
+        assertEquals(rendered,file.readText())
+        GamePatchStore.restore(root,backup,path)
+        assertArrayEquals(original.toByteArray(),file.readBytes())
+        for (invalid in listOf("""{"a":"One\rTwo"}""","""{"a":"One\u000aTwo"}""",
+            """{"a":"One\\nTwo"}""","""{"a.b":"One\nTwo","a":{"b":"Three"}}""",
+            """{"jsonLine.0.a":"Collision","a":"One\nTwo"}"""))
+            assertTrue(runCatching { LanguageTable.parse(path,invalid) }.isFailure)
+    }
+
     @Test fun failureSummaryPreservesSafeReasonWithoutRawGameText() = fixture { root, work ->
         val original = "line=Unique untranslated phrase with {name}"
         val file = File(root, "strings.properties").apply { writeText(original) }

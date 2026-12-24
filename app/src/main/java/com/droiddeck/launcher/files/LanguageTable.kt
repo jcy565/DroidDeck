@@ -158,6 +158,8 @@ internal object LanguageTable {
                     require(decodeEscapes && pos < text.length)
                     when (val escape = text[pos++]) {
                         '"', '/' -> value.append(escape)
+                        'n' -> value.append('\n')
+                        'r' -> value.append('\r')
                         'u' -> {
                             require(pos + 4 <= text.length)
                             val hex = text.substring(pos,pos+4)
@@ -174,6 +176,48 @@ internal object LanguageTable {
             require(wellFormedUnicode(decoded))
             return decoded to (start until pos++)
         }
+        val jsonKeys = hashSetOf<String>()
+        val jsonBreak = Regex("""\\r\\n|\\n""")
+        fun jsonValue(id: String, value: String, span: IntRange, padded: Boolean = false) {
+            // Reserve the original flattened key as well as each derived line key.
+            require(key.matches(id) && jsonKeys.add(id) && jsonKeys.size <= 2048)
+            fun piece(label: String, decoded: String, rawSpan: IntRange, trimPadding: Boolean) {
+                val core = if (trimPadding) decoded.trim(' ') else decoded
+                if (core.isEmpty()) {
+                    add(label, "", rawSpan, allowEmpty = true)
+                    return
+                }
+                val left = if (trimPadding) decoded.indexOfFirst { it != ' ' } else 0
+                val right = if (trimPadding) decoded.length - 1 - decoded.indexOfLast { it != ' ' } else 0
+                val raw = text.substring(rawSpan.first, rawSpan.last + 1)
+                require(raw.startsWith(" ".repeat(left)) && raw.endsWith(" ".repeat(right)))
+                add(label, core, (rawSpan.first + left)..(rawSpan.last - right))
+            }
+            if ('\n' !in value) {
+                piece(id, value, span, padded)
+                return
+            }
+            // Only literal JSON newline escapes are supported. Unicode-escaped
+            // control characters, lone CR and unsupported escape sequences stay rejected.
+            require(value.length <= 4096 && '\r' !in value.replace("\r\n",""))
+            val raw = text.substring(span.first, span.last + 1)
+            val rawBreaks = jsonBreak.findAll(raw).toList()
+            val decodedBreaks = Regex("\r\n|\n").findAll(value).toList()
+            require(rawBreaks.size == decodedBreaks.size && rawBreaks.isNotEmpty())
+            var start = 0
+            var decodedStart = 0
+            for (i in 0..rawBreaks.size) {
+                val rawEnd = rawBreaks.getOrNull(i)?.range?.first ?: raw.length
+                val decodedEnd = decodedBreaks.getOrNull(i)?.range?.first ?: value.length
+                piece("jsonLine.$i.$id", value.substring(decodedStart,decodedEnd),
+                    (span.first + start) until (span.first + rawEnd),true)
+                if (i < rawBreaks.size) {
+                    require(rawBreaks[i].value == if (decodedBreaks[i].value == "\r\n") "\\r\\n" else "\\n")
+                    start = rawBreaks[i].range.last + 1
+                    decodedStart = decodedBreaks[i].range.last + 1
+                }
+            }
+        }
         fun strings(prefix: String) {
             expect('[')
             whitespace()
@@ -184,7 +228,7 @@ internal object LanguageTable {
             var index = 0
             while (true) {
                 val (value,span) = quoted(decodeEscapes = true)
-                add(prefix + index++,value,span,allowEmpty = true)
+                jsonValue(prefix + index++,value,span)
                 whitespace()
                 if (text.getOrNull(pos) != ',') break
                 pos++
@@ -211,18 +255,7 @@ internal object LanguageTable {
                 expect('}')
                 val id = fields.getValue("key").first
                 val (value, span) = fields.getValue("value")
-                val core = value.trim(' ')
-                if (core.isEmpty()) {
-                    add(id, "", span, allowEmpty = true)
-                } else {
-                    // Padding in the actual game is meaningful. Patch the core only,
-                    // and reject escaped padding where decoded offsets would not align.
-                    val left = value.indexOfFirst { it != ' ' }
-                    val right = value.length - 1 - value.indexOfLast { it != ' ' }
-                    val raw = text.substring(span.first, span.last + 1)
-                    require(raw.startsWith(" ".repeat(left)) && raw.endsWith(" ".repeat(right)))
-                    add(id, core, (span.first + left)..(span.last - right))
-                }
+                jsonValue(id,value,span,padded = true)
                 whitespace()
                 if (text.getOrNull(pos) != ',') break
                 pos++
@@ -258,7 +291,7 @@ internal object LanguageTable {
                     }
                     else -> {
                         val (value,span) = quoted(decodeEscapes = true)
-                        add(id,value,span,allowEmpty = true)
+                        jsonValue(id,value,span)
                     }
                 }
                 whitespace()
