@@ -378,6 +378,11 @@
 - PR #4 receipt 8044264950 일치. fc2998460b45c901fdd6f8de5700e74e56a44d6c Android 51651862959 suite 139582904440 success. XML ZIP 17796735365 SHA256 900c1517300af486513e733d0f93fd30a3dfd5a24b9fd5ef9e32084d78e8789d 직접 일치: 6,655 통과·1 스킵·실패/오류 0. GraphicsInventoryTest 8/8, largeInstallationAndNoisyPrefixCannotStarveOtherVerifiedSettingsScopes 0.645초 성공. 8,010 리소스 합성 예제의 실제 AppData 그래픽 설정 발견·일괄 적용/원복·세이브 보존·방문 상한 확인. 실게임 및 실기 검증 아님. 51651862959 처리 완료.
 - 다음 clean 29d558b70b671cb019e98f812264371c4d95e43f 대기. 58 격리 build attempt2 아직 진행; 정식 57 최신 verified 유지. 58 검증 완료 후 별도 다음 버전 통합, 기능 58개 유지.
 
+## 2026-12-25 04:42 KST · 일반 JSON 여러 줄 대사 한패 후보
+
+- 소스 확인: LanguageTable의 JSON 문자열 parser가 실제 JSON 개행 escape \\n/\\r\\n을 미지원하여 정상적인 여러 줄 대사가 한 줄만 있어도 전체 언어표를 거부하던 문제. 별도 clean 94170b232b68aaa5b4bd246d0089669534fc6e6f (dot-after58-json-dialogue-lines, 부모 검증된 검색 budget 29d558b7); LanguageTable.kt, KoreanBuildTest.kt 2파일. 명시적인 JSON LF/CRLF escape를 원본 바이트 그대로 유지하면서 각 줄을 안정 ID로 분리하여 번역/검토/적용. 빈 줄·공백·BOM·CRLF·배열/객체·변수·다른 값 보존, 원래 flatten key 및 파생 ID 중복 검증, Unicode 개행·lone CR·지원하지 않는 escape·모호한 ID 계속 거부. 단일줄 기존 경로 유지. 실제 전체 게임·모델 번역 품질 미검증; 합성 파일 scan→draft→preview→원복과 거부 사례 검사 작성.
+- **격리 Android 사전등록:** dot-after58-json-dialogue-lines-check 4e7557b82b06bb80b290cd153708af8f24f5ed22 push unit_tests=51654754947. dot-after58-json-dialogue-lines-ready → PR #4 github-actions[bot] DROIDDECK_CI_COMPLETE_V1, commit=4e7557b82b06bb80b290cd153708af8f24f5ed22, unit_tests=51654754947:<결론>. 실제 XML 검사 뒤 다음 후보 포함 여부 검토. 정식 57 최신 검증 완료, 58 격리 build attempt2 진행, 검색 budget 별도 검사 성공. 기능 58개 미완료 유지.
+
 ## 최신 인계 · 2026-12-20 KST
 
 - **최우선 · 정식 49 900204728cacba8a37f22508f3646b7d707f9ea6 실기 채팅·한패 실패 제보**. 원인 미확정. 신규 포맷·최적화 보류. 아래는 소스 추적이며 실제 모델·폰 검증 아님. Preview 50 격리 2007342513fea4f614d62896cfe33a1c1f439bf8 runs 여전히 0, 승격 금지.
