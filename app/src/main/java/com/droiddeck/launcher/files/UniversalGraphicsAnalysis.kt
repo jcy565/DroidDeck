@@ -41,11 +41,14 @@ internal object GraphicsDiagnostics {
 /** Common analysis and approved game-file changes. A saved setting is not a benchmark. */
 @Composable
 internal fun UniversalGraphicsAnalysis(context: Context, root: File, prefix: File?, gameId: String?,
-                                       modelReady: Boolean, sessionRunning: Boolean) {
+                                       modelReady: Boolean, sessionRunning: Boolean,
+                                       graphicsIo: kotlinx.coroutines.CoroutineDispatcher = Dispatchers.IO,
+                                       localAnalysis: ((String,String) -> String)? = null) {
     var report by remember(root,prefix,gameId) { mutableStateOf<GraphicsInventory.Report?>(null) }
     var runtime by remember(root,prefix,gameId) { mutableStateOf<List<GraphicsOptimizationCoordinator.RuntimeOption>>(emptyList()) }
     var recommendations by remember(root,prefix,gameId) { mutableStateOf<List<GraphicsInventory.Recommendation>?>(null) }
     var status by remember(root,prefix,gameId) { mutableStateOf("") }
+    var completion by remember(root,prefix,gameId) { mutableStateOf("") }
     var busy by remember(root,prefix,gameId) { mutableStateOf(false) }
     var scanId by remember(root,prefix,gameId) { mutableIntStateOf(0) }
     var backup by remember(root,prefix,gameId) { mutableStateOf(false) }
@@ -55,10 +58,13 @@ internal fun UniversalGraphicsAnalysis(context: Context, root: File, prefix: Fil
         if (sessionRunning) return@LaunchedEffect
         busy = true
         status = "게임 설정 파일 분석 중"
+        report = null
+        runtime = emptyList()
+        backupUnknown = true
         recommendations = null
         try {
             val task = coroutineContext
-            val (data, options, existing) = withContext(Dispatchers.IO) {
+            val (data, options, existing) = withContext(graphicsIo) {
                 AiGameGate.work {
                     val selected = UnitySetup.resolve(root,context.filesDir)
                     val inventory = GraphicsInventory.inspect(selected,prefix,gameId) { task.ensureActive(); AiGameGate.check() }
@@ -83,14 +89,15 @@ internal fun UniversalGraphicsAnalysis(context: Context, root: File, prefix: Fil
     }
     fun recommend(goal: GraphicsGoal) {
         val source = report ?: return
-        if (busy || !modelReady || sessionRunning || source.fields.isEmpty()) return
+        if (busy || !modelReady || sessionRunning || source.fields.isEmpty() || backup || backupUnknown) return
+        completion = ""
         busy = true
         recommendations = null
         status = "내장 AI가 설정을 분석하고 있어요."
         scope.launch {
             try {
                 val task = coroutineContext
-                recommendations = withContext(Dispatchers.IO) {
+                recommendations = withContext(graphicsIo) {
                     AiGameGate.work {
                         val fresh = GraphicsInventory.inspect(UnitySetup.resolve(root,context.filesDir),prefix,gameId) { task.ensureActive(); AiGameGate.check() }
                         if (fresh != source || runtime != GraphicsOptimizationCoordinator.options(context,gameId,fresh.fields.size+1))
@@ -99,7 +106,9 @@ internal fun UniversalGraphicsAnalysis(context: Context, root: File, prefix: Fil
                         val offeredReport = fresh.copy(fields = GraphicsInventory.choicesForGoal(originals,goal))
                         val (excerpt,offered) = GraphicsInventory.actionableExcerpt(offeredReport,RuntimeReview.inspect(context,gameId,GraphicsInventory.verifiedPrefix(prefix,gameId)))
                             ?: return@work emptyList()
-                        val output = OfflineAi.analyze(context, "${goal.title} 게임 그래픽 최적화", excerpt, graphicsOptimization = true)
+                        val query = "${goal.title} 게임 그래픽 최적화"
+                        val output = localAnalysis?.invoke(query,excerpt)
+                            ?: OfflineAi.analyze(context, query, excerpt, graphicsOptimization = true)
                         task.ensureActive()
                         AppEventLog.modelCheck(Hint.GRAPHICS_PLAN) {
                             GraphicsInventory.parseProposal(output,offered,strictChoices=true).map { change ->
@@ -123,11 +132,12 @@ internal fun UniversalGraphicsAnalysis(context: Context, root: File, prefix: Fil
         if (!restore && (source == null || selected.isNullOrEmpty() || backup)) return
         if (restore && !backup) return
         busy = true
+        completion = ""
         status = if (restore) "설정을 원본으로 복원하는 중이에요." else "원본 백업 후 검토한 설정을 적용하는 중이에요."
         scope.launch {
             try {
                 val task = coroutineContext
-                withContext(Dispatchers.IO) {
+                withContext(graphicsIo) {
                     val game = UnitySetup.resolve(root,context.filesDir)
                     if (restore) GraphicsOptimizationCoordinator.restore(context,game,prefix,gameId)
                     else GraphicsOptimizationCoordinator.apply(context,game,prefix,gameId,
@@ -135,13 +145,20 @@ internal fun UniversalGraphicsAnalysis(context: Context, root: File, prefix: Fil
                 }
                 backup = !restore
                 recommendations = null
-                status = if (restore) "게임 설정 및 실행 설정 원복 완료." else "게임/실행 설정 저장 검증 완료 · 실제 실행에서 사용되는 값/FPS는 미측정."
+                completion = if (restore) "게임 설정 및 실행 설정 원복 완료." else "게임/실행 설정 저장 검증 완료 · 실제 실행에서 사용되는 값/FPS는 미측정."
+                status = ""
+                // Do not offer a second plan from the stale pre-apply report.
+                // Refresh from actual saved files/runtime and the transaction record.
+                report = null
+                runtime = emptyList()
+                backupUnknown = true
+                scanId++
                 AppEventLog.record(context,AppEventLog.Work.GRAPHICS,if (restore) Step.GRAPHICS_RESTORE else Step.GRAPHICS_APPLY,AppEventLog.Result.DONE)
             } catch (e: CancellationException) { throw e }
             catch (e: Exception) {
                 status = "설정 변경 또는 복원을 끝내지 못했어요. 백업 상태를 확인하세요. " +
                     GraphicsDiagnostics.fail(context,if (restore) Step.GRAPHICS_RESTORE else Step.GRAPHICS_APPLY,e)
-                val existing = withContext(Dispatchers.IO) {
+                val existing = withContext(graphicsIo) {
                     runCatching { GraphicsOptimizationCoordinator.hasBackup(context,
                         UnitySetup.resolve(root,context.filesDir),prefix,gameId) }.getOrNull()
                 }
@@ -164,7 +181,7 @@ internal fun UniversalGraphicsAnalysis(context: Context, root: File, prefix: Fil
             if (data.fields.isEmpty()) Text("지원하는 실제 그래픽 설정값을 찾지 못했어요. FPS 제한만으로 자동 최적화를 완료했다고 표시하지 않아요.")
             if (!modelReady) Text("AI 추천에는 검증된 내장 모델이 필요해요.")
             for (goal in GraphicsGoal.entries) {
-                Button(enabled = !busy && modelReady && !sessionRunning && data.fields.isNotEmpty(),
+                Button(enabled = !busy && modelReady && !sessionRunning && data.fields.isNotEmpty() && !backup && !backupUnknown,
                     onClick = { recommend(goal) }, modifier = Modifier.testTag("generic_graphics_${goal.name.lowercase()}")) {
                     Text("AI 추천 · ${goal.title}")
                 }
@@ -182,12 +199,14 @@ internal fun UniversalGraphicsAnalysis(context: Context, root: File, prefix: Fil
             Button(enabled = !busy && !sessionRunning && !backup && !backupUnknown && hasGameChange, onClick = { applyOrRestore(false) },
                 modifier = Modifier.testTag("generic_graphics_apply")) { Text("검토한 게임 설정 일괄 적용") }
         }
+        if (backup && !backupUnknown) Text("이전 AI 설정을 먼저 원복하면 새 추천을 받을 수 있어요.")
         if (backup) Button(enabled = !busy && !sessionRunning && !backupUnknown, onClick = { applyOrRestore(true) },
             modifier = Modifier.testTag("generic_graphics_restore")) { Text("AI 게임 설정 원복") }
-        if (backupUnknown) Text("이전 설정 백업 경로를 확인할 수 없어 적용과 복원을 보류했어요.")
+        if (backupUnknown && !busy) Text("이전 설정 백업 경로를 확인할 수 없어 적용과 복원을 보류했어요.")
         if (busy) LinearProgressIndicator(Modifier.fillMaxWidth())
+        if (completion.isNotBlank()) Text(completion)
         if (status.isNotBlank()) Text(status, color = MaterialTheme.colorScheme.onSurfaceVariant)
-        androidx.compose.material3.TextButton(enabled = !busy && !sessionRunning, onClick = { scanId++ }) { Text("설정 다시 분석") }
+        androidx.compose.material3.TextButton(enabled = !busy && !sessionRunning, onClick = { completion = ""; scanId++ }) { Text("설정 다시 분석") }
         HorizontalDivider()
     }
 }
