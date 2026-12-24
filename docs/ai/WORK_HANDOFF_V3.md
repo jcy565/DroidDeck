@@ -116,6 +116,10 @@
 - 정확한 PR #4 receipt 8034916091 (970d10e1f322e73253a2d76311fd93137e3ebab5) unit 51596108143 success. XML ZIP 17773290602 SHA256 3fc330a616970b2fb7c6d1df19a9359e48e40486b40381362c9e3ecd2807dcb4 일치, GraphicsInventoryTest 4/4 성공. 실제 게임 파일+런타임 설정의 합성 테스트 통과, 실제 모델 출력 재시험 51597356275 및 사용자 기기 미확인. 해당 receipt 처리 완료.
 - 정확한 PR #4 receipt 8034957072 (dfac31b8332d8dcd99b104dcccf3fbeecddb8893) build 51593105820, unit 51593105854, native 51593105733, model 51593105904 모두 success. XML ZIP 17771652930 SHA256 336327d8a441640b85897367c8cb7a779097400f2e651d9069c5f7372664d995 일치, 6636 통과/1 스킵/0 실패·오류 (ChatGptConnectionPanel 4/4, GeneralAiChat 4/4 및 Flow 5/5). APK ZIP 17772532847 125443218 B SHA256 f8bb4bfc72d9c4c92b8bfa7f89fea48cae924b0e07085a9898c6c449e4b63569. 독립 verifier dot-preview51-isolated-apk-verify 52a563abab4dbfe865521647c2d033a8998fbc1f run 51598142694 job 159479923764 성공 실제 로그: suite 139416548136, APK aaec939f891d2a9eabec5f1ac04ac7519a867dde3cdb01965b205eb57e6fe9dd, com.droiddeck.launcher.ai v51 ARM64, v2/v3 true, CI cert a40da80a59d170caa950cf15c18c454d47a39b26989d8b640ecd745ba71bf5dc 단일 기존 signer. 처리 완료. clean 5ed50febfcd2ec1cdacb90b9feae3579d4da43fe는 기존 정식50에서 5 ahead/0 behind, 19 파일, 기존 서명/배포 변경 없음. 정식 FF 및 새 4종/실제 Kotlin 다운로드 경로 추가 검사 전 사용자 출시 알림 금지. 실기 완료 항목 없음.
 
+## 2026-12-24 22:50 KST · 정식 Preview 51 재검사 사전등록
+
+- 기존 ai-quality-apk-check 1cb5fdddc1ae43fd8a3bc2bac8b8215bd7c17fa1 → clean 5ed50febfcd2ec1cdacb90b9feae3579d4da43fe 비강제 FF 성공. 정식 push 4종 build=51598280928, unit_tests=51598280894, native=51598280977, model=51598280886 진행 중. 기존 PR #4 github-actions[bot] DROIDDECK_CI_COMPLETE_V1, commit=5ed50febfcd2ec1cdacb90b9feae3579d4da43fe 및 위 4개 ID:<결론>만 수락. dot-preview51-canonical-ready relay. 모두 독립 확인 및 실제 PreviewDownload Kotlin 정식 ZIP 전송/서명 별도 확인 후에만 사용자 배포 알림. 정식 APK 아직 다운로드 준비 확인 전. 범용 최적화 별도 개발 중.
+
 ## 최신 인계 · 2026-12-20 KST
 
 - **최우선 · 정식 49 900204728cacba8a37f22508f3646b7d707f9ea6 실기 채팅·한패 실패 제보**. 원인 미확정. 신규 포맷·최적화 보류. 아래는 소스 추적이며 실제 모델·폰 검증 아님. Preview 50 격리 2007342513fea4f614d62896cfe33a1c1f439bf8 runs 여전히 0, 승격 금지.
