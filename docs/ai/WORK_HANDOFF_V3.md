@@ -288,6 +288,10 @@
 ## 2026-12-25 02:18 KST · Preview55 격리 APK 검증 및 정식 검사
 - PR4 receipt 8040772336 확인: independent 51632696224 job159595658089, suite139515635478, ZIP f6cd0fe6c06d8bf6fcb475a368d1e691ec13e38edc98f1c4d4ca52c66828adde, APK 022bf1a27d61ebc4c98f4b4a6a232608d4d62a2a50c2d95d7c8da0e503cfa0c7 v55 ARM64, v2/v3 기존 CI 단일 인증서, awaiting-local-signature. 비교 결과 clean55 5a6030b1a6f26548e192c85a94d9f4fe98df806d는 canonical54 기준 2 ahead/0 behind, 실제 대화 시험 코드/테스트/version만 변경. FF non-force canonical branch ai-quality-apk-check 성공. 정식 CI 등록: build51632851469, unit_tests51632851486, native51632851546, model51632851543, receipt commit=5a6030b1a6f26548e192c85a94d9f4fe98df806d. 릴레이 dot-preview55-canonical-ready. 실제 정식 앱 다운로드 검증 완료 전 최신 설치 후보54.
 
+## 2026-12-25 02:21 KST · 내장 대화 메모리 종료 복구 후보 (55 이후)
+- 사용자의 WORKER_LOW_MEMORY 오류에 대해 실제 기존 OfflineAi의 읽기 전용 대화에서만, Android가 저메모리 종료를 확인하고 이전 Worker 정리가 완료된 경우, 다음 더 작은 context가 있고 현재 가용 RAM 1 GiB 이상이면 재시도. 미확인/네이티브 crash, worker stop 실패, 게임 실행, 모델 검증, 파일 작업, 최소 context/메모리 부족이면 기존 오류 그대로. 모델 재다운로드/외부 요청 없음. 실제 2.15 GB 가용에서 1024 시작하는 상황은 더 작은 context가 없어 해결 보장하지 않음. 로그에 대화 재시도 단계 기록. 기존 프롬프트 및 RSS 상한 보존.
+- clean 3e01a9594556f801a4e23d9f0a688999a2eb425e tree d65f28d72bf3a74a5443e354eb07ad1cbeb627e3 branch dot-after55-chat-memory-retry. isolated 1da1e97d38d0769d8d026b24f42ab70ebbe09338 branch dot-after55-chat-memory-retry-check unit run51633156135. PR4 receipt commit=1da1e97d38d0769d8d026b24f42ab70ebbe09338 / unit_tests=51633156135:<conclusion>. 릴레이 dot-after55-chat-memory-retry-ready. 테스트는 사유별 재시도 판정/기존 대화 회귀; 실제 기기 저메모리 재현은 별도. 55 정식 검사와 구분.
+
 ## 최신 인계 · 2026-12-20 KST
 
 - **최우선 · 정식 49 900204728cacba8a37f22508f3646b7d707f9ea6 실기 채팅·한패 실패 제보**. 원인 미확정. 신규 포맷·최적화 보류. 아래는 소스 추적이며 실제 모델·폰 검증 아님. Preview 50 격리 2007342513fea4f614d62896cfe33a1c1f439bf8 runs 여전히 0, 승격 금지.
