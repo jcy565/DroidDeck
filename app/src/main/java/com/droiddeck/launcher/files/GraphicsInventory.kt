@@ -274,6 +274,14 @@ internal object GraphicsInventory {
         return out.toString() to offered
     }
 
+    /** No-op observations are not choices. Do not ask the model to invent a change. */
+    internal fun actionableExcerpt(report: Report, runtime: String): Pair<String,List<Field>>? {
+        val eligible = report.copy(fields = report.fields.filter { it.choices.isNotEmpty() })
+        val result = excerpt(eligible,runtime)
+        if (result.second.none { !it.kind.startsWith("runtime_") }) return null
+        return result
+    }
+
     fun parseProposal(raw: String, offered: List<Field>, strictChoices: Boolean = false): List<Recommendation> {
         require(raw.length <= 8000)
         val clean = raw.trim().let {

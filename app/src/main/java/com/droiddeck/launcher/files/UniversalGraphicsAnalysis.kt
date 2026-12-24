@@ -72,8 +72,8 @@ internal fun UniversalGraphicsAnalysis(context: Context, root: File, prefix: Fil
                         require(fresh == source && runtime == GraphicsOptimizationCoordinator.options(context,gameId,fresh.fields.size+1)) { "설정이 바뀌었어요." }
                         val originals = runtime.map { it.field } + fresh.fields
                         val offeredReport = fresh.copy(fields = GraphicsInventory.choicesForGoal(originals,goal))
-                        val (excerpt,offered) = GraphicsInventory.excerpt(offeredReport,RuntimeReview.inspect(context,gameId,GraphicsInventory.verifiedPrefix(prefix,gameId)))
-                        if (offered.none { it.choices.isNotEmpty() }) return@work emptyList()
+                        val (excerpt,offered) = GraphicsInventory.actionableExcerpt(offeredReport,RuntimeReview.inspect(context,gameId,GraphicsInventory.verifiedPrefix(prefix,gameId)))
+                            ?: return@work emptyList()
                         val output = OfflineAi.analyze(context, "${goal.title} 게임 그래픽 최적화", excerpt, graphicsOptimization = true)
                         task.ensureActive()
                         GraphicsInventory.parseProposal(output,offered,strictChoices=true).map { change ->

@@ -134,6 +134,24 @@ class GraphicsInventoryTest {
         assertFalse(GraphicsOptimizationCoordinator.hasBackup(context,root,null,gameId))
     }
 
+    @Test fun onlyActionableObservationsReachModelAndNoOpDoesNotInvokeIt() {
+        val root=temp.newFolder("actionable").canonicalFile
+        val target=put(root,"graphics.ini","ShadowQuality=0\nTextureQuality=3\nMotionBlur=false\n")
+        val report=GraphicsInventory.inspect(root,null,null)
+        val fields=GraphicsInventory.choicesForGoal(report.fields,GraphicsGoal.PERFORMANCE)
+        val (prompt,offered)=requireNotNull(GraphicsInventory.actionableExcerpt(report.copy(fields=fields),"RAM 2GB"))
+        assertEquals(listOf("TextureQuality"),offered.map { it.key })
+        assertFalse(prompt.contains("ShadowQuality"))
+        assertFalse(prompt.contains("MotionBlur"))
+        val bad=fields.single { it.key=="ShadowQuality" }
+        assertTrue(runCatching {
+            GraphicsInventory.parseProposal("""{"changes":[{"id":${bad.id},"value":"0","reason":"유지"}]}""",offered,strictChoices=true)
+        }.isFailure)
+        target.writeText("ShadowQuality=0\nTextureQuality=0\nMotionBlur=false\n")
+        val low=GraphicsInventory.inspect(root,null,null)
+        assertNull(GraphicsInventory.actionableExcerpt(low.copy(fields=GraphicsInventory.choicesForGoal(low.fields,GraphicsGoal.PERFORMANCE)),"RAM 2GB"))
+    }
+
     @Test fun goalAlternativesDoNotInventIdsOrAllowAlreadyLowValuesToIncrease() {
         val root=temp.newFolder("goal-candidates").canonicalFile
         val target=put(root,"graphics.ini","ShadowQuality=4\nMotionBlur=true\n")
