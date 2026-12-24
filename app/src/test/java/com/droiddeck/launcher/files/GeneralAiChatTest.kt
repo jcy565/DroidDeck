@@ -42,8 +42,15 @@ class GeneralAiChatTest {
         assertEquals(1, calls)
     }
 
-    @Test(expected = IllegalStateException::class)
-    fun toolOutputIsNotAcceptedAsChat() {
-        GeneralAiChat.reply("안녕", "") { _, _ -> "{\"tool\":\"read_text\",\"id\":1}" }
+    @Test fun invalidOutputReportsSpecificSafeReason() {
+        val invalid = listOf("", "{\"tool\":\"read_text\",\"id\":1}", "```json", HybridAi.ESCALATE)
+        for (output in invalid) {
+            val failure = runCatching { GeneralAiChat.reply("안녕", "") { _, _ -> output } }.exceptionOrNull()
+            assertTrue(failure is com.droiddeck.launcher.session.AppEventLog.ModelFailure)
+            assertEquals(com.droiddeck.launcher.session.AppEventLog.Hint.MODEL_OUTPUT,
+                com.droiddeck.launcher.session.AppEventLog.hint(requireNotNull(failure)))
+        }
+        val worker = com.droiddeck.launcher.session.AppEventLog.ModelFailure(com.droiddeck.launcher.session.AppEventLog.Hint.ENGINE_DEADLINE)
+        assertSame(worker, runCatching { GeneralAiChat.reply("안녕", "") { _, _ -> throw worker } }.exceptionOrNull())
     }
 }

@@ -127,7 +127,7 @@ internal object OfflineAi {
         try {
             val profile = testModel ?: AiModelCatalog.selected(context)
             if (testModel != null && !HighQualityAiModel.installed(context, profile)) throw ModelFailure(Hint.MODEL_FILE)
-            if (testModel == null) check(HighQualityAiModel.tested(context, profile)) { "AI 모델을 먼저 설치하고 검증하세요." }
+            if (testModel == null && !HighQualityAiModel.tested(context, profile)) throw ModelFailure(Hint.NO_MODEL)
             val high = HighQualityAiModel.verifiedFile(context, profile) ?: throw ModelFailure(Hint.MODEL_FILE)
             val input = prompt(question, excerpt, translation, mod, chat, answerOnly, resourceSelection,
                 editProbe = mod && testModel != null && verification != null,
@@ -139,11 +139,8 @@ internal object OfflineAi {
             val result = generateWithinBudget(context, high, input, allowReducedContext = testModel == null,
                 nanbeigeCache = profile.template == "nanbeige43", verification = verification)
             if (SessionState.running) throw CancellationException("게임 실행으로 AI 중지")
-            if (testModel != null && (result.isBlank() || result.contains(HybridAi.ESCALATE, ignoreCase = true)))
+            if (result.isBlank() || result.contains(HybridAi.ESCALATE, ignoreCase = true))
                 throw ModelFailure(Hint.MODEL_OUTPUT)
-            check(result.isNotBlank() && !result.contains(HybridAi.ESCALATE, ignoreCase = true)) {
-                "AI가 유효한 응답을 생성하지 못했습니다."
-            }
             return result
         } catch (e: Exception) {
             if (SessionState.running) throw CancellationException("게임 실행으로 AI 중지")

@@ -1,5 +1,7 @@
 package com.droiddeck.launcher.files
 
+import com.droiddeck.launcher.session.AppEventLog
+
 /** Read-only local chat is separate from the game agent and its file tools. */
 internal object GeneralAiChat {
     enum class Availability(val message: String) {
@@ -33,8 +35,10 @@ internal object GeneralAiChat {
 
     fun reply(question: String, context: String, infer: (String, String) -> String): String {
         val answer = infer(question.trim(), context).trim()
-        check(answer.isNotBlank() && !answer.startsWith("{") && !answer.startsWith("```") &&
-            !answer.contains("\"tool\"", ignoreCase = true)) { "AI가 일반 대화 답변을 생성하지 못했습니다." }
+        AppEventLog.modelCheck(AppEventLog.Hint.MODEL_OUTPUT) {
+            check(answer.isNotBlank() && !answer.startsWith("{") && !answer.startsWith("```") &&
+                !answer.contains("\"tool\"", ignoreCase = true) && !answer.contains(HybridAi.ESCALATE, ignoreCase = true))
+        }
         return answer
     }
 }
