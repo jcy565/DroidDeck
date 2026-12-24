@@ -11,7 +11,7 @@ internal object KoreanBuild {
     private val skip = Regex("""하지|만들지|말고|말아|취소|제거|오류|복원|삭제|방법|가능|설명|어떻게|알려|없는|하지마|안\s*해""")
     private val korean = Regex("""(?i)(^|[/_.-])(ko|kor|korean|koKR)([/_.-]|$)""")
     private val english = Regex("""(?i)(^|[/_.-])(en|eng|english|enUS)([/_.-]|$)""")
-    private val namedFile = Regex("""(?i)[^\s/]+\.(properties|json|xml|csv|tsv|ini|po)""")
+    private val namedFile = Regex("""(?i)[^\s/]+\.(properties|json|xml|csv|tsv|ini|po|mo)""")
     fun requested(question: String) = request.containsMatchIn(question) &&
         action.containsMatchIn(question) && !skip.containsMatchIn(question)
 
@@ -54,6 +54,7 @@ internal object KoreanBuild {
         val fingerprints: Map<String,String> = emptyMap(),
         val installation: String? = null,
         val mixedUnity: Boolean = false,
+        val gettextTables: List<String> = emptyList(),
     ) {
         fun inspection(path: String): String? {
             val table = tables.find { it.path == path } ?: return null
@@ -152,7 +153,9 @@ internal object KoreanBuild {
             noLoose -> PackedLanguage.unityTables(root, result.assets, check)
             else -> emptyList()
         }
-        val tools = if ((noLoose || mixed) && unity.isEmpty() && files.size <= 64)
+        val moCandidates = if (named) result.gettextAssets.filter { mentions(it) || mentions(it.substringAfterLast('/')) } else result.gettextAssets
+        val gettext = GettextMo.find(root,moCandidates,check)
+        val tools = if ((noLoose || mixed) && unity.isEmpty() && gettext.isEmpty() && files.size <= 64)
             try { HanpaTools.fallback(root, result) } catch (_: java.io.IOException) { null }
             catch (_: SecurityException) { null }
         else null
@@ -160,12 +163,13 @@ internal object KoreanBuild {
         val detail = "엔진 단서 · $hints\n검사한 파일 ${result.files}개 · 언어 표 ${tables.size}개 · 읽기 또는 형식 오류 ${rejected}개" +
             (if (result.partial || files.size > 64) " · 일부만 검색" else "") +
             (if (rejectedCsv) "\n" + LanguageTable.unityProblem else "") +
+            (if (gettext.isNotEmpty()) "\nGNU MO 언어 카탈로그 ${gettext.size}개 · 실제 게임 내 표시 미확인" else "") +
             (if (tables.any { it.path.endsWith(".po",true) }) "\nPO는 기존 한국어 UTF-8 원본 카탈로그의 빈 단수 번역만 채워요. 게임이 PO를 직접 읽는지 또는 MO 변환이 필요한지는 미확인." else "") +
             (if (existing.isEmpty()) "" else "\n한국어 후보 · ${existing.take(3).joinToString()} · 게임 내 언어 설정을 먼저 확인하세요.")
         // Do not guess between paths with the same explicitly requested filename,
         // even if only one could be parsed. The caller can show the valid options.
         return Scan(tables, existing, detail, requiresSelection = named && specified.size > 1,
-            koreanTextFound = koreanTextFound, incomplete = result.partial || files.size > 64, unityTables = unity, tools = tools, rejected = rejected, fingerprints = fingerprints, installation = root.canonicalPath, mixedUnity = mixed)
+            koreanTextFound = koreanTextFound, incomplete = result.partial || files.size > 64, unityTables = unity, tools = tools, rejected = rejected, fingerprints = fingerprints, installation = root.canonicalPath, mixedUnity = mixed, gettextTables = gettext)
     }
 
     // A bounded group of English tables from the same locale directory. Never merge projects.

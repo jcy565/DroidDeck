@@ -176,7 +176,7 @@ internal fun GameAiPanel(title: String, root: File, sessionRunning: Boolean, ide
                     return@launch
                 }
                 record("분석 $task",scan.details)
-                if (automatic && scan.koreanTextFound && projects.none { it.applied } &&
+                if (automatic && scan.koreanTextFound && scan.gettextTables.isEmpty() && projects.none { it.applied } &&
                     (projects.isEmpty() || projects.all { it.covered } ||
                         (projects.size == 1 && scan.existing.size == 1 && projects.single().reference == null))) {
                     projects = emptyList()
@@ -184,10 +184,11 @@ internal fun GameAiPanel(title: String, root: File, sessionRunning: Boolean, ide
                     journal.write(task, TaskState.SUCCEEDED)
                     return@launch
                 }
-                if (!reviewOnly && projects.isEmpty() && scan.unityTables.isNotEmpty()) {
+                if (!reviewOnly && projects.isEmpty() && (scan.unityTables+scan.gettextTables).isNotEmpty()) {
                     checkActive()
-                    patchNotice = "Unity 언어 표를 찾았어요. 번역할 원문과 적용 전 변경 내용을 확인하세요."
-                    discovered = scan.unityTables
+                    patchNotice = if (scan.gettextTables.isEmpty()) "Unity 언어 표를 찾았어요. 번역할 원문과 적용 전 변경 내용을 확인하세요."
+                        else "GNU MO 또는 Unity 언어 표를 찾았어요. 번역할 원문과 적용 전 변경 내용을 확인하세요."
+                    discovered = scan.unityTables+scan.gettextTables
                     resources = StudioTool.PACK to ""
                     journal.write(task, TaskState.WAITING_APPROVAL)
                     return@launch
@@ -425,6 +426,12 @@ internal fun GameAiPanel(title: String, root: File, sessionRunning: Boolean, ide
                             SecondaryButton(text = "외부 번역 도구 호환 정보 보기", enabled = canStart,
                                 onClick = { patchTools = scan.tools })
                     }
+                }
+                examined?.takeIf { it.gettextTables.isNotEmpty() && it.installation == root.absolutePath && studio == null }?.let { scan ->
+                    SecondaryButton(text = "GNU MO 언어 표 검토", enabled = canStart, onClick = {
+                        discovered = scan.gettextTables
+                        resources = StudioTool.PACK to ""
+                    })
                 }
                 patchTools?.let { options -> key(root) { HanpaToolCard(root, title, options, epicInstall) } }
             }
