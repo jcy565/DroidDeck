@@ -80,3 +80,12 @@ if __name__ == '__main__':
     if ("\n" in translated or "\r" in translated or translated.count("{name}") != 1
             or not re.search("[가-힣]", translated) or "NEED_EXTERNAL_AI" in translated):
         raise ValueError("Translation must be one Korean line with the original placeholder exactly once")
+
+    # Use the actual app translation system prompt for a sentence that was previously
+    # rejected by the draft validator because it contains a literal numeric percentage.
+    percentage = infer("", "Damage +10.5% to {target}", translation_line=True)
+    if ("\n" in percentage or "\r" in percentage or not re.search("[가-힣]", percentage)
+            or re.findall(r"[-+]?[0-9]+(?:\.[0-9]+)?%|\{[A-Za-z0-9_.]+\}", percentage) != ["+10.5%", "{target}"]
+            or "NEED_EXTERNAL_AI" in percentage or "%" in percentage.replace("+10.5%", "")):
+        raise ValueError("Translation must preserve the signed percentage and original placeholder exactly")
+    print("Actual offline percentage translation preserved the value and variable", flush=True)
