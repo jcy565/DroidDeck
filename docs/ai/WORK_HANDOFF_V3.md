@@ -256,6 +256,11 @@
 - PR#4 receipt8039576293 정확 일치: isolated03ee2dd44d2351705dd49d6b1f282fe90e99f7e0 build51620725222, unit51620725330, native51620725159, model51620725204 모두 성공. XML ZIP17783336897 SHA256 d9460da21a58982300b0b26c466d0470a58e4d5695174840fbb6801186cf4305 일치, 6649 통과/1 스킵/0 실패·오류, MO2/2·PO2/2·GraphicsInventory6/6·KoreanPatchFlow44/44·RuntimeReview3/3. 실제 Q4 job159555607495 high/mixed/low 성공 RSS 최고 2959052800 B, Q6 job159555607832 동일 성공 최고 3888140288 B, 게임 실기·FPS 미확인. 해당 receipt 처리 완료.
 - **격리 APK 검증 사전등록:** dot-preview54-isolated-apk-verify commit2b747a5789c66fe1fed6994a537c84901f06b0d5 run51625746800; build suite139494748333 ZIP17783901643 125496466 B SHA256 1a90c092f91b49f0936610c4358c1f2283f98c7f1fab1e571e1584e819368b21. dot-preview54-isolated-verifier-ready → PR#4 github-actions[bot] DROIDDECK_CI_COMPLETE_V1 commit=2b747a5789c66fe1fed6994a537c84901f06b0d5 apk_verify=51625746800:<결론> 실제 aapt/apksigner/ARM64/기존 단일 signer 독립 확인 후 53→54 non-force FF 검토. 정식 4종 및 실제 Kotlin 다운로드 별도 검증 이후만 배포 알림. 정식53 검증 완료 유지. 58개 기능은 실기 증거 없이 완료 처리 금지.
 
+## 2026-12-25 01:34 KST · Preview54 격리 APK 검증 성공 및 정식 FF
+
+- PR#4 receipt8039637518 정확 일치: verifier2b747a5789c66fe1fed6994a537c84901f06b0d5 run51625746800 job159572443266 success. 실제 suite139494748333 ZIP SHA256 1a90c092f91b49f0936610c4358c1f2283f98c7f1fab1e571e1584e819368b21; APK 0e73c73fea1f548ad7c2e58b74210ba9ef3f043d8c399a2253730ec21692696c, com.droiddeck.launcher.ai v54 ARM64 v2/v3 true 기존 단일 CI cert a40da80a59d170caa950cf15c18c454d47a39b26989d8b640ecd745ba71bf5dc. Receipt 처리 완료. 53 대비 1 ahead/0 behind, 13파일, 키·배포 설정 불변, 모델 테스트 추가. ai-quality-apk-check 54a7d46a8a9e935b120b45c733568ffc6aebf177→89f59956eea54d13363a0b3a5096b25de76cf9a1 비강제 FF 완료.
+- **정식 검사 사전등록:** build=51626008522, unit_tests=51626008513, native=51626008504, model=51626008493 진행. dot-preview54-canonical-ready → PR#4 github-actions[bot] DROIDDECK_CI_COMPLETE_V1 commit=89f59956eea54d13363a0b3a5096b25de76cf9a1 위 4개 ID:<결론>. 실제 XML/실물 모델/정식 Kotlin 앱 직접 다운로드와 서명 별도 검사 전 사용자 배포 알림 금지. 53 이전 검증 완료 유지, 실기 기능/FPS 미검증.
+
 ## 최신 인계 · 2026-12-20 KST
 
 - **최우선 · 정식 49 900204728cacba8a37f22508f3646b7d707f9ea6 실기 채팅·한패 실패 제보**. 원인 미확정. 신규 포맷·최적화 보류. 아래는 소스 추적이며 실제 모델·폰 검증 아님. Preview 50 격리 2007342513fea4f614d62896cfe33a1c1f439bf8 runs 여전히 0, 승격 금지.
