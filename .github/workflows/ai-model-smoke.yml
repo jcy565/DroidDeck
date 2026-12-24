@@ -1,15 +1,15 @@
-name: AI model inference smoke test
+name: Preview 50 light model actual inference
 on:
   workflow_dispatch:
   push:
-    branches: [ai-quality-first-models, ai-quality-apk-check]
+    branches: [dot-preview50-light-model-check]
     paths-ignore:
       - "**/*.md"
       - "docs/**"
 permissions:
   contents: read
 concurrency:
-  group: ai-model-smoke
+  group: ai-model-smoke-preview50-light
   cancel-in-progress: true
 jobs:
   model-smoke:
@@ -31,9 +31,9 @@ jobs:
           import hashlib, os, re, subprocess
           from pathlib import Path
           code = Path('app/src/main/java/com/droiddeck/launcher/files/AiModelCatalog.kt').read_text()
-          match = re.search(r'val initial = Model\(\d+,\s*"[^"]+",\s*"(https://huggingface\.co/[^"]+)",\s*"([a-f0-9]{64})",\s*(\d+)L,', code)
+          match = re.search(r'val light = Model\(\d+,\s*"[^"]+",\s*"(https://huggingface\.co/[^"]+)",\s*"([a-f0-9]{64})",\s*(\d+)L,', code)
           if not match:
-              raise SystemExit('Unable to read pinned default model')
+              raise SystemExit('Unable to read pinned light model')
           url, expected, size = match.groups()
           path = Path(os.environ['RUNNER_TEMP']) / 'model.gguf'
           subprocess.run(['curl','-fSL','--proto','=https','--proto-redir','=https','--retry','2','--connect-timeout','20','--max-time','900','-o',str(path),url], check=True)
@@ -104,3 +104,19 @@ jobs:
       - name: Exercise empty inventory chat and a structured tool call on the pinned model
         run: |
           python3 tools/offline-ai/chat_smoke.py "$RUNNER_TEMP/ai-host-build/ai_smoke" "$RUNNER_TEMP/model.gguf"
+
+      - name: Check actual light model short Korean chat and counted translation
+        shell: bash
+        run: |
+          python3 - <<'PY'
+          import sys, os, re
+          from pathlib import Path
+          sys.path.insert(0, 'tools/offline-ai')
+          import chat_smoke
+          sys.argv = ['chat_smoke.py', str(Path(os.environ['RUNNER_TEMP'])/'ai-host-build/ai_smoke'),str(Path(os.environ['RUNNER_TEMP'])/'model.gguf')]
+          reply=chat_smoke.infer('안녕', '', answer_only=True)
+          assert re.search('[가-힣]', reply) and not reply.startswith(('{','```')) and '"tool"' not in reply and 'NEED_EXTERNAL_AI' not in reply, 'Invalid actual light model chat reply'
+          line=chat_smoke.infer('', 'Save failed. Try again in %d seconds.', translation_line=True)
+          assert re.search('[가-힣]',line) and line.count('%d')==1 and '\n' not in line and 'NEED_EXTERNAL_AI' not in line, 'Invalid actual light model translation'
+          print('Pinned Q4_K_M host chat and count translation passed; Android device not verified')
+          PY
