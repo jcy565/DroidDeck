@@ -121,6 +121,48 @@ class GraphicsInventoryTest {
         assertEquals("private fixture",save.readText())
     }
 
+    @Test fun observedUnrealUserSettingsAreScopedWithoutReadingSaveGamesOrInventingValues() {
+        val root = temp.newFolder("unreal-game").canonicalFile
+        val prefix = temp.newFolder("unreal-profile").resolve("compatdata/7654321/pfx").apply { mkdirs() }
+        val game = prefix.resolve("drive_c/users/steamuser/AppData/Local/Example")
+        val text = "[/Script/Engine.GameUserSettings]\r\nResolutionSizeX=1920\r\nResolutionSizeY=1080\r\nLastUserConfirmedResolutionSizeX=1920\r\nbUseVSync=True\r\n[ScalabilityGroups]\r\nsg.ResolutionQuality=100.000000\r\nsg.GlobalIlluminationQuality=3\r\nsg.ShadowQuality=4\r\nsg.Test.CPUPerfIndexOverride=5\r\n"
+        val settings = put(game,"Saved/Config/Windows/GameUserSettings.ini",text)
+        val save = put(game,"Saved/SaveGames/GameUserSettings.ini","ShadowQuality=5")
+        val other = put(game,"Saved/Config/Windows/otherGraphics.ini","TextureQuality=3")
+        val report = GraphicsInventory.inspect(root,prefix,"7654321")
+        assertEquals(6,report.fields.size)
+        assertTrue(report.fields.all { it.file == "GameUserSettings.ini" })
+        val offered = GraphicsInventory.choicesForGoal(report.fields,GraphicsGoal.PERFORMANCE)
+        fun chosen(key: String) = offered.single { it.key.endsWith(key) }
+        val width = chosen("/ResolutionSizeX")
+        val height = chosen("/ResolutionSizeY")
+        val sync = chosen("/bUseVSync")
+        val scale = chosen("/sg.ResolutionQuality")
+        val gi = chosen("/sg.GlobalIlluminationQuality")
+        val shadow = chosen("/sg.ShadowQuality")
+        assertEquals(listOf("False"),sync.choices)
+        assertTrue("75" in scale.choices)
+        assertTrue("2" in gi.choices)
+        assertTrue("3" in shadow.choices)
+        fun plan(vararg fields: Pair<GraphicsInventory.Field,String>) =
+            """{"changes":[${fields.joinToString(",") { (f,v) -> """{"id":${f.id},"value":"$v","reason":"검토한 그래픽 변경"}""" }}]}"""
+        val changes = GraphicsInventory.parseProposal(plan(width to "1280",height to "720",sync to "False",scale to "75",gi to "2"),offered,true)
+        assertTrue(runCatching { GraphicsInventory.parseProposal(plan(shadow to "5"),report.fields) }.isFailure)
+        assertTrue(runCatching { GraphicsInventory.parseProposal(plan(scale to "110"),report.fields) }.isFailure)
+        assertTrue(runCatching { GraphicsInventory.parseProposal(plan(width to "1280"),offered,true) }.isFailure)
+        val backups = temp.newFolder("unreal-backups").canonicalFile
+        UniversalGraphicsChanges.apply(backups,root,prefix,"7654321",report,changes.map { it.copy(field = report.fields.single { f -> f.id == it.field.id }) })
+        assertEquals(text.replace("ResolutionSizeX=1920\r\nResolutionSizeY=1080","ResolutionSizeX=1280\r\nResolutionSizeY=720")
+            .replace("bUseVSync=True","bUseVSync=False").replace("sg.ResolutionQuality=100.000000","sg.ResolutionQuality=75")
+            .replace("sg.GlobalIlluminationQuality=3","sg.GlobalIlluminationQuality=2"),settings.readText())
+        UniversalGraphicsChanges.restore(backups,root,prefix,"7654321")
+        assertEquals(text,settings.readText())
+        assertEquals("ShadowQuality=5",save.readText())
+        assertEquals("TextureQuality=3",other.readText())
+        put(prefix,"drive_c/users/steamuser/AppData/Local/Another/Saved/Config/WindowsNoEditor/GameUserSettings.ini",text)
+        assertTrue(GraphicsInventory.inspect(root,prefix,"7654321").fields.isEmpty())
+    }
+
     @Test fun acceptsModelChoiceOnlyForObservedSafeNumericAndBooleanFields() {
         val root = temp.newFolder("example").canonicalFile
         put(root,"graphics.ini","ShadowQuality=4\nVSync=true\nResolutionWidth=1920\nResolutionHeight=1080\n")
