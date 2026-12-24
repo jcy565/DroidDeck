@@ -356,6 +356,11 @@
 
 - PR #4 receipt 8043345217 일치. 실제 Kotlin canonical verifier 51648548658 job 159648511952 success. GitHub 직접 전송 api.github.com → productionresultssa2.blob.core.windows.net, mirror 없음. suite 139565875191 ZIP 17793069530 125504658 B digest ed41099c53714e300e3bf1da44865a4492c1dbd27fef38c7b6b66ba322f986dc, APK SHA256 066f3948b261ebc3fc38bfea4314726c0881a6051320a6b2014db843b2a671a1, com.droiddeck.launcher.ai versionCode 57 ARM64 offline AI, awaiting-local-signature, v2/v3 true, signer 1 기존 CI 인증서 a40da80a59d170caa950cf15c18c454d47a39b26989d8b640ecd745ba71bf5dc 일치. 51648548658 처리 완료. A02 최신 57 증거 대장 반영, 58개 기능 항목 유지. 본폰 설치/실제 번역/게임 최적화/GPT 실제 응답 미검증. 사용자 야간 중간 보고 생략, 다음 버전 작업 지속.
 
+## 2026-12-25 04:01 KST · Preview 58 추가 게임 그래픽 경로 후보 패키징
+
+- clean dae0e680774e907940ef016732a4cc3125f75f75 (dot-preview58-core) 부모 검증된 2faf466c3c83af247b9a8bef9e01e52b65a4d649에서 versionCode 58만 변경. 정식 57 유지, 기존 main/release 및 사용자 데이터 변경 없음.
+- **격리 전체 패키지 사전등록:** dot-preview58-package-check commit cbc0c2abc21794da0fe57b7729b1b4b43b1c5291, build=51648812800, unit_tests=51648812727, native=51648812786, model=51648812758 실제 push 진행/대기 확인. dot-preview58-package-ready → PR #4 github-actions[bot] DROIDDECK_CI_COMPLETE_V1, commit=cbc0c2abc21794da0fe57b7729b1b4b43b1c5291, 위 4개 ID:<결론> 독립 검증. 모두 성공 후 별도 APK 서명/무결성 검사, 정식 FF 및 4종·실제 Kotlin 전송 검사 필수. 실기 미검증 및 기능 58개 유지.
+
 ## 최신 인계 · 2026-12-20 KST
 
 - **최우선 · 정식 49 900204728cacba8a37f22508f3646b7d707f9ea6 실기 채팅·한패 실패 제보**. 원인 미확정. 신규 포맷·최적화 보류. 아래는 소스 추적이며 실제 모델·폰 검증 아님. Preview 50 격리 2007342513fea4f614d62896cfe33a1c1f439bf8 runs 여전히 0, 승격 금지.
