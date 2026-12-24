@@ -161,6 +161,11 @@
 
 - PR #4 receipt 8036349741 정확히 일치: 기존 8d5c7b0b8871429d92ff2abbc4af13a3da42de11 build51601128330 success, unit51601128336 failure, native51601128315 success, model51601128518 success. 23:28 기록한 XML 동일 복원 UI 시간 초과; 기존 실패 격리 candidate 폐기(승격 금지) 및 receipt 처리 완료. 이미 clean296ad4054d8fbeb0a6b8bec28a3adc7195f00bf1 기반 새 격리 20aaf368252dac99b0384e08f9796d0f0000a955 4종 실행 중, native51604741462 success; 다른 3종 진행. 중복 재시험하지 않음. 정식51 검증 완료 그대로, 기능 실기 미확인.
 
+## 2026-12-24 23:35 KST · 범용 최적화 실패 단계/앱 로그 추가 후보
+
+- clean dot-after52-graphics-diagnostics 441ef55de1be6ca47fb0d45acff71ea5b14b5490 (52 재검사 clean296ad4054d8fbeb0a6b8bec28a3adc7195f00bf1 자식), 3개 소스/테스트. 실제 설정 분석 실패/AI 추천·검증/적용/복원 구분, 기존 AI 워커·메모리·타임아웃 원인 보존, 변경된 설정/유효하지 않은 추천 별도 고정 코드, 앱 로그에 작업·단계·결과만 표시(장치·경로·모델 원문·자격증명 미포함). 재분석 실패 시 이전 후보/적용 상태 재사용 금지. 세부 오류 및 개인 텍스트 배제 검사 추가. 52 진행 중인 빌드 변경 없음. 기기 기능 완료 주장 금지.
+- 사전등록 dot-after52-graphics-diagnostics-check isolated01807b9f259e698f0e557a4998e441eba545c568 unit51605871567 진행 중, GraphicsInventoryTest6개 및 GraphicsDiagnosticsTest2개. dot-after52-graphics-diagnostics-ready → PR#4 github-actions[bot] DROIDDECK_CI_COMPLETE_V1 commit=01807b9f259e698f0e557a4998e441eba545c568 unit_tests=51605871567:<결론> 검증. 실패 분석 후 수정 또는 다음 버전 후보로 통합 검토. 52는 기존 독립 전체 컴파일/테스트/서명 흐름 계속 진행.
+
 ## 최신 인계 · 2026-12-20 KST
 
 - **최우선 · 정식 49 900204728cacba8a37f22508f3646b7d707f9ea6 실기 채팅·한패 실패 제보**. 원인 미확정. 신규 포맷·최적화 보류. 아래는 소스 추적이며 실제 모델·폰 검증 아님. Preview 50 격리 2007342513fea4f614d62896cfe33a1c1f439bf8 runs 여전히 0, 승격 금지.
