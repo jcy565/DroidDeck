@@ -120,6 +120,12 @@
 
 - 기존 ai-quality-apk-check 1cb5fdddc1ae43fd8a3bc2bac8b8215bd7c17fa1 → clean 5ed50febfcd2ec1cdacb90b9feae3579d4da43fe 비강제 FF 성공. 정식 push 4종 build=51598280928, unit_tests=51598280894, native=51598280977, model=51598280886 진행 중. 기존 PR #4 github-actions[bot] DROIDDECK_CI_COMPLETE_V1, commit=5ed50febfcd2ec1cdacb90b9feae3579d4da43fe 및 위 4개 ID:<결론>만 수락. dot-preview51-canonical-ready relay. 모두 독립 확인 및 실제 PreviewDownload Kotlin 정식 ZIP 전송/서명 별도 확인 후에만 사용자 배포 알림. 정식 APK 아직 다운로드 준비 확인 전. 범용 최적화 별도 개발 중.
 
+## 2026-12-24 22:56 KST · 실제 AI 추천 high 성공 / no-op 오류 수정 및 재검사
+
+- 정확한 PR#4 receipt 8035141065, isolated ae72b742008e41f3e34bc985fb63d9bc3248f737: Android 51597356274 및 native 51597356223 success. XML ZIP 17773481056 SHA256 d788b2373119a731c08f075dbe7e3e3406d4c88e0a636fc7f8bbc954ee774cd1 일치, GraphicsInventoryTest 5/5. Model 51597356275 failure (initial job159477292032, light159477292488). 실제 high 관측에서 Q6/Q4 모두 그림자4→1, 텍스처4→2, 모션블러 true→false, runtime1080→720 값을 JSON으로 선택했음. 이후 이미 낮은 값만 있던 low를 호스트에서 강제로 추론시키자 두 모델 모두 동일 값 변경 제안, strict validator 거부. 실제 high는 개선, 전체 model test 실패. RSS low Q6 3888173056, Q4 2958995456 B. 앱에서는 원래 all-none이면 추론 생략하였으나 mixed에서 no-op 필드가 노출되는 문제를 보강. 51597356275 receipt 처리 완료.
+- Clean 32e661b5581e125f510ce69ab691fe6243eef651 (dot-after50-graphics-actionable, 이전 0f8f9315의 자식): 실제 추천 후보에서 허용 대안 없는 관측을 제거하고 변경 가능한 게임 파일 필드 없으면 모델 호출 및 FPS-only 최적화 생략. 모델의 임의 ID / 동일 값 변경 검증 계속 유지. Android 테스트 새로 추가: mixed에서 TextureQuality만 전달, 이미 낮은 ShadowQuality/MotionBlur 미포함, 임의 동일값 거절, all-low null. 기존 검사 유지.
+- 다음 사전등록: dot-after50-graphics-actionable-check isolated 85e5a16509105c1b63fb65d1da9cb0919ce5e12e, unit_tests=51599232879, model=51599233060. Host 실제 pinned Q4/Q6 high 기존 그대로 + mixed 실제 변경 가능한 2개 ID(텍스처/런타임) 모두 선택 및 low에서 production의 no-op 호출 생략 경로; Android 단위 테스트로 실제 gate/실제 strict parser 검증. native production 소스 변경 없음. Relay dot-after50-graphics-actionable-ready → PR#4 github-actions[bot] DROIDDECK_CI_COMPLETE_V1 commit=85e5a16509105c1b63fb65d1da9cb0919ce5e12e 위 2개 ID:<결론> 독립 검사. 통과 후 실제 코드 기준 full Android+native+model+build 검사 후보로 통합, 실기·FPS는 여전히 미검증. Preview51 정식 빌드는 별도 계속 진행. 기능 체크리스트 완료 변경 없음.
+
 ## 최신 인계 · 2026-12-20 KST
 
 - **최우선 · 정식 49 900204728cacba8a37f22508f3646b7d707f9ea6 실기 채팅·한패 실패 제보**. 원인 미확정. 신규 포맷·최적화 보류. 아래는 소스 추적이며 실제 모델·폰 검증 아님. Preview 50 격리 2007342513fea4f614d62896cfe33a1c1f439bf8 runs 여전히 0, 승격 금지.
