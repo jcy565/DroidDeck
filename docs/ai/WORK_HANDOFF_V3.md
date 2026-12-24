@@ -520,6 +520,12 @@
 - 코드에서 PreviewSource.latest가 7회 GitHub API 조회를 사용하고 UpdateTransfer.preview가 이전 조회 직후에도 fresh=true로 전부 반복, UI 재시작 시 후보/백오프 메모리 소멸 확인. 개선: 검증 완료한 공개 artifact의 sha/run/suite/id/size/digest/code와 시각만 앱 전용 저장소에 15분 한정 보존, 같은 artifact 선택에만 재사용; 출처·APK signer·정확한 ZIP SHA256·빌드 정보·버전 롤백 검사 유지. 오래되거나 불일치하면 새 조회 요구. 2분 내 일반 조회도 재사용, UI 복원/한도 초과 시 최신 검증 기록을 잃지 않음. 공개 IP 백오프 app restart에 보존, 인증 연결은 별도 한도. 다운로드 단계 RateLimited 문구 구체화. 실제 기기 확인 전 완료 주장 금지.
 - clean ec1120aaf0d672fd05f987a2864e74eccf829224 tree c563834a795e9d80a6a6f8e796cf0cf2f66b3184 parent canonical60, 정확히 DeviceUpdatePanel, PreviewSource, UpdateDownloadService, UpdateTransfer, PreviewSourceTest 총 5파일. isolated 406abcac4c0e1866156ef0b58f5be90a20eda16e tree b5b79a7cdc27d4135aac75f6e1aa8367da103dfb dot-after60-preview-rate-limit-check. clean 대비 unit workflow 1개. 등록 receipt DROIDDECK_CI_COMPLETE_V1 / commit=406abcac4c0e1866156ef0b58f5be90a20eda16e / unit_tests=51689009409:<conclusion>. Preview 61 v3와 독립 검사 중; 서로 검증된 후 통합. 사용자에 제공한 원본은 60, main/서명 변경 없음.
 
+## 2026-12-25 08:52 KST · Preview 61 v3 격리 전체 통과, 사용자 다운로드 이슈 합칠 때까지 60 유지
+
+- PR #4 bot receipt 8049959283 정확히 isolated 5560671e376b0cf41d2764a14e7b0872a087cbaa. build 51685611632 / unit 51685611684 / native 51685611620 / model 51685611777 모두 success. XML 17809187230 SHA256 7b3ef9d80496ae37327bb7df2e699932b48b86cf1c1712e4c5f9f764e132bcbd: 6,662 passed / 1 skipped / 0 failures or errors. KoreanPatchFlow 44/44, KoreanAiTranslator 11/11, KoreanProperties 6/6. 실제 Q4/Q6 job 159771324629/159771324857 동일 백분율 및 변수 순서 보존, 추가 Markdown 없음, 실제 모델 검사 및 그래픽 추천 통과. 최대 RSS 각각 약 2.959GB/3.889GB(호스트); 번역 자연스러움·실기 미확인.
+- build suite 139679153235 attempt1 artifact 17809771926 125504658 B SHA256 6727af4b1e8b006f87ef31242107d12a08e07f5b8edf4ff341d32688016596e3. 독립 APK verifier dot-preview61-v3-isolated-apk-verify SHA c34f96eb2502ae55a3f146ed834808409b4ddf07 run 51689208273. 등록 receipt DROIDDECK_CI_COMPLETE_V1 / commit=c34f96eb2502ae55a3f146ed834808409b4ddf07 / apk_verify=51689208273:<conclusion>.
+- **승격 보류:** 사용자가 받은 60 ZIP을 v50에서 최신 후보 확인 후 선택하는 동안 canonical을 다른 버전으로 바꾸면 60 ZIP이 불일치할 수 있음. 60 유지하고 사용자 실제 문제인 rate-limit 51689009409 결과 확인 후 clean 61 v3에 별도 검증된 5파일 수정 통합, 61 새 전체 격리 및 부호 검증, 이후 canonical 단일 승격. 중간 독립 APK 성공만으로 canonical을 이동하지 않음.
+
 ## 최신 인계 · 2026-12-20 KST
 
 - **최우선 · 정식 49 900204728cacba8a37f22508f3646b7d707f9ea6 실기 채팅·한패 실패 제보**. 원인 미확정. 신규 포맷·최적화 보류. 아래는 소스 추적이며 실제 모델·폰 검증 아님. Preview 50 격리 2007342513fea4f614d62896cfe33a1c1f439bf8 runs 여전히 0, 승격 금지.
