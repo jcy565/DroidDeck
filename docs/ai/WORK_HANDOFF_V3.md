@@ -487,6 +487,11 @@
 - PR #4 receipt 8047723370, 실제 Kotlin PreviewDownload verifier a069dea05ee9c5e4dd999c6d8522d9e4d4852704 [51675318844](https://github.com/jcy565/DroidDeck/actions/runs/51675318844) job 159737335059 success. 실제 앱 소스로 GitHub 직접 API 및 공식 artifact redirect, suite 139641486429, ZIP SHA256 beba21aa8b1a10745ca751bb5af8e121597260ee5fb889416ad0eac3e61f92f3, APK SHA256 a5ca861592b92c85fa54a6a8cb6ba6b1a55da39e53af36fdef342c89d40f3a55, package com.droiddeck.launcher.ai v60 ARM64, v2/v3 true, 단일 기존 CI signer. 로컬 서명 대기.
 - canonical ai-quality-apk-check clean 0ee3d95007c26d6aa7d2e9a986c1350616f4a90a 동일 확인. 최신 검증된 업데이트 후보 60. Unreal 설정 범위의 안전한 탐색과 범용 최적화 UI 적용/원복 후 자동 재조사 포함. 자동 테스트 6,659 통과·1 스킵·0 실패. 실제 S23+ 설치/게임 작동 확인 별도; 58 기능 인수 항목 유지.
 
+## 2026-12-25 07:11 KST · 오프라인 한패 숫자 백분율 검증 개선(격리 검사 등록)
+
+- 실제 기존 검증식은 `Damage +10.5%` / `HP 50% remaining` 같은 게임 문자열의 숫자 뒤 %를 미지원 변수로 판단해 정상 번역도 NO_DRAFT 처리할 수 있음. 한국어 텍스트에서 숫자 백분율(부호, 소수, 천 단위) 자체를 정확히 보존하는 토큰으로 인정; 기존 %d, %% 및 {target} 태그 보호 유지, 백분율 값 변경과 모호한 % 표기는 거부. 새 테스트는 한패 결과 바이트/CRLF, 변경 값 거부, 정상 내장 AI 초안이 외부로 넘어가지 않는지 검사. 실제 모델 출력은 별도 확인.
+- clean c6cc69953deafb5294c443511d3b405b0b1ae09a tree 110974cfc39a3cfa0b0f8b9a819e6d0c5ec105ec, canonical60 대비 KoreanProperties.kt 및 KoreanPropertiesTest / KoreanAiTranslatorTest 총 3 파일. isolated 1b593c8e27256b56b4b35d738dccf884096b6aec tree 283ceae3a39d5479d500536a1d2d26ab495ba513 branch dot-after60-hanpa-percent-check, unit workflow 하나만 변경. 등록 receipt DROIDDECK_CI_COMPLETE_V1 / commit=1b593c8e27256b56b4b35d738dccf884096b6aec / unit_tests=51675857355:<conclusion>. 검사 전 배포 후보 60 유지.
+
 ## 최신 인계 · 2026-12-20 KST
 
 - **최우선 · 정식 49 900204728cacba8a37f22508f3646b7d707f9ea6 실기 채팅·한패 실패 제보**. 원인 미확정. 신규 포맷·최적화 보류. 아래는 소스 추적이며 실제 모델·폰 검증 아님. Preview 50 격리 2007342513fea4f614d62896cfe33a1c1f439bf8 runs 여전히 0, 승격 금지.
