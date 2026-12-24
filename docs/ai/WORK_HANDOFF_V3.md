@@ -373,6 +373,11 @@
 - 별도 clean 29d558b70b671cb019e98f812264371c4d95e43f (dot-after58-graphics-scan-budget, 부모 58 clean dae0e680), GraphicsInventory.kt와 GraphicsInventoryTest.kt 2파일. 검증된 게임 전용 설정 폴더를 설치 폴더보다 먼저 검사, 각 남은 scope에 남은 전역 예산을 배분해 다른 경로가 고갈되지 않도록 처리. 총 원래 한도·민감 경로 제외·canonical/no-symlink·ID 보호·실제 스칼라/변경 검증 유지. 검사 중단시 일부 검사 표기. 4,005 설치 리소스 및 4,005 Documents 리소스 합성 예제에서 다른 AppData 그래픽 설정 발견·원복·save 보존·방문 상한 검사 추가. 실제 게임 미확인.
 - **격리 Android 사전등록:** dot-after58-graphics-scan-budget-check fc2998460b45c901fdd6f8de5700e74e56a44d6c push unit_tests=51651862959. dot-after58-graphics-scan-budget-ready → PR #4 github-actions[bot] DROIDDECK_CI_COMPLETE_V1, commit=fc2998460b45c901fdd6f8de5700e74e56a44d6c, unit_tests=51651862959:<결론>. 독립 XML 확인 후 58 결과와 별도로 후속 후보 통합 검토. 정식 57 최신 검증 유지, 58 build attempt2 진행.
 
+## 2026-12-25 04:38 KST · 대형 게임 설정 검색 회귀 통과
+
+- PR #4 receipt 8044264950 일치. fc2998460b45c901fdd6f8de5700e74e56a44d6c Android 51651862959 suite 139582904440 success. XML ZIP 17796735365 SHA256 900c1517300af486513e733d0f93fd30a3dfd5a24b9fd5ef9e32084d78e8789d 직접 일치: 6,655 통과·1 스킵·실패/오류 0. GraphicsInventoryTest 8/8, largeInstallationAndNoisyPrefixCannotStarveOtherVerifiedSettingsScopes 0.645초 성공. 8,010 리소스 합성 예제의 실제 AppData 그래픽 설정 발견·일괄 적용/원복·세이브 보존·방문 상한 확인. 실게임 및 실기 검증 아님. 51651862959 처리 완료.
+- 다음 clean 29d558b70b671cb019e98f812264371c4d95e43f 대기. 58 격리 build attempt2 아직 진행; 정식 57 최신 verified 유지. 58 검증 완료 후 별도 다음 버전 통합, 기능 58개 유지.
+
 ## 최신 인계 · 2026-12-20 KST
 
 - **최우선 · 정식 49 900204728cacba8a37f22508f3646b7d707f9ea6 실기 채팅·한패 실패 제보**. 원인 미확정. 신규 포맷·최적화 보류. 아래는 소스 추적이며 실제 모델·폰 검증 아님. Preview 50 격리 2007342513fea4f614d62896cfe33a1c1f439bf8 runs 여전히 0, 승격 금지.
