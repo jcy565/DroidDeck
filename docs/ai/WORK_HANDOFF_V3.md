@@ -4,8 +4,13 @@
 
 ## 실행용 개발 체크리스트 · 2026-12-24 KST
 
-- [DEVELOPMENT_CHECKLIST.md](DEVELOPMENT_CHECKLIST.md): 사용자 확정 요구사항을 59개 미완료 항목 및 우선순위로 정리했다. 작업 시작·인계 시 먼저 읽고, 실제 완료 기준을 입증한 항목만 미완료 목록에서 제거하여 완료 증거 대장에 ID와 검증 결과를 남긴다. 회귀 시 동일 ID를 다시 추가한다. 코드 작성·모의 테스트·APK 배포와 실제 기기 기능 검증은 다르다.
+- [DEVELOPMENT_CHECKLIST.md](DEVELOPMENT_CHECKLIST.md): 사용자 확정 요구사항을 최초 59개 체크리스트 항목 및 우선순위로 정리했다. 작업 시작·인계 시 먼저 읽고, 실제 완료 기준을 입증한 항목만 미완료 목록에서 제거하여 완료 증거 대장에 ID와 검증 결과를 남긴다. 회귀 시 동일 ID를 다시 추가한다. 코드 작성·모의 테스트·APK 배포와 실제 기기 기능 검증은 다르다.
 - **최신 사용자 지시:** AI 채팅·한패·GPT 연결 등의 실제 기능 실패를 우선 해결한다. 최적화는 게임별 전용 도구 추가가 목표가 아니라, AI가 게임과 기기 환경 및 실제 기존 설정을 분석하고 공통 포맷·실행 도구를 선택하여 추천·검토·일괄 승인 적용·복원하는 범용 흐름이 중심이다. FPS 제한만 지원할 때 자동 최적화라고 부르지 않는다. 체크리스트의 F 항목이 이전 게임별 도구 중심 방향보다 우선한다.
+
+## 2026-12-24 19:52 KST · CI 재개 및 최신 핵심 검사
+
+- **A01 완료:** 사용자 재활성화 후 정확한 격리 SHA `1b89c567ede2bedbe30bde9fcea396dc0e92f03a` / branch `dot-preview50-hanpa-diagnostics-check`, Android unit push run **51569464749** 실행 중을 확인. 최신 clean `db51d4745acd67aba32c53481c1612912c8e39db`는 이전 50 후보 + 중앙 ChatGPT 연결 설정 `0d4a812d` + 한패 실패 원인 보존. 이전 중지된 격리 실행은 중복하지 않는다. 정식 49 유지.
+- **Android 검사 사전등록** `dot-preview50-hanpa-diagnostics-ready` → PR #4 `github-actions[bot]` `DROIDDECK_CI_COMPLETE_V1`, commit=1b89c567ede2bedbe30bde9fcea396dc0e92f03a, unit_tests=51569464749:<결론>. 등록된 push·의미 있는 결과 확인 후 실패 원인 수정 또는 격리 4종 패키징/검증. 사용자 실기 미확인, 승격 금지.
 
 ## 최신 인계 · 2026-12-20 KST
 
