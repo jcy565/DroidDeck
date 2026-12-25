@@ -1033,6 +1033,12 @@ unit_attempt=2
 - 실기 최신 로그는 versionCode **50** 설치 상태를 확인한다. 당일 목록 조회 DD-UPDATE-LOOKUP-LIMIT 반복 후 20:49 DD-UPDATE-LOOKUP-UNKNOWN 두 번. 정확한 최신 오류의 서버/전송 원인은 미확인이다. 67 설치/업데이트 성공으로 간주하지 않는다.
 - 사용자 요청대로 검증된 정식 67 APK 자체를 제공하고 기존 개인키로 한 번 로컬 서명 후 기존 앱 위에 업데이트하는 명령을 전달했다. 파일 SHA d83268034d71a140b64acbd6d60f23070d1a2300012974636b9c4777758d84fb 검증 완료, 실기 서명/설치 결과 대기. 앱 삭제·키/서명 체계 변경 없음. 실제 앱 데이터 유지/업데이트 성공은 검증 전 미완료. 이후 설치본에서 조회 실패를 재확인; 정식 68 검증 후에도 업데이트 목록 예외 원인 분류·복구 경로를 P0로 우선 조사한다.
 
+## 2026-12-25 21:00 KST · XUnity 실기 로더 오류 개선 후보
+
+- 사용자 실기에서 설치 파일 검증 완료 후 Proton 활성화 재시도 DD-XUNITY-PROFILE 실패 확인. 게임/정확한 원인 및 앱 버전은 화면만으로 미확정. 기존 64 코드의 범용 오류가 세션/경로/기존 DLL/저장/파일 이유를 합쳤고, 호환 가능한 기존 DLL 값도 전부 거부하는 설계 한계 확인. 기존 게임별·공유 DLL 목록을 덮어쓰지 않고 새로운 게임별 요청 플래그로 보존하며, 실제 guest apply_config 최종 환경에 안전한 winhttp 규칙만 추가하는 개선. 기존 64 소유권 기록은 그대로 복원 가능, 명시적 충돌/불명 형식·기존 실행 옵션/Steam route 안전 차단 유지. 같은 저장소 경로 별칭은 검증된 canonical path 및 유일 등록 ID일 때만 허용. PROFILE 원인을 세션/스코프/경로/실행 옵션/파일/DLL/기록/저장으로 구분. 기존 실시간 외부 번역 도구의 설치·로더 설정 개선 범위이며 신규 실시간 번역 구현 없음.
+- clean `73a29d02ef0a3ddce5856ca3db1e7911cad0966b` tree `0d4027ae0f863feda22b7d24d4c79d077d742f3d` branch dot-xunity-loader-safe-merge, 기반 정식 후보 68 f24a391221e02b2d982019bc2398020b108cc369. 실제 전체 guest Python 스크립트와 고정 의존 파일, 기존 legacy 회귀 및 새 플래그 테스트 4/4 로컬 통과. Android 전체 실행 및 실제 게임에서 guest 업데이트/로더 작동 미검증.
+- **독립 Android 사전등록:** branch dot-xunity-loader-safe-merge-check head `75810806b7c8f6d0d673818c81080c89b97b8ecf`, push unit **51781708894** 진행 중. dot-xunity-loader-safe-merge-ready PR #4 github-actions[bot] exact receipt DROIDDECK_CI_COMPLETE_V1, commit=75810806b7c8f6d0d673818c81080c89b97b8ecf, unit_tests=51781708894:<결론>. 검증 후 해당 별도 작업 기록; 정식 68 결과와 합치기 전 69 패키지 승격 금지. 정식 68 사전등록 4종과 별개. 사용자의 실제 설치 게임/런타임 결과는 미확인.
+
 ## 최신 인계 · 2026-12-20 KST
 
 - **최우선 · 정식 49 900204728cacba8a37f22508f3646b7d707f9ea6 실기 채팅·한패 실패 제보**. 원인 미확정. 신규 포맷·최적화 보류. 아래는 소스 추적이며 실제 모델·폰 검증 아님. Preview 50 격리 2007342513fea4f614d62896cfe33a1c1f439bf8 runs 여전히 0, 승격 금지.
