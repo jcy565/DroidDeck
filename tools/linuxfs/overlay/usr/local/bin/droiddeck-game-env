@@ -1005,6 +1005,33 @@ def game_images(env):
     return True
 
 
+# The XUnity activation is a per-game request, not a replacement DLL list.
+# Only append a known-compatible rule to the effective Wine setting. Unknown
+# or conflicting syntax is left untouched; never surface raw user values.
+def xunity_loader_overrides(value):
+    seen = False
+    for entry in value.split(";"):
+        if not entry.strip():
+            continue
+        fields = entry.split("=")
+        if len(fields) != 2:
+            return None
+        names = [name.strip().lower() for name in fields[0].split(",")]
+        if any(not re.fullmatch(r"[a-z0-9_.-]+", name) for name in names):
+            return None
+        modes = ",".join(mode.strip().lower() for mode in fields[1].split(","))
+        if not re.fullmatch(r"(?:|d|(?:n|b|native|builtin)(?:,(?:n|b|native|builtin))?)", modes):
+            return None
+        if any(name in ("winhttp", "winhttp.dll") for name in names):
+            if seen or modes not in ("n,b", "native,builtin"):
+                return None
+            seen = True
+    if seen:
+        return value
+    merged = value + (";" if value and not value.endswith(";") else "") + "winhttp.dll=n,b"
+    return merged if len(merged) <= 8192 else None
+
+
 def apply_config(env, config, app_id, fixes=None):
     if config.get("version") != 1:
         raise ValueError("unsupported environment configuration")
@@ -1023,7 +1050,17 @@ def apply_config(env, config, app_id, fixes=None):
             print("droiddeck-game-env: game WINEDLLOVERRIDES too long to add DroidDeck's overrides; using the game value only", file=sys.stderr)
             combined = own
         game = dict(game, WINEDLLOVERRIDES=combined)
+    xunity = game.pop("DROIDDECK_XUNITY_LOADER", None) == "1"
     entries.update(game)
+    entries.pop("DROIDDECK_XUNITY_LOADER", None)
+    result.pop("DROIDDECK_XUNITY_LOADER", None)
+    if xunity:
+        dlls = entries.get("WINEDLLOVERRIDES", result.get("WINEDLLOVERRIDES", ""))
+        merged = xunity_loader_overrides(dlls) if isinstance(dlls, str) else None
+        if merged is None:
+            print("droiddeck-game-env: XUnity loader skipped: existing DLL rule conflicts or is unrecognized", file=sys.stderr)
+        else:
+            entries["WINEDLLOVERRIDES"] = merged
     for name, value in entries.items():
         if not re.fullmatch(r"[A-Za-z_][A-Za-z0-9_]*", name):
             raise ValueError("invalid environment name")

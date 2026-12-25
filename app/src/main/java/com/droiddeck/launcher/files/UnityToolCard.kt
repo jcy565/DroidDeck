@@ -38,6 +38,10 @@ internal fun HanpaToolCard(root: File, title: String, guide: UnityToolGuide, epi
         scope.launch {
             try { block() }
             catch (cancel: CancellationException) { throw cancel }
+            catch (blocked: UnityLoaderProfile.Blocked) {
+                android.util.Log.w("UnityLoaderProfile", blocked.message.orEmpty())
+                message = blocked.userText
+            }
             catch (blocked: UnitySetup.Blocked) {
                 android.util.Log.w("UnitySetup", "DD-XUNITY-${blocked.reason.name}")
                 message = blocked.userText
@@ -72,7 +76,7 @@ internal fun HanpaToolCard(root: File, title: String, guide: UnityToolGuide, epi
                 launchStatus?.let { Text(it.label) }
                 if (loaderScope != null) {
                     Text(if (loaderOwned) "이 게임의 Proton 로더 설정을 DroidDeck이 추가했어요. 기존 설정을 복원할 수 있어요."
-                        else "Proton에서 BepInEx가 시작되려면 이 게임의 winhttp DLL 설정이 필요할 수 있어요. 기존 DLL 설정이 있으면 변경하지 않아요.")
+                        else "Proton에서 BepInEx가 시작되려면 이 게임의 winhttp DLL 설정이 필요할 수 있어요. 기존 DLL 설정은 보존하고 호환되는 경우에만 실행 중 로더를 추가해요.")
                     TextButton(enabled = !busy, onClick = {
                         val restoring = loaderOwned
                         action("Proton 로더 설정 변경 실패 · 기존 DLL 설정 또는 설치 파일을 확인하세요. [DD-XUNITY-PROFILE]") {
@@ -180,7 +184,7 @@ internal fun HanpaToolCard(root: File, title: String, guide: UnityToolGuide, epi
                     if (!reviewed.removing) {
                         Text("승인하면 GitHub에서 필요한 공식 ZIP을 받아 검증해요. 게임은 실행하지 않아요.")
                         if (reviewed.clean && loaderScope != null) {
-                            Text("이 게임의 Proton 로더 활성화 · WINEDLLOVERRIDES에 winhttp.dll=n,b를 설정합니다. 기존 DLL 설정이 있으면 그대로 둬요.")
+                            Text("이 게임의 Proton 로더 활성화 · 기존 DLL 목록을 보존하고 호환되는 경우에만 실행 시 winhttp.dll=n,b를 추가합니다.")
                             Checkbox(enableLoader, { enableLoader = it }, enabled = !busy)
                         } else if (reviewed.clean) Text("게임별 실행 프로필을 확인할 수 없어 Proton 실행 설정은 변경하지 않아요.")
                     }
@@ -209,7 +213,7 @@ internal fun HanpaToolCard(root: File, title: String, guide: UnityToolGuide, epi
                         val offline = confirmed
                         val allowTransfer = transfer
                         val configureLoader = enableLoader && loaderScope != null && reviewed.clean && !reviewed.removing
-                        val loaderResult = withContext(Dispatchers.IO) {
+                        val loaderFailure = withContext(Dispatchers.IO) {
                             val job = currentCoroutineContext()
                             fun fetch(asset: UnityRelease) = asset.fetch({ job.ensureActive() }) { percent ->
                                 scope.launch { message = "${asset.filename} · $percent%" }
@@ -223,18 +227,22 @@ internal fun HanpaToolCard(root: File, title: String, guide: UnityToolGuide, epi
                             if (configureLoader) {
                                 try {
                                     UnityLoaderProfile.apply(ctx, root, requireNotNull(loaderScope), false)
-                                    true
+                                    null
                                 } catch (cancel: CancellationException) { throw cancel }
-                                  catch (_: Exception) { false }
+                                  catch (blocked: UnityLoaderProfile.Blocked) {
+                                      android.util.Log.w("UnityLoaderProfile", blocked.message.orEmpty())
+                                      blocked.userText
+                                  } catch (blocked: UnitySetup.Blocked) { blocked.userText }
+                                  catch (_: Exception) { "실행 프로필을 확인하지 못했어요. [DD-XUNITY-PROFILE]" }
                             } else null
                         }
                         installed = !reviewed.removing
-                        loaderOwned = loaderResult == true
+                        loaderOwned = configureLoader && loaderFailure == null
                         launchStatus = null
                         message = when {
                             !installed -> "설치한 파일을 제거했어요."
-                            loaderResult == true -> "설치 파일과 이 게임의 Proton 로더 설정 완료 · 실제 게임 실행 확인 필요."
-                            loaderResult == false -> "설치 파일 검증 완료 · Proton 로더 설정은 변경하지 못했어요. 기존 DLL 설정을 확인하세요. [DD-XUNITY-PROFILE]"
+                            configureLoader && loaderFailure == null -> "설치 파일과 이 게임의 Proton 로더 설정 완료 · 실제 게임 실행 확인 필요."
+                            loaderFailure != null -> "설치 파일 검증 완료 · $loaderFailure"
                             else -> "설치 파일 검증 완료 · 게임 실행과 번역 작동은 아직 확인하지 않았어요."
                         }
                     }
