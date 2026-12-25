@@ -80,6 +80,7 @@ private class StudioState(val ctx:Context,val root:File,val tool:StudioTool,val 
                 require(sources.isNotEmpty()) { "언어 표가 변경됐어요. 다시 검사하세요." }
                 status=if(p.endsWith(".mo",true)) "GNU MO · 언어 표 ${sources.size}개" else "Unity · 언어 표 ${sources.size}개"
             } else {
+                UnityBundle.checkIfBundle(root,p,original)
                 val pack=EnginePack.read(original)
                 sources=PackedLanguage.sources(pack)
                 require(sources.isNotEmpty()) { "편집 가능한 언어 표가 없습니다." }
@@ -313,7 +314,7 @@ private class StudioState(val ctx:Context,val root:File,val tool:StudioTool,val 
         if (uri!=null) export(uri,requireNotNull(r.manifest).toByteArray())
     }
     val bundles = r.edits.filter { it.path in discovered && UnityBundle.candidate(it.path) }
-    if (bundles.isNotEmpty()) Text("선택한 표만 번역하고 UnityFS 번들 전체를 비압축으로 다시 저장해요. 용량이 늘어날 수 있어요.")
+    if (r.edits.any { UnityBundle.isBundle(it.original) }) Text("선택한 표만 번역하고 UnityFS 번들 전체를 비압축으로 다시 저장해요. 용량이 늘어날 수 있어요.")
     Text(r.title,style=MaterialTheme.typography.titleMedium)
     Text(r.edits.joinToString("\n") { "${it.path} · ${it.original.size} → ${it.next.size} B" })
     r.output?.let { Picture(requireNotNull(image),"원본"); Picture(it,"한글 패치") }
