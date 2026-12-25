@@ -734,6 +734,17 @@ model=51732440023:<conclusion>
 
 - 실제 XML, model outputs, canonical direct Kotlin PreviewDownload 및 APK 검사 전 제공 금지. 실기 설치 및 XUnity 게임 동작 미확인. main/release/개인키 변경 없음.
 
+## 2026-12-25 15:00 KST · Preview 64 정식 4검사 통과, 최종 전송 검증 시작
+- PR #4 bot receipt 8057787159 exact prereg 일치, canonical `48f44a5c6473d344ac0aa861962c5d46cbb679a5` build 51732439974 suite 139812630583 attempt 1 unit 51732439976 native 51732440005 model 51732440023 모두 성공.
+- XML 17827784652 SHA256 182ee972dd4e420a7f34c9a4c53c3f95437146750068edaa09aa5f631e9fb71f: 6672 pass/1 skip/0 failures/errors. UnityLoaderProfileTest 2/2, UnitySetupDiagnosis 6/6, GraphicsInventory 11/11, UnityBundle 3/3. 실제 모델 Q4/Q6 대화와 수치/변수 번역, 설정 선택 통과; 관측 RSS 약 2.96/3.89 GB (호스트, 기기 아님).
+- APK artifact 17829105871 125512850 bytes SHA256 5c955f00ea082eb9e2b1dd73abfd89a0243b7f52500fe22d8d6537346bed2ec8. 최종 canonical 실제 앱 전송/서명 검증 `dot-preview64-canonical-apk-verify` head `5a9730abd26d262cb4a482cb9d53fb0294824858`, run 51736152545 진행 중. 다음 exact PR #4 bot receipt 사전 등록:
+```
+DROIDDECK_CI_COMPLETE_V1
+commit=5a9730abd26d262cb4a482cb9d53fb0294824858
+apk_verify=51736152545:<conclusion>
+```
+- 최종 확인 전 사용자 폰 설치/게임 로드 성공으로 표기하지 않음. 최신 확인 완료 Preview63.
+
 ## 최신 인계 · 2026-12-20 KST
 
 - **최우선 · 정식 49 900204728cacba8a37f22508f3646b7d707f9ea6 실기 채팅·한패 실패 제보**. 원인 미확정. 신규 포맷·최적화 보류. 아래는 소스 추적이며 실제 모델·폰 검증 아님. Preview 50 격리 2007342513fea4f614d62896cfe33a1c1f439bf8 runs 여전히 0, 승격 금지.
