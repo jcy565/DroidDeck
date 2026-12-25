@@ -1190,6 +1190,8 @@ class KoreanPatchFlowTest {
         tap(entry)
         try {
             awaitText("한글 패치 제작")
+            awaitText(path.substringAfterLast('/'))
+            tap("파일 세부 정보")
             awaitText(path)
             tap("패치 제거 · 원본 복원")
         } catch (e: androidx.compose.ui.test.ComposeTimeoutException) {
