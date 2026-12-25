@@ -87,12 +87,18 @@ class UniversalGraphicsFlowTest {
         assertEquals(original,target.readText())
     }
 
-    @Test fun verifiedUserSettingsCanBeReviewedAppliedAndRestoredWithoutRuntimeChanges() {
+    @Test fun verifiedUserSettingsCanBeReviewedAppliedAndRestoredWithoutRuntimeChanges() =
+        reviewUserSettings("user.settings")
+
+    @Test fun dx12SettingsAreReviewedAsAnUnconfirmedCandidate() =
+        reviewUserSettings("dx12user.settings")
+
+    private fun reviewUserSettings(filename: String) {
         val context = org.robolectric.RuntimeEnvironment.getApplication()
         val root = temp.newFolder("installation").canonicalFile
         val prefix = temp.newFolder("compatdata","456","pfx").canonicalFile
         val original = "[Rendering]\r\nBloom=true\r\n[Audio]\r\nVolume=4\r\n"
-        val target = prefix.resolve("drive_c/users/steamuser/Documents/Example/user.settings").apply {
+        val target = prefix.resolve("drive_c/users/steamuser/Documents/Example/$filename").apply {
             parentFile!!.mkdirs()
             writeText(original)
         }
@@ -101,6 +107,7 @@ class UniversalGraphicsFlowTest {
                 Column(Modifier.verticalScroll(rememberScrollState())) {
                     UniversalGraphicsAnalysis(context,root,prefix,"456",true,false,Dispatchers.Unconfined,
                         localAnalysis = { _, observation ->
+                            require("file=$filename (active unknown)" in observation)
                             val id = requireNotNull(Regex("(?m)^(\\d+): Rendering/Bloom=true ").find(observation)).groupValues[1]
                             """{"changes":[{"id":$id,"value":"false","reason":"블룸 효과 부하 감소 예상"}]}"""
                         })
@@ -108,8 +115,10 @@ class UniversalGraphicsFlowTest {
             }
         }
         awaitText("그래픽 항목 1개")
+        awaitText("게임이 실제로 사용하는 파일은 미확인")
         compose.onNodeWithTag("generic_graphics_performance").performScrollTo().assertIsEnabled().performClick()
         awaitText("true → false")
+        awaitText("Example/$filename · Rendering/Bloom")
         assertEquals(original,target.readText())
         compose.onNodeWithTag("generic_graphics_apply").performScrollTo().assertIsEnabled().performClick()
         awaitText("게임/실행 설정 저장 검증 완료")

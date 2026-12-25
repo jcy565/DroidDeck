@@ -24,6 +24,7 @@ internal object GraphicsInventory {
     private val sensitive = Regex("(?i)^(?:save|saves|savegames|userdata|profiles?|credentials?|accounts?|auth|tokens?|cache|logs?|registry|system32|windows|screenshots?|mods?|backup|backups)$")
     private val privateName = Regex("(?i)save|credential|secret|token|password|cookie|account|license|private|login|auth|registry|keychain|anticheat")
     private val candidate = Regex("(?i)(?:graphics|graphic|video|display|render|quality|settings|config).*")
+    private val userSettingsNames = setOf("user.settings", "dx11user.settings", "dx12user.settings")
     private val graphicsSections = setOf("graphics", "video", "display", "rendering", "renderer")
     private val scalar = Regex("(?i)(?:true|false|on|off|yes|no|[+-]?[0-9]{1,7}(?:\\.[0-9]{1,6})?)")
     private val assigned = Regex("""^\s*"?([A-Za-z][A-Za-z0-9_. -]{0,79})"?\s*=\s*(true|false|on|off|yes|no|[+-]?[0-9]{1,7}(?:\.[0-9]{1,6})?)\s*,?\s*$""", RegexOption.IGNORE_CASE)
@@ -64,6 +65,11 @@ internal object GraphicsInventory {
     data class Report(val fields: List<Field>, val examined: Int, val partial: Boolean, val prefixVerified: Boolean)
     data class Recommendation(val field: Field, val proposed: String, val reason: String)
     private data class Found(val key: String, val value: String, val kind: String)
+
+    internal fun userSettingsName(field: Field): String? =
+        field.file.substringAfterLast('/').lowercase(Locale.ROOT).takeIf {
+            field.scope == "게임 전용 Documents" && it in userSettingsNames
+        }
 
     private fun safeName(name: String) = name.length in 1..160 && name.none { it.isISOControl() || it in "\\:" } &&
         name !in setOf(".", "..") && !privateName.containsMatchIn(name)
@@ -242,7 +248,8 @@ internal object GraphicsInventory {
                     val name = file.fileName.toString()
                     if (scope == unrealScope && (file.parent != start || name != "GameUserSettings.ini")) return step
                     val ext = name.substringAfterLast('.').lowercase(Locale.ROOT)
-                    val userSettings = name.equals("user.settings", ignoreCase = true) &&
+                    val basename = name.lowercase(Locale.ROOT)
+                    val userSettings = basename in userSettingsNames &&
                         scope == "게임 전용 Documents" && file.parent != start
                     if (!safeName(name) || ext !in extensions || !userSettings && !candidate.matches(name.substringBeforeLast('.')) &&
                         !Regex("(?i).*(?:graphics|video|display|render|settings|config).*").matches(name.substringBeforeLast('.'))) return step
@@ -259,6 +266,7 @@ internal object GraphicsInventory {
                         // A generic filename gives no evidence for numeric quality ranges.
                         val observed = if (!userSettings) parsed else parsed.filter { field ->
                             field.key.substringBeforeLast('/', "").lowercase(Locale.ROOT) in graphicsSections &&
+                                (basename == "user.settings" || groups[field.key.substringAfterLast('/').lowercase(Locale.ROOT)] == "toggle") &&
                                 field.kind == "toggle" && field.value.lowercase(Locale.ROOT) in setOf("true", "false")
                         }
                         observed to ContentTransactions.hash(bytes)
@@ -377,8 +385,9 @@ internal object GraphicsInventory {
         val out = StringBuilder("Device/runtime data: ").append(runtime.take(950)).append("\nGraphics scalar candidates:\n")
         val offered = mutableListOf<Field>()
         for (field in report.fields) {
+            val source = userSettingsName(field)?.let { " file=$it (active unknown)" }.orEmpty()
             val row = "${field.id}: ${field.key}=${field.current} (${field.kind})" +
-                " allowed=" + (field.choices.takeIf { it.isNotEmpty() }?.joinToString(",") ?: "none") + "\n"
+                " allowed=" + (field.choices.takeIf { it.isNotEmpty() }?.joinToString(",") ?: "none") + source + "\n"
             if (out.length + row.length > 2050) break
             out.append(row)
             offered += field

@@ -178,6 +178,10 @@ internal fun UniversalGraphicsAnalysis(context: Context, root: File, prefix: Fil
             Text("확인한 설정 파일 ${data.examined}개 · 그래픽 항목 ${data.fields.size}개" +
                 if (data.partial) " · 일부 검사" else "", modifier = Modifier.testTag("generic_graphics_inventory"))
             Text(if (data.prefixVerified) "게임 전용 Proton 설정 경로 확인" else "게임 전용 Proton 경로 미확인 · 설치 폴더만 분석")
+            val settingsNames = data.fields.mapNotNull(GraphicsInventory::userSettingsName).distinct()
+            if (settingsNames.isNotEmpty()) {
+                Text("설정 후보 · ${settingsNames.joinToString()}\n게임이 실제로 사용하는 파일은 미확인입니다. 적용 전 추천안의 파일명을 확인하세요.")
+            }
             val hardware=remember(scanId,sessionRunning) { RuntimeReview.deviceObservations(context,korean=true) }
             Text("기기 측정 정보 · $hardware", style=MaterialTheme.typography.bodySmall,
                 modifier=Modifier.testTag("generic_graphics_device"))
