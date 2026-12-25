@@ -29,6 +29,11 @@ internal object GraphicsInventory {
     // Count every syntactically plausible assignment, even if its value is not a supported scalar.
     // Otherwise a second occurrence with a quoted value, comment or unsupported expression
     // could make the first occurrence look uniquely editable despite ambiguity.
+    // SJSON scalar lines may have a trailing single-line comment. Keep the
+    // scalar capture identical so rewriting never changes the comment.
+    private val assignedSjson = Regex(assigned.pattern.removeSuffix("\\s*$") +
+        """(?:[ \t]+//[^\r\n]*)?\s*$""", RegexOption.IGNORE_CASE)
+    private fun assignment(extension: String) = if (extension == "sjson") assignedSjson else assigned
     private val assignmentKey = Regex("""^\s*"?([A-Za-z][A-Za-z0-9_. -]{0,79})"?\s*=""")
     private val unrealScope = "게임 전용 Unreal 사용자 그래픽 설정"
     // Official Unreal console variables and UGameUserSettings; common engine
@@ -82,6 +87,9 @@ internal object GraphicsInventory {
 
     private fun fields(text: String, extension: String): List<Found> {
         require(text.length <= MAX_BYTES && '\u0000' !in text)
+        // The bounded line parser cannot safely locate values inside block comments
+        // or multiline strings. Do not offer any values from such SJSON files.
+        if (extension == "sjson") require("/*" !in text && "*/" !in text && "\"\"\"" !in text)
         val values = mutableListOf<Pair<String, String>>()
         val occurrences = mutableMapOf<String, Int>()
         if (extension == "json") {
@@ -100,7 +108,7 @@ internal object GraphicsInventory {
                 val qualified = if (section.isEmpty()) observedKey else "$section/$observedKey"
                 val normalizedKey = qualified.lowercase(Locale.ROOT)
                 occurrences[normalizedKey] = (occurrences[normalizedKey] ?: 0) + 1
-                val match = assigned.matchEntire(raw) ?: continue
+                val match = assignment(extension).matchEntire(raw) ?: continue
                 val key = match.groupValues[1].trim()
                 val value = match.groupValues[2]
                 values += (if (section.isEmpty()) key else "$section/$key") to value
@@ -277,7 +285,7 @@ internal object GraphicsInventory {
                     section = trimmed.drop(1).dropLast(1)
                     continue
                 }
-                val match = assigned.matchEntire(line.value) ?: continue
+                val match = assignment(extension).matchEntire(line.value) ?: continue
                 val key = match.groupValues[1].trim()
                 val full = if (section.isEmpty()) key else "$section/$key"
                 val after = updates[full] ?: continue

@@ -35,18 +35,39 @@ internal object PackedLanguage {
     fun unityTables(root: File, candidates: List<String>, check: () -> Unit): List<String> {
         val found = mutableListOf<String>()
         var remaining = ContentTransactions.maxSize.toLong()
-        val (standalone, bundles) = candidates.partition { it.endsWith(".assets", true) }
-        for (path in standalone.take(4) + bundles.filter(UnityBundle::candidate).take(4)) {
-            check()
-            try {
-                val file = ContentTransactions.target(root, path)
-                if (file.length() !in 44L..remaining) continue
-                val bytes = ContentTransactions.read(file, remaining.toInt())
-                remaining -= bytes.size
-                if (discovered(root,path,bytes).isNotEmpty()) found += path
-            } catch (cancel: java.util.concurrent.CancellationException) { throw cancel }
-            catch (_: Exception) { continue }
+        val (standalone, bundles) = candidates.distinct().partition { it.endsWith(".assets", true) }
+        val groups = listOf(standalone.take(4), bundles.filter(UnityBundle::candidate).take(4))
+            .filter { it.isNotEmpty() }
+        val deferred = mutableListOf<String>()
+        // A large unrelated serialized asset must not consume the entire scan
+        // before a small dialogue bundle is inspected (or vice versa). Reserve a
+        // share for each type, then spend unused budget on deferred candidates.
+        fun scan(paths: List<String>, allowance: Long, mayDefer: Boolean) {
+            var local = allowance
+            for (path in paths) {
+                check()
+                try {
+                    val file = ContentTransactions.target(root, path)
+                    val size = file.length()
+                    if (size !in 44L..remaining) continue
+                    if (size > local) {
+                        if (mayDefer) deferred += path
+                        continue
+                    }
+                    // Charge the observed size even on parse/read failure; a
+                    // growing file is still limited to these exact bytes.
+                    local -= size
+                    remaining -= size
+                    val bytes = ContentTransactions.read(file, size.toInt())
+                    if (discovered(root,path,bytes).isNotEmpty()) found += path
+                } catch (cancel: java.util.concurrent.CancellationException) { throw cancel }
+                catch (_: Exception) { continue }
+            }
         }
+        for ((index, group) in groups.withIndex()) {
+            scan(group,remaining / (groups.size - index),true)
+        }
+        scan(deferred,remaining,false)
         return found
     }
 

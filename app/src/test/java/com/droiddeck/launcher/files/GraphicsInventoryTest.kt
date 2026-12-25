@@ -163,6 +163,29 @@ class GraphicsInventoryTest {
         assertTrue(GraphicsInventory.inspect(root,prefix,"7654321").fields.isEmpty())
     }
 
+    @Test fun sjsonScalarCommentsSurviveReviewApplyAndRestoreWhileBlockCommentsAreRejected() {
+        val root = temp.newFolder("sjson-comments").canonicalFile
+        val backups = temp.newFolder("sjson-comments-backup").canonicalFile
+        val source = "\uFEFF{\r\n // ShadowQuality = 5\r\n ShadowQuality = 4, // picture quality\r\n VSync = true // display sync\r\n MusicVolume = 75 // keep\r\n}\r\n"
+        val settings = put(root,"GlobalSettingsWin.sjson", source)
+        val unsupported = put(root,"otherSettings.sjson","{\n /*\n TextureQuality = 5\n */\n RenderScale = 100\n}\n")
+        val unsupportedBefore = unsupported.readBytes()
+        val report = GraphicsInventory.inspect(root,null,null)
+        assertEquals(setOf("ShadowQuality","VSync"), report.fields.map { it.key }.toSet())
+        assertTrue(report.fields.all { it.file == "GlobalSettingsWin.sjson" })
+        val shadow = report.fields.single { it.key == "ShadowQuality" }
+        val sync = report.fields.single { it.key == "VSync" }
+        val proposal = """{"changes":[{"id":${shadow.id},"value":"2","reason":"그림자 부하 절감"},{"id":${sync.id},"value":"false","reason":"수직 동기화 변경"}]}"""
+        val changes = GraphicsInventory.parseProposal(proposal,report.fields)
+        val original = settings.readBytes()
+        UniversalGraphicsChanges.apply(backups,root,null,null,report,changes)
+        assertEquals(source.replace("ShadowQuality = 4,","ShadowQuality = 2,").replace("VSync = true","VSync = false"),settings.readText())
+        assertArrayEquals(unsupportedBefore,unsupported.readBytes())
+        UniversalGraphicsChanges.restore(backups,root,null,null)
+        assertArrayEquals(original,settings.readBytes())
+        assertArrayEquals(unsupportedBefore,unsupported.readBytes())
+    }
+
     @Test fun unsupportedDuplicateAssignmentsAreNotOfferedOrWritten() {
         val root = temp.newFolder("ambiguous-graphics").canonicalFile
         val backups = temp.newFolder("ambiguous-backups").canonicalFile
