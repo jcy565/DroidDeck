@@ -605,6 +605,12 @@
 - 실제 PackedLanguage.unityTables는 전체 16 MiB 검사 예산을 standalone .assets 먼저 소비하여 무관한 큰 에셋이 있을 때 작은 UnityFS 대사 후보를 검사하지 못할 수 있었음. clean e0944b207a3730ec9fb005b2b9b15dc75d7ff3a5 tree 0e56fe1e1509ceb3a043a7334a905e2b8184288b parent 정식62 52bab426b6523d4b75f3bc69662e2eafb2dc5c44. 동일 총 예산 및 각 유형 4개 유지, 양쪽 유형에 예산 공유 후 남은 예산으로 보류 후보 확인, 파싱 실패/읽기 실패도 관측 크기 차감, 기존 무결성·경로 검증 유지. 신규 반복 fixture 16 MiB 무관 에셋+작은 대사 bundle 검색 성공 및 sidecar 거부/원본 바이트 유지 검사. 실제 상용 게임 미확인, 아직 다음 정식 포함 아님.
 - **격리 Android 검사 등록** dot-after62-unity-budget-check SHA 30dead5c7e76696e6cc5bf5683685a041a0f53e6 tree 28580c671dd1c747964624b1424e8f99be9083ba, clean 대비 단위 workflow 브랜치 필터만, push run 51713554255. PR #4 bot receipt DROIDDECK_CI_COMPLETE_V1 / commit=30dead5c7e76696e6cc5bf5683685a041a0f53e6 / unit_tests=51713554255:<conclusion>. 실제 XML 확인 후 다음 개발. 사용자에게 정식 62 ZIP 전달 완료, 실제 설치 미확인.
 
+## 2026-12-25 12:19 KST · Unity 에셋 예산 회귀 통과, 범용 SJSON 설정 보완
+
+- PR #4 bot receipt 8054447484 정확히 일치. 격리 30dead5c7e76696e6cc5bf5683685a041a0f53e6 run 51713554255 suite 139758868828 attempt1 success. XML artifact 17820782281 8,093,057 B SHA256 3e9f9421b68733d6ee061dac135fd428c0287e39cf07a824449bbc22577a5e11 확인: 6,669 통과/1 스킵/0 실패·오류, UnityBundleTest 3/3, 신규 largeUnrelatedAssetCannotConsumeDialogueBundleDiscoveryBudget 통과. 해당 receipt 처리 완료, 정식 미포함.
+- 실제 공통 GraphicsInventory의 SJSON 단순 scalar 라인 parser가 끝에 // 주석이 붙은 의미 있는 값은 읽지 못했고, 블록 주석 안 값을 읽을 여지가 있어 개선. clean 0acbc0b9fce6898849e368ac4b441db8b358c5ab tree 411d75b002ecacee31b34b65d0264d08d9c183ba parent Unity 예산 검증 clean. SJSON에서 한 줄 숫자/불리언 뒤 공백+// 주석 허용, 원문 byte 범위 중 수치만 수정, 블록 주석/삼중 따옴표는 전체 파일 보수적 제외. 기존 중복·자료형·경로 보호, 다른 형식 유지. synthetic GlobalSettingsWin.sjson BOM/CRLF·주석·비그래픽 값 유지, 원본 복원, 블록 주석 파일 미탐색·미변경 검사. Hades II 실제 설정 파일 구조라고 주장하지 않음.
+- **격리 Android 검사 사전등록** dot-after62-sjson-comments-check SHA b1abaafc381c7802de70ac58b372d59881103ef9 tree 1048b19438489e241f8416ebb0127187d2e6ba85, clean 대비 unit workflow 필터만, push run 51715934498. PR #4 bot receipt DROIDDECK_CI_COMPLETE_V1 / commit=b1abaafc381c7802de70ac58b372d59881103ef9 / unit_tests=51715934498:<conclusion>. 성공 시 XML 검증 및 Preview63 후보 묶음 패키지 검사. 정식 62 유지, 사용자 기기 미확인.
+
 ## 최신 인계 · 2026-12-20 KST
 
 - **최우선 · 정식 49 900204728cacba8a37f22508f3646b7d707f9ea6 실기 채팅·한패 실패 제보**. 원인 미확정. 신규 포맷·최적화 보류. 아래는 소스 추적이며 실제 모델·폰 검증 아님. Preview 50 격리 2007342513fea4f614d62896cfe33a1c1f439bf8 runs 여전히 0, 승격 금지.
