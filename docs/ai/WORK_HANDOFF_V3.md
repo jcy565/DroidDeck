@@ -611,6 +611,23 @@
 - 실제 공통 GraphicsInventory의 SJSON 단순 scalar 라인 parser가 끝에 // 주석이 붙은 의미 있는 값은 읽지 못했고, 블록 주석 안 값을 읽을 여지가 있어 개선. clean 0acbc0b9fce6898849e368ac4b441db8b358c5ab tree 411d75b002ecacee31b34b65d0264d08d9c183ba parent Unity 예산 검증 clean. SJSON에서 한 줄 숫자/불리언 뒤 공백+// 주석 허용, 원문 byte 범위 중 수치만 수정, 블록 주석/삼중 따옴표는 전체 파일 보수적 제외. 기존 중복·자료형·경로 보호, 다른 형식 유지. synthetic GlobalSettingsWin.sjson BOM/CRLF·주석·비그래픽 값 유지, 원본 복원, 블록 주석 파일 미탐색·미변경 검사. Hades II 실제 설정 파일 구조라고 주장하지 않음.
 - **격리 Android 검사 사전등록** dot-after62-sjson-comments-check SHA b1abaafc381c7802de70ac58b372d59881103ef9 tree 1048b19438489e241f8416ebb0127187d2e6ba85, clean 대비 unit workflow 필터만, push run 51715934498. PR #4 bot receipt DROIDDECK_CI_COMPLETE_V1 / commit=b1abaafc381c7802de70ac58b372d59881103ef9 / unit_tests=51715934498:<conclusion>. 성공 시 XML 검증 및 Preview63 후보 묶음 패키지 검사. 정식 62 유지, 사용자 기기 미확인.
 
+## 2026-12-25 KST · Preview 63 통합 후보 격리 검증 등록
+
+- SJSON 주석 보존 격리 commit `b1abaafc381c7802de70ac58b372d59881103ef9`: PR #4 bot receipt `8054812562`, run `51715934498`, suite `139765568473`, attempt 1. 실제 XML artifact `17820874988`, SHA-256 `1ad9b7c351980d80d8973f19860747a37e4a5ab56b80905af729993d1bbc0391` 확인: 6,670 통과, 1 skip, 실패 0. GraphicsInventoryTest 11/11, UnityBundleTest 3/3. SJSON 단순 스칼라의 BOM/CRLF/행 끝 주석 보존·복원, 블록 주석 제외. 실제 Hades II 기기 검증은 아님.
+- Preview 63 clean `8cbe4767773bb984421060af8a4a8ce994e0f789` tree `2baf63c42910439f2e28ae5b4b5bf4052c631866`, canonical 62 `52bab426b6523d4b75f3bc69662e2eafb2dc5c44` 대비 1 ahead / 0 behind, 5개 파일만 변경 (GraphicsInventory, PackedLanguage, 각 회귀 테스트, version-code). 격리 `2597208b98abe6adbfbf53795289e87fe44a0940` tree `98d5ee696c275daae2c879af2bbabfb6229ab961`는 4개 workflow 필터만 추가 변경. canonical 62 유지.
+- PR #4 사전 등록 수신 게이트: github-actions[bot] 실제 댓글 및 정확한 run/commit 검증, XML 및 독립 APK 검사 전 canonical 승격 금지. 정확한 receipt:
+
+```
+DROIDDECK_CI_COMPLETE_V1
+commit=2597208b98abe6adbfbf53795289e87fe44a0940
+apk_build=51718137614:<conclusion>
+unit_tests=51718137651:<conclusion>
+native_check=51718137572:<conclusion>
+model_smoke=51718137576:<conclusion>
+```
+
+- 사용자 설치·실제 게임 실행은 아직 미확인. main/release/개인 서명키 변경 없음.
+
 ## 최신 인계 · 2026-12-20 KST
 
 - **최우선 · 정식 49 900204728cacba8a37f22508f3646b7d707f9ea6 실기 채팅·한패 실패 제보**. 원인 미확정. 신규 포맷·최적화 보류. 아래는 소스 추적이며 실제 모델·폰 검증 아님. Preview 50 격리 2007342513fea4f614d62896cfe33a1c1f439bf8 runs 여전히 0, 승격 금지.
