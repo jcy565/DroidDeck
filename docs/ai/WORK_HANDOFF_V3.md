@@ -536,6 +536,11 @@
 - PR #4 bot receipt 8050202882, exact isolated 406abcac4c0e1866156ef0b58f5be90a20eda16e run 51689009409 suite 139688912678 attempt1 success. XML 17810487468 (8,077,048 B) SHA256 857e6ae7576b9d125cb0ad461710a9dba24cd899b919577a2c9a0edd43832e4e: 6,663 passed / 1 skipped / 0 failures or errors.
 - PreviewSourceTest 9/9, PreviewDownloadTest 6/6, UpdateDownloadServiceTest 3/3, PreviewOverviewTest 2/2. 앱 전용 저장소의 동일 검증 메타데이터 복원·선택 이후 추가 GitHub 조회 없음, 시간 만료/다른 artifact/롤백/해시 오류 거부, 비로그인 rate-limit 백오프 유지 검사. 정식 APK 및 사용자 휴대폰에는 아직 미포함. 검증된 clean ec1120aaf0d672fd05f987a2864e74eccf829224, 61 v3에 통합하여 신규 전체 검사 진행.
 
+## 2026-12-25 09:03 KST · Preview 61 한패 + 실제 사용자 업데이트 한도 수정 통합 격리 등록
+
+- clean 61 v3 tree 88705f8b577202b1c3e4c5eae973ce7edc1a3f53 에 사용자 다운로드 한도 수정 clean ec1120aaf0d672fd05f987a2864e74eccf829224의 검증된 5 blob 그대로 반영. 통합 clean 13367d754271962d30c8c84f599f34f4f84ac061 tree 3a304b04d05a901be85b219be058c25b7cb2c3c4 parent canonical60 0ee3d95007c26d6aa7d2e9a986c1350616f4a90a, 정확히 두 검증된 그룹 13 파일(한패 8 + 업데이트 5), 1 ahead 0 behind. versionCode 61 unchanged.
+- isolated ab724acad18d677987b740e08777684e2ac31e6c tree 19d292cc035b64519972855c8b5aa70c4bc6b922 branch dot-preview61-bundled-check, clean 대비 4 workflow 파일만. 등록 receipt DROIDDECK_CI_COMPLETE_V1 / commit=ab724acad18d677987b740e08777684e2ac31e6c / build=51690729034:<conclusion> / unit_tests=51690728822:<conclusion> / native=51690728815:<conclusion> / model=51690728812:<conclusion>. 전체 및 독립 APK 성공 후 정식 승격/정식 검사. 그전까지 최신 검증/설치 후보 60, 실제 기기 사용자 설치 미확인. 수정 검증 전 폰에 설치 성공 주장 금지.
+
 ## 최신 인계 · 2026-12-20 KST
 
 - **최우선 · 정식 49 900204728cacba8a37f22508f3646b7d707f9ea6 실기 채팅·한패 실패 제보**. 원인 미확정. 신규 포맷·최적화 보류. 아래는 소스 추적이며 실제 모델·폰 검증 아님. Preview 50 격리 2007342513fea4f614d62896cfe33a1c1f439bf8 runs 여전히 0, 승격 금지.
