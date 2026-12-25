@@ -808,6 +808,16 @@ build_attempt=2
 ```
 - 성공의 경우 실제 attempt2 provenance 및 artifact/ZIP/서명 반드시 검증; 실패라면 로그 확인, 사용자 실제 검증 미완료 유지.
 
+## 2026-12-25 16:25 KST · Preview 65 정식 재시도 통과 / 최종 APK 검증
+- exact bot8059648602 attempt2 일치. Canonical65 8e6df7055134606519e50ab2335e4d6ba7be61cc build51743203767 suite139843001738 attempt2 success, unit51743203754 native51743203684 model51743203803 success. 초기 failure Maven Central 429에 대한 1회 제한 retry 성공. XML17832408969 SHA256 34482385b21dee182c5102780100388a7e42e9cb029631a47c56d5ba81de5ebc 6676 pass/1 skip/0 failures/errors; KoreanAiTranslator14/14, KoreanBuild29/29, 4개 장문 회귀 통과. 실제 Q4/Q6 모델 대화/수치변수 보존/설정 선택 통과, host peak 약 2.96/3.89GB. 장문 실모델 및 폰 미확인.
+- APK artifact17832574513 125516946 bytes SHA256 4164110425ca69ead15d6e175a4ddc8ffbd93b5a74a6902eb8cdbc6432f0f921. 최종 독립 actual transport verifier branch dot-preview65-canonical-apk-verify head c23655853923263bcdec4147999c489618ac0749 run51747271859, exact attempt2 요구. 다음 PR #4 receipt prereg:
+```
+DROIDDECK_CI_COMPLETE_V1
+commit=c23655853923263bcdec4147999c489618ac0749
+apk_verify=51747271859:<conclusion>
+```
+- 정식 ZIP 최종 결과 확인 후 사용자에게 65 사용 가능 보고. 실제 handset 설치/한패 보장하지 않음. 64 최신 완전 확인 상태 유지.
+
 ## 최신 인계 · 2026-12-20 KST
 
 - **최우선 · 정식 49 900204728cacba8a37f22508f3646b7d707f9ea6 실기 채팅·한패 실패 제보**. 원인 미확정. 신규 포맷·최적화 보류. 아래는 소스 추적이며 실제 모델·폰 검증 아님. Preview 50 격리 2007342513fea4f614d62896cfe33a1c1f439bf8 runs 여전히 0, 승격 금지.
