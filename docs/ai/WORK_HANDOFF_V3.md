@@ -831,6 +831,20 @@ unit_tests=51747707779:<conclusion>
 ```
 - 3개 신규 회귀 테스트 및 기존 대화/오류/취소 검증. 통과 시 Preview66 버전으로 묶어 격리 4검사/독립 APK 확인 등. Preview65 최신 정식 유지.
 
+## 2026-12-25 16:48 KST · 일반 AI 대화 Android 검사 및 Preview 66 전체 검사
+
+- PR #4 bot receipt 8060136934 / `b135e39f2ca3c6ad4f862bb473579769523f4c85` run 51747707779 success 검증. ZIP 17834523000 SHA-256 `70a90163d024d16ad284e94986551244ca155a6e4323275d52929082b8272367` 실제 일치. 6,680 전체, 6,679 통과, 1 스킵, 실패/오류 0. GeneralAiChatTest 5/5, OfflineAiPromptTest 8/8, GeneralAiChatFlowTest 5/5. 현재 질문과 최신 대화 우선 보존, 정확한 입력 길이 실패에 한해 이전 대화 없이 1회 재시도. 실제 S23+ 긴 대화와 여유 RAM 부족 상황 미검증. 51747707779 처리 완료.
+- **다음 격리 Preview 66 전체 검사 사전등록:** clean `08e24ef47438fa8f40cb2078d1c722e18ae88ef7` tree `5d65fc485dab7c154563f0d53ea1b8788e7fb4e2`; 격리 `2b8e6a7ae75f7ce887a7a4d43b8be18901ba8dd7` tree `a9cbba6cd8c3f326b754dd23d751302ed9c9c31f` branch `dot-preview66-general-chat-check`; Build 51750202290, unit_tests 51750202282, native 51750202362, model 51750202379 실제 push 시작 확인. 정식 65 유지. `dot-preview66-general-chat-ready` PR #4 github-actions[bot]의 정확한 receipt만 수락:
+```
+DROIDDECK_CI_COMPLETE_V1
+commit=2b8e6a7ae75f7ce887a7a4d43b8be18901ba8dd7
+build=51750202290:<conclusion>
+unit_tests=51750202282:<conclusion>
+native=51750202362:<conclusion>
+model=51750202379:<conclusion>
+```
+- 4종 독립 확인 및 실제 ZIP/APK 출처, 서명, SHA 검증 전 승격 금지. 기능 체크리스트 미완료 58개 유지.
+
 ## 최신 인계 · 2026-12-20 KST
 
 - **최우선 · 정식 49 900204728cacba8a37f22508f3646b7d707f9ea6 실기 채팅·한패 실패 제보**. 원인 미확정. 신규 포맷·최적화 보류. 아래는 소스 추적이며 실제 모델·폰 검증 아님. Preview 50 격리 2007342513fea4f614d62896cfe33a1c1f439bf8 runs 여전히 0, 승격 금지.
