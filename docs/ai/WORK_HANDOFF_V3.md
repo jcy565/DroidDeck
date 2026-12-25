@@ -972,6 +972,20 @@ unit_tests=51769251031:<conclusion>
 ```
 - 성공 시 전체 격리 Preview 68 및 정식 APK 검증. 실패 시 실제 검사 결과에 따라 수정. C02/C03/C05 미완료, 본폰 연결 검증 필요.
 
+## 2026-12-25 19:35 KST · ChatGPT 연결 오류 회귀 검사 통과, Preview 68 전체 검사
+
+- PR #4 bot receipt 8063633195 exact, 격리 `a4896da6442aa4672dc026a5deb63d04158d8aab` push unit 51769251031 success. 실제 XML ZIP artifact 17841934525 SHA `0e46c00292b69b24fa3df16cb06c1719e6708d9e252fcf306bac85db157b8be0` 일치, 6,681 통과, 1 스킵, 0 실패/오류. ChatGptConnectionPanelTest 6/6, 신규 정확한 만료 토큰 정리·계정 보존 및 오류 코드 분류 2/2. 실제 계정 로그인, 구독 응답, 본폰 검증은 미확인. 이전 receipt 처리 완료.
+- **격리 Preview 68 전체 검사 사전등록:** clean `dda02e346b6eeac6e3b2c72bd9830001f738256d` tree `edc068119dfdedab0f62d8386f929e94c5009572` 및 격리 `349dd6d3777da06684635a8df02798c88aa8b352` tree `e146291a16fdf63b940ae92db17b2927d74e1204` branch `dot-preview68-gpt-recovery-check`. push 4종 실제 실행 확인. `dot-preview68-gpt-recovery-ready` PR #4 github-actions[bot] exact receipt만 수락:
+```
+DROIDDECK_CI_COMPLETE_V1
+commit=349dd6d3777da06684635a8df02798c88aa8b352
+build=51771461619:<conclusion>
+unit_tests=51771461685:<conclusion>
+native=51771461667:<conclusion>
+model=51771461747:<conclusion>
+```
+- 정식 67 유지, 4종 독립 확인·실제 APK 전송/서명 검증 후 정식 FF 및 별도 정식 APK 검증. C02/C03/C05 계속 미완료.
+
 ## 최신 인계 · 2026-12-20 KST
 
 - **최우선 · 정식 49 900204728cacba8a37f22508f3646b7d707f9ea6 실기 채팅·한패 실패 제보**. 원인 미확정. 신규 포맷·최적화 보류. 아래는 소스 추적이며 실제 모델·폰 검증 아님. Preview 50 격리 2007342513fea4f614d62896cfe33a1c1f439bf8 runs 여전히 0, 승격 금지.
