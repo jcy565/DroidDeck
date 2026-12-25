@@ -771,6 +771,16 @@ model=51738728617:<conclusion>
 ```
 - 4검사/실제 APK 전송 및 서명 검증 후 exact clean65 nonforce 승격 가능. 정식 확인 완료 64 유지.
 
+## 2026-12-25 15:53 KST · Preview 65 격리 4검사 통과 / APK 독립 검증 시작
+- PR #4 bot exact receipt 8058937442, isolated65 b13b6eec85e2d2e2c9a9aa9b9f46269ec7669d02: build51738728723 suite139830445073 attempt1, unit51738728606 native51738728612 model51738728617 모두 success. XML17831196001 SHA256 7c082b0e063481f114ac1abdf083cdc7f438a5fd913fa3b65eb408cc78de843a 실제 6676 통과 1 skip 0 실패/오류 (KoreanAiTranslatorTest14/14, KoreanBuildTest29/29). Q4/Q6 실제 일반 대화, 수치/변수 번역, 설정 선택 통과; 관측 RSS 약 2.96/3.89 GB host. 긴 대사 합성 테스트 통과, 실제 장문 번역/기기 테스트 별도.
+- APK artifact17831822391 125516946 bytes SHA256 503c3e1c80672aab0bf691d0010347f5639fe5f2dea90f8f3a35a5c6d6185a22. 독립 verifier branch dot-preview65-isolated-apk-verify head f504947a8a12e9affd1c81cedbdd3ceb3b576ad3, run51743016528 진행중. 다음 exact PR #4 bot receipt 사전 등록:
+```
+DROIDDECK_CI_COMPLETE_V1
+commit=f504947a8a12e9affd1c81cedbdd3ceb3b576ad3
+apk_verify=51743016528:<conclusion>
+```
+- 통과 시 canonical64 정확한 head, clean65 6개 파일 및 2 ahead/0 behind 확인 후 nonforce FF, 정식 4검사 및 독립 실제 ZIP 검증. 최신 정식 64 유지.
+
 ## 최신 인계 · 2026-12-20 KST
 
 - **최우선 · 정식 49 900204728cacba8a37f22508f3646b7d707f9ea6 실기 채팅·한패 실패 제보**. 원인 미확정. 신규 포맷·최적화 보류. 아래는 소스 추적이며 실제 모델·폰 검증 아님. Preview 50 격리 2007342513fea4f614d62896cfe33a1c1f439bf8 runs 여전히 0, 승격 금지.
