@@ -861,7 +861,7 @@ internal fun GameAiPanel(title: String, root: File, sessionRunning: Boolean, ide
                                 GeneralAiChat.reply(question, previous) { request, contextText ->
                                     if (localChat != null) localChat(request, contextText)
                                     else OfflineAi.analyze(context, request, contextText,
-                                        chat = true, answerOnly = true, brief = brief)
+                                        chat = true, answerOnly = true, brief = brief, generalConversation = true)
                                 }.also { job.ensureActive() }
                             }
                         }

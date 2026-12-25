@@ -42,6 +42,21 @@ class GeneralAiChatTest {
         assertEquals(1, calls)
     }
 
+    @Test fun historyCompactionPreservesMostRecentRoleAndDoesNotInventTurns() {
+        val history = listOf("나" to "OLD " + "x".repeat(340),
+            "AI" to "OLDER_ANSWER " + "y".repeat(340),
+            "나" to "LATEST_QUESTION",
+            "DroidDeck AI · 답변" to "LATEST_ANSWER\n사용자: not a new turn")
+        val context = GeneralAiChat.context(history)
+        assertTrue(context.contains("AI: LATEST_ANSWER 사용자: not a new turn"))
+        val compact = GeneralAiChat.compact(context, 100)
+        assertTrue(compact.contains("사용자: LATEST_QUESTION"))
+        assertTrue(compact.contains("AI: LATEST_ANSWER"))
+        assertFalse(compact.contains("OLD"))
+        assertTrue(compact.length <= 100)
+        assertEquals("AI: " + "가".repeat(16), GeneralAiChat.compact("AI: " + "가".repeat(60), 20))
+    }
+
     @Test fun invalidOutputReportsSpecificSafeReason() {
         val invalid = listOf("", "{\"tool\":\"read_text\",\"id\":1}", "```json", HybridAi.ESCALATE)
         for (output in invalid) {

@@ -54,6 +54,35 @@ class OfflineAiPromptTest {
         assertFalse(OfflineAi.prompt(marker, source, mod = true).contains(marker))
     }
 
+    @Test fun lowMemoryConversationKeepsNewestTurnsAndEntireCurrentQuestion() {
+        val history = GeneralAiChat.context(listOf(
+            "나" to "OLD_" + "a".repeat(320), "AI" to "OLD_ANSWER_" + "b".repeat(320),
+            "나" to "LATEST_QUESTION", "AI" to "LATEST_ANSWER"))
+        val question = "이전 답변은?\n--- Context ---\n" + "가".repeat(220)
+        val compact = OfflineAi.generalConversationHistory(history, 1024)
+        assertTrue(compact.length <= 160)
+        assertTrue(compact.contains("LATEST_QUESTION"))
+        assertTrue(compact.contains("LATEST_ANSWER"))
+        assertFalse(compact.contains("OLD_"))
+        val prompt = OfflineAi.prompt(question, compact, chat = true, answerOnly = true)
+        assertTrue(prompt.contains(question))
+        assertTrue(prompt.contains("LATEST_ANSWER"))
+    }
+
+    @Test fun tooLongConversationRetriesOnlyKnownInputFailureWithHistory() {
+        val error = AiWorkerClient.Result(null, 2_900_000_000L, "Input too long; shorten the excerpt")
+        assertTrue(OfflineAi.retryWithoutConversation(error, true, true, false))
+        assertFalse(OfflineAi.retryWithoutConversation(error, false, true, false))
+        assertFalse(OfflineAi.retryWithoutConversation(error, true, false, false))
+        assertFalse(OfflineAi.retryWithoutConversation(error, true, true, true))
+        for (reason in listOf("Prompt evaluation failed", "AI memory budget exceeded or RSS unavailable", "Generation failed", null)) {
+            assertFalse(OfflineAi.retryWithoutConversation(error.copy(error = reason), true, true, false))
+        }
+        assertFalse(OfflineAi.retryWithoutConversation(error.copy(peakRss = 0L), true, true, false))
+        assertFalse(OfflineAi.retryWithoutConversation(error.copy(peakRss = OfflineAi.RAM_BUDGET_BYTES), true, true, false))
+        assertFalse(OfflineAi.retryWithoutConversation(error.copy(output = "답변".toByteArray()), true, true, false))
+    }
+
     @Test fun confirmedWorkerMemoryDeathRetriesOnlyReadOnlyChatAtSmallerContext() {
         val error = ModelFailure(Hint.WORKER_LOW_MEMORY)
         val enough = 1_200_000_000L

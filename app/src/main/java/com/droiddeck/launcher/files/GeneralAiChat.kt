@@ -29,9 +29,34 @@ internal object GeneralAiChat {
         }
 
     fun context(history: List<Pair<String, String>>): String =
-        messages(history).takeLast(8).joinToString("\n") { (role, body) ->
-            "${if (role == "나") "사용자" else "AI"}: ${body.take(350)}"
-        }.takeLast(1000)
+        compact(messages(history).takeLast(8).joinToString("\n") { (role, body) ->
+            "${if (role == "나") "사용자" else "AI"}: ${body.replace(Regex("[\\r\\n]+"), " ").take(350).let { if (it.lastOrNull()?.isHighSurrogate() == true) it.dropLast(1) else it }}"
+        }, 1000)
+
+    /** Keep the newest complete turns that fit, not a partial older role or earlier history. */
+    internal fun compact(history: String, budget: Int): String {
+        require(budget >= 0)
+        if (budget == 0 || history.isBlank()) return ""
+        val lines = history.lineSequence().filter { it.startsWith("사용자: ") || it.startsWith("AI: ") }.toList()
+        val kept = mutableListOf<String>()
+        var remaining = budget
+        for (line in lines.asReversed()) {
+            val cost = line.length + if (kept.isEmpty()) 0 else 1
+            if (cost > remaining) {
+                if (kept.isEmpty()) {
+                    val prefix = line.substringBefore(": ") + ": "
+                    if (budget > prefix.length) {
+                        val clipped = line.take(budget).let { if (it.lastOrNull()?.isHighSurrogate() == true) it.dropLast(1) else it }
+                        kept += clipped
+                    }
+                }
+                break
+            }
+            kept += line
+            remaining -= cost
+        }
+        return kept.asReversed().joinToString("\n")
+    }
 
     fun reply(question: String, context: String, infer: (String, String) -> String): String {
         val answer = infer(question.trim(), context).trim()

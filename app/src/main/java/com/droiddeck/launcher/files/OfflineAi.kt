@@ -98,8 +98,25 @@ internal object OfflineAi {
             answerOnly && !verification && hasSmallerContext &&
             availableRamBytes >= 1024L * 1024 * 1024
 
-    private fun generateWithinBudget(context: Context, path: File, input: String, contexts: List<Int>, nanbeigeCache: Boolean, verification: AiWorkerClient.Request?, answerOnly: Boolean): String {
+    internal fun generalConversationHistory(history: String, contextSize: Int): String =
+        GeneralAiChat.compact(history, when (contextSize) {
+            4096 -> 1000
+            2048 -> 700
+            else -> 160
+        })
+
+    // Only a precisely identified too-long input may retry once without previous chat.
+    // Never retry unknown failures or discard the current question.
+    internal fun retryWithoutConversation(reply: AiWorkerClient.Result, generalConversation: Boolean,
+                                          hasHistory: Boolean, verification: Boolean): Boolean =
+        generalConversation && hasHistory && !verification &&
+            reply.peakRss in 1L until RAM_BUDGET_BYTES && reply.output == null &&
+            reply.error == "Input too long; shorten the excerpt"
+
+    private fun generateWithinBudget(context: Context, path: File, input: String, contexts: List<Int>, nanbeigeCache: Boolean, verification: AiWorkerClient.Request?, answerOnly: Boolean,
+                                     conversationInput: ((Int, Boolean) -> ByteArray)? = null): String {
         fun bounded(size: Int): ByteArray {
+            if (conversationInput != null) return conversationInput(size, false)
             val delimiter = "\n--- Context ---\n"
             val end = "<|im_end|>\n<|im_start|>assistant"
             if (size == 4096 || delimiter !in input) return input.toByteArray()
@@ -111,14 +128,35 @@ internal object OfflineAi {
             return reduced.toByteArray()
         }
         var failure: IllegalStateException? = null
+        var retriedWithoutHistory = false
         for ((index, size) in contexts.withIndex()) {
             if (SessionState.running) throw CancellationException("게임 실행 중 AI 중지")
             try {
                 measuredPeak = 0L
-                val reply = verification?.generate(path, bounded(size), size, nanbeigeCache)
-                    ?: AiWorkerClient.generate(context, path, bounded(size), size, nanbeigeCache)
+                val withHistory = bounded(size)
+                var reply = verification?.generate(path, withHistory, size, nanbeigeCache)
+                    ?: AiWorkerClient.generate(context, path, withHistory, size, nanbeigeCache)
                 measuredPeak = reply.peakRss
-                return checkedReply(reply)
+                val noHistory = conversationInput?.invoke(size, true)
+                var omittedHistory = false
+                if (!retriedWithoutHistory && noHistory != null && retryWithoutConversation(reply, true,
+                        !withHistory.contentEquals(noHistory), verification != null)) {
+                    if (SessionState.running) throw CancellationException("게임 실행 중 AI 중지")
+                    retriedWithoutHistory = true
+                    omittedHistory = true
+                    com.droiddeck.launcher.session.AppEventLog.record(context,
+                        com.droiddeck.launcher.session.AppEventLog.Work.CHAT,
+                        com.droiddeck.launcher.session.AppEventLog.Step.REPLY,
+                        com.droiddeck.launcher.session.AppEventLog.Result.WAIT, Hint.ENGINE_INPUT)
+                    measuredPeak = 0L
+                    reply = AiWorkerClient.generate(context, path, noHistory, size, nanbeigeCache)
+                    measuredPeak = reply.peakRss
+                }
+                val answer = checkedReply(reply)
+                if (omittedHistory && answer.isBlank()) throw ModelFailure(Hint.MODEL_OUTPUT)
+                return if (omittedHistory)
+                    "$answer\n\n(이전 대화가 너무 길어 제외하고 답했어요.)"
+                else answer
             } catch (e: IllegalStateException) {
                 if (SessionState.running) throw CancellationException("게임 실행 중 AI 중지")
                 if (measuredPeak < RAM_BUDGET_BYTES) {
@@ -141,8 +179,10 @@ internal object OfflineAi {
 
     @Synchronized
     fun analyze(context: Context, question: String, excerpt: String, translation: Boolean = false, mod: Boolean = false, testModel: AiModelCatalog.Model? = null, chat: Boolean = false, answerOnly: Boolean = false, brief: Boolean = false, resourceSelection: Boolean = false,
-                verification: AiWorkerClient.Request? = null, graphicsOptimization: Boolean = false): String {
+                verification: AiWorkerClient.Request? = null, graphicsOptimization: Boolean = false,
+                generalConversation: Boolean = false): String {
         require(question.isNotBlank())
+        require(!generalConversation || (chat && answerOnly && !translation && !mod && !resourceSelection && !graphicsOptimization))
         val manager = context.getSystemService(Context.ACTIVITY_SERVICE) as ActivityManager
         val memory = ActivityManager.MemoryInfo().also { manager.getMemoryInfo(it) }
         if (SessionState.running) throw CancellationException("게임 실행 중 AI 중지")
@@ -157,16 +197,21 @@ internal object OfflineAi {
             if (testModel != null && !HighQualityAiModel.installed(context, profile)) throw ModelFailure(Hint.MODEL_FILE)
             if (testModel == null && !HighQualityAiModel.tested(context, profile)) throw ModelFailure(Hint.NO_MODEL)
             val high = HighQualityAiModel.verifiedFile(context, profile) ?: throw ModelFailure(Hint.MODEL_FILE)
-            val input = prompt(question, excerpt, translation, mod, chat, answerOnly, resourceSelection,
+            fun makeInput(data: String) = prompt(question, data, translation, mod, chat, answerOnly, resourceSelection,
                 editProbe = mod && testModel != null && verification != null,
                 countProbe = useCountProbe(translation, testModel != null, verification != null, excerpt), graphicsOptimization = graphicsOptimization).let { original ->
                 val formatted = if (brief && chat && answerOnly) original.replaceFirst(
                     "<|im_start|>system\n", "<|im_start|>system\n한 문단으로 답하세요.\n") else original
                 if (profile.template in setOf("qwen35", "nanbeige43")) formatted + "<think>\n\n</think>\n\n" else formatted
             }
+            val input = makeInput(excerpt)
+            val conversationInput: ((Int, Boolean) -> ByteArray)? = if (generalConversation && chat && answerOnly && verification == null) {
+                { size, withoutHistory -> makeInput(if (withoutHistory) "" else generalConversationHistory(excerpt, size)).toByteArray() }
+            } else null
             val result = generateWithinBudget(context, high, input,
                 contexts = contextSchedule(memory.availMem, chat && answerOnly, testModel != null),
-                nanbeigeCache = profile.template == "nanbeige43", verification = verification, answerOnly = chat && answerOnly)
+                nanbeigeCache = profile.template == "nanbeige43", verification = verification, answerOnly = chat && answerOnly,
+                conversationInput = conversationInput)
             if (SessionState.running) throw CancellationException("게임 실행으로 AI 중지")
             if (result.isBlank() || result.contains(HybridAi.ESCALATE, ignoreCase = true))
                 throw ModelFailure(Hint.MODEL_OUTPUT)
