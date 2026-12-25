@@ -794,6 +794,20 @@ model=51743203803:<conclusion>
 ```
 - Canonical 4 검사 + 실제 업데이트 전송 및 APK 검증 후 Preview65 사용 가능 보고. 실제 S23+ 미확인, 최신 검증 완료 Preview64 유지.
 
+## 2026-12-25 16:10 KST · Preview 65 정식 빌드 외부 저장소 오류, 제한 재시도 1회
+- 정확한 등록 receipt 8059312606 확인: canonical65 8e6df7055134606519e50ab2335e4d6ba7be61cc build51743203767 failure, unit51743203754 native51743203684 model51743203803 success. Compile APK job159962395082 Build failed: Maven Central HTTP 429 downloading org.bouncycastle:bcprov-jdk18on:1.79 (2026-12-25 07:09:00 UTC). 소스 테스트 실패가 아니며 격리 APK 검증 성공. 정식 ZIP 미생성, 기존 Preview64 유지. Checks/의존성/검증 방식 수정 없이 실패 작업 한 번만 재시도, 재실패 시 추가 자동 반복 금지.
+- 다음 exact PR #4 bot receipt 사전 등록 (build attempt 2만 허용):
+```
+DROIDDECK_CI_COMPLETE_V1
+commit=8e6df7055134606519e50ab2335e4d6ba7be61cc
+build=51743203767:<conclusion>
+unit_tests=51743203754:<conclusion>
+native=51743203684:<conclusion>
+model=51743203803:<conclusion>
+build_attempt=2
+```
+- 성공의 경우 실제 attempt2 provenance 및 artifact/ZIP/서명 반드시 검증; 실패라면 로그 확인, 사용자 실제 검증 미완료 유지.
+
 ## 최신 인계 · 2026-12-20 KST
 
 - **최우선 · 정식 49 900204728cacba8a37f22508f3646b7d707f9ea6 실기 채팅·한패 실패 제보**. 원인 미확정. 신규 포맷·최적화 보류. 아래는 소스 추적이며 실제 모델·폰 검증 아님. Preview 50 격리 2007342513fea4f614d62896cfe33a1c1f439bf8 runs 여전히 0, 승격 금지.
