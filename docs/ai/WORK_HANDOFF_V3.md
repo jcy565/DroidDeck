@@ -1055,6 +1055,10 @@ unit_attempt=2
 - PR #4 receipt 8065935597 정확히 일치: 정식 head f24a391221e02b2d982019bc2398020b108cc369 branch ai-quality-apk-check build 51778912525 attempt1 suite139943609980 success, unit 51778912491 attempt2 suite139943609901 success(공개 API 정확한 push head/branch/attempt 확인), native 51778912511, model 51778912526 success. 실제 XML ZIP17848530000 SHA256 88dd714c1e5112caee747c154b760dae3f97b486335644ba21769ea5720e38ee 일치, 6681 통과·1 스킵·실패/오류 0; ChatGptConnectionPanelTest 6/6. 68 정식 재시도 receipt 처리 완료.
 - **정식 APK 독립검사 사전등록:** branch dot-preview68-canonical-apk-verify commit 56af52ca7c3ff963dcd16ca3c6c72fbb7bfa38d1, push run 51784459775, 실제 build 51778912525 attempt1 suite139943609980, APK ZIP 17847157899 125516946 B SHA256 d1b5144ab681ae62bb6e24d1d22c445d9cd564125493725c2c1bb27af0df40c3. 실제 Kotlin PreviewDownload GitHub 직접 전송, version68/ARM64/CI 단일 기존 signer 및 v2/v3 확인. dot-preview68-canonical-verifier-ready → PR #4 github-actions[bot] DROIDDECK_CI_COMPLETE_V1, commit=56af52ca7c3ff963dcd16ca3c6c72fbb7bfa38d1, apk_verify=51784459775:<결론>. 독립검증 성공 전 배포 완료 아님; 실기 계정 연결 및 설치 미확인. 69 격리 별도 진행 중이며 68 최종 결과 확인 전 69 승격 금지.
 
+## 2026-12-25 21:24 KST · 정식 Preview 68 다운로드/서명 검증 완료
+
+- PR #4 receipt 8065988450 정확히 일치. canonical verifier 56af52ca7c3ff963dcd16ca3c6c72fbb7bfa38d1 run 51784459775 job160091251061 success. 실제 PreviewDownload Kotlin GitHub 직접 전송(api.github.com → productionresultssa4.blob.core.windows.net), suite139943609980, ZIP17847157899 125516946 B SHA256 d1b5144ab681ae62bb6e24d1d22c445d9cd564125493725c2c1bb27af0df40c3, APK SHA256 ac666ad6100ec357373fd96640e747ecd4d5839b302a0f557a0e24315eb8352d awaiting-local-signature, package com.droiddeck.launcher.ai version68 ARM64 offline AI, v1/v2/v3 true signer 수 1 cert a40da80a59d170caa950cf15c18c454d47a39b26989d8b640ecd745ba71bf5dc. 51784459775 처리 완료. A02 이번 후보 패키지 검증 완료, 기능 58개 및 실기 계정/폰 검증 보류. 사용자는 67 APK 수동 서명 안내를 받은 상태이며 69 XUnity 후보 격리 패키징 진행 중이므로 즉시 반복 설치를 요구하지 않는다.
+
 ## 최신 인계 · 2026-12-20 KST
 
 - **최우선 · 정식 49 900204728cacba8a37f22508f3646b7d707f9ea6 실기 채팅·한패 실패 제보**. 원인 미확정. 신규 포맷·최적화 보류. 아래는 소스 추적이며 실제 모델·폰 검증 아님. Preview 50 격리 2007342513fea4f614d62896cfe33a1c1f439bf8 runs 여전히 0, 승격 금지.
