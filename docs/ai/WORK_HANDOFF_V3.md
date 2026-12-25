@@ -929,6 +929,20 @@ apk_verify=51765325323:<conclusion>
 - PR #4 receipt 8062666867 exact bot, verifier `d60cdd19b89c5bc11694388b1c895789700df64e` push 51765325323 job 160029785592 success. 실제 앱 PreviewDownload GitHub 직접 전송, suite 139894603166, ZIP SHA `e607c6a6f846f06e767e928ef85ed5023c31e57c7355cd7927e8dd85acc56fbd`, APK SHA `9cb0d4945e47bb08679a4ae01d222abefe9932a95c943262224ad7e60d0584a5`, package com.droiddeck.launcher.ai code67 ARM64 v2/v3 sole pinned CI cert, awaiting-local-signature. 해당 검사 처리 완료.
 - 정식 head 66 `08e24ef47438fa8f40cb2078d1c722e18ae88ef7` 확인. clean67 `0f497913f772131b95491a66efa520a84a34e59d` FF만 허용. 정식 전체 검사와 APK 실제 검증 전 사용자에게 업데이트 가능하다고 안내 금지.
 
+## 2026-12-25 18:48 KST · Preview 67 정식 전체 검사 시작
+
+- 기존 unverified 66에서 clean67 `0f497913f772131b95491a66efa520a84a34e59d` tree `cf81c368aa578f46ede258ae84b08c952d419f04` nonforce FF 성공. 정식 `ai-quality-apk-check` push 4종 실행 확인.
+- **정식 검사 사전등록:** `dot-preview67-canonical-ready` PR #4 github-actions[bot] 아래 exact receipt만 수락:
+```
+DROIDDECK_CI_COMPLETE_V1
+commit=0f497913f772131b95491a66efa520a84a34e59d
+build=51765462988:<conclusion>
+unit_tests=51765462978:<conclusion>
+native=51765462979:<conclusion>
+model=51765462980:<conclusion>
+```
+- 모든 검증 및 정식 APK 독립 검사 후만 사용자 안내. 실기 미검증. 마지막 검증 완료 65.
+
 ## 최신 인계 · 2026-12-20 KST
 
 - **최우선 · 정식 49 900204728cacba8a37f22508f3646b7d707f9ea6 실기 채팅·한패 실패 제보**. 원인 미확정. 신규 포맷·최적화 보류. 아래는 소스 추적이며 실제 모델·폰 검증 아님. Preview 50 격리 2007342513fea4f614d62896cfe33a1c1f439bf8 runs 여전히 0, 승격 금지.
