@@ -913,6 +913,17 @@ model=51761483102:<conclusion>
 ```
 - 전체 성공 + 격리 APK 독립 검증 후 정식 FF, 정식 4종과 실제 PreviewDownload 검증까지 필요. 기존 65 마지막 검증 완료.
 
+## 2026-12-25 18:46 KST · Preview 67 격리 전체 검사 통과, APK 독립 확인
+
+- PR #4 bot receipt 8062630346 정확히 일치. 격리 `f3b094cbb40f785e4496cd0b6545ba06326fe6a3` build 51761483065, unit 51761483078, native 51761483103, model 51761483102 모두 success. 실제 XML ZIP 17838668938 SHA256 `eeeab8cdf8aa679ba6a3b96413e20d909d2dd0f87733dbbcd4dbbbc67fccf81d` 일치, 6,679 통과, 1 스킵, 0 실패/오류. KoreanPatchFlowTest 45/45, 복원 재열기 0.54s 통과, 일반 대화 5/5, flow5/5, prompt8/8. 4종 처리 완료.
+- **APK 독립 검사 사전등록:** ZIP artifact 17840821295, 125,516,946 B, SHA256 `e607c6a6f846f06e767e928ef85ed5023c31e57c7355cd7927e8dd85acc56fbd`, suite 139894603166 attempt1. `dot-preview67-isolated-apk-verify` SHA `d60cdd19b89c5bc11694388b1c895789700df64e`, push run 51765325323. 실제 앱 PreviewDownload GitHub 경로, ZIP/APK 해시, ARM64/v2/v3/CI signer 검증. `dot-preview67-isolated-verifier-ready` PR #4 github-actions[bot] 정확한 receipt:
+```
+DROIDDECK_CI_COMPLETE_V1
+commit=d60cdd19b89c5bc11694388b1c895789700df64e
+apk_verify=51765325323:<conclusion>
+```
+- 검증 로그 독립 확인 후 clean67 FF, 정식 4종 및 APK 재검증 필요. 65 마지막 검증 완료, 66 정식 head 검증 실패, 아직 본폰 미확인.
+
 ## 최신 인계 · 2026-12-20 KST
 
 - **최우선 · 정식 49 900204728cacba8a37f22508f3646b7d707f9ea6 실기 채팅·한패 실패 제보**. 원인 미확정. 신규 포맷·최적화 보류. 아래는 소스 추적이며 실제 모델·폰 검증 아님. Preview 50 격리 2007342513fea4f614d62896cfe33a1c1f439bf8 runs 여전히 0, 승격 금지.
