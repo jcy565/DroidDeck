@@ -657,6 +657,19 @@ model=51721827006:<conclusion>
 
 - 성공 시 실제 artifact XML, model 로그, 독립 canonical direct Kotlin PreviewDownload 검증까지 확인 후 사용자 제공. 기존 사용자 버전 50 → 62 설치 문제: v50의 강제 GitHub 재조회는 소스에서 확인, 61+에서 중복 조회 수정했으나 기기 설치 미확인. main/release/개인키 변경 없음.
 
+## 2026-12-25 KST · Preview 63 canonical 통합 4검사 성공, 직접 전송 검증 등록
+
+- PR #4 bot receipt 8055992313, canonical `8cbe4767773bb984421060af8a4a8ce994e0f789` build 51721827106 suite 139782411932 attempt 1, unit 51721826998, native 51721826989, model 51721827006 모두 성공. 실제 XML artifact 17823214054 SHA-256 `0814e4067b556d5d6009fe280691c0a73f15da7bbf1e2dd7d33bb0efe0ae2bcf`: 6670 통과 / 1 skip / 실패 0, GraphicsInventoryTest 11/11, UnityBundleTest 3/3. 실제 모델 Q4 최대 2,959,036,416 B, Q6 최대 3,888,181,248 B, 대화·숫자 번역·그래픽 선택 검사 통과. 실기기 성능 미검증.
+- canonical APK ZIP 17824149236, 125508754 B, SHA-256 `9f0fe2915e4f7e2ddb5ed354ae7b3369fe7c1e044266a2edd5b92d5e87b01eac`. 독립 direct Kotlin PreviewDownload 검증 `b202dd39eb8024d48d6b1b7f84972014bbe0a5e6` run 51725257476. 다음 사전 등록 receipt:
+
+```
+DROIDDECK_CI_COMPLETE_V1
+commit=b202dd39eb8024d48d6b1b7f84972014bbe0a5e6
+apk_verify=51725257476:<conclusion>
+```
+
+- 실제 ZIP/APK, 직접 GitHub 전송, versionCode 63, ARM64, 고정 CI signer, v2/v3 확인 후에만 제공. 사용자 설치 미확인. main/release/개인키 변경 없음.
+
 ## 최신 인계 · 2026-12-20 KST
 
 - **최우선 · 정식 49 900204728cacba8a37f22508f3646b7d707f9ea6 실기 채팅·한패 실패 제보**. 원인 미확정. 신규 포맷·최적화 보류. 아래는 소스 추적이며 실제 모델·폰 검증 아님. Preview 50 격리 2007342513fea4f614d62896cfe33a1c1f439bf8 runs 여전히 0, 승격 금지.
