@@ -43,6 +43,23 @@ class UnityBundleTest {
         assertArrayEquals(bytes,file.readBytes())
     }
 
+    @Test fun largeUnrelatedAssetCannotConsumeDialogueBundleDiscoveryBudget() {
+        val root = temp.newFolder("packed-budget")
+        val file = root.resolve(path).apply { parentFile!!.mkdirs(); writeBytes(bundle()) }
+        val big = root.resolve("Game_Data/resources.assets")
+        java.io.RandomAccessFile(big,"rw").use { it.setLength(ContentTransactions.maxSize.toLong()) }
+        val original = file.readBytes()
+        val candidates = FolderUsage.inspect(root).assets
+        assertTrue("Game_Data/resources.assets" in candidates)
+        assertTrue(path in candidates)
+        assertEquals(listOf(path),PackedLanguage.unityTables(root,candidates) {})
+        assertEquals(ContentTransactions.maxSize.toLong(),big.length())
+        assertArrayEquals(original,file.readBytes())
+        // The same source remains subject to sidecar integrity checks.
+        file.resolveSibling("catalog.json").writeText("{}")
+        assertTrue(PackedLanguage.unityTables(root,candidates) {}.isEmpty())
+    }
+
     @Test fun automaticSelectionRequiresIndexedTextAndRechecksSidecars() {
         val root = temp.newFolder()
         val file = root.resolve(path)
