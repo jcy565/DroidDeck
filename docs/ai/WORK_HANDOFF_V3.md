@@ -758,6 +758,19 @@ unit_tests=51736564233:<conclusion>
 ```
 - 성공 시 Android XML에서 긴 대사 검증 3개 및 실제 초안 저장 경로 1개 확인 후 versionCode65와 함께 격리 4종 + APK 실제 전송 검증; 실패 시 정확한 실패 분석 후 수정. Preview64 정식 유지.
 
+## 2026-12-25 15:20 KST · 긴 대사 한패 회귀 통과 / Preview 65 격리 빌드
+- PR #4 bot exact receipt 8058236121, isolated long-dialogue 8173f8a3cf2ee3a4961f08875f73146a495bb5f0 unit51736564233 suite139824367162 attempt1 success. XML artifact17830525974 SHA256 34dab7a9bafc799ea4829527e6c378cb0035bd166d2cdb9387ab714b0bf7d42d 검증: 6676 통과·1 스킵·0 실패/오류. KoreanAiTranslatorTest 14/14 (새 테스트 3/3), KoreanBuildTest 29/29 (새 전체 원자적 초안 저장 테스트 1/1). 실제 장문 모델 출력 및 휴대폰 검증은 별도.
+- clean65 `8e6df7055134606519e50ab2335e4d6ba7be61cc` tree63147b50176d1a0b391a22e092fe5aa223f8006d, v64 기반 5개 코드/테스트 및 version-code65. isolated65 `b13b6eec85e2d2e2c9a9aa9b9f46269ec7669d02` tree475ab37052e02f8146bf8b2b15e7c1ed09cf30eb branch dot-preview65-long-hanpa-check, 4 workflow branch filters only. 다음 exact PR #4 bot receipt 사전 등록:
+```
+DROIDDECK_CI_COMPLETE_V1
+commit=b13b6eec85e2d2e2c9a9aa9b9f46269ec7669d02
+build=51738728723:<conclusion>
+unit_tests=51738728606:<conclusion>
+native=51738728612:<conclusion>
+model=51738728617:<conclusion>
+```
+- 4검사/실제 APK 전송 및 서명 검증 후 exact clean65 nonforce 승격 가능. 정식 확인 완료 64 유지.
+
 ## 최신 인계 · 2026-12-20 KST
 
 - **최우선 · 정식 49 900204728cacba8a37f22508f3646b7d707f9ea6 실기 채팅·한패 실패 제보**. 원인 미확정. 신규 포맷·최적화 보류. 아래는 소스 추적이며 실제 모델·폰 검증 아님. Preview 50 격리 2007342513fea4f614d62896cfe33a1c1f439bf8 runs 여전히 0, 승격 금지.
