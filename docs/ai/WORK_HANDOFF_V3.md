@@ -554,7 +554,7 @@
 ## 2026-12-25 09:52 KST · 정식 61 외부 레지스트리 제한, 동일 빌드 1회 재시도
 
 - PR #4 bot receipt 8051367804 정확히 일치. 정식 13367d754271962d30c8c84f599f34f4f84ac061 unit 51694916917/native 51694916928/model 51694916919 success, build 51694916966 failure. Prepare verified components job 159802579797 로그에서 public.ecr.aws/docker/library/debian@sha256:6f519a81440354a85eb592c5f32109ab80605f6b892455983a6f618bf87fabe9 pull 5회 모두 toomanyrequests: Data limit exceeded; 컴파일/서명 실행되지 않음. 동일 소스 격리 빌드 및 APK 검증 성공 이력 있으므로 CI 외부 네트워크 원인, 소스/서명/핀 변경하지 않고 실패 jobs 재실행 1회 승인된 범위에서 성공적으로 요청.
-- **재시도 사전등록** 동일 head/branch/build ID 51694916966 attempt2 및 기존 성공 unit/native/model 동일 ID. 예상 PR #4 bot receipt DROIDDECK_CI_COMPLETE_V1 / commit=13367d754271962d30c8c84f599f34f4f84ac061 / build=51694916966:success / unit_tests=51694916917:success / native=51694916928:success / model=51694916919:success. 실패 반복 시 기존 코멘트와 구별된 attempt2 receipt로 종료 확인 후 무한 재시도 금지. 실제 최신 APK 전송 검사 전 사용자 설치 완료 주장 금지. 기존 60 ZIP 검증 이력 유지, 61 미배포.
+- **재시도 사전등록** 동일 head/branch/build ID 51694916966 attempt2 및 기존 성공 unit/native/model 동일 ID. 예상 PR #4 bot receipt DROIDDECK_CI_COMPLETE_V1 / commit=13367d754271962d30c8c84f599f34f4f84ac061 / build=51694916966:success / unit_tests=51694916917:success / native=51694916928:success / model=51694916919:success. 재실행 전용 relay dot-preview61-canonical-retry-ready는 build 51694916966 run_attempt==2일 때만 terminal 결론을 읽고, receipt의 마지막 줄에 build_attempt=2를 추가한다. 정확한 동일 4개 ID와 SHA, 마지막 build_attempt=2가 포함된 성공/실패 receipt만 해당 재실행 결과로 수락. 실패 반복 시 무한 재시도 금지. 실제 최신 APK 전송 검사 전 사용자 설치 완료 주장 금지. 기존 60 ZIP 검증 이력 유지, 61 미배포.
 
 ## 최신 인계 · 2026-12-20 KST
 
