@@ -60,6 +60,11 @@ internal class ChatGptPlanAi(private val context: Context) {
         NOT_CONNECTED("ChatGPT 구독 사용 권한이 없습니다"),
         PAUSED("구독 사용이 중지되었습니다. 사용량 설정을 확인하세요"),
         AUTH("인증 또는 구독 권한이 거부되었습니다"),
+        REAUTH("ChatGPT 인증이 만료되었어요. 연결하기로 다시 로그인하세요."),
+        INELIGIBLE("선택된 계정 또는 워크스페이스에서 ChatGPT 구독 사용이 허용되지 않아요."),
+        ROUTE("ChatGPT 구독 연결 경로가 지원되지 않아요. 앱의 연결 구성을 확인해야 해요."),
+        CAPABILITY("ChatGPT가 이 요청의 기능 또는 모델을 지원하지 않아요."),
+        TEMPORARY("ChatGPT 구독 연결 서비스를 일시적으로 사용할 수 없어요. 나중에 다시 시험하세요."),
         LIMIT("ChatGPT 사용 한도에 도달했습니다"),
         NETWORK("네트워크 연결 또는 응답 대기 중 오류"),
         RESPONSE("ChatGPT 응답을 완료하지 못했습니다")
@@ -91,6 +96,38 @@ internal class ChatGptPlanAi(private val context: Context) {
     }
 
     private class HttpFailure(val status: Int, val code: String = "") : IllegalStateException("ChatGPT HTTP $status")
+    private class ReauthorizationRequired : IllegalStateException("DD-GPT-REAUTH")
+
+    // Only exact terminal refresh codes identify unusable credentials. Admission
+    // failures, rate limits and transport errors must not erase a saved login.
+    internal fun expiredRefreshRecord(record: JSONObject, status: Int, code: String): JSONObject? {
+        if (status !in setOf(400, 401) || code !in setOf(
+            "invalid_grant", "invalid_refresh_token", "token_expired", "refresh_token_expired",
+            "refresh_token_invalidated", "refresh_token_reused")) return null
+        return JSONObject(record.toString()).apply {
+            listOf("access", "refresh", "scope", "expires", "paused").forEach { remove(it) }
+        }
+    }
+
+    internal fun classifyConnectionFailure(status: Int, code: String): ConnectionTest = when {
+        status == 429 -> ConnectionTest.LIMIT
+        status == 503 -> ConnectionTest.TEMPORARY
+        status == 403 && code == "subscription_sharing_user_not_eligible" -> ConnectionTest.INELIGIBLE
+        status == 403 && code == "subscription_sharing_route_not_supported" -> ConnectionTest.ROUTE
+        status == 400 && code == "subscription_sharing_unsupported_capability" -> ConnectionTest.CAPABILITY
+        status == 401 || status == 403 -> ConnectionTest.AUTH
+        else -> ConnectionTest.RESPONSE
+    }
+
+    internal fun streamFailureStatus(code: String): Int? = when (code) {
+        "subscription_sharing_usage_limit_exceeded" -> 429
+        "subscription_sharing_usage_unavailable", "subscription_sharing_user_unavailable" -> 503
+        "subscription_sharing_user_not_eligible", "subscription_sharing_route_not_supported",
+        "chatpass_v2_scope_not_authorized", "chatpass_v2_invalid_authorization_context" -> 403
+        "subscription_sharing_invalid_user" -> 401
+        "subscription_sharing_unsupported_capability" -> 400
+        else -> null
+    }
 
     internal enum class LoginStage { PREPARE, CALLBACK, TOKEN, IDENTITY, SAVE }
     internal enum class LoginReason(val text: String) {
@@ -371,8 +408,14 @@ internal class ChatGptPlanAi(private val context: Context) {
         val r = load()
         check(planGranted(r.optString("scope")) && !r.optBoolean("paused")) { "ChatGPT plan not enabled" }
         if (r.optLong("expires") <= System.currentTimeMillis() + 60000) {
-            val refreshed = postForm(TOKEN, mapOf("grant_type" to "refresh_token",
-                "client_id" to r.getString("client"), "refresh_token" to r.getString("refresh"), "resource" to RESOURCE))
+            val refreshed = try {
+                postForm(TOKEN, mapOf("grant_type" to "refresh_token",
+                    "client_id" to r.getString("client"), "refresh_token" to r.getString("refresh"), "resource" to RESOURCE))
+            } catch (failure: HttpFailure) {
+                val expired = expiredRefreshRecord(r, failure.status, failure.code) ?: throw failure
+                save(expired)
+                throw ReauthorizationRequired()
+            }
             // Retain the previously verified ID token and identity. Never replace them from an unverified refresh response.
             save(updateTokens(r, refreshed, false))
         }
@@ -390,12 +433,10 @@ internal class ChatGptPlanAi(private val context: Context) {
             ConnectionTest.SUCCESS
         } catch (e: kotlinx.coroutines.CancellationException) {
             throw e
+        } catch (_: ReauthorizationRequired) {
+            ConnectionTest.REAUTH
         } catch (e: HttpFailure) {
-            when (e.status) {
-                401, 403 -> ConnectionTest.AUTH
-                429 -> ConnectionTest.LIMIT
-                else -> ConnectionTest.RESPONSE
-            }
+            classifyConnectionFailure(e.status, e.code)
         } catch (_: java.io.IOException) {
             ConnectionTest.NETWORK
         } catch (_: Exception) {
@@ -454,7 +495,7 @@ internal class ChatGptPlanAi(private val context: Context) {
                                 "response.failed", "response.incomplete", "error" -> {
                                     val code = event.optJSONObject("response")?.optJSONObject("error")?.optString("code")
                                         ?: event.optString("code")
-                                    if (code == "subscription_sharing_usage_limit_exceeded") throw HttpFailure(429, code)
+                                    streamFailureStatus(code)?.let { throw HttpFailure(it, code) }
                                     error("ChatGPT response not completed")
                                 }
                             }

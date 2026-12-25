@@ -38,6 +38,45 @@ class ChatGptConnectionPanelTest {
         org.junit.Assert.assertFalse(local.label.contains("PRIVATE_TOKEN"))
     }
 
+    @Test fun confirmedRefreshExpiryClearsOnlyUnusableCredentials() {
+        val login = ChatGptPlanAi(RuntimeEnvironment.getApplication())
+        val record = org.json.JSONObject().put("client", "oaiapp_fixture").put("sub", "fixture-sub")
+            .put("email", "fixture@example.invalid").put("id", "prior-verified-id")
+            .put("access", "old-access").put("refresh", "old-refresh")
+            .put("scope", "resource.invoke chatgpt.tokens.use.direct").put("expires", 1L).put("paused", true)
+        for (code in listOf("invalid_grant", "invalid_refresh_token", "token_expired", "refresh_token_expired",
+            "refresh_token_invalidated", "refresh_token_reused")) {
+            val cleared = requireNotNull(login.expiredRefreshRecord(record, 400, code))
+            for (name in listOf("access", "refresh", "scope", "expires", "paused"))
+                org.junit.Assert.assertFalse(cleared.has(name))
+            for (name in listOf("client", "sub", "email", "id"))
+                org.junit.Assert.assertEquals(record.getString(name), cleared.getString(name))
+        }
+        org.junit.Assert.assertNull(login.expiredRefreshRecord(record, 503, "invalid_grant"))
+        org.junit.Assert.assertNull(login.expiredRefreshRecord(record, 429, "subscription_sharing_usage_limit_exceeded"))
+        org.junit.Assert.assertNull(login.expiredRefreshRecord(record, 401, "unknown"))
+        org.junit.Assert.assertEquals("old-refresh", record.getString("refresh"))
+    }
+
+    @Test fun documentedInferenceFailuresDistinguishPolicyTemporaryAndLimit() {
+        val login = ChatGptPlanAi(RuntimeEnvironment.getApplication())
+        val cases = listOf(
+            Triple("subscription_sharing_user_not_eligible", 403, ChatGptPlanAi.ConnectionTest.INELIGIBLE),
+            Triple("subscription_sharing_route_not_supported", 403, ChatGptPlanAi.ConnectionTest.ROUTE),
+            Triple("subscription_sharing_unsupported_capability", 400, ChatGptPlanAi.ConnectionTest.CAPABILITY),
+            Triple("subscription_sharing_usage_limit_exceeded", 429, ChatGptPlanAi.ConnectionTest.LIMIT),
+            Triple("subscription_sharing_usage_unavailable", 503, ChatGptPlanAi.ConnectionTest.TEMPORARY),
+            Triple("subscription_sharing_invalid_user", 401, ChatGptPlanAi.ConnectionTest.AUTH))
+        for ((code, status, expected) in cases) {
+            org.junit.Assert.assertEquals(status, login.streamFailureStatus(code))
+            org.junit.Assert.assertEquals(expected, login.classifyConnectionFailure(status, code))
+            org.junit.Assert.assertFalse(expected.label.contains(code))
+        }
+        org.junit.Assert.assertNull(login.streamFailureStatus("private arbitrary message"))
+        org.junit.Assert.assertEquals(ChatGptPlanAi.ConnectionTest.AUTH,
+            login.classifyConnectionFailure(403, "unknown"))
+    }
+
     @Test fun firstRegistrationRetainsOnlyPendingClientAndNeverReplacesExistingAccount() {
         val login = ChatGptPlanAi(RuntimeEnvironment.getApplication())
         val start = org.json.JSONObject()
