@@ -24,6 +24,7 @@ internal object GraphicsInventory {
     private val sensitive = Regex("(?i)^(?:save|saves|savegames|userdata|profiles?|credentials?|accounts?|auth|tokens?|cache|logs?|registry|system32|windows|screenshots?|mods?|backup|backups)$")
     private val privateName = Regex("(?i)save|credential|secret|token|password|cookie|account|license|private|login|auth|registry|keychain|anticheat")
     private val candidate = Regex("(?i)(?:graphics|graphic|video|display|render|quality|settings|config).*")
+    private val graphicsSections = setOf("graphics", "video", "display", "rendering", "renderer")
     private val scalar = Regex("(?i)(?:true|false|on|off|yes|no|[+-]?[0-9]{1,7}(?:\\.[0-9]{1,6})?)")
     private val assigned = Regex("""^\s*"?([A-Za-z][A-Za-z0-9_. -]{0,79})"?\s*=\s*(true|false|on|off|yes|no|[+-]?[0-9]{1,7}(?:\.[0-9]{1,6})?)\s*,?\s*$""", RegexOption.IGNORE_CASE)
     // Count every syntactically plausible assignment, even if its value is not a supported scalar.
@@ -241,7 +242,9 @@ internal object GraphicsInventory {
                     val name = file.fileName.toString()
                     if (scope == unrealScope && (file.parent != start || name != "GameUserSettings.ini")) return step
                     val ext = name.substringAfterLast('.').lowercase(Locale.ROOT)
-                    if (!safeName(name) || ext !in extensions || !candidate.matches(name.substringBeforeLast('.')) &&
+                    val userSettings = name.equals("user.settings", ignoreCase = true) &&
+                        scope == "게임 전용 Documents" && file.parent != start
+                    if (!safeName(name) || ext !in extensions || !userSettings && !candidate.matches(name.substringBeforeLast('.')) &&
                         !Regex("(?i).*(?:graphics|video|display|render|settings|config).*").matches(name.substringBeforeLast('.'))) return step
                     val path = start.relativize(file).toString()
                     if (path.length > 180 || !GameAgent.safe(path) || path.split('/').any { !safeName(it) }) return step
@@ -252,7 +255,13 @@ internal object GraphicsInventory {
                         val bytes = ContentTransactions.read(target,MAX_BYTES)
                         val text = bytes.decodeToString(throwOnInvalidSequence = true).removePrefix("\uFEFF")
                         require(target.absoluteFile == target.canonicalFile)
-                        fields(text,ext) to ContentTransactions.hash(bytes)
+                        val parsed = fields(text,ext)
+                        // A generic filename gives no evidence for numeric quality ranges.
+                        val observed = if (!userSettings) parsed else parsed.filter { field ->
+                            field.key.substringBeforeLast('/', "").lowercase(Locale.ROOT) in graphicsSections &&
+                                field.kind == "toggle" && field.value.lowercase(Locale.ROOT) in setOf("true", "false")
+                        }
+                        observed to ContentTransactions.hash(bytes)
                     }.getOrNull() ?: return step
                     for (field in found.first) {
                         if (out.size == fieldLimit) { partial = true; break }

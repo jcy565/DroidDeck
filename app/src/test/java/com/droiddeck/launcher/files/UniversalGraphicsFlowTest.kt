@@ -81,4 +81,37 @@ class UniversalGraphicsFlowTest {
         assertTrue(prompts.all { "ShadowQuality=4" in it })
         assertEquals(original,target.readText())
     }
+
+    @Test fun verifiedUserSettingsCanBeReviewedAppliedAndRestoredWithoutRuntimeChanges() {
+        val context = org.robolectric.RuntimeEnvironment.getApplication()
+        val root = temp.newFolder("installation").canonicalFile
+        val prefix = temp.newFolder("compatdata","456","pfx").canonicalFile
+        val original = "[Rendering]\r\nBloom=true\r\n[Audio]\r\nVolume=4\r\n"
+        val target = prefix.resolve("drive_c/users/steamuser/Documents/Example/user.settings").apply {
+            parentFile!!.mkdirs()
+            writeText(original)
+        }
+        compose.setContent {
+            DroidDeckTheme {
+                Column(Modifier.verticalScroll(rememberScrollState())) {
+                    UniversalGraphicsAnalysis(context,root,prefix,"456",true,false,Dispatchers.Unconfined,
+                        localAnalysis = { _, observation ->
+                            val id = requireNotNull(Regex("(?m)^(\\d+): Rendering/Bloom=true ").find(observation)).groupValues[1]
+                            """{"changes":[{"id":$id,"value":"false","reason":"블룸 효과 부하 감소 예상"}]}"""
+                        })
+                }
+            }
+        }
+        awaitText("그래픽 항목 1개")
+        compose.onNodeWithTag("generic_graphics_performance").performScrollTo().assertIsEnabled().performClick()
+        awaitText("true → false")
+        assertEquals(original,target.readText())
+        compose.onNodeWithTag("generic_graphics_apply").performScrollTo().assertIsEnabled().performClick()
+        awaitText("게임/실행 설정 저장 검증 완료")
+        assertEquals(original.replace("Bloom=true","Bloom=false"),target.readText())
+        awaitText("이전 AI 설정을 먼저 원복")
+        compose.onNodeWithTag("generic_graphics_restore").performScrollTo().assertIsEnabled().performClick()
+        awaitText("게임 설정 및 실행 설정 원복 완료")
+        assertArrayEquals(original.toByteArray(),target.readBytes())
+    }
 }
