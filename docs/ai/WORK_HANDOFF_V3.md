@@ -596,6 +596,10 @@
 - PR #4 bot receipt 8054008758 정확히 일치. Canonical 52bab426b6523d4b75f3bc69662e2eafb2dc5c44 build 51709307593 suite 139746816230 attempt1 success, unit 51709307538/native 51709307487/model 51709307482 success. XML artifact 17819088252 7,944,460 B SHA256 4524cfa075258f140da004d5adacae7b767dc89bfb16ce380d91aaf124a32c16 일치: 6,668 통과/1 스킵/0 실패·오류, GraphicsInventory10/10, KoreanPatchFlow45/45, PreviewSource9/9. 실제 Q4/Q6 대화, 숫자/변수 보존, 관측 설정 선택 통과, peak RSS 2,959,069,184/3,888,185,344 B. 전체 receipt 처리 완료. 폰/실제 게임 미확인.
 - 정식 APK ZIP artifact 17818784735 125,508,754 B SHA256 f696db715ccef3fabed05d5d1c931f73063a463b7aadb093a94519ac18045899. **최종 직접 검사 등록** dot-preview62-canonical-apk-verify commit f36bc3bdec4efbe3785714626fd7d59b1041edb4 push run 51713182977. PR #4 bot receipt DROIDDECK_CI_COMPLETE_V1 / commit=f36bc3bdec4efbe3785714626fd7d59b1041edb4 / apk_verify=51713182977:<conclusion>. 실제 PreviewDownload.kt 다운로드, 서명·해시 검사 후 A02 갱신. 기존 61 검증 기록 보존, 62 직접 검사 전 완료 주장 금지.
 
+## 2026-12-25 11:58 KST · Preview 62 정식 직접 전송·서명 검증 완료
+
+- PR #4 bot receipt 8054054651 정확히 일치. f36bc3bdec4efbe3785714626fd7d59b1041edb4 run 51713182977 job 159861940012 success. 실제 production PreviewDownload.kt가 api.github.com 및 공식 GitHub artifact redirect로 ZIP 직접 전송 및 digest 검증 성공. Suite 139746816230 build attempt1, ZIP 17818784735 125,508,754 B SHA256 f696db715ccef3fabed05d5d1c931f73063a463b7aadb093a94519ac18045899, APK SHA256 ca88ab6ccf452fc58734782d6a2b16cb7eab718c3d20ef7d790c38aab935c049. com.droiddeck.launcher.ai v62 ARM64 offline AI, v2/v3 true, single signer a40da80a59d170caa950cf15c18c454d47a39b26989d8b640ecd745ba71bf5dc, awaiting-local-signature. 정식 62 검증 완료, A02 증거 갱신. 기존 61은 최신 후보가 아니므로 직접 ZIP 선택의 최신 메타데이터와 일치하지 않을 수 있음. 사용자 실제 폰 설치·게임·성능 미확인, 기능 58 항목 유지. Receipt 처리 완료.
+
 ## 최신 인계 · 2026-12-20 KST
 
 - **최우선 · 정식 49 900204728cacba8a37f22508f3646b7d707f9ea6 실기 채팅·한패 실패 제보**. 원인 미확정. 신규 포맷·최적화 보류. 아래는 소스 추적이며 실제 모델·폰 검증 아님. Preview 50 격리 2007342513fea4f614d62896cfe33a1c1f439bf8 runs 여전히 0, 승격 금지.
