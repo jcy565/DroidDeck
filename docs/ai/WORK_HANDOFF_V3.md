@@ -821,6 +821,16 @@ apk_verify=51747271859:<conclusion>
 ## 2026-12-25 16:27 KST · Preview 65 정식 최종 확인 완료
 - PR4 bot receipt8059689111 exact prereg head c23655853923263bcdec4147999c489618ac0749, run51747271859 job159971759047 success. 실제 앱 PreviewDownload GitHub API→artifact blob, suite139843001738 attempt2 ZIP4164110425ca69ead15d6e175a4ddc8ffbd93b5a74a6902eb8cdbc6432f0f921, APK e993bc467d358f443450a12a31c9101765c3702e1c0179416ea6bced4e8a1df0, versionCode65 com.droiddeck.launcher.ai ARM64 offline AI, v2/v3 true sole pinned CI cert, awaiting-local-signature. 최신 정식 확인 완료65, 사용자 기기 및 실제 긴 대사 모델 품질 미확인. 다음 AI 실제 동작 개선 착수.
 
+## 2026-12-25 16:29 KST · 일반 내장 AI 대화 저메모리 맥락 복구 검증 시작
+- 기존 긴 대화의 저메모리 1024/2048 context 축소가 가장 오래된 앞부분을 남겼고, 문자열 구분자를 모델 입력에서 역검색하여 잘릴 가능성이 있었다. 일반 대화에만 구조화된 최신 역할별 내용/문자 한도를 적용하고 현재 질문은 그대로 유지. 엔진에서 명확한 Input too long 진단을 반환하고 측정된 RSS가 4GB 미만이며 이전 대화가 있는 경우에만 같은 context에서 과거 대화를 제외한 1회 재시도, 응답에 제외 안내 표시. 다른 오류·검증·파일 작업/게임 작업·외부 서비스 경로 변경 없음. 기존 워커 종료 확인 및 4GB 제한 유지. 실제 저메모리 폰의 대화 성공은 미확인.
+- clean 70c8ff6e3eb643c6a16d488a6332a5b2baca9a06 tree a32afc3e2097fac5fa99258b470a5e986f5517cd (GeneralAiChat, OfflineAi, GameAiPanel, 2 test files), isolated b135e39f2ca3c6ad4f862bb473579769523f4c85 tree60260eaf38670940d896649c13a76ec49e696c75 branch dot-general-chat-context-check, unit workflow filter only. 다음 exact PR #4 bot receipt:
+```
+DROIDDECK_CI_COMPLETE_V1
+commit=b135e39f2ca3c6ad4f862bb473579769523f4c85
+unit_tests=51747707779:<conclusion>
+```
+- 3개 신규 회귀 테스트 및 기존 대화/오류/취소 검증. 통과 시 Preview66 버전으로 묶어 격리 4검사/독립 APK 확인 등. Preview65 최신 정식 유지.
+
 ## 최신 인계 · 2026-12-20 KST
 
 - **최우선 · 정식 49 900204728cacba8a37f22508f3646b7d707f9ea6 실기 채팅·한패 실패 제보**. 원인 미확정. 신규 포맷·최적화 보류. 아래는 소스 추적이며 실제 모델·폰 검증 아님. Preview 50 격리 2007342513fea4f614d62896cfe33a1c1f439bf8 runs 여전히 0, 승격 금지.
