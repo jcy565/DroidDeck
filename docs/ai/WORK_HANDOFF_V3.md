@@ -1028,6 +1028,11 @@ unit_attempt=2
 - 정확한 기존 정식 67 0f497913f772131b95491a66efa520a84a34e59d 대비 clean f24a391221e02b2d982019bc2398020b108cc369 3 ahead/0 behind, 파일 5개(소스 ChatGptPlanAi, 테스트, version-code, Xbox 테스트 패치 및 준비 스크립트), 서명/워크플로 변경 없음. 비강제 FF 정식 후보 ref ai-quality-apk-check 완료.
 - **정식 4종 사전등록:** branch ai-quality-apk-check, head f24a391221e02b2d982019bc2398020b108cc369, build 51778912525, unit 51778912491, native 51778912511, model 51778912526 push 진행 중. dot-preview68-canonical-ready → PR #4 github-actions[bot] exact DROIDDECK_CI_COMPLETE_V1 commit=f24a391221e02b2d982019bc2398020b108cc369, build=51778912525:<결론>, unit_tests=51778912491:<결론>, native=51778912511:<결론>, model=51778912526:<결론>. 정식 실제 APK 별도 검증 전 배포 완료 아님. 폰 및 실제 계정 미확인.
 
+## 2026-12-25 20:52 KST · 사용자 실기 업데이트 장애 재제보
+
+- 실기 최신 로그는 versionCode **50** 설치 상태를 확인한다. 당일 목록 조회 DD-UPDATE-LOOKUP-LIMIT 반복 후 20:49 DD-UPDATE-LOOKUP-UNKNOWN 두 번. 정확한 최신 오류의 서버/전송 원인은 미확인이다. 67 설치/업데이트 성공으로 간주하지 않는다.
+- 사용자 요청대로 검증된 정식 67 APK 자체를 제공하고 기존 개인키로 한 번 로컬 서명 후 기존 앱 위에 업데이트하는 명령을 전달했다. 파일 SHA d83268034d71a140b64acbd6d60f23070d1a2300012974636b9c4777758d84fb 검증 완료, 실기 서명/설치 결과 대기. 앱 삭제·키/서명 체계 변경 없음. 실제 앱 데이터 유지/업데이트 성공은 검증 전 미완료. 이후 설치본에서 조회 실패를 재확인; 정식 68 검증 후에도 업데이트 목록 예외 원인 분류·복구 경로를 P0로 우선 조사한다.
+
 ## 최신 인계 · 2026-12-20 KST
 
 - **최우선 · 정식 49 900204728cacba8a37f22508f3646b7d707f9ea6 실기 채팅·한패 실패 제보**. 원인 미확정. 신규 포맷·최적화 보류. 아래는 소스 추적이며 실제 모델·폰 검증 아님. Preview 50 격리 2007342513fea4f614d62896cfe33a1c1f439bf8 runs 여전히 0, 승격 금지.
