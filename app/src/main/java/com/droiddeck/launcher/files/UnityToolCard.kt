@@ -15,7 +15,7 @@ import java.io.File
 import kotlinx.coroutines.*
 
 @Composable
-internal fun HanpaToolCard(root: File, title: String, guide: UnityToolGuide, epic: UnitySetup.Epic? = null) {
+internal fun HanpaToolCard(root: File, title: String, guide: UnityToolGuide, epic: UnitySetup.Epic? = null, loaderScope: String? = null) {
     val browser = LocalUriHandler.current
     val ctx = LocalContext.current.applicationContext
     val scope = rememberCoroutineScope()
@@ -26,6 +26,7 @@ internal fun HanpaToolCard(root: File, title: String, guide: UnityToolGuide, epi
     var zip by remember(root, guide) { mutableStateOf<ByteArray?>(null) }
     var plan by remember(root, guide) { mutableStateOf<UnitySetup.Plan?>(null) }
     var installed by remember(root, guide) { mutableStateOf(false) }
+    var loaderOwned by remember(root, guide, loaderScope) { mutableStateOf(false) }
     var google by remember(root, guide) { mutableStateOf(false) }
     var source by remember(root, guide) { mutableStateOf(UnitySetup.Source.en) }
     fun open(link: HanpaTools.Link) {
@@ -49,6 +50,11 @@ internal fun HanpaToolCard(root: File, title: String, guide: UnityToolGuide, epi
     LaunchedEffect(root, guide) {
         installed = withContext(Dispatchers.IO) { runCatching { UnitySetup.installed(root, ctx.filesDir) != null }.getOrDefault(false) }
     }
+    LaunchedEffect(root, installed, loaderScope) {
+        loaderOwned = withContext(Dispatchers.IO) {
+            loaderScope?.let { runCatching { UnityLoaderProfile.owned(ctx, root, it) }.getOrDefault(false) } == true
+        }
+    }
     Card {
         Column(Modifier.padding(12.dp)) {
             Text("선택 사항 · Unity 외부 번역 도구", style = MaterialTheme.typography.titleMedium)
@@ -64,6 +70,21 @@ internal fun HanpaToolCard(root: File, title: String, guide: UnityToolGuide, epi
                     }
                 }) { Text("번역 도구 실행 기록 확인") }
                 launchStatus?.let { Text(it.label) }
+                if (loaderScope != null) {
+                    Text(if (loaderOwned) "이 게임의 Proton 로더 설정을 DroidDeck이 추가했어요. 기존 설정을 복원할 수 있어요."
+                        else "Proton에서 BepInEx가 시작되려면 이 게임의 winhttp DLL 설정이 필요할 수 있어요. 기존 DLL 설정이 있으면 변경하지 않아요.")
+                    TextButton(enabled = !busy, onClick = {
+                        val restoring = loaderOwned
+                        action("Proton 로더 설정 변경 실패 · 기존 DLL 설정 또는 설치 파일을 확인하세요. [DD-XUNITY-PROFILE]") {
+                            withContext(Dispatchers.IO) {
+                                UnityLoaderProfile.apply(ctx, root, loaderScope, restoring)
+                            }
+                            loaderOwned = !restoring
+                            message = if (restoring) "이 게임의 로더 설정을 복원했어요."
+                                else "이 게임의 Proton 로더 설정 적용 완료 · 실제 실행 기록을 확인하세요."
+                        }
+                    }) { Text(if (loaderOwned) "이 게임의 Proton 로더 설정 복원" else "이 게임의 Proton 로더 활성화") }
+                }
             }
             else if (release == null) Text("Mono와 IL2CPP를 구분할 수 없어요. 자동 선택·설치 없이 공식 안내를 확인하세요.")
             else {
@@ -111,7 +132,7 @@ internal fun HanpaToolCard(root: File, title: String, guide: UnityToolGuide, epi
                         val reviewed = withContext(Dispatchers.IO) {
                             UnitySetup.review(root, ctx.filesDir, requestedSource, requestedGoogle, epic)
                         }
-                        if (installed || requestedGoogle || epic != null || reviewed.storeServicePresent || reviewed.game != root) {
+                        if (installed || requestedGoogle || epic != null || reviewed.storeServicePresent || reviewed.game != root || loaderScope != null && reviewed.clean) {
                             plan = reviewed
                             message = ""
                         } else {
@@ -144,6 +165,7 @@ internal fun HanpaToolCard(root: File, title: String, guide: UnityToolGuide, epi
     plan?.let { reviewed ->
         var transfer by remember(reviewed) { mutableStateOf(false) }
         var confirmed by remember(reviewed) { mutableStateOf(false) }
+        var enableLoader by remember(reviewed, loaderScope) { mutableStateOf(loaderScope != null && reviewed.clean && !reviewed.removing) }
         AlertDialog(
             onDismissRequest = { if (!busy) plan = null },
             title = { Text(if (reviewed.removing) "설치 파일 제거" else "XUnity 한국어 설정") },
@@ -157,7 +179,10 @@ internal fun HanpaToolCard(root: File, title: String, guide: UnityToolGuide, epi
                     if (reviewed.recovering) Text("중단된 작업에서 남은 파일만 확인 후 제거해요.")
                     if (!reviewed.removing) {
                         Text("승인하면 GitHub에서 필요한 공식 ZIP을 받아 검증해요. 게임은 실행하지 않아요.")
-                        if (reviewed.clean) Text("Proton은 추가 Wine 설정이 필요할 수 있어요. 실행 설정은 변경하지 않으며 작동 여부는 확인되지 않았어요.")
+                        if (reviewed.clean && loaderScope != null) {
+                            Text("이 게임의 Proton 로더 활성화 · WINEDLLOVERRIDES에 winhttp.dll=n,b를 설정합니다. 기존 DLL 설정이 있으면 그대로 둬요.")
+                            Checkbox(enableLoader, { enableLoader = it }, enabled = !busy)
+                        } else if (reviewed.clean) Text("게임별 실행 프로필을 확인할 수 없어 Proton 실행 설정은 변경하지 않아요.")
                     }
                     Text(if (reviewed.removing) "설치 당시와 일치하는 아래 파일만 제거해요." else
                         "새 파일만 추가합니다. 기존 파일이 있으면 중단해요. 다음 실행부터 외부 플러그인이 로드될 수 있어요.")
@@ -166,6 +191,7 @@ internal fun HanpaToolCard(root: File, title: String, guide: UnityToolGuide, epi
                         Text("GoogleTranslateV2 · 게임 실행 중 대사와 화면 문구의 Google 전송을 허용합니다.")
                         if (!reviewed.removing) Checkbox(transfer, { transfer = it }, enabled = !busy)
                     } else Text("외부 전송 꺼짐 · 한국어 번역 자료가 따로 필요해요.")
+                    if (reviewed.removing && loaderOwned) Text("DroidDeck이 추가한 이 게임의 Proton 로더 설정도 복원해요.")
                     Text("실행 후 변경된 파일은 자동 제거할 수 없어요.")
                     reviewed.files.forEach { Text(it) }
                     if (!reviewed.removing) {
@@ -182,17 +208,35 @@ internal fun HanpaToolCard(root: File, title: String, guide: UnityToolGuide, epi
                         val cached = zip
                         val offline = confirmed
                         val allowTransfer = transfer
-                        withContext(Dispatchers.IO) {
+                        val configureLoader = enableLoader && loaderScope != null && reviewed.clean && !reviewed.removing
+                        val loaderResult = withContext(Dispatchers.IO) {
                             val job = currentCoroutineContext()
                             fun fetch(asset: UnityRelease) = asset.fetch({ job.ensureActive() }) { percent ->
                                 scope.launch { message = "${asset.filename} · $percent%" }
                             }
+                            if (reviewed.removing && loaderScope != null &&
+                                UnityLoaderProfile.owned(ctx, root, loaderScope)) {
+                                UnityLoaderProfile.apply(ctx, root, loaderScope, true)
+                            }
                             UnitySetup.execute(root, ctx.filesDir, reviewed, cached, offline, allowTransfer,
                                 { job.ensureActive() }, ::fetch)
+                            if (configureLoader) {
+                                try {
+                                    UnityLoaderProfile.apply(ctx, root, requireNotNull(loaderScope), false)
+                                    true
+                                } catch (cancel: CancellationException) { throw cancel }
+                                  catch (_: Exception) { false }
+                            } else null
                         }
                         installed = !reviewed.removing
+                        loaderOwned = loaderResult == true
                         launchStatus = null
-                        message = if (installed) "설치 파일 검증 완료 · 게임 실행과 번역 작동은 아직 확인하지 않았어요." else "설치한 파일을 제거했어요."
+                        message = when {
+                            !installed -> "설치한 파일을 제거했어요."
+                            loaderResult == true -> "설치 파일과 이 게임의 Proton 로더 설정 완료 · 실제 게임 실행 확인 필요."
+                            loaderResult == false -> "설치 파일 검증 완료 · Proton 로더 설정은 변경하지 못했어요. 기존 DLL 설정을 확인하세요. [DD-XUNITY-PROFILE]"
+                            else -> "설치 파일 검증 완료 · 게임 실행과 번역 작동은 아직 확인하지 않았어요."
+                        }
                     }
                 }) { Text(if (reviewed.removing) "제거 승인" else "설치 승인") }
             },
