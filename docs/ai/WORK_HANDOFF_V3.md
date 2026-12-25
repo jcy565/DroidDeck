@@ -551,6 +551,11 @@
 - PR #4 bot receipt 8050965970 정확히 일치. verifier 6ca9c2a8b9c3b3928358f7b721fe94fab5c828a6 run 51694773759 job 159801643157 success. 실제 로그 suite 139693919495, ZIP SHA256 1c675a64ca405e34914bb0a446abf1675c788d2bb063e44773dbb27eef55b82f, APK SHA256 be740cc0eadd339ff602b6303093d6028b7b408a522181839ed6718c30c03bdc, com.droiddeck.launcher.ai v61 ARM64 offline AI, v2/v3 true, single signer a40da80a59d170caa950cf15c18c454d47a39b26989d8b640ecd745ba71bf5dc, awaiting-local-signature. Receipt 처리 완료.
 - 정확한 canonical60 0ee3d95007c26d6aa7d2e9a986c1350616f4a90a에서 1 ahead/0 behind, 등록된 13 파일만 변경 확인 후 clean 13367d754271962d30c8c84f599f34f4f84ac061로 ai-quality-apk-check nonforce FF 성공. **정식 CI 사전등록 exact push receipt** DROIDDECK_CI_COMPLETE_V1 / commit=13367d754271962d30c8c84f599f34f4f84ac061 / build=51694916966:<conclusion> / unit_tests=51694916917:<conclusion> / native=51694916928:<conclusion> / model=51694916919:<conclusion>. 네 검사 진행 중, 성공 후 실제 정식 PreviewDownload 직접 전송 검증 필수. 정식 61 설치 가능 검증 완료 주장 아직 금지, 사용자 기기 미확인. main/release/서명 변경 없음.
 
+## 2026-12-25 09:52 KST · 정식 61 외부 레지스트리 제한, 동일 빌드 1회 재시도
+
+- PR #4 bot receipt 8051367804 정확히 일치. 정식 13367d754271962d30c8c84f599f34f4f84ac061 unit 51694916917/native 51694916928/model 51694916919 success, build 51694916966 failure. Prepare verified components job 159802579797 로그에서 public.ecr.aws/docker/library/debian@sha256:6f519a81440354a85eb592c5f32109ab80605f6b892455983a6f618bf87fabe9 pull 5회 모두 toomanyrequests: Data limit exceeded; 컴파일/서명 실행되지 않음. 동일 소스 격리 빌드 및 APK 검증 성공 이력 있으므로 CI 외부 네트워크 원인, 소스/서명/핀 변경하지 않고 실패 jobs 재실행 1회 승인된 범위에서 성공적으로 요청.
+- **재시도 사전등록** 동일 head/branch/build ID 51694916966 attempt2 및 기존 성공 unit/native/model 동일 ID. 예상 PR #4 bot receipt DROIDDECK_CI_COMPLETE_V1 / commit=13367d754271962d30c8c84f599f34f4f84ac061 / build=51694916966:success / unit_tests=51694916917:success / native=51694916928:success / model=51694916919:success. 실패 반복 시 기존 코멘트와 구별된 attempt2 receipt로 종료 확인 후 무한 재시도 금지. 실제 최신 APK 전송 검사 전 사용자 설치 완료 주장 금지. 기존 60 ZIP 검증 이력 유지, 61 미배포.
+
 ## 최신 인계 · 2026-12-20 KST
 
 - **최우선 · 정식 49 900204728cacba8a37f22508f3646b7d707f9ea6 실기 채팅·한패 실패 제보**. 원인 미확정. 신규 포맷·최적화 보류. 아래는 소스 추적이며 실제 모델·폰 검증 아님. Preview 50 격리 2007342513fea4f614d62896cfe33a1c1f439bf8 runs 여전히 0, 승격 금지.
