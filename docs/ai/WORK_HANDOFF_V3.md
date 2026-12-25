@@ -1075,6 +1075,10 @@ unit_attempt=2
 ## 2026-12-25 22:16 KST · 정식 Preview 69 최종 APK 검증 완료
 - PR #4 receipt 8067245050 exact match. verifier 1da1bdc54ad75f0485e470ded805eee9f9c48e33 run 51790785845 job160111417471 success. 실제 PreviewDownload Kotlin GitHub 직접 전송(api.github.com → productionresultssa5.blob.core.windows.net), suite139969820073, ZIP17850087347 125521042 B SHA256 4a3565f987c56bc868fd75ada6df3133ccf3c9922f6ef62b53b5d87ffd05660f, APK SHA256 80b8ba23fa220f97f70e8b96905babdc4b2fa1e9cfc6d05a8007df438f77e370 awaiting-local-signature, package com.droiddeck.launcher.ai version69 ARM64 offline AI, v1/v2/v3 true signer 1 cert a40da80a59d170caa950cf15c18c454d47a39b26989d8b640ecd745ba71bf5dc. Guest droiddeck-game-env APK asset과 source의 바이트 일치 확인. 51790785845 처리 완료. 기존 DLL 규칙과 로더 병합 로직 검증은 통과, 사용자 실제 게임의 실패 원인 및 로더 시작/한글 번역/AI/최적화/업데이트 실기 결과 미확인. 58 기능 체크 유지. 다음: 사용자가 제출한 v50 DD-UPDATE-LOOKUP-UNKNOWN 원인 분류 및 실제 앱 메시지/복구 경로 점검.
 
+## 2026-12-25 22:20 KST · 업데이트 목록 UNKNOWN 진단 개선 독립 검사
+- 사용자 v50 UNKNOWN 실제 원인은 아직 불명. 소스에서 미완료/미생성 workflow, 실패 결론 및 HTTP 일반 비정상 응답을 IllegalStateException으로 처리하여 UI/로그 UNKNOWN으로 합치는 문제 확인. 기존 검증 경로 그대로 유지하며 신뢰 검증 후 pending/failed/metadata, 권한/404/서버/기타 HTTP를 타입으로 구분하고 UI 및 AppEventLog에 현지화된 구체적 단계·대기/실패 표시, 실제 서버 메시지/토큰 미노출. 이미 검증한 동일 ZIP 재사용/한도 대기 기존 로직 유지. 취소는 그대로 전달. 테스트 2개 추가, 컴파일/실기 아직 미검증.
+- source clean 9943a947edd859afe148d9a3b3eaa62fafcc77c8 tree 0856aecfc2595b04c1804422e5a00b842be723ab branch dot-preview-lookup-diagnostics (base canonical69), 4개 소스/테스트 파일. **독립 Android 사전등록:** branch dot-preview-lookup-diagnostics-check head f0b440afe8cb902dfd3bf87a8cf7a089f52c250e push unit 51791224928. dot-preview-lookup-diagnostics-ready → PR #4 github-actions[bot] DROIDDECK_CI_COMPLETE_V1, commit=f0b440afe8cb902dfd3bf87a8cf7a089f52c250e, unit_tests=51791224928:<결론>. 결과 실제 XML 확인 후 70 후보 검토, 정식69 유지. 사용자에게 69 업데이트 안내 완료.
+
 ## 최신 인계 · 2026-12-20 KST
 
 - **최우선 · 정식 49 900204728cacba8a37f22508f3646b7d707f9ea6 실기 채팅·한패 실패 제보**. 원인 미확정. 신규 포맷·최적화 보류. 아래는 소스 추적이며 실제 모델·폰 검증 아님. Preview 50 격리 2007342513fea4f614d62896cfe33a1c1f439bf8 runs 여전히 0, 승격 금지.
