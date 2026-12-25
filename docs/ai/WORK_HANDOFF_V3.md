@@ -688,6 +688,23 @@ unit_tests=51726124649:<conclusion>
 
 - 성공 시 XML에서 UnityLoaderProfileTest 2/2 및 기존 회귀 확인, 다음 통합 검사 전 코드·적용/복원 안전성 점검. 실패 시 실제 로그·XML 확인 후 최소 수정. 자동 승격 금지. main/release/개인키 변경 없음. 실제 기기·게임 검증 필수 항목 유지.
 
+## 2026-12-25 14:00 KST · Preview 64 격리 통합 검증 등록
+
+- PR #4 exact bot receipt 8056511745, XUnity profile Android isolated `5f97b1a920669745e6d6c60a78d7af16899a5db9`, run 51726124649 suite 139794631566 attempt 1 성공. 실제 XML 17824894805 SHA-256 `e7ee167fbdad0a16c53430fec8a6d178ad30abb08b674f680ec63b12c3d7686b` 6,672 통과, 1 skip, 0 실패. UnityLoaderProfileTest 2/2, UnitySetupDiagnosisTest 6/6, GraphicsInventoryTest 11/11, UnityBundleTest 3/3. Host Python 실제 guest wrapper 1/1 앞서 통과. 실제 게임 작동은 미확인.
+- clean64 `48f44a5c6473d344ac0aa861962c5d46cbb679a5` tree `e15ce69fa18d5878e12d6da0b2f610a9035ee6b3`, canonical63 `8cbe4767773bb984421060af8a4a8ce994e0f789` 대비 1 ahead/0 behind, 8개 의도 파일 (이전 7 + version-code). 격리 `8592d3bf14d58c1895628fdf082c1bdadaa65b74` tree `a5a1ad5977120f47fdf288fcb61a07ae356fa8f5`, 4 workflow 필터만 변경.
+- PR #4 사전 등록 exact bot receipt:
+
+```
+DROIDDECK_CI_COMPLETE_V1
+commit=8592d3bf14d58c1895628fdf082c1bdadaa65b74
+build=51728327408:<conclusion>
+unit_tests=51728327389:<conclusion>
+native=51728327429:<conclusion>
+model=51728327393:<conclusion>
+```
+
+- 사용자 13:47 KST "아니다 업데이트된다"라고 정정함. 설치 버전 63 완료 및 실제 기능은 여전히 확인되지 않음. 통합 4검사와 독립 APK 검사 전에 승격 금지. main/release/개인키 변경 없음.
+
 ## 최신 인계 · 2026-12-20 KST
 
 - **최우선 · 정식 49 900204728cacba8a37f22508f3646b7d707f9ea6 실기 채팅·한패 실패 제보**. 원인 미확정. 신규 포맷·최적화 보류. 아래는 소스 추적이며 실제 모델·폰 검증 아님. Preview 50 격리 2007342513fea4f614d62896cfe33a1c1f439bf8 runs 여전히 0, 승격 금지.
