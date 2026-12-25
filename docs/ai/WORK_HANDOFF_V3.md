@@ -887,6 +887,18 @@ unit_tests=51757276612:<conclusion>
 ```
 - 이전 정식 4종 receipt 처리 완료(실패). 다음 검사 성공 후에도 66을 이미 검증했다고 주장하지 않는다. 새로운 버전 clean 후보 전체 검사와 독립 정식 검증 필요. 실제 S23+ 미검증.
 
+## 2026-12-25 18:02 KST · 한패 복원 진단 화면 확인
+
+- PR #4 bot receipt 8061703238, 격리 28f3a73a277010cf15d279eb95875d96917e94ad / run 51757276612 failure. 실제 XML ZIP 17837403117 SHA256 `1e05ebd6da21bb3d6a17201ea8fb49426598ff14a7e573c2279e5b8b35a43142` 일치. 6,678 통과, 1 실패, 1 스킵. 실패 UI tree에서 새 한글 패치 창, en.ini 및 활성화된 '패치 제거 · 원본 복원' 버튼 확인. 실제 백업 및 applied 검색 어설션 통과. 이번 실패는 진단 테스트가 기본 축약 표시에서 전체 path를 기다린 것이 원인(실제 파일 세부 정보에서만 표시). 이전 시간 초과 원인은 미확정, 이번 실제 복원 실행은 아직 미검증.
+- clean `3525b56aa5b770a0ace064df861933e906776a68` tree `b07d5cd495904106bdac8e2e85b7f1d5c5e46f37`, 기존 복원 검사/진단 유지하고 표시된 basename 및 '파일 세부 정보'를 직접 열어 전체 path 확인한 뒤 기존 복원 버튼/원본/세이브 검사를 그대로 실행. 프로덕션 코드 변경, 테스트 삭제/완화 없음.
+- **다음 Android 검사 사전등록:** 격리 `8ed6674a529922bb7da54f1a0f7c014fb5c8df5e` tree `a2c8f2d75d603ed54c047bea046472c4e86651dd` branch `dot-preview66-restore-detail-check` push unit 51759685293 실행 확인. `dot-preview66-restore-detail-ready` PR #4 github-actions[bot] 정확한 receipt:
+```
+DROIDDECK_CI_COMPLETE_V1
+commit=8ed6674a529922bb7da54f1a0f7c014fb5c8df5e
+unit_tests=51759685293:<conclusion>
+```
+- 51757276612 처리 완료. 마지막 검증 완료 Preview 65. 이후 새 버전 전체 검사와 정식 APK 검증 필요.
+
 ## 최신 인계 · 2026-12-20 KST
 
 - **최우선 · 정식 49 900204728cacba8a37f22508f3646b7d707f9ea6 실기 채팅·한패 실패 제보**. 원인 미확정. 신규 포맷·최적화 보류. 아래는 소스 추적이며 실제 모델·폰 검증 아님. Preview 50 격리 2007342513fea4f614d62896cfe33a1c1f439bf8 runs 여전히 0, 승격 금지.
