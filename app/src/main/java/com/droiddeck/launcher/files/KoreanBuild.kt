@@ -65,6 +65,7 @@ internal object KoreanBuild {
                     (if (mixedUnity) " 이 초안에는 Unity 에셋이 포함되지 않아요. 닫은 뒤 추가 검사 결과를 확인하세요." else "") +
                     (if (larger != null) " 대사·메뉴 후보 ${larger.path}에서 ${larger.count}개를 읽었어요." else "")
             }
+            if (mixedUnity) return "이 파일에서 ${table.count}개를 읽었어요. 이 초안에는 Unity 에셋이 포함되지 않아요. 닫은 뒤 추가 검사 결과를 확인하세요."
             return if (table.gameplay && !table.sample)
                 "경로나 항목 이름이 대사·메뉴와 관련돼요. 이 파일에서 ${table.count}개를 읽었어요."
             else null
@@ -140,15 +141,19 @@ internal object KoreanBuild {
             tables.sortByDescending { it.reference != null && !it.covered }
             if (tables.any { it.reference != null && !it.covered }) koreanTextFound = false
         }
-        val loose = tables.singleOrNull()
+        // A sizable loose UI table does not prove that the dialogue inside Unity
+        // assets is translated. Scope additional discovery to one observed player
+        // data root, with the same bounded packed parser and independent review.
+        val mixedRoot = (tables.map { it.path } + existing).asSequence().filter {
+            it.substringBefore('/') in result.unityAssetRoots &&
+                it.substringAfter('/').startsWith("StreamingAssets/",true)
+        }.map { it.substringBefore('/') }.distinct().toList().singleOrNull()
         val mixed = !named && !result.partial && files.size <= 64 && result.engines == setOf("Unity") &&
-            loose != null && loose.tinyExport && !loose.applied &&
-            loose.path.substringBefore('/') in result.unityAssetRoots &&
-            loose.path.substringAfter('/').startsWith("StreamingAssets/",true)
+            mixedRoot != null
         val noLoose = !named && tables.isEmpty() && existing.isEmpty()
         val unity = when {
             mixed -> PackedLanguage.unityTables(root, result.assets.filter {
-                it.substringBefore('/') == requireNotNull(loose).path.substringBefore('/')
+                it.substringBefore('/') == requireNotNull(mixedRoot)
             }, check)
             noLoose -> PackedLanguage.unityTables(root, result.assets, check)
             else -> emptyList()

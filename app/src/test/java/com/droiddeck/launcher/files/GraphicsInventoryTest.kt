@@ -163,6 +163,27 @@ class GraphicsInventoryTest {
         assertTrue(GraphicsInventory.inspect(root,prefix,"7654321").fields.isEmpty())
     }
 
+    @Test fun unsupportedDuplicateAssignmentsAreNotOfferedOrWritten() {
+        val root = temp.newFolder("ambiguous-graphics").canonicalFile
+        val backups = temp.newFolder("ambiguous-backups").canonicalFile
+        val original = "\uFEFF[Graphics]\r\nShadowQuality=4\r\nshadowquality=2 ; custom\r\nVSync=true\r\nVSync=\"auto\"\r\nTextureQuality=3\r\n[Other]\r\nShadowQuality=1\r\n"
+        val ini = put(root,"graphics.ini",original)
+        val sjson = put(root,"GameSettings.sjson","{\n RenderScale = 100\n RenderScale = DefaultScale\n Bloom = true\n}\n")
+        val report = GraphicsInventory.inspect(root,null,null)
+        assertEquals(setOf("Graphics/TextureQuality","Other/ShadowQuality","Bloom"),report.fields.map { it.key }.toSet())
+        val texture = report.fields.single { it.key == "Graphics/TextureQuality" }
+        val change = GraphicsInventory.parseProposal(
+            """{"changes":[{"id":${texture.id},"value":"2","reason":"텍스처 부하 절감"}]}""", report.fields)
+        val sjsonBytes = sjson.readBytes()
+        val oldBytes = ini.readBytes()
+        UniversalGraphicsChanges.apply(backups,root,null,null,report,change)
+        assertEquals(original.replace("TextureQuality=3","TextureQuality=2"),ini.readText())
+        assertArrayEquals(sjsonBytes,sjson.readBytes())
+        UniversalGraphicsChanges.restore(backups,root,null,null)
+        assertArrayEquals(oldBytes,ini.readBytes())
+        assertArrayEquals(sjsonBytes,sjson.readBytes())
+    }
+
     @Test fun acceptsModelChoiceOnlyForObservedSafeNumericAndBooleanFields() {
         val root = temp.newFolder("example").canonicalFile
         put(root,"graphics.ini","ShadowQuality=4\nVSync=true\nResolutionWidth=1920\nResolutionHeight=1080\n")

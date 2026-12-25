@@ -313,6 +313,39 @@ class KoreanPatchFlowTest {
         assertEquals(correction,saved.inputStream().use { KoreanProperties.decode(it,path) }.rows[key])
     }
 
+    @Test fun largerLooseUnityMenuDoesNotHidePackedDialogueFromActualReview() {
+        val root = temp.newFolder("unity-mixed-large").canonicalFile
+        root.resolve("UnityPlayer.dll").writeText("fixture")
+        val path = "Game_Data/StreamingAssets/Offline Text/dialogue.bundle"
+        val original = UnityBundleTest().bundle()
+        val bundle = root.resolve(path).apply { parentFile!!.mkdirs(); writeBytes(original) }
+        val menuPath = "Game_Data/StreamingAssets/localizedText_en.json"
+        val json = """{"items":[{"key":"a","value":"Open"},{"key":"b","value":"Exit"},{"key":"c","value":"Options"},{"key":"d","value":"Back"},{"key":"e","value":"Play"},{"key":"f","value":"Pause"}]}"""
+        val menu = root.resolve(menuPath).apply { writeText(json) }
+        val save = root.resolve("saves/story.bundle").apply { parentFile!!.mkdirs(); writeBytes(original) }
+        val scan = KoreanBuild.scan(root,"") {}
+        assertTrue(scan.mixedUnity)
+        assertEquals(6,scan.tables.single().count)
+        assertEquals(listOf(path),scan.unityTables)
+        assertTrue(KoreanBuild.scan(root,"localizedText_en.json") {}.unityTables.isEmpty())
+        compose.setContent {
+            DroidDeckTheme {
+                Column(Modifier.verticalScroll(rememberScrollState())) {
+                    GameAiPanel("Mixed large",root,false,resourceIo = Dispatchers.Unconfined)
+                }
+            }
+        }
+        tap("한패 만들기")
+        awaitText("이 파일에서 6개를 읽었어요. 이 초안에는 Unity 에셋이 포함되지 않아요. 닫은 뒤 추가 검사 결과를 확인하세요.")
+        awaitText("현재 버전에 맞는 번역 0 / 6 · 현재 1번째")
+        compose.onNodeWithText("닫기").assertIsEnabled().performClick()
+        tap("Unity 언어 표 따로 검토")
+        awaitText("CAB-a/dialogue_en.csv")
+        assertEquals(json,menu.readText())
+        assertArrayEquals(original,bundle.readBytes())
+        assertArrayEquals(original,save.readBytes())
+    }
+
     @Test fun tinyUnityExportKeepsDirectReviewBeforeOptionalUnsupportedAssetGuide() {
         val root = temp.newFolder("unity-mixed")
         val original = """{"items":[{"key":"a","value":"Open"},{"key":"b","value":"Exit"},{"key":"c","value":"Find {name}"},{"key":"d","value":"Wait %d"}]}"""
