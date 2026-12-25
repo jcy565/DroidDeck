@@ -1079,6 +1079,10 @@ unit_attempt=2
 - 사용자 v50 UNKNOWN 실제 원인은 아직 불명. 소스에서 미완료/미생성 workflow, 실패 결론 및 HTTP 일반 비정상 응답을 IllegalStateException으로 처리하여 UI/로그 UNKNOWN으로 합치는 문제 확인. 기존 검증 경로 그대로 유지하며 신뢰 검증 후 pending/failed/metadata, 권한/404/서버/기타 HTTP를 타입으로 구분하고 UI 및 AppEventLog에 현지화된 구체적 단계·대기/실패 표시, 실제 서버 메시지/토큰 미노출. 이미 검증한 동일 ZIP 재사용/한도 대기 기존 로직 유지. 취소는 그대로 전달. 테스트 2개 추가, 컴파일/실기 아직 미검증.
 - source clean 9943a947edd859afe148d9a3b3eaa62fafcc77c8 tree 0856aecfc2595b04c1804422e5a00b842be723ab branch dot-preview-lookup-diagnostics (base canonical69), 4개 소스/테스트 파일. **독립 Android 사전등록:** branch dot-preview-lookup-diagnostics-check head f0b440afe8cb902dfd3bf87a8cf7a089f52c250e push unit 51791224928. dot-preview-lookup-diagnostics-ready → PR #4 github-actions[bot] DROIDDECK_CI_COMPLETE_V1, commit=f0b440afe8cb902dfd3bf87a8cf7a089f52c250e, unit_tests=51791224928:<결론>. 결과 실제 XML 확인 후 70 후보 검토, 정식69 유지. 사용자에게 69 업데이트 안내 완료.
 
+## 2026-12-25 22:31 KST · 업데이트 조회 진단 검사 외부 의존성 오류 및 제한 재시도
+- PR #4 bot receipt 8067542320 exact match, unit 51791224928 attempt1 suite139978526836 failed job160112817648. 실제 artifact 17851248633 SHA256 e7f2d424d8e500e660996fde4c97cf924818198ba02d49878f5d23c01a245cd7 CRC 확인, unit-tests.log만 있으며 XML 없음. Gradle root project classpath 구성 단계에서 Maven Central HTTP 429 (kotlin-gradle-plugin 2.1.0 등 다수)로 컴파일 전 중단. 코드 실패 또는 통과 판정 불가.
+- **한정 재시도 사전등록:** 같은 SHA f0b440afe8cb902dfd3bf87a8cf7a089f52c250e / branch dot-preview-lookup-diagnostics-check / suite139978526836 / unit 51791224928 attempt2 실패 job만 1회 재실행. dot-preview-lookup-diagnostics-retry-ready → PR #4 github-actions[bot] DROIDDECK_CI_COMPLETE_V1, commit=f0b440afe8cb902dfd3bf87a8cf7a089f52c250e, unit_tests=51791224928:<결론>, unit_attempt=2. 실제 attempt2 확인, XML 검사. 외부 장애 반복 시 더 자동 재시도하지 않음. 정식 69 유지; 70 미검증.
+
 ## 최신 인계 · 2026-12-20 KST
 
 - **최우선 · 정식 49 900204728cacba8a37f22508f3646b7d707f9ea6 실기 채팅·한패 실패 제보**. 원인 미확정. 신규 포맷·최적화 보류. 아래는 소스 추적이며 실제 모델·폰 검증 아님. Preview 50 격리 2007342513fea4f614d62896cfe33a1c1f439bf8 runs 여전히 0, 승격 금지.
