@@ -1124,6 +1124,9 @@ unit_attempt=2
 - 사용자 앱 ChatGPT 연결 계속 실패 보고. 이전 127.0.0.1 Return to DroidDeck AI → 앱 미연결 및 네트워크/권한 실패 화면, Preview68 만료 인증·실패 진단 개선에도 사용자 실제 계정 성공 미확인. 최신 오류 문구/화면 요청, 원인·기기 버전 가정 금지.
 - same Codex thread 6b2efb50-1838-83ec-82af-17dec24ca082 turn 01a2afa4-36a0-71b0-ac6f-7d9f198bbf36 admitted started. Canonical69에서 독립 C01–C05 공식 Sign in with ChatGPT 최신 문서·실제 앱 콜백/PKCE/state/토큰·계정 지원·실제 응답 구분 조사 및 근거 있는 수정/모의 회귀. 유료 API·크레딧·우회·사용자 계정/키 변경 금지. 기존 Codex 통합/70/lookup 작업 분리. 실제 계정 테스트 불가시 명시.
 
+## 2026-12-26 08:59 KST · 사용자 ChatGPT 오류 단계 확인
+- 실제 스크린샷에 ChatGPT 미연결 및 **DD-GPT-LOGIN-TOKEN-NETWORK** (서버에 연결하지 못했어요) 표기 확인. Q4 모델 검증 완료/AI 추론 상한 4 GB 표시와 별개이며 로그인 토큰 교환 단계에서 실패로 분류됨; 실제 DNS·TLS·HTTP·계정 권한 중 어느 원인인지는 아직 확인되지 않음. 동일 활성 Codex turn 01a2afa4-36a0-71b0-ac6f-7d9f198bbf36로 구체 오류를 보내 steer 성공. 민감한 계정/토큰 수집 또는 전송 없음.
+
 ## 최신 인계 · 2026-12-20 KST
 
 - **최우선 · 정식 49 900204728cacba8a37f22508f3646b7d707f9ea6 실기 채팅·한패 실패 제보**. 원인 미확정. 신규 포맷·최적화 보류. 아래는 소스 추적이며 실제 모델·폰 검증 아님. Preview 50 격리 2007342513fea4f614d62896cfe33a1c1f439bf8 runs 여전히 0, 승격 금지.
