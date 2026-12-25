@@ -1022,6 +1022,12 @@ unit_attempt=2
 - PR #4 receipt 8064810848 정확히 일치, 격리 1b8181d4bf41c454414a4e007ff84d7ed564f545 build 51773210706 / unit 51773210703 attempt2 둘 다 success (공개 API suite 139927597912 / 139927597890, 정확한 branch/push head), native 51773210714 및 model 51773210744 success. XML ZIP 17846270006 SHA256 fca2aa3b3c9a517c10a76df7ee58b3e4f24d9a52793998f2d00506ae4e18b858 일치, 6,681 통과·1 스킵·실패/오류 0; ChatGptConnectionPanelTest 6/6. 제한 재시도 receipt 처리 완료.
 - **격리 독립 APK 검사 사전등록:** branch dot-preview68-isolated-apk-verify commit 3b78855c7da2d98487ef1803af64f765552269df, push run 51778779206; build suite 139927597912 attempt2, ZIP 17844892332 125516946 B SHA256 bc3f113d67da47ddca256145c8d2a9b91827799f75226ff4d872d55de8ff02e0. 실제 PreviewDownload 직접 GitHub 전송, APK hash·version68·ARM64·v2/v3·단일 pinned CI signer 필수. dot-preview68-isolated-verifier-ready → PR #4 github-actions[bot] DROIDDECK_CI_COMPLETE_V1, commit=3b78855c7da2d98487ef1803af64f765552269df, apk_verify=51778779206:<결론>. 성공 실측 후에만 clean f24a391221e02b2d982019bc2398020b108cc369 정식 FF 및 새 4종/독립 검증. 정식 67 유지, 사용자 폰/계정 미확인.
 
+## 2026-12-25 20:37 KST · Preview 68 격리 APK 검증 통과, 정식 후보 승격
+
+- PR #4 receipt 8064851483 일치, verifier 51778779206 job 160073048856 success. 실제 Kotlin PreviewDownload GitHub 직접 전송, suite 139927597912, ZIP SHA bc3f113d67da47ddca256145c8d2a9b91827799f75226ff4d872d55de8ff02e0, APK SHA bd71b81b64d0b9b9ea971eeb9351eb871009aec4789bdf1cefe3f4184a584fde, awaiting-local-signature, com.droiddeck.launcher.ai version68 ARM64 offline AI, v1/v2/v3 true, 1 signer a40da80a59d170caa950cf15c18c454d47a39b26989d8b640ecd745ba71bf5dc. 51778779206 처리 완료.
+- 정확한 기존 정식 67 0f497913f772131b95491a66efa520a84a34e59d 대비 clean f24a391221e02b2d982019bc2398020b108cc369 3 ahead/0 behind, 파일 5개(소스 ChatGptPlanAi, 테스트, version-code, Xbox 테스트 패치 및 준비 스크립트), 서명/워크플로 변경 없음. 비강제 FF 정식 후보 ref ai-quality-apk-check 완료.
+- **정식 4종 사전등록:** branch ai-quality-apk-check, head f24a391221e02b2d982019bc2398020b108cc369, build 51778912525, unit 51778912491, native 51778912511, model 51778912526 push 진행 중. dot-preview68-canonical-ready → PR #4 github-actions[bot] exact DROIDDECK_CI_COMPLETE_V1 commit=f24a391221e02b2d982019bc2398020b108cc369, build=51778912525:<결론>, unit_tests=51778912491:<결론>, native=51778912511:<결론>, model=51778912526:<결론>. 정식 실제 APK 별도 검증 전 배포 완료 아님. 폰 및 실제 계정 미확인.
+
 ## 최신 인계 · 2026-12-20 KST
 
 - **최우선 · 정식 49 900204728cacba8a37f22508f3646b7d707f9ea6 실기 채팅·한패 실패 제보**. 원인 미확정. 신규 포맷·최적화 보류. 아래는 소스 추적이며 실제 모델·폰 검증 아님. Preview 50 격리 2007342513fea4f614d62896cfe33a1c1f439bf8 runs 여전히 0, 승격 금지.
