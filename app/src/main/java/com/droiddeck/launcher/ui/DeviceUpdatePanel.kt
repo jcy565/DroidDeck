@@ -85,13 +85,13 @@ internal fun DeviceUpdatePanel(u: UpdatesState, actions: UpdatesActions, running
         if (busy) return
         busy = true
         checking = true
-        candidate = null
         message = "GitHub의 Preview 검사 결과를 확인하고 있어요."
         scope.launch {
             try {
                 candidate = withContext(Dispatchers.IO) { PreviewSource.latest(context) }
                 message = if (candidate == null) "더 높은 버전의 Preview가 없습니다." else ""
             } catch (_: PreviewSource.AuthorizationExpired) {
+                candidate = withContext(Dispatchers.IO) { PreviewSource.recentVerified(context) }
                 connectionStatusVersion++
                 message = "GitHub 연결이 만료됐어요. 다시 연결하거나 Preview를 로그인 없이 확인하세요."
             } catch (limited: PreviewSource.RateLimited) {
@@ -99,10 +99,13 @@ internal fun DeviceUpdatePanel(u: UpdatesState, actions: UpdatesActions, running
                     AppEventLog.record(context, AppEventLog.Work.UPDATE, AppEventLog.Step.LOOKUP, AppEventLog.Result.WAIT, AppEventLog.Hint.LIMIT)
                 }
                 val minutes = (limited.waitSeconds + 59L) / 60L
-                message = "GitHub 조회 한도에 도달했어요. 약 ${minutes}분 뒤 다시 확인하세요. 개인키는 다시 등록하지 않아도 돼요."
+                candidate = withContext(Dispatchers.IO) { PreviewSource.recentVerified(context) }
+                message = if (candidate != null) "GitHub 조회 한도에 도달했어요. 최근 검증한 Preview의 다운로드 또는 동일 ZIP 선택은 가능해요. 새 버전 확인은 약 ${minutes}분 뒤 다시 시도하세요."
+                    else "GitHub 조회 한도에 도달했어요. 약 ${minutes}분 뒤 다시 확인하거나 GitHub를 연결하세요. 개인키는 다시 등록하지 않아도 돼요."
             } catch (cancelled: kotlinx.coroutines.CancellationException) {
                 throw cancelled
             } catch (failure: Exception) {
+                candidate = withContext(Dispatchers.IO) { PreviewSource.recentVerified(context) }
                 withContext(Dispatchers.IO) {
                     AppEventLog.record(context, AppEventLog.Work.UPDATE, AppEventLog.Step.LOOKUP, AppEventLog.Result.FAILED, AppEventLog.hint(failure))
                 }
@@ -112,6 +115,7 @@ internal fun DeviceUpdatePanel(u: UpdatesState, actions: UpdatesActions, running
     }
     LaunchedEffect(Unit) {
         registered = withContext(Dispatchers.IO) { runCatching { DeviceKey.present() }.getOrDefault(false) }
+        if (registered) candidate = withContext(Dispatchers.IO) { PreviewSource.recentVerified(context) }
     }
     val keyPicker = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri: Uri? ->
         if (uri != null) dialog = passwordDialog(context) { password ->

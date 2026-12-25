@@ -42,7 +42,7 @@ class PreviewSourceTest {
         assertNull(PreviewSource.backoff(500, "0", "1240", "300", 1000L))
     }
 
-    @Test fun coalescesSuccessfulChecksAndNeverUsesDisplayCacheForInstall() {
+    @Test fun coalescesSuccessfulChecksAndFreshLookupDoesNotUseDisplayCache() {
         var now = 1000L
         var count = 0
         val cache = PreviewSource.CheckCache<String> { now }
@@ -56,6 +56,52 @@ class PreviewSourceTest {
         assertTrue(runCatching { cache.get(true) { count++; error("unavailable") } }.isFailure)
         assertEquals("revalidated", cache.get(false) { count++; "revalidated" })
         assertEquals(4, count)
+    }
+
+    @Test fun persistedPublicRateLimitExpiresAndRejectsInvalidClockWindow() {
+        assertEquals(60L, PreviewSource.persistedWait(1_000L, 61_000L))
+        assertEquals(1L, PreviewSource.persistedWait(60_999L, 61_000L))
+        assertNull(PreviewSource.persistedWait(61_000L, 61_000L))
+        assertNull(PreviewSource.persistedWait(1_000L, 100_000_000L))
+    }
+
+    @Test fun recentVerifiedMetadataRequiresExactDigestAgeAndNonRollback() {
+        val offer = PreviewSource.Offer(sha, 12, 10, 45, 26, 99, "1".repeat(64))
+        val raw = PreviewSource.encodeVerified(offer, 1_000L)
+        assertEquals(offer, PreviewSource.decodeVerified(raw, 2_000L, 25, 900_000L))
+        assertNull(PreviewSource.decodeVerified(raw, 901_000L, 25, 900_000L))
+        assertNull(PreviewSource.decodeVerified(raw, 999L, 25, 900_000L))
+        assertNull(PreviewSource.decodeVerified(raw, 2_000L, 26, 900_000L))
+        assertNull(PreviewSource.decodeVerified(JSONObject(raw).put("digest", "bad").toString(), 2_000L, 25, 900_000L))
+        assertNull(PreviewSource.decodeVerified(JSONObject(raw).put("run", 0).toString(), 2_000L, 25, 900_000L))
+    }
+
+    @Test fun selectedArtifactReusesTrustedSnapshotWithoutExtraGithubRequests() {
+        val offer = PreviewSource.Offer(sha, 12, 10, 45, 26, 99, "1".repeat(64))
+        val restored = PreviewSource.decodeVerified(PreviewSource.encodeVerified(offer, 1_000L), 2_000L, 25, 900_000L)
+        assertEquals(offer, PreviewSource.selectTransfer(45, restored) { throw AssertionError("unnecessary GitHub lookup") })
+        var calls = 0
+        assertEquals(offer, PreviewSource.selectTransfer(45, null) { calls++; offer })
+        assertEquals(1, calls)
+        assertThrows(IllegalArgumentException::class.java) {
+            PreviewSource.selectTransfer(46, restored) { calls++; offer }
+        }
+        assertEquals(2, calls)
+    }
+
+    @Test fun appPrivateVerifiedOfferRestoresAndImportsWithoutSecondNetworkCheck() {
+        val context = org.robolectric.RuntimeEnvironment.getApplication()
+        val prefs = context.getSharedPreferences("verified-preview-v1", android.content.Context.MODE_PRIVATE)
+        val offer = PreviewSource.Offer(sha, 12, 10, 45, com.droiddeck.launcher.BuildConfig.VERSION_CODE + 1,
+            99, "1".repeat(64))
+        try {
+            prefs.edit().putString("offer", PreviewSource.encodeVerified(offer, System.currentTimeMillis())).commit()
+            assertEquals(offer, PreviewSource.recentVerified(context))
+            // Same call as the transfer worker, including ZIP import. No HTTP mock or token needed.
+            assertEquals(offer, PreviewSource.forTransfer(context, offer.artifact))
+        } finally {
+            prefs.edit().clear().commit()
+        }
     }
 
     @Test fun restrictsRedirects() {

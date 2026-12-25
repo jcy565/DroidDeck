@@ -78,8 +78,7 @@ internal object UpdateTransfer {
     }
 
     fun preview(c: Context, artifact: Long, uri: Uri?) = enqueue(c, Task { app, progress ->
-        val offer = requireNotNull(PreviewSource.latest(app, fresh = true))
-        require(offer.artifact == artifact)
+        val offer = PreviewSource.forTransfer(app, artifact)
         val ready = PreviewSource.prepare(app,offer,uri,progress)
         Ready(ready.input,offer.sha,offer.code,ready.hash,offer)
     })

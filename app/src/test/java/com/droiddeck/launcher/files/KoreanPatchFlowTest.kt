@@ -829,7 +829,11 @@ class KoreanPatchFlowTest {
     }
 
     @Test fun chatInterruptionOpensMissingLineAndOfflineBatchFillsOnlyThatLine() {
-        val raw = interrupted()
+        // The legacy imported fixture contains AI-added bold markers. Imports keep the
+        // original bytes; this test simulates a new valid AI draft under the stricter gate.
+        val raw = interrupted().let { project ->
+            project.copy(rows = project.rows.mapValues { (_, row) -> row.copy(value = row.value.replace("**", "")) })
+        }
         val byHash = raw.rows.values.associateBy { it.fingerprint }
         val calls = java.util.concurrent.CopyOnWriteArrayList<String>()
         val translated = "등불 켜기 (Left Mouse Button)"
@@ -844,7 +848,7 @@ class KoreanPatchFlowTest {
         val sources = LanguageTable.parse(raw.path, ferryTable(1).decodeToString()).map { it.source }
         assertEquals(sources, calls)
         val saved = projectFile(root)
-        assertArrayEquals(ferryResource("interrupted.ddko"), saved.readBytes())
+        assertArrayEquals(KoreanProperties.encode(raw), saved.readBytes())
         verifyFiles(root)
         tap(batch)
         awaitText("이번 작업 · AI 생성 1개 · 새로 저장 1개 · 실패 0개\n이 파일 · 유효한 저장본 12개 · 검토 필요 0개\n설치 전에 번역 품질을 확인하세요.")
