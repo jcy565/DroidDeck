@@ -670,6 +670,11 @@ apk_verify=51725257476:<conclusion>
 
 - 실제 ZIP/APK, 직접 GitHub 전송, versionCode 63, ARM64, 고정 CI signer, v2/v3 확인 후에만 제공. 사용자 설치 미확인. main/release/개인키 변경 없음.
 
+## 2026-12-25 13:35 KST · Preview 63 정식 제공 가능
+
+- canonical 63 `8cbe4767773bb984421060af8a4a8ce994e0f789`, 최종 PR #4 bot receipt 8056024867, [직접 전송 검증](https://github.com/jcy565/DroidDeck/actions/runs/51725257476) job 159901262302 성공. 실제 Kotlin PreviewDownload GitHub API → blob 리디렉션, ZIP 17824149236 SHA-256 `9f0fe2915e4f7e2ddb5ed354ae7b3369fe7c1e044266a2edd5b92d5e87b01eac` 125508754 B, APK SHA-256 `336954044d0fd8d21c9353054f3bf1c130d70e8153c2e1f6392821d03eb55e76` 검증. v63 ARM64 offline AI, 단일 고정 CI signer v2/v3, awaiting-local-signature.
+- 6,670 Android 통과 / 1 skip / 0 실패, 실제 모델/native 성공. SJSON 단순 스칼라 주석 보존 및 Unity dialogue asset 검색 예산 개선. 기존 사용자 기기 50, 61 이상 설치 확인 필요. 실제 게임·성능·한패 및 GPT 응답 확인 없음. 기능 58개 유지. main/release/개인키 변경 없음.
+
 ## 최신 인계 · 2026-12-20 KST
 
 - **최우선 · 정식 49 900204728cacba8a37f22508f3646b7d707f9ea6 실기 채팅·한패 실패 제보**. 원인 미확정. 신규 포맷·최적화 보류. 아래는 소스 추적이며 실제 모델·폰 검증 아님. Preview 50 격리 2007342513fea4f614d62896cfe33a1c1f439bf8 runs 여전히 0, 승격 금지.
