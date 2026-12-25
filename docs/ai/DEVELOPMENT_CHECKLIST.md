@@ -11,6 +11,7 @@
 - Codex는 큰 구현·통합, Dot은 가능한 작은 수정에 사용. 종료·한도·권한 문제를 정확히 기록하고 다음에 이어서 한다. 불필요한 승인 요구, 반복 체크·중간 보고, 작업 분산 금지. 검증을 생략하거나 약화하지 않는다.
 
 ## 현재 체크포인트 (사실, 완료 아님)
+- 정식 Preview 62: [빌드](https://github.com/jcy565/DroidDeck/actions/runs/51709307593), [직접 ZIP 전송/서명 검증](https://github.com/jcy565/DroidDeck/actions/runs/51713182977) 성공; Android 6,668 통과·1 스킵·실패 0. 일반 Unity 파일+별도 에셋 후보 검색, 그래픽 중복 키 안전성 개선. 실제 사용자 폰 미확인, 기능 58개 유지.
 - 정식 Preview 61: [빌드](https://github.com/jcy565/DroidDeck/actions/runs/51694916966) attempt2 및 [직접 ZIP 전송/서명 검증](https://github.com/jcy565/DroidDeck/actions/runs/51700860633) 모두 성공; Android 6,666 통과·1 스킵·실패 0. GitHub 조회 캐시/한도 대응과 한패 숫자·변수 보존 수정. 사용자 기기 미확인, 기능 58개 유지.
 - 정식 Preview 49: [빌드 및 테스트](https://github.com/jcy565/DroidDeck/actions/runs/51360813765), [실제 ZIP 전송 및 서명 확인](https://github.com/jcy565/DroidDeck/actions/runs/51366984534). Android 6,614 통과, 1 스킵, 실패 0. 실제 기기 전체 기능은 미검증.
 - 실기 제보: 한패·AI 채팅 중 실제 사용 실패, XUnity Epic판 Crying Suns DD-XUNITY-FOLDER, AI 설정에 GPT 연결 버튼 없음, Hades II에서 FPS 제한만 표시. 경량 모델 Q4_K_M의 기기 검증 완료는 확인되었으나 실제 채팅/한패 작동 증거는 아님.
@@ -132,6 +133,7 @@
 - [ ] K05 실제 사용 과정 재검증을 우선으로 버그와 완료된 기능만 다음 테스트 버전에 통합. 릴리스 후 회귀 재오픈; 사용자 기기 확인 없는 결과는 명확하게 분리.
 
 ## 완료 증거 대장 (미완료 목록과 별도)
+- A02 | 정식 Preview62 4종 및 실제 Kotlin 다운로드·APK 서명 검증 | `52bab426b6523d4b75f3bc69662e2eafb2dc5c44` | [Build](https://github.com/jcy565/DroidDeck/actions/runs/51709307593), [Android](https://github.com/jcy565/DroidDeck/actions/runs/51709307538) 6668 통과·1 스킵·0 실패, [실제 앱 검사](https://github.com/jcy565/DroidDeck/actions/runs/51713182977) | 실제 설치·기능 확인 별도 | 2026-12-25 11:58 KST.
 - A02 | 정식 Preview61 4종 및 실제 Kotlin 다운로드·APK 서명 검증 | `13367d754271962d30c8c84f599f34f4f84ac061` | [Build attempt2](https://github.com/jcy565/DroidDeck/actions/runs/51694916966), [Android](https://github.com/jcy565/DroidDeck/actions/runs/51694916917) 6666 통과·1 스킵·0 실패, [실제 앱 검사](https://github.com/jcy565/DroidDeck/actions/runs/51700860633) | 실제 설치·기능 확인 별도 | 2026-12-25 10:21 KST.
 - A02 | 정식 Preview60 4종 및 실제 Kotlin 다운로드·APK 서명 검증 | `0ee3d95007c26d6aa7d2e9a986c1350616f4a90a` | [Build](https://github.com/jcy565/DroidDeck/actions/runs/51672484407), [Android](https://github.com/jcy565/DroidDeck/actions/runs/51672484296) 6659 통과·1 스킵·0 실패, [실제 앱 검사](https://github.com/jcy565/DroidDeck/actions/runs/51675318844) | 실제 설치·기능 확인 별도 | 2026-12-25 07:07 KST.
 - A02 | 정식 Preview59 4종 및 실제 Kotlin 다운로드·APK 서명 검증 | `3d20ce9bc156e30ae19bfc1ebec3a022ed4454d4` | [Build](https://github.com/jcy565/DroidDeck/actions/runs/51664347168), [Android](https://github.com/jcy565/DroidDeck/actions/runs/51664347269) 6657 통과·1 스킵·0 실패, [실제 앱 검사](https://github.com/jcy565/DroidDeck/actions/runs/51668115340) | 실제 설치·기능 확인 별도 | 2026-12-25 06:15 KST.
