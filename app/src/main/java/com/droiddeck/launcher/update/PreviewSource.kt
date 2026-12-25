@@ -5,6 +5,7 @@ import android.net.Uri
 import com.droiddeck.launcher.BuildConfig
 import com.droiddeck.launcher.core.Hashes
 import com.droiddeck.launcher.files.AiGameGate
+import com.droiddeck.launcher.session.AppEventLog
 import java.io.File
 import java.io.InputStream
 import java.net.HttpURLConnection
@@ -41,6 +42,26 @@ internal object PreviewSource {
     class AuthorizationExpired : java.io.IOException("GitHub Preview authorization expired")
 
     class RateLimited(val waitSeconds: Long) : java.io.IOException("GitHub Preview rate limit")
+
+    // Only stable, local categories reach the UI and log; never include API bodies or credentials.
+    enum class LookupProblem(val hint: AppEventLog.Hint, val waiting: Boolean = false) {
+        CHECK_PENDING(AppEventLog.Hint.UPDATE_CHECK_PENDING, true),
+        CHECK_REJECTED(AppEventLog.Hint.UPDATE_CHECK_REJECTED),
+        ACCESS(AppEventLog.Hint.UPDATE_ACCESS),
+        NOT_FOUND(AppEventLog.Hint.UPDATE_NOT_FOUND),
+        SERVER(AppEventLog.Hint.UPDATE_SERVER, true),
+        HTTP(AppEventLog.Hint.UPDATE_HTTP),
+        METADATA(AppEventLog.Hint.UPDATE_METADATA),
+    }
+
+    class LookupFailure(val problem: LookupProblem) : java.io.IOException(problem.hint.title)
+
+    internal fun httpProblem(status: Int): LookupProblem = when (status) {
+        401, 403 -> LookupProblem.ACCESS
+        404, 410 -> LookupProblem.NOT_FOUND
+        408, in 500..599 -> LookupProblem.SERVER
+        else -> LookupProblem.HTTP
+    }
 
     internal fun backoff(status: Int, remaining: String?, reset: String?, retryAfter: String?, nowSeconds: Long): Long? {
         if (status != 403 && status != 429) return null
@@ -141,6 +162,7 @@ internal object PreviewSource {
                 if (status in listOf(301,302,303,307,308) && !json) {
                     url = URL(url,requireNotNull(c.getHeaderField("Location")))
                 } else {
+                    if (json && status != 200) throw LookupFailure(httpProblem(status))
                     check(status == 200) { "HTTP $status" }
                     return c.inputStream.use(read)
                 }
@@ -170,8 +192,12 @@ internal object PreviewSource {
             r.getJSONObject("head_repository").getString("full_name") == repo &&
             r.getString("head_sha").matches(Regex("[a-f0-9]{40}")) &&
             (sha == null || r.getString("head_sha") == sha))
-        check(r.optString("conclusion") == "success" && r.getString("status") == "completed") {
-            "$workflow 검사가 통과하지 않았습니다."
+        when (r.getString("status")) {
+            "queued", "in_progress", "requested", "waiting", "pending" ->
+                throw LookupFailure(LookupProblem.CHECK_PENDING)
+            "completed" -> if (r.optString("conclusion") != "success")
+                throw LookupFailure(LookupProblem.CHECK_REJECTED)
+            else -> throw LookupFailure(LookupProblem.METADATA)
         }
     }
 
@@ -185,7 +211,7 @@ internal object PreviewSource {
             verifiedPrefs(context).getLong("anonymousRetryUntil", 0L))?.let { throw RateLimited(it) }
         try {
             checks[auth].get(fresh) {
-                lookup(token, auth).also { offer ->
+                lookupVerified(token, auth).also { offer ->
                     // Only the complete trusted GitHub lookup writes this record, never an imported ZIP.
                     val editor = verifiedPrefs(context).edit()
                     if (offer == null) editor.remove("offer")
@@ -210,6 +236,16 @@ internal object PreviewSource {
         retryAtElapsedMs[1] = 0
     }
 
+    private fun lookupVerified(token: String?, auth: Int): Offer? = try {
+        lookup(token, auth)
+    } catch (_: org.json.JSONException) {
+        throw LookupFailure(LookupProblem.METADATA)
+    } catch (_: IllegalArgumentException) {
+        throw LookupFailure(LookupProblem.METADATA)
+    } catch (_: NoSuchElementException) {
+        throw LookupFailure(LookupProblem.METADATA)
+    }
+
     private fun lookup(token: String?, auth: Int): Offer? {
         val remainingMs = retryAtElapsedMs[auth] - android.os.SystemClock.elapsedRealtime()
         if (remainingMs > 0L) throw RateLimited((remainingMs + 999L) / 1000L)
@@ -217,7 +253,8 @@ internal object PreviewSource {
             val filter = if (sha == null) "" else "&head_sha=$sha"
             val rows = json("actions/workflows/$name/runs?branch=$branch&event=push&per_page=1$filter",token)
                 .getJSONArray("workflow_runs")
-            check(rows.length() == 1) { "$name 검사 결과 없음" }
+            if (rows.length() == 0) throw LookupFailure(LookupProblem.CHECK_PENDING)
+            if (rows.length() != 1) throw LookupFailure(LookupProblem.METADATA)
             return rows.getJSONObject(0).also { checkRun(it,name,sha) }
         }
         val build = run("build.yml")

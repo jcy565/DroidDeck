@@ -20,6 +20,38 @@ class PreviewSourceTest {
         }
     }
 
+    @Test fun distinguishesPendingAndRejectedChecksWithoutRelaxingProvenance() {
+        val run = JSONObject("""{"head_branch":"ai-quality-apk-check","path":".github/workflows/build.yml",
+           "event":"push","head_repository":{"full_name":"jcy565/DroidDeck"},
+           "head_sha":"$sha","conclusion":"success","status":"completed"}""")
+        fun problem(r: JSONObject) = assertThrows(PreviewSource.LookupFailure::class.java) {
+            PreviewSource.checkRun(r, "build.yml", sha)
+        }.problem
+        for (status in listOf("queued", "in_progress", "requested", "waiting", "pending")) {
+            assertEquals(PreviewSource.LookupProblem.CHECK_PENDING, problem(JSONObject(run.toString()).put("status", status)))
+        }
+        assertEquals(PreviewSource.LookupProblem.CHECK_REJECTED, problem(JSONObject(run.toString()).put("conclusion", "failure")))
+        assertEquals(PreviewSource.LookupProblem.METADATA, problem(JSONObject(run.toString()).put("status", "unexpected")))
+        assertTrue(PreviewSource.LookupProblem.CHECK_PENDING.waiting)
+        assertFalse(PreviewSource.LookupProblem.CHECK_REJECTED.waiting)
+        assertThrows(IllegalArgumentException::class.java) {
+            PreviewSource.checkRun(JSONObject(run.toString()).put("head_branch", "main").put("status", "queued"), "build.yml", sha)
+        }
+    }
+
+    @Test fun distinguishesHttpProblemsWithNoRawServerText() {
+        assertEquals(PreviewSource.LookupProblem.ACCESS, PreviewSource.httpProblem(403))
+        assertEquals(PreviewSource.LookupProblem.NOT_FOUND, PreviewSource.httpProblem(404))
+        assertEquals(PreviewSource.LookupProblem.SERVER, PreviewSource.httpProblem(503))
+        assertEquals(PreviewSource.LookupProblem.HTTP, PreviewSource.httpProblem(301))
+        val problem = PreviewSource.LookupProblem.SERVER
+        assertTrue(problem.waiting)
+        assertEquals("DD-UPDATE-LOOKUP-UPDATE_SERVER", com.droiddeck.launcher.session.AppEventLog.errorCode(
+            com.droiddeck.launcher.session.AppEventLog.Work.UPDATE,
+            com.droiddeck.launcher.session.AppEventLog.Step.LOOKUP,
+            com.droiddeck.launcher.session.AppEventLog.Result.WAIT, problem.hint))
+    }
+
     @Test fun checksEveryBindingAndRejectsRollback() {
         val offer = PreviewSource.Offer(sha,12,10,45,26,99,"1".repeat(64))
         val info = JSONObject("""{"versionCode":26,"commit":"$sha","run":"12","signer":"pin",

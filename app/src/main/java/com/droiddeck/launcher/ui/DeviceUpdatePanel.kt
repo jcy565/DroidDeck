@@ -93,7 +93,11 @@ internal fun DeviceUpdatePanel(u: UpdatesState, actions: UpdatesActions, running
             } catch (_: PreviewSource.AuthorizationExpired) {
                 candidate = withContext(Dispatchers.IO) { PreviewSource.recentVerified(context) }
                 connectionStatusVersion++
-                message = "GitHub 연결이 만료됐어요. 다시 연결하거나 Preview를 로그인 없이 확인하세요."
+                withContext(Dispatchers.IO) {
+                    AppEventLog.record(context, AppEventLog.Work.UPDATE, AppEventLog.Step.LOOKUP,
+                        AppEventLog.Result.FAILED, AppEventLog.Hint.UPDATE_AUTH)
+                }
+                message = AppEventLog.Hint.UPDATE_AUTH.title
             } catch (limited: PreviewSource.RateLimited) {
                 withContext(Dispatchers.IO) {
                     AppEventLog.record(context, AppEventLog.Work.UPDATE, AppEventLog.Step.LOOKUP, AppEventLog.Result.WAIT, AppEventLog.Hint.LIMIT)
@@ -102,14 +106,25 @@ internal fun DeviceUpdatePanel(u: UpdatesState, actions: UpdatesActions, running
                 candidate = withContext(Dispatchers.IO) { PreviewSource.recentVerified(context) }
                 message = if (candidate != null) "GitHub 조회 한도에 도달했어요. 최근 검증한 Preview의 다운로드 또는 동일 ZIP 선택은 가능해요. 새 버전 확인은 약 ${minutes}분 뒤 다시 시도하세요."
                     else "GitHub 조회 한도에 도달했어요. 약 ${minutes}분 뒤 다시 확인하거나 GitHub를 연결하세요. 개인키는 다시 등록하지 않아도 돼요."
+            } catch (failure: PreviewSource.LookupFailure) {
+                candidate = withContext(Dispatchers.IO) { PreviewSource.recentVerified(context) }
+                val problem = failure.problem
+                withContext(Dispatchers.IO) {
+                    AppEventLog.record(context, AppEventLog.Work.UPDATE, AppEventLog.Step.LOOKUP,
+                        if (problem.waiting) AppEventLog.Result.WAIT else AppEventLog.Result.FAILED, problem.hint)
+                }
+                message = problem.hint.title + if (candidate != null)
+                    " 최근 검증한 Preview의 다운로드 또는 동일 ZIP 선택은 가능해요." else ""
             } catch (cancelled: kotlinx.coroutines.CancellationException) {
                 throw cancelled
             } catch (failure: Exception) {
                 candidate = withContext(Dispatchers.IO) { PreviewSource.recentVerified(context) }
+                val hint = AppEventLog.hint(failure)
                 withContext(Dispatchers.IO) {
-                    AppEventLog.record(context, AppEventLog.Work.UPDATE, AppEventLog.Step.LOOKUP, AppEventLog.Result.FAILED, AppEventLog.hint(failure))
+                    AppEventLog.record(context, AppEventLog.Work.UPDATE, AppEventLog.Step.LOOKUP, AppEventLog.Result.FAILED, hint)
                 }
-                message = "Preview 확인 실패 · 설정의 앱 로그에서 확인할 수 있어요."
+                message = hint.title + if (candidate != null)
+                    " 최근 검증한 Preview의 다운로드 또는 동일 ZIP 선택은 가능해요." else ""
             } finally { checking = false; busy = false }
         }
     }
