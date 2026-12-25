@@ -861,6 +861,20 @@ apk_verify=51754528962:<conclusion>
 - PR #4 bot receipt 8060891657 / verifier `be779e583c8a627d13acf10c0578709b0744e6ec` push run 51754528962 job 159994941134 success. 실제 PreviewDownload로 GitHub 직접 다운로드 확인, suite 139862850037, ZIP `cb8c290b5c608036fc2eb4bb3de7afa040ad9dab9ff99aef4ce30949dc87ba3a`, APK `854cdc4d2253b27e3f206e0a5d5e9c6a8dc963251da2aaac8ed10c9f3bbca7bf`; package com.droiddeck.launcher.ai, code66, ARM64 native, v2/v3, sole pinned CI cert, awaiting-local-signature. 해당 검사 처리 완료.
 - 정식 기존 head `8e6df7055134606519e50ab2335e4d6ba7be61cc` 확인. clean66 `08e24ef47438fa8f40cb2078d1c722e18ae88ef7`의 FF만 허용. 승격 후 정식 4종 run 사전등록 및 실제 정식 APK 검증 필요. 사용자 본폰 미검증.
 
+## 2026-12-25 17:24 KST · Preview 66 정식 브랜치 전체 검사 시작
+
+- 기존 정식 65에서 clean66 `08e24ef47438fa8f40cb2078d1c722e18ae88ef7` tree `5d65fc485dab7c154563f0d53ea1b8788e7fb4e2` nonforce FF 성공. 정식 `ai-quality-apk-check` push 4종 실제 실행 확인.
+- **정식 검사 사전등록:** `dot-preview66-canonical-ready` PR #4 github-actions[bot]의 정확한 receipt만 수락:
+```
+DROIDDECK_CI_COMPLETE_V1
+commit=08e24ef47438fa8f40cb2078d1c722e18ae88ef7
+build=51754680980:<conclusion>
+unit_tests=51754681091:<conclusion>
+native=51754681914:<conclusion>
+model=51754680967:<conclusion>
+```
+- 검증 전 정식 66 사용 가능하다고 안내하지 않는다. 전체 성공 후 별도 정식 ZIP/APK 실제 다운로드 및 서명 검증. 실제 기기 미검증.
+
 ## 최신 인계 · 2026-12-20 KST
 
 - **최우선 · 정식 49 900204728cacba8a37f22508f3646b7d707f9ea6 실기 채팅·한패 실패 제보**. 원인 미확정. 신규 포맷·최적화 보류. 아래는 소스 추적이며 실제 모델·폰 검증 아님. Preview 50 격리 2007342513fea4f614d62896cfe33a1c1f439bf8 runs 여전히 0, 승격 금지.
