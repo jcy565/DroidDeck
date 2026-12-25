@@ -1068,6 +1068,10 @@ unit_attempt=2
 - FF compare: clean 10946ddf0d8611b2645c7960f7054c56facaa5ec, tree b786f1337f274223ac545e7fa8be70ac93cc2bf1은 정식 68에서 2 commits ahead/0 behind; 격리 변경은 워크플로 4개 분기 필터뿐. ai-quality-apk-check를 68→69 force:false/expected_sha로 FF 완료.
 - **정식 69 4종 사전등록:** commit 10946ddf0d8611b2645c7960f7054c56facaa5ec branch ai-quality-apk-check push build 51788159483, unit 51788159485, native 51788159482, model 51788159447. dot-preview69-canonical-ready → PR #4 github-actions[bot] DROIDDECK_CI_COMPLETE_V1, commit=10946ddf0d8611b2645c7960f7054c56facaa5ec, build=51788159483:<결론>, unit_tests=51788159485:<결론>, native=51788159482:<결론>, model=51788159447:<결론>. 이후 실제 XML 및 정식 APK 독립검증(guest asset 바이트 포함). 정식 후보 배포 완료 아님, 실기 미검증. 58개 체크리스트 유지.
 
+## 2026-12-25 22:15 KST · 정식 Preview 69 4종 통과, 최종 APK 검사
+- PR #4 receipt 8067199880 일치, clean 10946ddf0d8611b2645c7960f7054c56facaa5ec push build 51788159483, unit 51788159485, native 51788159482, model 51788159447 성공. 실제 XML ZIP 17850058354 SHA256 9e2f4ab30453baf1767dd7c2c9bff81a5b1e8c15b0b7f040ef5971732071b63c CRC 및 합계 6683 통과, 1 skip, 실패/오류 0, UnityLoaderProfileTest 4/4. Q4/Q6 실제 호스트 대화·퍼센트 및 변수 보존·관측 기반 그래픽 추천 성공, 최고 RSS 2959015936/3888173056 B. 실기 아님.
+- **정식 독립 APK 검사 사전등록:** branch dot-preview69-canonical-apk-verify, commit 1da1bdc54ad75f0485e470ded805eee9f9c48e33, push run 51790785845. build attempt1 suite139969820073 ZIP 17850087347 125521042 B SHA256 4a3565f987c56bc868fd75ada6df3133ccf3c9922f6ef62b53b5d87ffd05660f. Kotlin 실제 직접 전송, APK/manifest/ARM64/단일 signer 및 guest 로더 asset 소스 일치 확인. dot-preview69-canonical-verifier-ready → PR #4 github-actions[bot] DROIDDECK_CI_COMPLETE_V1, commit=1da1bdc54ad75f0485e470ded805eee9f9c48e33, apk_verify=51790785845:<결론>. 통과 전 배포 완료 아님. 실제 폰 설치/번역/프레임/계정 미확인.
+
 ## 최신 인계 · 2026-12-20 KST
 
 - **최우선 · 정식 49 900204728cacba8a37f22508f3646b7d707f9ea6 실기 채팅·한패 실패 제보**. 원인 미확정. 신규 포맷·최적화 보류. 아래는 소스 추적이며 실제 모델·폰 검증 아님. Preview 50 격리 2007342513fea4f614d62896cfe33a1c1f439bf8 runs 여전히 0, 승격 금지.
