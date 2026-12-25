@@ -600,6 +600,11 @@
 
 - PR #4 bot receipt 8054054651 정확히 일치. f36bc3bdec4efbe3785714626fd7d59b1041edb4 run 51713182977 job 159861940012 success. 실제 production PreviewDownload.kt가 api.github.com 및 공식 GitHub artifact redirect로 ZIP 직접 전송 및 digest 검증 성공. Suite 139746816230 build attempt1, ZIP 17818784735 125,508,754 B SHA256 f696db715ccef3fabed05d5d1c931f73063a463b7aadb093a94519ac18045899, APK SHA256 ca88ab6ccf452fc58734782d6a2b16cb7eab718c3d20ef7d790c38aab935c049. com.droiddeck.launcher.ai v62 ARM64 offline AI, v2/v3 true, single signer a40da80a59d170caa950cf15c18c454d47a39b26989d8b640ecd745ba71bf5dc, awaiting-local-signature. 정식 62 검증 완료, A02 증거 갱신. 기존 61은 최신 후보가 아니므로 직접 ZIP 선택의 최신 메타데이터와 일치하지 않을 수 있음. 사용자 실제 폰 설치·게임·성능 미확인, 기능 58 항목 유지. Receipt 처리 완료.
 
+## 2026-12-25 12:00 KST · Unity 언어 에셋 제한 검사 예산 분배
+
+- 실제 PackedLanguage.unityTables는 전체 16 MiB 검사 예산을 standalone .assets 먼저 소비하여 무관한 큰 에셋이 있을 때 작은 UnityFS 대사 후보를 검사하지 못할 수 있었음. clean e0944b207a3730ec9fb005b2b9b15dc75d7ff3a5 tree 0e56fe1e1509ceb3a043a7334a905e2b8184288b parent 정식62 52bab426b6523d4b75f3bc69662e2eafb2dc5c44. 동일 총 예산 및 각 유형 4개 유지, 양쪽 유형에 예산 공유 후 남은 예산으로 보류 후보 확인, 파싱 실패/읽기 실패도 관측 크기 차감, 기존 무결성·경로 검증 유지. 신규 반복 fixture 16 MiB 무관 에셋+작은 대사 bundle 검색 성공 및 sidecar 거부/원본 바이트 유지 검사. 실제 상용 게임 미확인, 아직 다음 정식 포함 아님.
+- **격리 Android 검사 등록** dot-after62-unity-budget-check SHA 30dead5c7e76696e6cc5bf5683685a041a0f53e6 tree 28580c671dd1c747964624b1424e8f99be9083ba, clean 대비 단위 workflow 브랜치 필터만, push run 51713554255. PR #4 bot receipt DROIDDECK_CI_COMPLETE_V1 / commit=30dead5c7e76696e6cc5bf5683685a041a0f53e6 / unit_tests=51713554255:<conclusion>. 실제 XML 확인 후 다음 개발. 사용자에게 정식 62 ZIP 전달 완료, 실제 설치 미확인.
+
 ## 최신 인계 · 2026-12-20 KST
 
 - **최우선 · 정식 49 900204728cacba8a37f22508f3646b7d707f9ea6 실기 채팅·한패 실패 제보**. 원인 미확정. 신규 포맷·최적화 보류. 아래는 소스 추적이며 실제 모델·폰 검증 아님. Preview 50 격리 2007342513fea4f614d62896cfe33a1c1f439bf8 runs 여전히 0, 승격 금지.
