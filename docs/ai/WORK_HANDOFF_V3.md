@@ -570,6 +570,12 @@
 - 실제 공통 GraphicsInventory 코드에서 숫자/불리언만 먼저 파싱하고 중복 제거했기 때문에, 동일 키의 두 번째 값이 따옴표, 주석 포함, 미지원 표현식이면 첫 번째 값이 유일하게 편집 가능한 것처럼 보일 수 있음을 확인. clean c1471fed31aa10ad48e72c3ed7f89cdf29ae2cbe tree e1a76885e2b4542bb6eefab4fc2a379b640988ad parent 61. INI/CFG/SJSON/기타 기존 scalar parser의 모든 동일 섹션/키 occurrence를 먼저 세고 모호한 키 제외, 기존 허용 값·공통 어댑터·JSON 별도 검증·경로/저장 보호 유지. 테스트에는 모호한 키 미노출과 다른 유일한 실제 설정만 적용, BOM/CRLF/원본 복원 및 다른 파일 해시 보호 포함. 아직 실행 전, 새 기능 완료로 주장하지 않음.
 - **격리 Android 검증 사전등록** dot-after61-graphics-ambiguity-check SHA dc6becd2763bc8b315ba88c0e849c64713eeedfb tree 2d9d61e4552cf6ad09b01384393665649b540a58, clean 대비 단위 workflow 브랜치 필터만 변경, push run 51701298753. exact PR #4 bot receipt DROIDDECK_CI_COMPLETE_V1 / commit=dc6becd2763bc8b315ba88c0e849c64713eeedfb / unit_tests=51701298753:<conclusion>. 실제 테스트 XML 확인 후 다음 개발/패키징, 정식 61 유지. 사용자에게 61 ZIP 전달 완료 (장치 설치 미확인).
 
+## 2026-12-25 10:40 KST · 그래픽 안전성 회귀 성공, Unity 언어 검색 보완
+
+- PR #4 bot receipt 8052372747 정확히 일치. 51701298753 suite 139724100199 attempt1 success, XML artifact 17815896173 SHA256 92d9139d3f789eb729ee323fb7c7b1a5fbe5288765189d4dfe3832110b62a393 확인. 6,667 통과/1 스킵/0 실패·오류; GraphicsInventoryTest 10/10, 신규 unsupportedDuplicateAssignmentsAreNotOfferedOrWritten 통과. 해당 receipt 처리 완료, 아직 정식 미포함.
+- 실제 KoreanBuild.scan은 1~4행 tiny JSON 또는 일반 언어 파일 없음일 때만 Unity 내부 언어 표를 탐색하여 6행 이상 일반 UI 번역 파일이 있으면 별도 에셋 속 대사가 누락될 수 있었음. clean 1f35819f888c753eb5e79ea4b11141e40b77dbb6 tree 6664a4db38a7ff9085b38ba7d585443baa596b52 parent 그래픽 검증 clean. 단 하나의 관측된 Unity _Data/StreamingAssets 설치 범위에서 일반 언어 후보와 기존 한국어 후보가 있더라도 기존 제한된 팩 검사, 별도 검토 버튼. 명시 파일 요청은 기존처럼 범위 유지, 전체 대사 번역 주장 금지. 실제 UI 회귀 fixture 6개 일반 메뉴와 UnityFS 대사 별도 후보/원본 및 세이브 유지, 기존 tiny 흐름 보존.
+- **격리 Android 검증 사전등록** dot-after61-unity-mixed-check SHA 88a0b384445df6ad3d21453f69cef7fce51be888 tree 29b8118ac794531a40f1564c8298a5bbafee5bb5, clean 대비 unit workflow 브랜치 필터만 변경, push run 51703396055. PR #4 bot receipt DROIDDECK_CI_COMPLETE_V1 / commit=88a0b384445df6ad3d21453f69cef7fce51be888 / unit_tests=51703396055:<conclusion>. 성공 시 XML 실제 UI 검사 확인 후 Preview62 후보 전체 패키지 검증. 기존 정식 61 유지(실기 미확인).
+
 ## 최신 인계 · 2026-12-20 KST
 
 - **최우선 · 정식 49 900204728cacba8a37f22508f3646b7d707f9ea6 실기 채팅·한패 실패 제보**. 원인 미확정. 신규 포맷·최적화 보류. 아래는 소스 추적이며 실제 모델·폰 검증 아님. Preview 50 격리 2007342513fea4f614d62896cfe33a1c1f439bf8 runs 여전히 0, 승격 금지.
