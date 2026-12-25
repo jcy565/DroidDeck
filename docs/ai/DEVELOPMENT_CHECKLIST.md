@@ -11,6 +11,7 @@
 - Codex는 큰 구현·통합, Dot은 가능한 작은 수정에 사용. 종료·한도·권한 문제를 정확히 기록하고 다음에 이어서 한다. 불필요한 승인 요구, 반복 체크·중간 보고, 작업 분산 금지. 검증을 생략하거나 약화하지 않는다.
 
 ## 현재 체크포인트 (사실, 완료 아님)
+- 정식 Preview 68: [빌드](https://github.com/jcy565/DroidDeck/actions/runs/51778912525), [실제 ZIP 전송/서명 검증](https://github.com/jcy565/DroidDeck/actions/runs/51784459775) 성공; Android 제한 재시도 6,681 통과·1 스킵·0 실패. ChatGPT 연결 실패 원인 분류/종료된 인증 복구 개선; 실제 사용자 계정 및 폰 미확인, 기능 58개 유지.
 - 정식 Preview 67: [빌드](https://github.com/jcy565/DroidDeck/actions/runs/51765462988), [직접 ZIP 전송/서명 검증](https://github.com/jcy565/DroidDeck/actions/runs/51768877596) 성공; 6,679 통과·1 스킵·0 실패. 최신 대화 보존·제한 재시도 및 복원 회귀 검사 통과. 실제 사용자 폰 미확인, 기능 58개 유지.
 - 정식 Preview 65: [빌드](https://github.com/jcy565/DroidDeck/actions/runs/51743203767), [직접 ZIP 전송/서명 검증](https://github.com/jcy565/DroidDeck/actions/runs/51747271859) 성공; 6,676 통과·1 스킵·0 실패. 2200자 초과 대사 분할/변수 보존 및 실패 시 부분 저장 방지. 실제 사용자 폰 미확인, 기능 58개 유지.
 - 정식 Preview 64: [빌드](https://github.com/jcy565/DroidDeck/actions/runs/51732439974), [직접 ZIP 전송/서명 검증](https://github.com/jcy565/DroidDeck/actions/runs/51736152545) 성공; Android 6,672 통과·1 스킵·0 실패. XUnity 설치 후 게임별 Proton 로더 자동 설정 및 복원 검증. 실제 사용자 폰 미확인, 기능 58개 유지.
@@ -137,6 +138,7 @@
 - [ ] K05 실제 사용 과정 재검증을 우선으로 버그와 완료된 기능만 다음 테스트 버전에 통합. 릴리스 후 회귀 재오픈; 사용자 기기 확인 없는 결과는 명확하게 분리.
 
 ## 완료 증거 대장 (미완료 목록과 별도)
+- A02 | 정식 Preview68 4종 및 실제 Kotlin 다운로드·APK 서명 검증 | `f24a391221e02b2d982019bc2398020b108cc369` | [Build](https://github.com/jcy565/DroidDeck/actions/runs/51778912525), [Android](https://github.com/jcy565/DroidDeck/actions/runs/51778912491) attempt2 6681 통과·1 스킵·0 실패, [실제 앱 검사](https://github.com/jcy565/DroidDeck/actions/runs/51784459775) | 실제 설치·실계정 응답 별도 | 2026-12-25 21:24 KST.
 - A02 | 정식 Preview67 4종 및 실제 Kotlin 다운로드·APK 서명 검증 | `0f497913f772131b95491a66efa520a84a34e59d` | [Build](https://github.com/jcy565/DroidDeck/actions/runs/51765462988), [Android](https://github.com/jcy565/DroidDeck/actions/runs/51765462978) 6679 통과·1 스킵·0 실패, [실제 앱 검사](https://github.com/jcy565/DroidDeck/actions/runs/51768877596) | 실제 설치·기능 확인 별도 | 2026-12-25 19:16 KST.
 - A02 | 정식 Preview65 4종 및 실제 Kotlin 다운로드·APK 서명 검증 | `8e6df7055134606519e50ab2335e4d6ba7be61cc` | [Build attempt2](https://github.com/jcy565/DroidDeck/actions/runs/51743203767), [Android](https://github.com/jcy565/DroidDeck/actions/runs/51743203754) 6676 통과·1 스킵·0 실패, [실제 앱 검사](https://github.com/jcy565/DroidDeck/actions/runs/51747271859) | 실제 설치·기능 확인 별도 | 2026-12-25 16:27 KST.
 - A02 | 정식 Preview64 4종 및 실제 Kotlin 다운로드·APK 서명 검증 | `48f44a5c6473d344ac0aa861962c5d46cbb679a5` | [Build](https://github.com/jcy565/DroidDeck/actions/runs/51732439974), [Android](https://github.com/jcy565/DroidDeck/actions/runs/51732439976) 6672 통과·1 스킵·0 실패, [실제 앱 검사](https://github.com/jcy565/DroidDeck/actions/runs/51736152545) | 실제 설치·기능 확인 별도 | 2026-12-25 15:02 KST.
