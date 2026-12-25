@@ -748,6 +748,16 @@ apk_verify=51736152545:<conclusion>
 ## 2026-12-25 15:02 KST · Preview 64 정식 최종 확인 완료
 - PR #4 bot receipt 8057842877, pre-registered head 5a9730abd26d262cb4a482cb9d53fb0294824858, run 51736152545 job 159936150365 success. 실제 앱 PreviewDownload GitHub API → GitHub artifact blob 직접 다운로드, ZIP 5c955f00ea082eb9e2b1dd73abfd89a0243b7f52500fe22d8d6537346bed2ec8, APK 51ca434ef98b80f05be127133959c5a69ab83ab4ca98c3ee726db9612a945856, versionCode64 com.droiddeck.launcher.ai, ARM64 offline AI, v2/v3 true, signer 1 pinned CI cert. Awaiting local signature. 최신 정식 테스트 후보 64. 실제 S23+ 설치 및 XUnity 게임 로드/번역 확인 별도. 다음 한패/AI 실제 동작 개선 계속.
 
+## 2026-12-25 15:04 KST · 긴 대사 한패 초안 실제 경로 개선 검증 시작
+- 현재 2200자 초과 원문은 내장 모델 추론 경로에서 제외됨. 2201~4096자 단일 대사를 문장 그룹(최대 1000자, 최대 8개)으로 제한 분할하여 각 원문의 변수/태그/수치/마크다운 조건 및 합친 전체 문장 검증 후만 원자적 초안 저장. 쪼갤 수 없는 문장, 태그/Markdown, 제어 문자 등 미지원 형태는 잘못 잘라 번역하지 않음. 자동 KoreanBuild 및 수동 KoreanPatchDialog에 같은 경로 적용; 외부 모델 승인 정책 유지. 취소/실패 시 부분 저장 없음. 실제 모델 결과 품질/기기 확인은 아직 미확인.
+- clean `f61b6b4456f331a3a8fde110ce1c22429cfbdc1f` tree 732fc15725ff7a669d04a2a5805318dacec33228 (Preview64 parent; KoreanAiTranslator, KoreanBuild, KoreanPatchDialog, 2 tests). isolated `8173f8a3cf2ee3a4961f08875f73146a495bb5f0` tree 1e8f93e018bb0aeabe96735378f097a076c06c08, branch dot-hanpa-long-dialogue-check, unit workflow branch filter only. Android tests 51736564233. 다음 exact PR #4 bot receipt 사전 등록:
+```
+DROIDDECK_CI_COMPLETE_V1
+commit=8173f8a3cf2ee3a4961f08875f73146a495bb5f0
+unit_tests=51736564233:<conclusion>
+```
+- 성공 시 Android XML에서 긴 대사 검증 3개 및 실제 초안 저장 경로 1개 확인 후 versionCode65와 함께 격리 4종 + APK 실제 전송 검증; 실패 시 정확한 실패 분석 후 수정. Preview64 정식 유지.
+
 ## 최신 인계 · 2026-12-20 KST
 
 - **최우선 · 정식 49 900204728cacba8a37f22508f3646b7d707f9ea6 실기 채팅·한패 실패 제보**. 원인 미확정. 신규 포맷·최적화 보류. 아래는 소스 추적이며 실제 모델·폰 검증 아님. Preview 50 격리 2007342513fea4f614d62896cfe33a1c1f439bf8 runs 여전히 0, 승격 금지.
