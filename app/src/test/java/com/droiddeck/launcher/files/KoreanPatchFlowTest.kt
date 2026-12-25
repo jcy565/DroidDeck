@@ -1176,9 +1176,27 @@ class KoreanPatchFlowTest {
         awaitText("패치를 적용했습니다. 게임에서 표시를 확인하세요.")
         assertArrayEquals(localized.toByteArray(), player.resolve(path).readBytes())
         assertArrayEquals(saveBytes, save.readBytes())
+        val backups = File(org.robolectric.RuntimeEnvironment.getApplication().filesDir, "game-patch-backups")
+        assertNotNull("Applied file must match its own verified backup",
+            GamePatchStore.findMatchingBackup(player, path, backups))
+        val reopened = KoreanBuild.scan(player, "", backups) {}
+        assertEquals("Restore discovery must identify the applied language table",
+            listOf(path), reopened.tables.filter { it.applied }.map { it.path })
         compose.onNodeWithText("닫기").assertIsEnabled().performClick()
+        compose.waitUntil(10_000) {
+            compose.onAllNodesWithText("한글 패치 제작").fetchSemanticsNodes().isEmpty()
+        }
+        compose.waitForIdle()
         tap(entry)
-        tap("패치 제거 · 원본 복원")
+        try {
+            awaitText("한글 패치 제작")
+            awaitText(path)
+            tap("패치 제거 · 원본 복원")
+        } catch (e: androidx.compose.ui.test.ComposeTimeoutException) {
+            throw AssertionError("Reopened patch UI:\n" + compose.onAllNodes(isRoot()).fetchSemanticsNodes().indices.joinToString("\n") {
+                compose.onAllNodes(isRoot())[it].printToString()
+            }, e)
+        }
         awaitText("원본으로 복원했습니다.")
         assertArrayEquals(original.toByteArray(), player.resolve(path).readBytes())
         assertArrayEquals(saveBytes, save.readBytes())
