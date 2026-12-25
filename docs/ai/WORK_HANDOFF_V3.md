@@ -1039,6 +1039,11 @@ unit_attempt=2
 - clean `73a29d02ef0a3ddce5856ca3db1e7911cad0966b` tree `0d4027ae0f863feda22b7d24d4c79d077d742f3d` branch dot-xunity-loader-safe-merge, 기반 정식 후보 68 f24a391221e02b2d982019bc2398020b108cc369. 실제 전체 guest Python 스크립트와 고정 의존 파일, 기존 legacy 회귀 및 새 플래그 테스트 4/4 로컬 통과. Android 전체 실행 및 실제 게임에서 guest 업데이트/로더 작동 미검증.
 - **독립 Android 사전등록:** branch dot-xunity-loader-safe-merge-check head `75810806b7c8f6d0d673818c81080c89b97b8ecf`, push unit **51781708894** 진행 중. dot-xunity-loader-safe-merge-ready PR #4 github-actions[bot] exact receipt DROIDDECK_CI_COMPLETE_V1, commit=75810806b7c8f6d0d673818c81080c89b97b8ecf, unit_tests=51781708894:<결론>. 검증 후 해당 별도 작업 기록; 정식 68 결과와 합치기 전 69 패키지 승격 금지. 정식 68 사전등록 4종과 별개. 사용자의 실제 설치 게임/런타임 결과는 미확인.
 
+## 2026-12-25 21:05 KST · Preview 68 정식 Android Maven 장애, 제한 재시도
+
+- PR #4 receipt 8065494848 일치: head f24a391221e02b2d982019bc2398020b108cc369 branch ai-quality-apk-check build 51778912525, native 51778912511, model 51778912526 success; unit 51778912491 failure attempt1 suite139943609901. 실제 job160073479152 로그에서 Maven Central kotlinx-coroutines-test-jvm 1.9.0 JAR GET 429로 테스트 실행 전 실패, 기존 workflow 내 180초 대기 후 재시도도 같은 외부 429. 진단 ZIP17845228846 SHA256 66888eab92cc5eff2e5e4eecf29d61166823f03c5b33a85f004d4bcebf17aea9 일치, log-only XML 없음. 4종 최초 receipt 처리 완료. 격리 실제 6681 통과 기록은 있으나 정식 게이트 미완료.
+- **정식 제한 재시도 사전등록:** unit 51778912491 attempt2 실패 job만 1회 다시 실행, 동일 head·branch·suite, 기존 build/native/model success attempt1. 20분 이상 지난 외부 장애이므로 한정 재실행하며 코드 변경/검사 우회 없음. dot-preview68-canonical-retry-ready PR #4 github-actions[bot] exact receipt DROIDDECK_CI_COMPLETE_V1, commit=f24a391221e02b2d982019bc2398020b108cc369, build=51778912525:<결론>, unit_tests=51778912491:<결론>, native=51778912511:<결론>, model=51778912526:<결론>, unit_attempt=2. 성공 시 실제 XML 및 별도 정식 APK 검사(빌드 attempt1); 재실패 시 자동 추가 재시도 금지. 정식 67만 배포 검증 완료. XUnity 독립 unit 51781708894 별개 진행 중.
+
 ## 최신 인계 · 2026-12-20 KST
 
 - **최우선 · 정식 49 900204728cacba8a37f22508f3646b7d707f9ea6 실기 채팅·한패 실패 제보**. 원인 미확정. 신규 포맷·최적화 보류. 아래는 소스 추적이며 실제 모델·폰 검증 아님. Preview 50 격리 2007342513fea4f614d62896cfe33a1c1f439bf8 runs 여전히 0, 승격 금지.
