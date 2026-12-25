@@ -781,6 +781,19 @@ apk_verify=51743016528:<conclusion>
 ```
 - 통과 시 canonical64 정확한 head, clean65 6개 파일 및 2 ahead/0 behind 확인 후 nonforce FF, 정식 4검사 및 독립 실제 ZIP 검증. 최신 정식 64 유지.
 
+## 2026-12-25 15:55 KST · Preview 65 격리 APK 검증 통과 / 정식 후보 FF
+- PR #4 bot 8058986464 exact prereg, isolated verifier f504947a8a12e9affd1c81cedbdd3ceb3b576ad3 run51743016528 job159958142136 success. 실제 PreviewDownload GitHub API→artifact blob, suite139830445073 ZIP503c3e1c80672aab0bf691d0010347f5639fe5f2dea90f8f3a35a5c6d6185a22, APK74e9d69a044d2b3c61d4d7b0e204fa3e36ad72e36124207a4dc2f840d7a57468, versionCode65 com.droiddeck.launcher.ai ARM64 offline lib, v2/v3 true, 단일 pinned CI signer, awaiting-local-signature.
+- Canonical64 48f44a5c6473d344ac0aa861962c5d46cbb679a5 실제 head 확인. clean65 8e6df7055134606519e50ab2335e4d6ba7be61cc 2 ahead/0 behind, 의도된 6개 파일만. isolated 대비 workflow 4개 필터만 차이, nonforce FF 완료. Canonical 4검사 다음 PR #4 exact receipt 등록:
+```
+DROIDDECK_CI_COMPLETE_V1
+commit=8e6df7055134606519e50ab2335e4d6ba7be61cc
+build=51743203767:<conclusion>
+unit_tests=51743203754:<conclusion>
+native=51743203684:<conclusion>
+model=51743203803:<conclusion>
+```
+- Canonical 4 검사 + 실제 업데이트 전송 및 APK 검증 후 Preview65 사용 가능 보고. 실제 S23+ 미확인, 최신 검증 완료 Preview64 유지.
+
 ## 최신 인계 · 2026-12-20 KST
 
 - **최우선 · 정식 49 900204728cacba8a37f22508f3646b7d707f9ea6 실기 채팅·한패 실패 제보**. 원인 미확정. 신규 포맷·최적화 보류. 아래는 소스 추적이며 실제 모델·폰 검증 아님. Preview 50 격리 2007342513fea4f614d62896cfe33a1c1f439bf8 runs 여전히 0, 승격 금지.
