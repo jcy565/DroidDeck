@@ -845,6 +845,17 @@ model=51750202379:<conclusion>
 ```
 - 4종 독립 확인 및 실제 ZIP/APK 출처, 서명, SHA 검증 전 승격 금지. 기능 체크리스트 미완료 58개 유지.
 
+## 2026-12-25 17:21 KST · Preview 66 격리 전체 검사 통과, APK 독립 검증
+
+- PR #4 bot receipt 8060854043 정확히 일치. 격리 `2b8e6a7ae75f7ce887a7a4d43b8be18901ba8dd7` Build 51750202290, unit 51750202282, native 51750202362, model 51750202379 모두 success. 실제 XML ZIP 17834728549 SHA256 `fccd3c7f77143b5dff3670e2d80ff593b0e369331a9de78096ba9d8aca6e3576` 일치, 6,679 통과, 1 스킵, 0 실패/오류. GeneralAiChatTest 5/5, OfflineAiPromptTest 8/8, Flow 5/5. 4종 처리 완료.
+- **다음 검증 사전등록:** APK ZIP artifact 17836361970, 125,516,946 B, SHA256 `cb8c290b5c608036fc2eb4bb3de7afa040ad9dab9ff99aef4ce30949dc87ba3a`, suite 139862850037 (attempt 1) 정확한 격리 branch 및 head 확인. `dot-preview66-isolated-apk-verify` SHA `be779e583c8a627d13acf10c0578709b0744e6ec`, push run 51754528962. 실제 PreviewDownload 소스 사용, ZIP/manifest/digest/ARM64/v2/v3/CI cert 검사. `dot-preview66-isolated-verifier-ready` PR #4 github-actions[bot] 아래 정확한 receipt만 수락:
+```
+DROIDDECK_CI_COMPLETE_V1
+commit=be779e583c8a627d13acf10c0578709b0744e6ec
+apk_verify=51754528962:<conclusion>
+```
+- 정식 Preview 65 유지. APK 검증 로그 독립 확인 이후에만 clean66 FF 검토. 본폰 미검증.
+
 ## 최신 인계 · 2026-12-20 KST
 
 - **최우선 · 정식 49 900204728cacba8a37f22508f3646b7d707f9ea6 실기 채팅·한패 실패 제보**. 원인 미확정. 신규 포맷·최적화 보류. 아래는 소스 추적이며 실제 모델·폰 검증 아님. Preview 50 격리 2007342513fea4f614d62896cfe33a1c1f439bf8 runs 여전히 0, 승격 금지.
