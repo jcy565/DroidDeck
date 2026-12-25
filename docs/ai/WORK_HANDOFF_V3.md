@@ -960,6 +960,18 @@ apk_verify=51768877596:<conclusion>
 - 65 대비 내장 AI 최신 질문·이전 대화 보존, 정확한 입력 길이 실패 시 1회 이전 대화 없는 재시도, 한패 재열기/원본 복원 Android 회귀 검증 강화. 기존 66 정식 검사 실패를 67에서 재검증함. 실제 사용자 기기의 AI 응답·메모리 및 게임 기능 미확인.
 - 기능 체크리스트 58개 유지. 사용자에게 67 업데이트 가능 안내, 다음 기능 구현 진행.
 
+## 2026-12-25 19:19 KST · ChatGPT 구독 연결 오류 복구 개선 (C02/C03)
+
+- 사용자의 계정 연결 실패 화면은 구체적인 실패 단계가 부족했음. [공식 오류 복구](https://developers.openai.com/siwc/token-sharing-open-source/errors-and-recovery) 및 [정식 로그인](https://developers.openai.com/siwc/token-sharing-open-source/sign-in) 확인. 계정 권한/지원 안 되는 기능 또는 경로/일시적 서비스 장애/사용 한도/재로그인 필요를 구분. 스트림 도중의 문서화된 오류 코드도 같은 분류. 명확한 refresh token 만료 코드에만 사용 불가 토큰 제거, 검증했던 계정/등록 ID 보존, 일시적 네트워크 오류나 제한에서는 자격정보 삭제하지 않음. 재로그인 UI 복원. 외부 호출, 계정 접근, 추가 크레딧, 요청 재시도 자동화 없음. 사용자 계정의 실제 오류 원인/연결 성공 미확인.
+- clean `b2fb450f40ddded6bbb312f54bcb5deed89b254f` tree `7cf7c041d849457cc5f0914dde833eb387ee96c2` (정식 67 자식), ChatGptPlanAi 및 ChatGptConnectionPanelTest 2개 파일. 2개 새 회귀 검사 추가: 정확한 토큰 만료 처리/기존 계정 보존 및 문서화된 스트림 오류 분류. 실제 자격정보 대신 테스트 값만 사용. 정식 67 유지.
+- **다음 Android 검사 사전등록:** 격리 `a4896da6442aa4672dc026a5deb63d04158d8aab` tree `21f4cfe38b6fa12998f63c377c134f64f316b073` branch `dot-gpt-recovery-check` push unit 51769251031 실행 확인. `dot-gpt-recovery-ready` PR #4 github-actions[bot] 정확한 receipt:
+```
+DROIDDECK_CI_COMPLETE_V1
+commit=a4896da6442aa4672dc026a5deb63d04158d8aab
+unit_tests=51769251031:<conclusion>
+```
+- 성공 시 전체 격리 Preview 68 및 정식 APK 검증. 실패 시 실제 검사 결과에 따라 수정. C02/C03/C05 미완료, 본폰 연결 검증 필요.
+
 ## 최신 인계 · 2026-12-20 KST
 
 - **최우선 · 정식 49 900204728cacba8a37f22508f3646b7d707f9ea6 실기 채팅·한패 실패 제보**. 원인 미확정. 신규 포맷·최적화 보류. 아래는 소스 추적이며 실제 모델·폰 검증 아님. Preview 50 격리 2007342513fea4f614d62896cfe33a1c1f439bf8 runs 여전히 0, 승격 금지.
