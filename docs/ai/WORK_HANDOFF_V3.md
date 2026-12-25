@@ -818,6 +818,9 @@ apk_verify=51747271859:<conclusion>
 ```
 - 정식 ZIP 최종 결과 확인 후 사용자에게 65 사용 가능 보고. 실제 handset 설치/한패 보장하지 않음. 64 최신 완전 확인 상태 유지.
 
+## 2026-12-25 16:27 KST · Preview 65 정식 최종 확인 완료
+- PR4 bot receipt8059689111 exact prereg head c23655853923263bcdec4147999c489618ac0749, run51747271859 job159971759047 success. 실제 앱 PreviewDownload GitHub API→artifact blob, suite139843001738 attempt2 ZIP4164110425ca69ead15d6e175a4ddc8ffbd93b5a74a6902eb8cdbc6432f0f921, APK e993bc467d358f443450a12a31c9101765c3702e1c0179416ea6bced4e8a1df0, versionCode65 com.droiddeck.launcher.ai ARM64 offline AI, v2/v3 true sole pinned CI cert, awaiting-local-signature. 최신 정식 확인 완료65, 사용자 기기 및 실제 긴 대사 모델 품질 미확인. 다음 AI 실제 동작 개선 착수.
+
 ## 최신 인계 · 2026-12-20 KST
 
 - **최우선 · 정식 49 900204728cacba8a37f22508f3646b7d707f9ea6 실기 채팅·한패 실패 제보**. 원인 미확정. 신규 포맷·최적화 보류. 아래는 소스 추적이며 실제 모델·폰 검증 아님. Preview 50 격리 2007342513fea4f614d62896cfe33a1c1f439bf8 runs 여전히 0, 승격 금지.
