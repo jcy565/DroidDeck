@@ -1017,6 +1017,11 @@ unit_attempt=2
 ```
 - 추가 맹목 재시도 금지. 재시도 성공 시 XML과 실제 APK(정확한 attempt2 suite) 독립 검증. 정식 67 유지, 실제 사용자 계정/폰 미검증.
 
+## 2026-12-25 20:35 KST · Preview 68 제한 재시도 성공, 격리 APK 검증
+
+- PR #4 receipt 8064810848 정확히 일치, 격리 1b8181d4bf41c454414a4e007ff84d7ed564f545 build 51773210706 / unit 51773210703 attempt2 둘 다 success (공개 API suite 139927597912 / 139927597890, 정확한 branch/push head), native 51773210714 및 model 51773210744 success. XML ZIP 17846270006 SHA256 fca2aa3b3c9a517c10a76df7ee58b3e4f24d9a52793998f2d00506ae4e18b858 일치, 6,681 통과·1 스킵·실패/오류 0; ChatGptConnectionPanelTest 6/6. 제한 재시도 receipt 처리 완료.
+- **격리 독립 APK 검사 사전등록:** branch dot-preview68-isolated-apk-verify commit 3b78855c7da2d98487ef1803af64f765552269df, push run 51778779206; build suite 139927597912 attempt2, ZIP 17844892332 125516946 B SHA256 bc3f113d67da47ddca256145c8d2a9b91827799f75226ff4d872d55de8ff02e0. 실제 PreviewDownload 직접 GitHub 전송, APK hash·version68·ARM64·v2/v3·단일 pinned CI signer 필수. dot-preview68-isolated-verifier-ready → PR #4 github-actions[bot] DROIDDECK_CI_COMPLETE_V1, commit=3b78855c7da2d98487ef1803af64f765552269df, apk_verify=51778779206:<결론>. 성공 실측 후에만 clean f24a391221e02b2d982019bc2398020b108cc369 정식 FF 및 새 4종/독립 검증. 정식 67 유지, 사용자 폰/계정 미확인.
+
 ## 최신 인계 · 2026-12-20 KST
 
 - **최우선 · 정식 49 900204728cacba8a37f22508f3646b7d707f9ea6 실기 채팅·한패 실패 제보**. 원인 미확정. 신규 포맷·최적화 보류. 아래는 소스 추적이며 실제 모델·폰 검증 아님. Preview 50 격리 2007342513fea4f614d62896cfe33a1c1f439bf8 runs 여전히 0, 승격 금지.
