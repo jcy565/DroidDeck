@@ -628,6 +628,19 @@ model=51718137576:<conclusion>
 
 - 사용자 설치·실제 게임 실행은 아직 미확인. main/release/개인 서명키 변경 없음.
 
+## 2026-12-25 KST · Preview 63 격리 통합 4검사 성공 및 APK 검증 등록
+
+- PR #4 bot receipt 8055404941, 정확한 격리 commit `2597208b98abe6adbfbf53795289e87fe44a0940`, build 51718137614 suite 139771784922 attempt 1, unit 51718137651, native 51718137572, model 51718137576 모두 성공. 실제 XML 17823106152 SHA-256 `e0e6e07c8ab4f0a314bcd51cb2d0975d1544b525a5f113db57dd4af87130a792` 6,670 통과/1 skip/0 실패; GraphicsInventoryTest 11/11, UnityBundleTest 3/3. 실제 Q4 최대 2,958,970,880 B, Q6 3,888,173,056 B; 대화·숫자 번역·그래픽 선택 회귀 확인, 실기기 성능 미검증.
+- APK ZIP artifact 17823012506, 125508754 B, SHA-256 `5fe0fbfdf3c2acbc4390b94cc86286d94abe2bfceb2b438a92802613e37174af`. 독립 APK 검증 commit `d07f6ada0f87a79d6695535d3df7aaa07026714e`, run 51721681179. 다음 PR #4 exact bot receipt:
+
+```
+DROIDDECK_CI_COMPLETE_V1
+commit=d07f6ada0f87a79d6695535d3df7aaa07026714e
+apk_verify=51721681179:<conclusion>
+```
+
+- 성공 시 실제 로그의 패키지, versionCode 63, ARM64 native offline AI, 단일 고정 CI 서명 및 v2/v3 확인 후에만 canonical 62에서 clean 63으로 nonforce FF. Canonical 검증 또한 별도 수행. 기기 설치 확인 없음. main/release/개인키 변경 없음.
+
 ## 최신 인계 · 2026-12-20 KST
 
 - **최우선 · 정식 49 900204728cacba8a37f22508f3646b7d707f9ea6 실기 채팅·한패 실패 제보**. 원인 미확정. 신규 포맷·최적화 보류. 아래는 소스 추적이며 실제 모델·폰 검증 아님. Preview 50 격리 2007342513fea4f614d62896cfe33a1c1f439bf8 runs 여전히 0, 승격 금지.
