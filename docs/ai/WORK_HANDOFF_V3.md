@@ -718,6 +718,22 @@ apk_verify=51732300137:<conclusion>
 
 - 성공 시 실제 로그에서 패키지, versionCode 64, ARM64 offline AI, 단일 고정 CI signer, v2/v3 확인 후 꼭 clean64만 canonical63에 nonforce FF하고 최종 4검사 및 직접 전송 검증. main/release/개인키 변경 없음.
 
+## 2026-12-25 14:32 KST · Preview 64 canonical 검증 등록
+
+- 격리 APK verifier receipt 8057200657, run 51732300137 job 159923933046 실제 로그 성공. ZIP 6076f6008e421573e359163e1d423789c5b0ef2c569daec5710582af4d94d4b5, APK 29fd92f885cc8f42e898820223d9d6b2ca8b6888d9154436f7b6898f4a6ef30e, versionCode 64 ARM64 offline AI, v2/v3 true, 단일 고정 CI signer, awaiting-local-signature.
+- canonical63 정확한 head 및 clean64 비교 8개 의도 파일 확인 후 `48f44a5c6473d344ac0aa861962c5d46cbb679a5`로 nonforce FF 완료. canonical 4검사 실행 중, 다음 PR #4 exact receipt 사전 등록:
+
+```
+DROIDDECK_CI_COMPLETE_V1
+commit=48f44a5c6473d344ac0aa861962c5d46cbb679a5
+build=51732439974:<conclusion>
+unit_tests=51732439976:<conclusion>
+native=51732440005:<conclusion>
+model=51732440023:<conclusion>
+```
+
+- 실제 XML, model outputs, canonical direct Kotlin PreviewDownload 및 APK 검사 전 제공 금지. 실기 설치 및 XUnity 게임 동작 미확인. main/release/개인키 변경 없음.
+
 ## 최신 인계 · 2026-12-20 KST
 
 - **최우선 · 정식 49 900204728cacba8a37f22508f3646b7d707f9ea6 실기 채팅·한패 실패 제보**. 원인 미확정. 신규 포맷·최적화 보류. 아래는 소스 추적이며 실제 모델·폰 검증 아님. Preview 50 격리 2007342513fea4f614d62896cfe33a1c1f439bf8 runs 여전히 0, 승격 금지.
