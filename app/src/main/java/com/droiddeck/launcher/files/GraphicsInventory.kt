@@ -26,6 +26,10 @@ internal object GraphicsInventory {
     private val candidate = Regex("(?i)(?:graphics|graphic|video|display|render|quality|settings|config).*")
     private val scalar = Regex("(?i)(?:true|false|on|off|yes|no|[+-]?[0-9]{1,7}(?:\\.[0-9]{1,6})?)")
     private val assigned = Regex("""^\s*"?([A-Za-z][A-Za-z0-9_. -]{0,79})"?\s*=\s*(true|false|on|off|yes|no|[+-]?[0-9]{1,7}(?:\.[0-9]{1,6})?)\s*,?\s*$""", RegexOption.IGNORE_CASE)
+    // Count every syntactically plausible assignment, even if its value is not a supported scalar.
+    // Otherwise a second occurrence with a quoted value, comment or unsupported expression
+    // could make the first occurrence look uniquely editable despite ambiguity.
+    private val assignmentKey = Regex("""^\s*"?([A-Za-z][A-Za-z0-9_. -]{0,79})"?\s*=""")
     private val unrealScope = "게임 전용 Unreal 사용자 그래픽 설정"
     // Official Unreal console variables and UGameUserSettings; common engine
     // fields, not a game-specific preset. Only observed, valid values are offered.
@@ -79,6 +83,7 @@ internal object GraphicsInventory {
     private fun fields(text: String, extension: String): List<Found> {
         require(text.length <= MAX_BYTES && '\u0000' !in text)
         val values = mutableListOf<Pair<String, String>>()
+        val occurrences = mutableMapOf<String, Int>()
         if (extension == "json") {
             values.addAll(JsonModPreview.scalarValues(text).toList())
         } else {
@@ -90,6 +95,11 @@ internal object GraphicsInventory {
                     section = line.drop(1).dropLast(1)
                     continue
                 }
+                val keyMatch = assignmentKey.find(raw) ?: continue
+                val observedKey = keyMatch.groupValues[1].trim()
+                val qualified = if (section.isEmpty()) observedKey else "$section/$observedKey"
+                val normalizedKey = qualified.lowercase(Locale.ROOT)
+                occurrences[normalizedKey] = (occurrences[normalizedKey] ?: 0) + 1
                 val match = assigned.matchEntire(raw) ?: continue
                 val key = match.groupValues[1].trim()
                 val value = match.groupValues[2]
@@ -97,7 +107,9 @@ internal object GraphicsInventory {
             }
         }
         // Ambiguous keys (including repeated ones in unparsed SJSON nested blocks) are not offered.
-        val unique = values.groupBy { it.first.lowercase(Locale.ROOT) }.values.filter { it.size == 1 }.map { it.single() }
+        val unique = values.groupBy { it.first.lowercase(Locale.ROOT) }.values.filter { rows ->
+            rows.size == 1 && (extension == "json" || occurrences[rows.single().first.lowercase(Locale.ROOT)] == 1)
+        }.map { it.single() }
         return unique.mapNotNull { (key,value) ->
             if (key.length > 100 || key.any(Char::isISOControl) || !scalar.matches(value)) return@mapNotNull null
             val kind = graphicsKind(key) ?: return@mapNotNull null
