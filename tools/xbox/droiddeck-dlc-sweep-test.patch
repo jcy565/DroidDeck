@@ -1,0 +1,19 @@
+--- a/crates/xodus-cli/src/commands/run.rs
++++ b/crates/xodus-cli/src/commands/run.rs
+@@ -1354,7 +1354,15 @@
+         assert_eq!(sweep_stale_launch_views(root.path()), 0);
+         child.stdin.take().unwrap().write_all(b"done\n").unwrap();
+         assert!(child.wait().unwrap().success());
+-        assert_eq!(sweep_stale_launch_views(root.path()), 1);
++        // Other parallel tests may briefly hold a forked descriptor before exec.
++        // Require exactly one sweep within the same bounded window as the adjacent DLC tests.
++        let deadline = std::time::Instant::now() + std::time::Duration::from_secs(2);
++        let mut swept = sweep_stale_launch_views(root.path());
++        while swept == 0 && std::time::Instant::now() < deadline {
++            std::thread::sleep(std::time::Duration::from_millis(1));
++            swept += sweep_stale_launch_views(root.path());
++        }
++        assert_eq!(swept, 1);
+         assert!(!path.exists() && !launch_view_lock_path(&path).exists());
+     }
+ 
