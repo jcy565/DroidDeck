@@ -286,8 +286,10 @@ internal object KoreanBuild {
             if (hint == null && translate == null) continue
             trace("$path · 초안 ${review.ready.size + added} / ${entries.size} · ${item.key}")
             val value = try {
-                val v = hint ?: KoreanAiTranslator.translate(item.source, {
-                    val output = requireNotNull(translate)(line.input)
+                val v = hint ?: KoreanAiTranslator.translateLocal(item.source, { part ->
+                    check()
+                    val input = if (part == item.source) line.input else part
+                    val output = requireNotNull(translate)(input)
                     require(line.required.all { output.contains(it) })
                     if (line.required.isNotEmpty() && line.input.any { it in 'A'..'Z' || it in 'a'..'z' }) {
                         require(output.trim() != line.input)

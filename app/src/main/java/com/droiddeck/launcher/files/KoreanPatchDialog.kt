@@ -126,8 +126,8 @@ internal fun KoreanPatchDialog(root: File, path: String, localKorean: (String) -
     }
     suspend fun translate(e: KoreanProperties.Entry, approvedPlan: Boolean, approvedFree: Boolean, freeKey: String): KoreanAiTranslator.Draft =
         withContext(Dispatchers.IO) {
-            KoreanAiTranslator.translate(e.source,
-                local = { localKorean(e.source) },
+            KoreanAiTranslator.translateLocal(e.source,
+                local = { part -> localKorean(part) },
                 plan = if (approvedPlan && runCatching { plan.account().let { it.connected && !it.paused } }.getOrDefault(false)) ({
                     plan.analyze(KoreanAiTranslator.QUESTION, e.source, translation = true)
                 }) else null,

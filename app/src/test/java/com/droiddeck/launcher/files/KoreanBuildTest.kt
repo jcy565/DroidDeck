@@ -80,6 +80,31 @@ class KoreanBuildTest {
         assertEquals(partial,root.resolve(requireNotNull(target.reference)).readText())
     }
 
+    @Test fun longDialogueDraftIsSavedAtomicallyOnlyAfterAllChunksValidate() = fixture { root, work ->
+        val source = "Wait near the main gate, {name}. ".repeat(90).trim()
+        val original = "dialogue=$source"
+        val file = root.resolve("en.properties").apply { writeText(original) }
+        val scan = KoreanBuild.scan(root, "") {}
+        val target = scan.tables.single()
+        var calls = 0
+        val failed = KoreanBuild.draft(root, work, target, {}, {}) { chunk ->
+            if (++calls == 2) "실패" else chunk.replace("Wait near the main gate,", "성문 근처에서 기다려,")
+        }
+        assertEquals(1, failed.failed)
+        assertEquals(0, failed.ready)
+        assertFalse(KoreanBuild.projectFile(work, root, file.name).exists())
+        val completed = KoreanBuild.draft(root, work, target, {}, {}) { chunk ->
+            chunk.replace("Wait near the main gate,", "성문 근처에서 기다려,")
+        }
+        assertEquals(1, completed.ready)
+        assertEquals(original, file.readText())
+        val row = KoreanBuild.projectFile(work, root, file.name).inputStream().use {
+            KoreanProperties.decode(it, file.name).rows.getValue("dialogue")
+        }
+        KoreanProperties.validate(source, row.value)
+        assertTrue(row.value.contains("성문 근처에서 기다려"))
+    }
+
     @Test fun staleGameOrConcurrentDraftCannotOverwriteCurrentWork() = fixture { root, work ->
         val file = root.resolve("en.properties").apply { writeText("a=Wait %d") }
         val scan = KoreanBuild.scan(root,"") {}

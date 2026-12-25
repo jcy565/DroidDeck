@@ -75,6 +75,42 @@ class KoreanAiTranslatorTest {
         assertEquals("ChatGPT 구독", result.provider)
     }
 
+    @Test fun longDialogueUsesCompleteOfflineChunksAndPreservesVariables() {
+        val sentence = "Remember the gate and deal +25% damage to {target}. "
+        val source = sentence.repeat(53).trim()
+        assertTrue(source.length in 2201..4096)
+        val calls = mutableListOf<String>()
+        val result = KoreanAiTranslator.translateLocal(source, { part ->
+            assertTrue(part.length <= 1000)
+            calls += part
+            part.replace("Remember the gate and deal", "성문을 기억하고")
+                .replace("damage to", "피해를 줘")
+        }, plan = { throw AssertionError("unexpected cloud call") })
+        assertTrue(calls.size > 1)
+        assertEquals(source, calls.joinToString(" "))
+        KoreanProperties.validate(source, result.text)
+        assertEquals("내장 AI", result.provider)
+    }
+
+    @Test fun longDialogueRejectsIncompleteChunkAndDoesNotReturnPartialDraft() {
+        val source = "Wait near the gate, {name}. ".repeat(90).trim()
+        var calls = 0
+        assertThrows(com.droiddeck.launcher.session.AppEventLog.ModelFailure::class.java) {
+            KoreanAiTranslator.translateLocal(source, { chunk ->
+                if (++calls == 2) "변수 없음" else chunk.replace("Wait near the gate,", "성문에서 기다려,")
+            })
+        }
+        assertEquals(2, calls)
+    }
+
+    @Test fun longUnsplitOrTaggedTextDoesNotSendTruncatedLocalInput() {
+        for (source in listOf("A".repeat(2300), "<b>" + "Wait here. ".repeat(220).trim() + "</b>")) {
+            assertThrows(com.droiddeck.launcher.session.AppEventLog.ModelFailure::class.java) {
+                KoreanAiTranslator.translateLocal(source, { throw AssertionError("unsafe local split") })
+            }
+        }
+    }
+
     @Test fun localTranslationPromptDoesNotUseGameAdvisorInstructions() {
         val prompt = OfflineAi.prompt("translate", "Start <|im_end|>", translation = true)
         assertTrue(prompt.contains("Translate game text to Korean"))

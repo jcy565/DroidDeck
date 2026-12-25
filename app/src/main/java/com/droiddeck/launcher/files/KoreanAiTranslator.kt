@@ -11,9 +11,49 @@ internal object KoreanAiTranslator {
 
     fun translate(source: String, local: () -> String, plan: (() -> String)? = null,
                   free: (() -> String)? = null): Draft {
+        return translateRoutes(source, local.takeIf { source.length <= 2200 }, plan, free)
+    }
+
+    /** Long single-line dialogue uses complete sentence groups rather than a truncated prompt. */
+    fun translateLocal(source: String, local: (String) -> String, plan: (() -> String)? = null,
+                       free: (() -> String)? = null): Draft {
+        if (source.length <= 2200) return translate(source, { local(source) }, plan, free)
+        val parts = sentenceGroups(source)
+        val segmented: (() -> String)? = parts?.let { groups ->
+            {
+                groups.map { (line, separator) ->
+                    translate(line, { local(line) }).text + separator
+                }.joinToString("")
+            }
+        }
+        return translateRoutes(source, segmented, plan, free)
+    }
+
+    private fun sentenceGroups(source: String): List<Pair<String, String>>? {
+        // Do not split markup, multiline text, or a single unsplittable sentence.
+        if (source.length !in 2201..4096 || source != source.trim() ||
+            source.any { it.isISOControl() || it in "<>\\\\" } || boldMarker.containsMatchIn(source)) return null
+        val boundaries = Regex("(?<=[.!?]) +(?=[A-Z0-9])").findAll(source).toList()
+        val groups = mutableListOf<Pair<String, String>>()
+        var start = 0
+        while (source.length - start > 1000) {
+            val split = boundaries.lastOrNull { it.range.first > start && it.range.first - start <= 1000 }
+                ?: return null
+            groups += source.substring(start, split.range.first) to split.value
+            start = split.range.last + 1
+            if (groups.size >= 8) return null
+        }
+        groups += source.substring(start) to ""
+        // Each piece must independently preserve the supported variable syntax.
+        if (groups.any { (line, _) -> runCatching { KoreanProperties.validate(line, line) }.isFailure }) return null
+        return groups
+    }
+
+    private fun translateRoutes(source: String, local: (() -> String)?, plan: (() -> String)?,
+                                free: (() -> String)?): Draft {
         require(source.isNotBlank() && source.length <= 4096)
         val routes = listOfNotNull(
-            if (source.length <= 2200) "내장 AI" to local else null,
+            local?.let { "내장 AI" to it },
             plan?.let { "ChatGPT 구독" to it },
             free?.let { "외부 무료 AI" to it }
         )
