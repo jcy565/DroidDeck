@@ -374,7 +374,7 @@ internal object GraphicsInventory {
 
     // Local AI sees bounded observations, never raw config, absolute paths, saves or credentials.
     fun excerpt(report: Report, runtime: String): Pair<String,List<Field>> {
-        val out = StringBuilder("Device/runtime data: ").append(runtime.take(600)).append("\nGraphics scalar candidates:\n")
+        val out = StringBuilder("Device/runtime data: ").append(runtime.take(950)).append("\nGraphics scalar candidates:\n")
         val offered = mutableListOf<Field>()
         for (field in report.fields) {
             val row = "${field.id}: ${field.key}=${field.current} (${field.kind})" +

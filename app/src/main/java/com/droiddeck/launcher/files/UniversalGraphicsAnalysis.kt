@@ -44,6 +44,7 @@ internal fun UniversalGraphicsAnalysis(context: Context, root: File, prefix: Fil
                                        modelReady: Boolean, sessionRunning: Boolean,
                                        graphicsIo: kotlinx.coroutines.CoroutineDispatcher = Dispatchers.IO,
                                        localAnalysis: ((String,String) -> String)? = null) {
+    var evidence by remember(root,prefix,gameId) { mutableStateOf<GraphicsRunEvidence?>(null) }
     var report by remember(root,prefix,gameId) { mutableStateOf<GraphicsInventory.Report?>(null) }
     var runtime by remember(root,prefix,gameId) { mutableStateOf<List<GraphicsOptimizationCoordinator.RuntimeOption>>(emptyList()) }
     var recommendations by remember(root,prefix,gameId) { mutableStateOf<List<GraphicsInventory.Recommendation>?>(null) }
@@ -64,16 +65,18 @@ internal fun UniversalGraphicsAnalysis(context: Context, root: File, prefix: Fil
         recommendations = null
         try {
             val task = coroutineContext
-            val (data, options, existing) = withContext(graphicsIo) {
+            val (data, settings, existing) = withContext(graphicsIo) {
                 AiGameGate.work {
                     val selected = UnitySetup.resolve(root,context.filesDir)
                     val inventory = GraphicsInventory.inspect(selected,prefix,gameId) { task.ensureActive(); AiGameGate.check() }
-                    Triple(inventory, GraphicsOptimizationCoordinator.options(context,gameId,inventory.fields.size+1),
+                    Triple(inventory, GraphicsOptimizationCoordinator.options(context,gameId,inventory.fields.size+1) to
+                        RuntimeReview.evidence(context,gameId),
                         runCatching { GraphicsOptimizationCoordinator.hasBackup(context,selected,prefix,gameId) }.getOrNull())
                 }
             }
             report = data
-            runtime = options
+            runtime = settings.first
+            evidence = settings.second
             backup = existing == true
             backupUnknown = existing == null
             recommendations = null
@@ -100,11 +103,12 @@ internal fun UniversalGraphicsAnalysis(context: Context, root: File, prefix: Fil
                 recommendations = withContext(graphicsIo) {
                     AiGameGate.work {
                         val fresh = GraphicsInventory.inspect(UnitySetup.resolve(root,context.filesDir),prefix,gameId) { task.ensureActive(); AiGameGate.check() }
-                        if (fresh != source || runtime != GraphicsOptimizationCoordinator.options(context,gameId,fresh.fields.size+1))
+                        val profile = RuntimeReview.evidence(context,gameId)
+                        if (profile != evidence || fresh != source || runtime != GraphicsOptimizationCoordinator.options(context,gameId,fresh.fields.size+1))
                             throw AppEventLog.ModelFailure(Hint.GRAPHICS_STALE)
                         val originals = runtime.map { it.field } + fresh.fields
                         val offeredReport = fresh.copy(fields = GraphicsInventory.choicesForGoal(originals,goal))
-                        val (excerpt,offered) = GraphicsInventory.actionableExcerpt(offeredReport,RuntimeReview.inspect(context,gameId,GraphicsInventory.verifiedPrefix(prefix,gameId)))
+                        val (excerpt,offered) = GraphicsInventory.actionableExcerpt(offeredReport,RuntimeReview.inspect(context,gameId,GraphicsInventory.verifiedPrefix(prefix,gameId),profile))
                             ?: return@work emptyList()
                         val query = "${goal.title} 게임 그래픽 최적화"
                         val output = localAnalysis?.invoke(query,excerpt)
@@ -141,7 +145,7 @@ internal fun UniversalGraphicsAnalysis(context: Context, root: File, prefix: Fil
                     val game = UnitySetup.resolve(root,context.filesDir)
                     if (restore) GraphicsOptimizationCoordinator.restore(context,game,prefix,gameId)
                     else GraphicsOptimizationCoordinator.apply(context,game,prefix,gameId,
-                        requireNotNull(source),runtime,requireNotNull(selected)) { task.ensureActive(); AiGameGate.check() }
+                        requireNotNull(source),runtime,requireNotNull(selected), reviewedProfile = requireNotNull(evidence)) { task.ensureActive(); AiGameGate.check() }
                 }
                 backup = !restore
                 recommendations = null
@@ -177,6 +181,8 @@ internal fun UniversalGraphicsAnalysis(context: Context, root: File, prefix: Fil
             val hardware=remember(scanId,sessionRunning) { RuntimeReview.deviceObservations(context,korean=true) }
             Text("기기 측정 정보 · $hardware", style=MaterialTheme.typography.bodySmall,
                 modifier=Modifier.testTag("generic_graphics_device"))
+            evidence?.let { Text(it.summary(), style = MaterialTheme.typography.bodySmall,
+                modifier = Modifier.testTag("generic_graphics_profile")) }
             Text("검증된 게임별 실행 설정 ${runtime.size}개 · FPS는 상한이며 실제 FPS가 아닙니다.")
             if (data.fields.isEmpty()) Text("지원하는 실제 그래픽 설정값을 찾지 못했어요. FPS 제한만으로 자동 최적화를 완료했다고 표시하지 않아요.")
             if (!modelReady) Text("AI 추천에는 검증된 내장 모델이 필요해요.")

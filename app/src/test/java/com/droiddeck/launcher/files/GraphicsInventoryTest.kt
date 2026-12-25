@@ -280,7 +280,14 @@ class GraphicsInventoryTest {
         assertTrue(runCatching { GraphicsInventory.parseProposal(proposal.replace("\"value\":\"30\"","\"value\":\"31\""),offered) }.isFailure)
         val key=requireNotNull(com.droiddeck.launcher.session.SessionPrefs.fpsLimitKey(com.droiddeck.launcher.session.SessionService.MODE_RUN,gameId))
         val oldCap=com.droiddeck.launcher.session.SessionPrefs.savedFpsLimit(context,key)
-        GraphicsOptimizationCoordinator.apply(context,root,null,gameId,report,runtime,review)
+        val profile = RuntimeReview.evidence(context,gameId)
+        assertTrue(runCatching {
+            GraphicsOptimizationCoordinator.apply(context,root,null,gameId,report,runtime,review,
+                reviewedProfile = profile.copy(mode = "stale-" + profile.mode))
+        }.isFailure)
+        assertArrayEquals(original,file.readBytes())
+        assertFalse(GraphicsOptimizationCoordinator.hasBackup(context,root,null,gameId))
+        GraphicsOptimizationCoordinator.apply(context,root,null,gameId,report,runtime,review,profile)
         assertEquals("ShadowQuality=2\nTextureQuality=3\n",file.readText())
         assertEquals(30,com.droiddeck.launcher.session.SessionPrefs.savedFpsLimit(context,key))
         assertTrue(GraphicsOptimizationCoordinator.hasBackup(context,root,null,gameId))

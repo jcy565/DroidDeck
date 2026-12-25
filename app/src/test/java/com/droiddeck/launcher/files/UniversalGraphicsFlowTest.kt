@@ -56,6 +56,9 @@ class UniversalGraphicsFlowTest {
             }
         }
         assertEquals(0,previous)
+        awaitText("게임별 저장값")
+        compose.onNodeWithTag("generic_graphics_profile")
+            .assertTextContains("실제 게임 렌더러·드라이버·출력 해상도·FPS 미확인", substring = true)
         awaitText("그래픽 항목 1개")
         val recommend = compose.onNodeWithTag("generic_graphics_performance")
         recommend.performScrollTo().assertIsEnabled().performClick()
@@ -78,6 +81,8 @@ class UniversalGraphicsFlowTest {
         recommend.performScrollTo().assertIsEnabled().performClick()
         awaitText("추천안 생성 완료")
         assertEquals(2,prompts.size)
+        assertTrue(prompts.all { "Saved game direct=" in it && "Android Vulkan GPU=" in it &&
+            "Global RUN only:" in it && "game FPS limit=0" in it })
         assertTrue(prompts.all { "ShadowQuality=4" in it })
         assertEquals(original,target.readText())
     }
