@@ -565,6 +565,11 @@
 
 - PR #4 bot receipt 8052000310 정확히 일치. 6f8238d643db1677bff7665018907d575628ac70 run 51700860633 job 159821654001 success. 실제 프로덕션 PreviewDownload.kt가 api.github.com 및 GitHub 저장소 redirect로 정식 ZIP 직접 전송 및 digest 검증 성공. Suite 139705948303 build attempt2, artifact 17814407961 ZIP 125,504,658 B SHA256 e6c540cd8098ee838bb2a50c9086cb7ac08839183bc1460d8f9f7c6126906b34, APK SHA256 3b6deddb4d59e8ca746f9df013e27f567adedaa1d78e706d59115805d305b131. com.droiddeck.launcher.ai v61, ARM64 offline AI, v2/v3 true, single signer a40da80a59d170caa950cf15c18c454d47a39b26989d8b640ecd745ba71bf5dc, awaiting-local-signature. Receipt 처리 완료, A02 최신 증거 갱신. 정식 61 사용 후보. 기존 50은 새 캐시 기능이 아직 없으므로 최초 업데이트는 GitHub 한도 해제 또는 인증 후 조회가 필요할 수 있다. 사용자의 실제 설치/게임/기능 검증은 별도, 58 항목 유지.
 
+## 2026-12-25 10:24 KST · 범용 그래픽 설정 중복 키 안전성 개선
+
+- 실제 공통 GraphicsInventory 코드에서 숫자/불리언만 먼저 파싱하고 중복 제거했기 때문에, 동일 키의 두 번째 값이 따옴표, 주석 포함, 미지원 표현식이면 첫 번째 값이 유일하게 편집 가능한 것처럼 보일 수 있음을 확인. clean c1471fed31aa10ad48e72c3ed7f89cdf29ae2cbe tree e1a76885e2b4542bb6eefab4fc2a379b640988ad parent 61. INI/CFG/SJSON/기타 기존 scalar parser의 모든 동일 섹션/키 occurrence를 먼저 세고 모호한 키 제외, 기존 허용 값·공통 어댑터·JSON 별도 검증·경로/저장 보호 유지. 테스트에는 모호한 키 미노출과 다른 유일한 실제 설정만 적용, BOM/CRLF/원본 복원 및 다른 파일 해시 보호 포함. 아직 실행 전, 새 기능 완료로 주장하지 않음.
+- **격리 Android 검증 사전등록** dot-after61-graphics-ambiguity-check SHA dc6becd2763bc8b315ba88c0e849c64713eeedfb tree 2d9d61e4552cf6ad09b01384393665649b540a58, clean 대비 단위 workflow 브랜치 필터만 변경, push run 51701298753. exact PR #4 bot receipt DROIDDECK_CI_COMPLETE_V1 / commit=dc6becd2763bc8b315ba88c0e849c64713eeedfb / unit_tests=51701298753:<conclusion>. 실제 테스트 XML 확인 후 다음 개발/패키징, 정식 61 유지. 사용자에게 61 ZIP 전달 완료 (장치 설치 미확인).
+
 ## 최신 인계 · 2026-12-20 KST
 
 - **최우선 · 정식 49 900204728cacba8a37f22508f3646b7d707f9ea6 실기 채팅·한패 실패 제보**. 원인 미확정. 신규 포맷·최적화 보류. 아래는 소스 추적이며 실제 모델·폰 검증 아님. Preview 50 격리 2007342513fea4f614d62896cfe33a1c1f439bf8 runs 여전히 0, 승격 금지.
