@@ -561,6 +561,10 @@
 - PR #4 bot receipt 8051964353 정확히 일치 (build_attempt=2). Canonical 13367d754271962d30c8c84f599f34f4f84ac061 build 51694916966 suite 139705948303 attempt2 success, unit 51694916917/native 51694916928/model 51694916919 success. XML artifact 17812274067 8,065,492 B SHA256 0f2cdcc5380e41680b83b62316ffc342024cbf1e21c63804b4dc442c28fa870d 일치: 6,666 통과/1 스킵/0 실패·오류. KoreanPatchFlow44/44, KoreanAiTranslator11/11, KoreanProperties6/6, PreviewSource9/9, PreviewDownload6/6, UpdateDownloadService3/3, PreviewOverview2/2. 실제 Q4/Q6 현지 대화·숫자/변수 보존 및 관측 설정 선택 통과, peak RSS 2,959,024,128/3,888,168,960 B. 재시도 receipt 처리 완료.
 - 정식 APK ZIP artifact 17814407961 125,504,658 B SHA256 e6c540cd8098ee838bb2a50c9086cb7ac08839183bc1460d8f9f7c6126906b34. **정식 직접 검증 사전등록** dot-preview61-canonical-apk-verify commit 6f8238d643db1677bff7665018907d575628ac70 push run 51700860633. PR #4 bot receipt DROIDDECK_CI_COMPLETE_V1 / commit=6f8238d643db1677bff7665018907d575628ac70 / apk_verify=51700860633:<conclusion>. 실제 PreviewDownload.kt 직접 GitHub 전송 + APK 출처·서명 확인 성공 후 A02 증거 갱신 및 사용자 안내. 사용자 폰 설치/실게임 미확인.
 
+## 2026-12-25 10:21 KST · Preview 61 정식 직접 전송/서명 검증 완료
+
+- PR #4 bot receipt 8052000310 정확히 일치. 6f8238d643db1677bff7665018907d575628ac70 run 51700860633 job 159821654001 success. 실제 프로덕션 PreviewDownload.kt가 api.github.com 및 GitHub 저장소 redirect로 정식 ZIP 직접 전송 및 digest 검증 성공. Suite 139705948303 build attempt2, artifact 17814407961 ZIP 125,504,658 B SHA256 e6c540cd8098ee838bb2a50c9086cb7ac08839183bc1460d8f9f7c6126906b34, APK SHA256 3b6deddb4d59e8ca746f9df013e27f567adedaa1d78e706d59115805d305b131. com.droiddeck.launcher.ai v61, ARM64 offline AI, v2/v3 true, single signer a40da80a59d170caa950cf15c18c454d47a39b26989d8b640ecd745ba71bf5dc, awaiting-local-signature. Receipt 처리 완료, A02 최신 증거 갱신. 정식 61 사용 후보. 기존 50은 새 캐시 기능이 아직 없으므로 최초 업데이트는 GitHub 한도 해제 또는 인증 후 조회가 필요할 수 있다. 사용자의 실제 설치/게임/기능 검증은 별도, 58 항목 유지.
+
 ## 최신 인계 · 2026-12-20 KST
 
 - **최우선 · 정식 49 900204728cacba8a37f22508f3646b7d707f9ea6 실기 채팅·한패 실패 제보**. 원인 미확정. 신규 포맷·최적화 보류. 아래는 소스 추적이며 실제 모델·폰 검증 아님. Preview 50 격리 2007342513fea4f614d62896cfe33a1c1f439bf8 runs 여전히 0, 승격 금지.
