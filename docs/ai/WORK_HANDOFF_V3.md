@@ -745,6 +745,9 @@ apk_verify=51736152545:<conclusion>
 ```
 - 최종 확인 전 사용자 폰 설치/게임 로드 성공으로 표기하지 않음. 최신 확인 완료 Preview63.
 
+## 2026-12-25 15:02 KST · Preview 64 정식 최종 확인 완료
+- PR #4 bot receipt 8057842877, pre-registered head 5a9730abd26d262cb4a482cb9d53fb0294824858, run 51736152545 job 159936150365 success. 실제 앱 PreviewDownload GitHub API → GitHub artifact blob 직접 다운로드, ZIP 5c955f00ea082eb9e2b1dd73abfd89a0243b7f52500fe22d8d6537346bed2ec8, APK 51ca434ef98b80f05be127133959c5a69ab83ab4ca98c3ee726db9612a945856, versionCode64 com.droiddeck.launcher.ai, ARM64 offline AI, v2/v3 true, signer 1 pinned CI cert. Awaiting local signature. 최신 정식 테스트 후보 64. 실제 S23+ 설치 및 XUnity 게임 로드/번역 확인 별도. 다음 한패/AI 실제 동작 개선 계속.
+
 ## 최신 인계 · 2026-12-20 KST
 
 - **최우선 · 정식 49 900204728cacba8a37f22508f3646b7d707f9ea6 실기 채팅·한패 실패 제보**. 원인 미확정. 신규 포맷·최적화 보류. 아래는 소스 추적이며 실제 모델·폰 검증 아님. Preview 50 격리 2007342513fea4f614d62896cfe33a1c1f439bf8 runs 여전히 0, 승격 금지.
