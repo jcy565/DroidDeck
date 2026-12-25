@@ -875,6 +875,18 @@ model=51754680967:<conclusion>
 ```
 - 검증 전 정식 66 사용 가능하다고 안내하지 않는다. 전체 성공 후 별도 정식 ZIP/APK 실제 다운로드 및 서명 검증. 실제 기기 미검증.
 
+## 2026-12-25 17:43 KST · Preview 66 정식 Android 복원 화면 실패 조사
+
+- PR #4 bot receipt 8061291545 exact. 정식 `08e24ef47438fa8f40cb2078d1c722e18ae88ef7` build 51754680980, native 51754681914, model 51754680967 success; unit 51754681091 job 159995448482 failure. XML artifact 17836692387 SHA256 `7e761cab9c7c874526aa6e142f51c5655f1182e02caef34996b9f390c13d6b11` 실제 일치: 6,678 통과, 1 실패, 1 스킵, 오류 0. KoreanPatchFlowTest.chatDraftToDocumentThenImportPreviewApplyReopenAndRestore line 1181, 실제 적용/재열기 버튼까지 성공한 뒤 원본 복원 버튼 10초 동안 미표시. 격리 검사에서는 통과했으나 실제 원인은 미확정. 정식 66 검증 완료로 안내 금지.
+- clean `e70fa95ce1542fd38ad02cf50c740035bdc014f4` tree `b1fdd10ab0f8c16e6beeb87b751469ef1f647146`은 기존 검사를 유지하며 정확한 적용 백업과 실제 재검색의 applied 표를 먼저 단언, 기존 dialog 닫힘 확인 및 새 제목/경로 표시 확인, 실패 시 실제 UI tree를 제공하도록 검사 동기화/진단 강화. 어설션 삭제/시간 제한 완화 없음. 프로덕션 코드 변경 없음. 재현 결과에 따라 실제 원인 수정 필요.
+- **다음 Android 검사 사전등록:** 격리 `28f3a73a277010cf15d279eb95875d96917e94ad` tree `3b85e11df1827edd07b5b8f8b298865597dba0ea` branch `dot-preview66-restore-reopen-check`, push unit 51757276612 실행 확인. `dot-preview66-restore-reopen-ready` PR #4 github-actions[bot] exact receipt:
+```
+DROIDDECK_CI_COMPLETE_V1
+commit=28f3a73a277010cf15d279eb95875d96917e94ad
+unit_tests=51757276612:<conclusion>
+```
+- 이전 정식 4종 receipt 처리 완료(실패). 다음 검사 성공 후에도 66을 이미 검증했다고 주장하지 않는다. 새로운 버전 clean 후보 전체 검사와 독립 정식 검증 필요. 실제 S23+ 미검증.
+
 ## 최신 인계 · 2026-12-20 KST
 
 - **최우선 · 정식 49 900204728cacba8a37f22508f3646b7d707f9ea6 실기 채팅·한패 실패 제보**. 원인 미확정. 신규 포맷·최적화 보류. 아래는 소스 추적이며 실제 모델·폰 검증 아님. Preview 50 격리 2007342513fea4f614d62896cfe33a1c1f439bf8 runs 여전히 0, 승격 금지.
