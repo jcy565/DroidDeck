@@ -531,6 +531,11 @@
 - PR #4 bot receipt 8049989651, verifier 51689208273 job 159783212973 actual logs: suite 139679153235 ZIP SHA256 6727af4b1e8b006f87ef31242107d12a08e07f5b8edf4ff341d32688016596e3, APK SHA256 da99356c844b93707795b4b6829122ca9305ea10c8ea480a0c29ca0e0597a92c, v61 ARM64 v2/v3 기존 단일 CI signer. 사용자 로컬 서명 대기. 61 v3 격리 검증 완료(실기 아님).
 - canonical ai-quality-apk-check head 0ee3d95007c26d6aa7d2e9a986c1350616f4a90a 유지 확인. 사용자 v50에서 받는 기존 60 ZIP 경로 보호 위해 rate-limit 51689009409 완료 후 검증된 수정과 한 번에 통합, 전체 재검사. 61 v3은 아직 설치 대상으로 승격하지 않음.
 
+## 2026-12-25 09:01 KST · 사용자 업데이트 조회 한도 수정 격리 회귀 성공
+
+- PR #4 bot receipt 8050202882, exact isolated 406abcac4c0e1866156ef0b58f5be90a20eda16e run 51689009409 suite 139688912678 attempt1 success. XML 17810487468 (8,077,048 B) SHA256 857e6ae7576b9d125cb0ad461710a9dba24cd899b919577a2c9a0edd43832e4e: 6,663 passed / 1 skipped / 0 failures or errors.
+- PreviewSourceTest 9/9, PreviewDownloadTest 6/6, UpdateDownloadServiceTest 3/3, PreviewOverviewTest 2/2. 앱 전용 저장소의 동일 검증 메타데이터 복원·선택 이후 추가 GitHub 조회 없음, 시간 만료/다른 artifact/롤백/해시 오류 거부, 비로그인 rate-limit 백오프 유지 검사. 정식 APK 및 사용자 휴대폰에는 아직 미포함. 검증된 clean ec1120aaf0d672fd05f987a2864e74eccf829224, 61 v3에 통합하여 신규 전체 검사 진행.
+
 ## 최신 인계 · 2026-12-20 KST
 
 - **최우선 · 정식 49 900204728cacba8a37f22508f3646b7d707f9ea6 실기 채팅·한패 실패 제보**. 원인 미확정. 신규 포맷·최적화 보류. 아래는 소스 추적이며 실제 모델·폰 검증 아님. Preview 50 격리 2007342513fea4f614d62896cfe33a1c1f439bf8 runs 여전히 0, 승격 금지.
