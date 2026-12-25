@@ -986,6 +986,21 @@ model=51771461747:<conclusion>
 ```
 - 정식 67 유지, 4종 독립 확인·실제 APK 전송/서명 검증 후 정식 FF 및 별도 정식 APK 검증. C02/C03/C05 계속 미완료.
 
+## 2026-12-25 19:50 KST · Preview 68 격리 Xbox 테스트 실패 분석, 수정 검사
+
+- PR #4 receipt 8063892981 exact. `349dd6d3777da06684635a8df02798c88aa8b352` unit 51771461685, native51771461667, model51771461747 success, build51771461619 failure. 실제 XML 17843528282 SHA `0759404f1c189b2fa3f1606b64a72336d69c865c96e879790f1622e04547819f` 일치 6,681 통과·1 스킵·0 실패, ChatGptConnectionPanel6/6. Xbox ARM64 job160049803533의 Rust 331 통과, 1 실패, 3 ignored. 실제 실패 `commands::run::tests::dlc_workspace_keeps_live_descendants_then_sweeps_after_the_last_owner_exits` run.rs:1357, cleanup count 0!=1, 네트워크 실패 아님. APK 컴파일/서명 단계 미실행.
+- 고정 Nexus backend e7884a27f698c7447b96b431b2935f9ed50677f5 원본 run.rs에 기존 로컬 3개 관련 패치를 적용해 1357의 즉시 sweep 단언 확인. 기존 다른 DLC 테스트와 동일한 2초 한정 eventual cleanup으로 검사 동기화: 살아 있는 child의 삭제 금지 단언 및 최종 정확히 1회 삭제·원본 경로/lock 부재 단언 유지. 병렬 자식 FD 전파 지연 가능성, 실제 원인 확정 아님. `git apply --check` 실제 통과. 새 테스트 전용 패치 `tools/xbox/droiddeck-dlc-sweep-test.patch`를 prepare.py 마지막에 등록하여 pinned source identity에 반영. 프로덕션 Xbox 동작 변경 없음. 해당 기존 4종 receipt 처리 완료(실패).
+- **격리 전체 사전등록:** clean `f24a391221e02b2d982019bc2398020b108cc369` tree `7975c78acfb1147bf67a72aab9c1b36a2ef86cec` 격리 `1b8181d4bf41c454414a4e007ff84d7ed564f545` tree `c60e2b8cf0e9ae429998b6c57959645af2203d03` branch `dot-preview68-xbox-sweep-check`. 4종 push 시작 확인. `dot-preview68-xbox-sweep-ready` PR #4 github-actions[bot] exact receipt:
+```
+DROIDDECK_CI_COMPLETE_V1
+commit=1b8181d4bf41c454414a4e007ff84d7ed564f545
+build=51773210706:<conclusion>
+unit_tests=51773210703:<conclusion>
+native=51773210714:<conclusion>
+model=51773210744:<conclusion>
+```
+- 67 정식 유지. Xbox 재현 검사 및 APK 전체 게이트 유지. 결과 실패 시 실제 원인 확인, 반복 맹목 재시도 금지. 실기 미확인.
+
 ## 최신 인계 · 2026-12-20 KST
 
 - **최우선 · 정식 49 900204728cacba8a37f22508f3646b7d707f9ea6 실기 채팅·한패 실패 제보**. 원인 미확정. 신규 포맷·최적화 보류. 아래는 소스 추적이며 실제 모델·폰 검증 아님. Preview 50 격리 2007342513fea4f614d62896cfe33a1c1f439bf8 runs 여전히 0, 승격 금지.
