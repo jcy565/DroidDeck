@@ -1120,6 +1120,10 @@ unit_attempt=2
 - 사용자가 실제 UI에서 위쳐 그래픽 설정 파일을 찾지 못해 최적화가 안 된다고 제보. 정확한 파일명/경로 및 설치 버전은 실기에서 확인하지 못함. 소스에서 재현한 renderer user.settings 탐색 누락과 일치하는 증상; fix ee351d5는 아직 배포되지 않음. 실기 검증으로 간주하지 않음.
 - **후속 통합 Android 사전등록:** clean ee351d5b461e3dea73c9acd9b0f7437d1ed74fd3 tree e9e4454ea64e0ea40db6c44f2a6ee7c03ad738b3 (584cd3a Unity 수동 경로 무결성 수정 및 Codex 통합 4 commit 포함), isolation 7d835a1600cf28bc8dbaafd31b7faa6c70a7032f tree0aaf4bacf2b33da3796c0fb7609f77ea4052bccd branch dot-codex-renderer-integrity-check push unit 51867489631. dot-codex-renderer-integrity-ready → PR #4 github-actions[bot] exact DROIDDECK_CI_COMPLETE_V1, commit=7d835a1600cf28bc8dbaafd31b7faa6c70a7032f, unit_tests=51867489631:<결론>. 실제 XML의 RendererUserSettingsTest, UnityChatIntegrityTest, UniversalGraphicsFlowTest 등 및 전체 확인. 기존 통합 51866126278 별도 실행 중(후속 2 commits 미포함); 정식 70 패키지 attempt2 대기. 새 후보는 검증 성공 이후 다음 APK에 합칠 계획.
 
+## 2026-12-26 08:58 KST · 사용자 ChatGPT 연결 재실패 제보 및 Codex 독립 작업
+- 사용자 앱 ChatGPT 연결 계속 실패 보고. 이전 127.0.0.1 Return to DroidDeck AI → 앱 미연결 및 네트워크/권한 실패 화면, Preview68 만료 인증·실패 진단 개선에도 사용자 실제 계정 성공 미확인. 최신 오류 문구/화면 요청, 원인·기기 버전 가정 금지.
+- same Codex thread 6b2efb50-1838-83ec-82af-17dec24ca082 turn 01a2afa4-36a0-71b0-ac6f-7d9f198bbf36 admitted started. Canonical69에서 독립 C01–C05 공식 Sign in with ChatGPT 최신 문서·실제 앱 콜백/PKCE/state/토큰·계정 지원·실제 응답 구분 조사 및 근거 있는 수정/모의 회귀. 유료 API·크레딧·우회·사용자 계정/키 변경 금지. 기존 Codex 통합/70/lookup 작업 분리. 실제 계정 테스트 불가시 명시.
+
 ## 최신 인계 · 2026-12-20 KST
 
 - **최우선 · 정식 49 900204728cacba8a37f22508f3646b7d707f9ea6 실기 채팅·한패 실패 제보**. 원인 미확정. 신규 포맷·최적화 보류. 아래는 소스 추적이며 실제 모델·폰 검증 아님. Preview 50 격리 2007342513fea4f614d62896cfe33a1c1f439bf8 runs 여전히 0, 승격 금지.
