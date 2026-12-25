@@ -675,6 +675,19 @@ apk_verify=51725257476:<conclusion>
 - canonical 63 `8cbe4767773bb984421060af8a4a8ce994e0f789`, 최종 PR #4 bot receipt 8056024867, [직접 전송 검증](https://github.com/jcy565/DroidDeck/actions/runs/51725257476) job 159901262302 성공. 실제 Kotlin PreviewDownload GitHub API → blob 리디렉션, ZIP 17824149236 SHA-256 `9f0fe2915e4f7e2ddb5ed354ae7b3369fe7c1e044266a2edd5b92d5e87b01eac` 125508754 B, APK SHA-256 `336954044d0fd8d21c9353054f3bf1c130d70e8153c2e1f6392821d03eb55e76` 검증. v63 ARM64 offline AI, 단일 고정 CI signer v2/v3, awaiting-local-signature.
 - 6,670 Android 통과 / 1 skip / 0 실패, 실제 모델/native 성공. SJSON 단순 스칼라 주석 보존 및 Unity dialogue asset 검색 예산 개선. 기존 사용자 기기 50, 61 이상 설치 확인 필요. 실제 게임·성능·한패 및 GPT 응답 확인 없음. 기능 58개 유지. main/release/개인키 변경 없음.
 
+## 2026-12-25 13:40 KST · XUnity 게임별 Proton 로더 프로필 후보
+
+- 정식 63은 유지. BepInEx 공식 Proton 안내 (https://docs.bepinex.dev/master/articles/advanced/steam_interop.html) 및 기존 DroidDeck guest wrapper `apply_config` 경로 확인. Windows Unity Mono에서 정확히 지원되는 공식 로더 설치를 검증한 뒤, 사용자 승인한 단일 게임의 프로필에만 `WINEDLLOVERRIDES=winhttp.dll=n,b` 설정·복원. 기존 공유/게임 DLL 값 및 사용자 launch options 충돌 시 변경하지 않음. Steam/등록된 Epic·추가 게임의 정확한 중복 없는 scope만 허용하며, 개별 파일 설치 성공과 로더 설정 실패를 별도로 표시. 실제 게임 실행·번역은 미확인.
+- 새 Python host regression 1/1 실제 기존 guest wrapper로 통과: 지정 게임에만 전달, engine fix 병합, 옆 게임·복원 보호. Android 후보 clean `788f1b6c8a5e2c9957e512125f14c4f1543f8d5e` tree `1804498a236c661a8872c6aaf2192091bcd8dea8`, 정식 63 대비 7개 파일. 격리 `5f97b1a920669745e6d6c60a78d7af16899a5db9` branch `dot-after63-xunity-profile-check`는 unit workflow 필터만 변경. run 51726124649 등록:
+
+```
+DROIDDECK_CI_COMPLETE_V1
+commit=5f97b1a920669745e6d6c60a78d7af16899a5db9
+unit_tests=51726124649:<conclusion>
+```
+
+- 성공 시 XML에서 UnityLoaderProfileTest 2/2 및 기존 회귀 확인, 다음 통합 검사 전 코드·적용/복원 안전성 점검. 실패 시 실제 로그·XML 확인 후 최소 수정. 자동 승격 금지. main/release/개인키 변경 없음. 실제 기기·게임 검증 필수 항목 유지.
+
 ## 최신 인계 · 2026-12-20 KST
 
 - **최우선 · 정식 49 900204728cacba8a37f22508f3646b7d707f9ea6 실기 채팅·한패 실패 제보**. 원인 미확정. 신규 포맷·최적화 보류. 아래는 소스 추적이며 실제 모델·폰 검증 아님. Preview 50 격리 2007342513fea4f614d62896cfe33a1c1f439bf8 runs 여전히 0, 승격 금지.
