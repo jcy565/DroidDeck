@@ -620,10 +620,10 @@
 ```
 DROIDDECK_CI_COMPLETE_V1
 commit=2597208b98abe6adbfbf53795289e87fe44a0940
-apk_build=51718137614:<conclusion>
+build=51718137614:<conclusion>
 unit_tests=51718137651:<conclusion>
-native_check=51718137572:<conclusion>
-model_smoke=51718137576:<conclusion>
+native=51718137572:<conclusion>
+model=51718137576:<conclusion>
 ```
 
 - 사용자 설치·실제 게임 실행은 아직 미확인. main/release/개인 서명키 변경 없음.
