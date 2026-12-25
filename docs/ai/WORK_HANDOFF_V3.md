@@ -576,6 +576,11 @@
 - 실제 KoreanBuild.scan은 1~4행 tiny JSON 또는 일반 언어 파일 없음일 때만 Unity 내부 언어 표를 탐색하여 6행 이상 일반 UI 번역 파일이 있으면 별도 에셋 속 대사가 누락될 수 있었음. clean 1f35819f888c753eb5e79ea4b11141e40b77dbb6 tree 6664a4db38a7ff9085b38ba7d585443baa596b52 parent 그래픽 검증 clean. 단 하나의 관측된 Unity _Data/StreamingAssets 설치 범위에서 일반 언어 후보와 기존 한국어 후보가 있더라도 기존 제한된 팩 검사, 별도 검토 버튼. 명시 파일 요청은 기존처럼 범위 유지, 전체 대사 번역 주장 금지. 실제 UI 회귀 fixture 6개 일반 메뉴와 UnityFS 대사 별도 후보/원본 및 세이브 유지, 기존 tiny 흐름 보존.
 - **격리 Android 검증 사전등록** dot-after61-unity-mixed-check SHA 88a0b384445df6ad3d21453f69cef7fce51be888 tree 29b8118ac794531a40f1564c8298a5bbafee5bb5, clean 대비 unit workflow 브랜치 필터만 변경, push run 51703396055. PR #4 bot receipt DROIDDECK_CI_COMPLETE_V1 / commit=88a0b384445df6ad3d21453f69cef7fce51be888 / unit_tests=51703396055:<conclusion>. 성공 시 XML 실제 UI 검사 확인 후 Preview62 후보 전체 패키지 검증. 기존 정식 61 유지(실기 미확인).
 
+## 2026-12-25 10:57 KST · Unity 일반 파일+에셋 UI 통과, Preview 62 격리 패키지 등록
+
+- PR #4 bot receipt 8052752355 정확히 일치. 격리 88a0b384445df6ad3d21453f69cef7fce51be888 run 51703396055 suite 139730038948 attempt1 success. XML 17816738628 8,049,329 B SHA256 12b785a62f7481a8e0c1ba5aa6dd22ed53a4d6e2318a6ce20551aadebd10c7d1 일치: 6,668 통과/1 스킵/0 실패·오류, GraphicsInventory10/10, KoreanPatchFlow45/45. 신규 largerLooseUnityMenuDoesNotHidePackedDialogueFromActualReview 및 unsupportedDuplicateAssignmentsAreNotOfferedOrWritten 실제 UI/파일 검사 성공. 상용 게임/폰 미확인. 해당 receipt 처리 완료.
+- Preview 62 clean 52bab426b6523d4b75f3bc69662e2eafb2dc5c44 tree 42d253647c851b27960abac0210863f79fb4f3bf parent canonical61 13367d754271962d30c8c84f599f34f4f84ac061, 정확한 검증된 production 3/test 2 파일 + version-code 62, 1 ahead/0 behind. 격리 026e4208cb4281c05ed8b571ff786d585288498b tree 5fd9b29fbff6c5b2e63173b5acd65d3be5f7f520 branch dot-preview62-bundled-check, clean 대비 4 workflow 필터 및 모델 동시성만. **다음 격리 전체 검사 등록:** PR #4 bot receipt DROIDDECK_CI_COMPLETE_V1 / commit=026e4208cb4281c05ed8b571ff786d585288498b / build=51705579560:<conclusion> / unit_tests=51705579641:<conclusion> / native=51705579572:<conclusion> / model=51705579515:<conclusion>. 4개 진행 중. 독립 APK 검증 후 canonical 승격, 정식 4종/실제 다운로드 검사 필수. 기존 최신 검증 61 유지, 사용자 실기 미확인.
+
 ## 최신 인계 · 2026-12-20 KST
 
 - **최우선 · 정식 49 900204728cacba8a37f22508f3646b7d707f9ea6 실기 채팅·한패 실패 제보**. 원인 미확정. 신규 포맷·최적화 보류. 아래는 소스 추적이며 실제 모델·폰 검증 아님. Preview 50 격리 2007342513fea4f614d62896cfe33a1c1f439bf8 runs 여전히 0, 승격 금지.
