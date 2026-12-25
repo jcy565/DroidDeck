@@ -899,6 +899,20 @@ unit_tests=51759685293:<conclusion>
 ```
 - 51757276612 처리 완료. 마지막 검증 완료 Preview 65. 이후 새 버전 전체 검사와 정식 APK 검증 필요.
 
+## 2026-12-25 18:16 KST · 복원 재검사 통과, Preview 67 전체 검사
+
+- PR #4 bot receipt 8062002846 정확히 일치. 격리 `8ed6674a529922bb7da54f1a0f7c014fb5c8df5e` push unit 51759685293 success, XML 17838883435 SHA256 `c0c8be846fea92f55322fb34f7d881f67f83bd9873e6b45258617fc14cc58bea` 실제 일치. 6,679 통과, 1 스킵, 실패/오류 0. KoreanPatchFlowTest 45/45, 실제 검사 chatDraftToDocumentThenImportPreviewApplyReopenAndRestore 성공(백업, 재검색, 전체 파일 경로, 원본 복원, 세이브 보존). GeneralAiChatTest 5/5, Flow 5/5, OfflineAiPromptTest 8/8. 이전 실패 진단 및 재검사 처리 완료. 본폰 미검증.
+- **다음 격리 전체 검사 사전등록:** 이전 66 branch head는 있으나 정식 검증 완료 아님; 사용자 혼동 방지 번호 67로 새로운 clean `0f497913f772131b95491a66efa520a84a34e59d` tree `cf81c368aa578f46ede258ae84b08c952d419f04`. 격리 `f3b094cbb40f785e4496cd0b6545ba06326fe6a3` tree `c433de3a69c609806f748ba3395bebc906206033` branch `dot-preview67-restoration-check`. push 4종 시작 확인. `dot-preview67-restoration-ready` PR #4 github-actions[bot] 아래 exact receipt만 수락:
+```
+DROIDDECK_CI_COMPLETE_V1
+commit=f3b094cbb40f785e4496cd0b6545ba06326fe6a3
+build=51761483065:<conclusion>
+unit_tests=51761483078:<conclusion>
+native=51761483103:<conclusion>
+model=51761483102:<conclusion>
+```
+- 전체 성공 + 격리 APK 독립 검증 후 정식 FF, 정식 4종과 실제 PreviewDownload 검증까지 필요. 기존 65 마지막 검증 완료.
+
 ## 최신 인계 · 2026-12-20 KST
 
 - **최우선 · 정식 49 900204728cacba8a37f22508f3646b7d707f9ea6 실기 채팅·한패 실패 제보**. 원인 미확정. 신규 포맷·최적화 보류. 아래는 소스 추적이며 실제 모델·폰 검증 아님. Preview 50 격리 2007342513fea4f614d62896cfe33a1c1f439bf8 runs 여전히 0, 승격 금지.
