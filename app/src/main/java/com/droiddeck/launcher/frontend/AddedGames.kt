@@ -566,6 +566,33 @@ object AddedGames {
         return record.optJSONObject("steam")?.toString() != record.optJSONObject("app")?.toString()
     }
 
+    // The guest record's "app" object deliberately has an icon field that "steam"
+    // does not, even when the executable, directory and options are identical.
+    // XUnity only needs to establish that the actual launch route is unchanged.
+    internal enum class LoaderRoute { UNCHANGED, ROUTE, LAUNCH }
+
+    internal fun loaderRoute(route: Int?, record: JSONObject?): LoaderRoute {
+        if (route != null) return LoaderRoute.ROUTE
+        if (record == null) return LoaderRoute.UNCHANGED
+        val app = record.optJSONObject("app") ?: return LoaderRoute.ROUTE
+        val steam = record.optJSONObject("steam") ?: return LoaderRoute.ROUTE
+        for (field in listOf("Exe", "StartDir", "LaunchOptions")) {
+            val planned = app.opt(field) as? String ?: return LoaderRoute.ROUTE
+            val actual = steam.opt(field) as? String ?: return LoaderRoute.ROUTE
+            if (field == "LaunchOptions" && listOf(planned, actual).any {
+                    it.contains("WINEDLLOVERRIDES", ignoreCase = true) ||
+                        it.contains("DROIDDECK_XUNITY_LOADER", ignoreCase = true)
+                }) return LoaderRoute.LAUNCH
+            if (planned != actual || field != "LaunchOptions" && planned.isBlank()) return LoaderRoute.ROUTE
+        }
+        return LoaderRoute.UNCHANGED
+    }
+
+    internal fun loaderRoute(context: Context, appId: Long): LoaderRoute {
+        val config = accountConfig(SessionPrefs.activeSteamRoot(context)) ?: return LoaderRoute.UNCHANGED
+        return loaderRoute(steamRoute(config, appId), shortcutRecord(config, appId))
+    }
+
     fun inSteam(context: Context, appId: Long): Boolean =
         accountConfig(SessionPrefs.activeSteamRoot(context))?.let { shortcutRecord(it, appId) } != null
 

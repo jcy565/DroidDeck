@@ -96,7 +96,11 @@ internal object UnityLoaderProfile {
                 UnitySetup.resolve(File(recorded), context.filesDir) == UnitySetup.resolve(root, context.filesDir)
             }.getOrDefault(false)
             guard(sameRoot, Reason.SCOPE)
-            guard(!AddedGames.hasSteamOverride(context, id), Reason.ROUTE)
+            when (AddedGames.loaderRoute(context, id)) {
+                AddedGames.LoaderRoute.UNCHANGED -> Unit
+                AddedGames.LoaderRoute.ROUTE -> throw Blocked(Reason.ROUTE)
+                AddedGames.LoaderRoute.LAUNCH -> throw Blocked(Reason.LAUNCH)
+            }
             guard(!SessionPrefs.addedGameLaunch(context, recorded).contains(KEY, ignoreCase = true), Reason.LAUNCH)
         } else {
             // Existing custom launch options are not overwritten by the app.

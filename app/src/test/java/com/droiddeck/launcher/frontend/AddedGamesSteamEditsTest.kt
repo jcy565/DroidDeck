@@ -161,6 +161,49 @@ class AddedGamesSteamEditsTest {
         assertTrue(outside.isFile)
     }
 
+    // Match the exact record schema produced by droiddeck-steam-shortcuts: icon
+    // is recorded only on the app side, and the display name can be customized.
+    private fun loaderRecord(): JSONObject {
+        val app = JSONObject().put("AppName", "Example").put("Exe", "/root/Games/PC/Example/Example.exe")
+            .put("StartDir", "/root/Games/PC/Example").put("LaunchOptions", "-windowed")
+            .put("icon", "/root/game.png")
+        val steam = JSONObject(app.toString()).apply {
+            remove("icon")
+            put("AppName", "Example custom title")
+        }
+        return JSONObject().put("app", app).put("steam", steam).put("rev", 0)
+    }
+
+    @Test fun ordinarySteamShortcutMetadataDoesNotBlockXUnity() {
+        val first = scanned()
+        val config = requireNotNull(AddedGames.accountConfig(SessionPrefs.activeSteamRoot(context)))
+        val snapshot = loaderRecord()
+        File(config, ".droiddeck-shortcuts.json").writeText(
+            JSONObject().put("games", JSONObject().put(first.appId.toString(), snapshot)).toString())
+        assertTrue(AddedGames.hasSteamOverride(context, first.appId))
+        assertEquals(AddedGames.LoaderRoute.UNCHANGED, AddedGames.loaderRoute(context, first.appId))
+        // Native app routing changes the scope that Proton reads. Do not apply to the stale shortcut.
+        File(config, ".droiddeck-routes.json").writeText(JSONObject().put(first.appId.toString(), 250900).toString())
+        assertEquals(AddedGames.LoaderRoute.ROUTE, AddedGames.loaderRoute(context, first.appId))
+    }
+
+    @Test fun realRouteChangesAndCustomDllOptionsStillBlockXUnity() {
+        for ((field, value) in listOf("Exe" to "/root/Other.exe", "StartDir" to "/root/Other",
+            "LaunchOptions" to "-different")) {
+            val record = loaderRecord()
+            record.getJSONObject("steam").put(field, value)
+            assertEquals(AddedGames.LoaderRoute.ROUTE, AddedGames.loaderRoute(null, record))
+        }
+        for (key in listOf("WINEDLLOVERRIDES", "droiddeck_xunity_loader")) {
+            val record = loaderRecord()
+            record.getJSONObject("steam").put("LaunchOptions", "$key=1 %command%")
+            assertEquals(AddedGames.LoaderRoute.LAUNCH, AddedGames.loaderRoute(null, record))
+        }
+        val incomplete = loaderRecord()
+        incomplete.getJSONObject("steam").remove("Exe")
+        assertEquals(AddedGames.LoaderRoute.ROUTE, AddedGames.loaderRoute(null, incomplete))
+    }
+
     @Test fun steamTargetNeedsANewEditThatStartsFromTheAppsExe() {
         val guest = "/root/Games/PC/Example"
         fun game(asked: String, steam: String, rev: Int) = JSONObject()
