@@ -1001,6 +1001,22 @@ model=51773210744:<conclusion>
 ```
 - 67 정식 유지. Xbox 재현 검사 및 APK 전체 게이트 유지. 결과 실패 시 실제 원인 확인, 반복 맹목 재시도 금지. 실기 미확인.
 
+## 2026-12-25 20:22 KST · Preview 68 재검사 외부 의존성 실패, 제한 재시도
+
+- PR #4 receipt 8064555017 정확히 일치. 격리 `1b8181d4bf41c454414a4e007ff84d7ed564f545` native 51773210714, model 51773210744 success; build 51773210706, unit 51773210703 failure. Xbox ARM64 job160055766489 success로 이전 DLC 정리 검사 통과; APK compile job160058802827 success. Build job160055766440은 고정 bcdec.h 의존성 다운로드 HTTP 503으로 실패, aggregate downstream 실패. Android job160055324242의 실제 로그 ZIP 17844181928 SHA `1a41ec668ae25be8757e8c7b36e47db006ca8de29734881e4baf2a5f75964cc3` 일치하지만 XML 없음; Maven Central jsr305:3.0.2 POM HTTP 429로 테스트 실행 전 실패. 두 실패 모두 외부 다운로드 장애로 확인; 코드 수정이나 검사 우회 없이 각 실패 job 한 번만 재실행. 원래 4종 receipt 처리 완료.
+- **제한 재시도 사전등록:** 동일 SHA 및 branch `dot-preview68-xbox-sweep-check`, Build 51773210706 attempt2와 Unit 51773210703 attempt2, 기존 native/model 성공 attempt1. `dot-preview68-xbox-sweep-retry-ready` PR #4 github-actions[bot] 아래 exact receipt만 수락:
+```
+DROIDDECK_CI_COMPLETE_V1
+commit=1b8181d4bf41c454414a4e007ff84d7ed564f545
+build=51773210706:<conclusion>
+unit_tests=51773210703:<conclusion>
+native=51773210714:<conclusion>
+model=51773210744:<conclusion>
+build_attempt=2
+unit_attempt=2
+```
+- 추가 맹목 재시도 금지. 재시도 성공 시 XML과 실제 APK(정확한 attempt2 suite) 독립 검증. 정식 67 유지, 실제 사용자 계정/폰 미검증.
+
 ## 최신 인계 · 2026-12-20 KST
 
 - **최우선 · 정식 49 900204728cacba8a37f22508f3646b7d707f9ea6 실기 채팅·한패 실패 제보**. 원인 미확정. 신규 포맷·최적화 보류. 아래는 소스 추적이며 실제 모델·폰 검증 아님. Preview 50 격리 2007342513fea4f614d62896cfe33a1c1f439bf8 runs 여전히 0, 승격 금지.
