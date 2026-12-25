@@ -1,0 +1,46 @@
+name: DroidDeck XUnity per-game loader profile regression receipt
+on:
+  push:
+    branches: [dot-after63-xunity-profile-ready]
+permissions: {}
+jobs:
+  relay:
+    if: github.repository == 'jcy565/DroidDeck'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 60
+    permissions:
+      actions: read
+      pull-requests: write
+    env:
+      GH_TOKEN: ${{ github.token }}
+      REPO: jcy565/DroidDeck
+      FEED_SHA: 5f97b1a920669745e6d6c60a78d7af16899a5db9
+    steps:
+      - name: Report only the pinned Preview checks to the existing receipt PR
+        shell: bash
+        run: |
+          set -euo pipefail
+          gh api "repos/$REPO/pulls/4" | jq -e --arg repo "$REPO" '
+            .state == "open" and .draft == true and .head.ref == "dot-ci-completion-relay"
+            and .base.ref == "dot-apk-check-7170a8e" and .head.repo.full_name == $repo and .base.repo.full_name == $repo' >/dev/null
+          state() {
+            gh api "repos/$REPO/actions/runs/$1" | jq -er --arg id "$1" --arg path "$2" --arg sha "$FEED_SHA" '
+              if (.id | tostring) != $id or .path != $path or .head_sha != $sha
+                  or .head_branch != "dot-after63-xunity-profile-check" or .event != "push" then error("Unexpected Preview workflow")
+              elif .status != "completed" then "pending"
+              elif (.conclusion | type) != "string" or .conclusion == "" then error("No conclusion")
+              else .conclusion end'
+          }
+          deadline=$((SECONDS + 3420))
+          while true; do
+            unit="$(state 51726124649 .github/workflows/unit-tests.yml)"
+            if [[ "$unit" != *pending* ]]; then break; fi
+            if (( SECONDS >= deadline )); then echo "Pinned Preview checks did not finish"; exit 1; fi
+            sleep 30
+          done
+          printf -v body 'DROIDDECK_CI_COMPLETE_V1\ncommit=%s\nunit_tests=51726124649:%s' "$FEED_SHA" "$unit"
+          if gh api --paginate --slurp "repos/$REPO/issues/4/comments" |
+              jq -e --arg body "$body" 'any(.[][]; .user.login == "github-actions[bot]" and .body == $body)' >/dev/null; then
+            exit 0
+          fi
+          gh api --method POST "repos/$REPO/issues/4/comments" -f body="$body" --jq '.html_url'
