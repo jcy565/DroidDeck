@@ -166,6 +166,10 @@ object GameEnvironmentStore {
     }
 
     @Synchronized
+    internal fun publishedEntries(context: Context, scope: String): Map<String, String?> =
+        decode(JSONObject(File(LinuxRuntime.rootDir(context), GUEST_FILE).readText())).entries(scope)
+
+    @Synchronized
     internal fun publishedResolution(context: Context, scope: String) =
         GameEnvironment.gameResolution(decode(JSONObject(File(LinuxRuntime.rootDir(context), GUEST_FILE).readText())), scope)
 

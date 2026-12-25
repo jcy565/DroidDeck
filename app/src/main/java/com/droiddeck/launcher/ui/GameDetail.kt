@@ -359,6 +359,15 @@ internal fun GameDetail(
                                         selected.library == Library.ADDED && selected.source == Library.ADDED &&
                                             selected.gameFiles == aiRoot && selected.appId < 0 &&
                                             s.steamGames.count { it.profileKey == selected.profileKey } == 1
+                                    }?.profileKey,
+                                    loaderScope = game?.takeIf { selected ->
+                                        selected.gameFiles == aiRoot && s.steamGames.count { it.profileKey == selected.profileKey } == 1 &&
+                                            (Library.fromSteamClient(selected) && selected.source == Library.SOURCE_STEAM && selected.appId > 0 ||
+                                                selected.library == Library.ADDED && selected.appId < 0 &&
+                                                (selected.source == Library.ADDED ||
+                                                    selected.source == Store.EPIC.id && installed?.sidecar?.let {
+                                                        it.store == Store.EPIC && selected.storeId == it.id
+                                                    } == true))
                                     }?.profileKey) }
                                 GameTab.LAUNCH -> if (game != null) LaunchTab(game, s, a, hopRail)
                                 GameTab.SAVES -> if (game != null && prefix != null) SavesTab(game, prefix, a)
