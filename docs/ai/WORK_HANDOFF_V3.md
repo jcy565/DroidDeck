@@ -856,6 +856,11 @@ apk_verify=51754528962:<conclusion>
 ```
 - 정식 Preview 65 유지. APK 검증 로그 독립 확인 이후에만 clean66 FF 검토. 본폰 미검증.
 
+## 2026-12-25 17:23 KST · Preview 66 격리 APK 독립 검사 통과
+
+- PR #4 bot receipt 8060891657 / verifier `be779e583c8a627d13acf10c0578709b0744e6ec` push run 51754528962 job 159994941134 success. 실제 PreviewDownload로 GitHub 직접 다운로드 확인, suite 139862850037, ZIP `cb8c290b5c608036fc2eb4bb3de7afa040ad9dab9ff99aef4ce30949dc87ba3a`, APK `854cdc4d2253b27e3f206e0a5d5e9c6a8dc963251da2aaac8ed10c9f3bbca7bf`; package com.droiddeck.launcher.ai, code66, ARM64 native, v2/v3, sole pinned CI cert, awaiting-local-signature. 해당 검사 처리 완료.
+- 정식 기존 head `8e6df7055134606519e50ab2335e4d6ba7be61cc` 확인. clean66 `08e24ef47438fa8f40cb2078d1c722e18ae88ef7`의 FF만 허용. 승격 후 정식 4종 run 사전등록 및 실제 정식 APK 검증 필요. 사용자 본폰 미검증.
+
 ## 최신 인계 · 2026-12-20 KST
 
 - **최우선 · 정식 49 900204728cacba8a37f22508f3646b7d707f9ea6 실기 채팅·한패 실패 제보**. 원인 미확정. 신규 포맷·최적화 보류. 아래는 소스 추적이며 실제 모델·폰 검증 아님. Preview 50 격리 2007342513fea4f614d62896cfe33a1c1f439bf8 runs 여전히 0, 승격 금지.
