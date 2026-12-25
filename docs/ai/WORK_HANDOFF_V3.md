@@ -1108,6 +1108,10 @@ unit_attempt=2
 - 네 Codex commits 260d24101da85784541083fc2ad8ad7392c40591, c5360f1f25c20300183c6798dfe1358e138d9bc5, a9d451f75a1071d221cfe32918d6f42f5158bf98, bc198cb5feb9a0ea7f2b65af0587945fcb93db36를 통합. 정확한 파일 blob 및 부모 merge, 69 대비 5 ahead/0 behind, 19 app/test/docs 파일만. clean 74e7444490e4c91a5cc1262dc7215f951daa4cb1 tree2922cbae8a911d561dda41b649ca5f29d591b892 branch dot-codex-ai-bundle. **독립 Android 사전등록:** isolation 3fa17e9f1e5cfc0442e57f9beff6db1cdbcff811 tree4ed4be98de68b5f92cc9f469ade222912d37ef78 branch dot-codex-ai-bundle-check unit 51866126278, dot-codex-ai-bundle-ready → PR #4 github-actions[bot] DROIDDECK_CI_COMPLETE_V1, commit=3fa17e9f1e5cfc0442e57f9beff6db1cdbcff811, unit_tests=51866126278:<결론>. 그래픽·한패·대화 신규 실제 XML 확인 후 정식70 검증과 별도로 이후 후보 검토. 현재 70 route 패키징 중이며 미검증 Codex 미포함.
 - 동일 Codex thread 6b2efb50-1838-83ec-82af-17dec24ca082 turn 01a2af98-27b8-7153-b682-a3f43a4efa5e admitted started; 위 통합 commit의 실제 사용자 흐름 중심 교차 회귀 검토, 중요한 근거 있는 결함만 별도 수정, Android 검사 중복 금지. 실기 완료 체크 유지.
 
+## 2026-12-26 08:49 KST · Codex 통합 무결성 검토 수정 및 위쳐 3 공통 탐색 개선
+- Codex same thread 6b2efb50-1838-83ec-82af-17dec24ca082 turn 01a2af98-27b8-7153-b682-a3f43a4efa5e 완료. review/ai-bundle-integrity commit 584cd3aa9001f657d29d61a813caee1bd0d78dfc (parent 74e7444490e4c91a5cc1262dc7215f951daa4cb1, 1 ahead/0 behind, 5 file diff 확인). 수동 AI 대화 선택 UnityFS 번들의 자동 탐색 무결성 검사를 우회하고 검토 이후 catalog.json 추가돼도 교체되는 결함 재현. 실제 UnityFS 헤더로 수동 열기, 설치 준비 및 파일 교체 직전 sidecar/catalog/관리 경로 다시 검증. 기존 승인/백업/해시 원복 유지. 자식 보고 통합 호스트 46/46(대화10, 그래픽13, Unity23) 통과. Android 51866126278에는 해당 후속 수정 미포함이므로 후속 Android 검증 필요. 실기/실제 모델 미검증.
+- 사용자가 위쳐 3 리마스터 최적화 기능을 다시 언급. 동일 Codex next turn 01a2af9c-1249-71bb-8fd8-e5be94a7a091 started: 584cd3a 기준 renderer별 user.settings 파일명(dx12user.settings 등) 공통 탐색 누락 여부 재현 후 안전한 그래픽 섹션 스칼라만 지원. 위쳐 전용 하드코딩/성과 가정 금지. 70 기존 패키징·통합 Android 검사는 변경하지 않음. 
+
 ## 최신 인계 · 2026-12-20 KST
 
 - **최우선 · 정식 49 900204728cacba8a37f22508f3646b7d707f9ea6 실기 채팅·한패 실패 제보**. 원인 미확정. 신규 포맷·최적화 보류. 아래는 소스 추적이며 실제 모델·폰 검증 아님. Preview 50 격리 2007342513fea4f614d62896cfe33a1c1f439bf8 runs 여전히 0, 승격 금지.
