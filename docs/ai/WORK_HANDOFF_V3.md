@@ -954,6 +954,12 @@ apk_verify=51768877596:<conclusion>
 ```
 - 독립 검사 로그 확인 후 67 사용 가능 안내 및 체크리스트 증거 반영. 실제 S23+에서의 AI 응답·게임 기능은 미검증.
 
+## 2026-12-25 19:16 KST · 정식 Preview 67 최종 APK 검증 완료
+
+- PR #4 bot receipt 8063260376 exact, `db0d8cf535b3f156a0106b5d96db569c958b64b9` push 51768877596 job 160041227794 success. 실제 Kotlin PreviewDownload 직접 GitHub 전송 suite 139905747698, ZIP artifact 17841424843 SHA `c4bb2dbdd7fce4224e2fad7211ec208afda4b5819009a50bb686a8614725a912` (125,516,946 B), APK SHA `d83268034d71a140b64acbd6d60f23070d1a2300012974636b9c4777758d84fb`. package com.droiddeck.launcher.ai code67, ARM64 offline AI, v2/v3, sole pinned CI cert, awaiting-local-signature. 정식 head `0f497913f772131b95491a66efa520a84a34e59d`. 4종 및 최종 독립 검사 전부 처리 완료. Android 6,679 통과, 1 스킵, 0 실패/오류.
+- 65 대비 내장 AI 최신 질문·이전 대화 보존, 정확한 입력 길이 실패 시 1회 이전 대화 없는 재시도, 한패 재열기/원본 복원 Android 회귀 검증 강화. 기존 66 정식 검사 실패를 67에서 재검증함. 실제 사용자 기기의 AI 응답·메모리 및 게임 기능 미확인.
+- 기능 체크리스트 58개 유지. 사용자에게 67 업데이트 가능 안내, 다음 기능 구현 진행.
+
 ## 최신 인계 · 2026-12-20 KST
 
 - **최우선 · 정식 49 900204728cacba8a37f22508f3646b7d707f9ea6 실기 채팅·한패 실패 제보**. 원인 미확정. 신규 포맷·최적화 보류. 아래는 소스 추적이며 실제 모델·폰 검증 아님. Preview 50 격리 2007342513fea4f614d62896cfe33a1c1f439bf8 runs 여전히 0, 승격 금지.
