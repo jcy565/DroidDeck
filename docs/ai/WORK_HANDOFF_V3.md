@@ -943,6 +943,17 @@ model=51765462980:<conclusion>
 ```
 - 모든 검증 및 정식 APK 독립 검사 후만 사용자 안내. 실기 미검증. 마지막 검증 완료 65.
 
+## 2026-12-25 19:15 KST · Preview 67 정식 4종 검사 통과, 최종 APK 검증
+
+- PR #4 receipt 8063213072 정확히 일치. 정식 `0f497913f772131b95491a66efa520a84a34e59d` build 51765462988, unit 51765462978, native 51765462979, model 51765462980 전부 success. 실제 XML ZIP 17840228846 SHA256 `012723b8883c4949f4cfc1221ca5ae75c8be180ea63db0e6f38fc9401c006017` 일치 6,679 통과, 1 스킵, 실패/오류 0. KoreanPatchFlow45/45, 복원 재열기 1.283s success, Chat5/5 Flow5/5 prompt8/8. 정식 4종 처리 완료.
+- **정식 APK 독립 검사 사전등록:** artifact 17841424843, size 125,516,946 B, SHA256 `c4bb2dbdd7fce4224e2fad7211ec208afda4b5819009a50bb686a8614725a912`, suite 139905747698 attempt1. `dot-preview67-canonical-apk-verify` SHA `db0d8cf535b3f156a0106b5d96db569c958b64b9`, push run 51768877596 시작 확인. 실제 앱 PreviewDownload GitHub 직접 전송, ZIP/manifest/APK digest/ARM64/sole pinned CI signer/v2/v3. `dot-preview67-canonical-verifier-ready` PR #4 github-actions[bot] exact receipt:
+```
+DROIDDECK_CI_COMPLETE_V1
+commit=db0d8cf535b3f156a0106b5d96db569c958b64b9
+apk_verify=51768877596:<conclusion>
+```
+- 독립 검사 로그 확인 후 67 사용 가능 안내 및 체크리스트 증거 반영. 실제 S23+에서의 AI 응답·게임 기능은 미검증.
+
 ## 최신 인계 · 2026-12-20 KST
 
 - **최우선 · 정식 49 900204728cacba8a37f22508f3646b7d707f9ea6 실기 채팅·한패 실패 제보**. 원인 미확정. 신규 포맷·최적화 보류. 아래는 소스 추적이며 실제 모델·폰 검증 아님. Preview 50 격리 2007342513fea4f614d62896cfe33a1c1f439bf8 runs 여전히 0, 승격 금지.
