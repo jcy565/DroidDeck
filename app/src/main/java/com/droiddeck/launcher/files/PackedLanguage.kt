@@ -10,16 +10,23 @@ internal object PackedLanguage {
             if (indexedOnly && (i !in pack.serialized || out.size >= 64)) return@forEachIndexed
             val name = entry.path
             if (!GameAgent.safe(name)) return@forEachIndexed
-            fun add(label: String, bytes: ByteArray, reassemble: (ByteArray)->ByteArray) {
-                if (out.size>=64 || bytes.size>1048576 || !LanguageTable.candidate(label)) return
-                if (runCatching { LanguageTable.parse(label,LocalGameAdvisor.decode(bytes)).isNotEmpty() }.getOrDefault(false))
+            fun add(label: String, bytes: ByteArray, verifiedTextAsset: Boolean, reassemble: (ByteArray)->ByteArray) {
+                if (out.size >= 64 || bytes.size > 1048576) return
+                val named = LanguageTable.candidate(label)
+                if (!named && !(verifiedTextAsset && label.endsWith(".csv",true))) return
+                // A verified TextAsset can have a neutral name. Require explicit
+                // English and Korean columns before relaxing the filename filter.
+                if (runCatching {
+                    val text = LocalGameAdvisor.decode(bytes)
+                    (named || LanguageTable.fillsKorean(label,text)) && LanguageTable.parse(label,text).isNotEmpty()
+                }.getOrDefault(false))
                     out += Source(label,bytes) { pack.replace(i,reassemble(it)) }
             }
             if (pack.kind.startsWith("Unity") && !name.endsWith(".resS",true))
                 runCatching { UnityText.inspect(entry.bytes) }.getOrNull()?.forEach { text ->
-                    add("$name/${text.name}",text.bytes,text.replace)
+                    add("$name/${text.name}",text.bytes,pack.kind == "Unity SerializedFile" || i in pack.serialized,text.replace)
                 }
-            if (!indexedOnly) add(name,entry.bytes) { it }
+            if (!indexedOnly) add(name,entry.bytes,false) { it }
         }
         return out.filter { item -> out.count { it.name==item.name }==1 }
     }

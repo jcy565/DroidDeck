@@ -59,7 +59,16 @@ internal object GeneralAiChat {
     }
 
     fun reply(question: String, context: String, infer: (String, String) -> String): String {
-        val answer = infer(question.trim(), context).trim()
+        return validatedAnswer(infer(question.trim(), context))
+    }
+
+    fun failureHint(error: Throwable, available: () -> Boolean): AppEventLog.Hint {
+        val cause = AppEventLog.hint(error)
+        return if (cause == AppEventLog.Hint.UNKNOWN && !available()) AppEventLog.Hint.NO_MODEL else cause
+    }
+
+    fun validatedAnswer(raw: String): String {
+        val answer = raw.trim()
         AppEventLog.modelCheck(AppEventLog.Hint.MODEL_OUTPUT) {
             check(answer.isNotBlank() && !answer.startsWith("{") && !answer.startsWith("```") &&
                 !answer.contains("\"tool\"", ignoreCase = true) && !answer.contains(HybridAi.ESCALATE, ignoreCase = true))

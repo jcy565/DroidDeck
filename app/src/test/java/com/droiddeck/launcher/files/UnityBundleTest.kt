@@ -79,4 +79,40 @@ class UnityBundleTest {
         assertThrows(IllegalArgumentException::class.java) { UnityBundle.checkLayout(root,path) }
         assertArrayEquals(bundle(),file.readBytes())
     }
+
+    @Test fun neutralMenuNeedsIndexedTextAssetAndValidatedLocaleColumns() {
+        val game = temp.newFolder()
+        val storage = temp.newFolder()
+        val file = game.resolve(path).apply { parentFile!!.mkdirs() }
+        val original = EnginePack.buildUnity(listOf(
+            EnginePack.Entry("CAB-a",UnityHanpaTest().asset("MainMenu.csv",raw)),
+            EnginePack.Entry("CAB-a.resS",audio)
+        ), listOf(4,0),7,"5.x.x","2020.3.0f1")
+        file.writeBytes(original)
+        val save = game.resolve("Saves/slot.assets").apply { parentFile!!.mkdirs(); writeBytes(original) }
+        assertEquals(listOf(path),KoreanBuild.scan(game,"") {}.unityTables)
+        val source = PackedLanguage.discovered(game,path,original).single()
+        assertEquals("CAB-a/MainMenu.csv",source.name)
+        val preview = PackedLanguage.generate(storage,path,original,source,{},{}) {
+            assertEquals("Wait {name} %d",it)
+            "대기 {name} %d"
+        }
+        assertArrayEquals(original,file.readBytes())
+        val backup = ContentTransactions.install(storage,game,listOf(preview.edit),"Unity CSV")
+        val installed = UnityBundle.read(game,path,file.readBytes())
+        assertArrayEquals(audio,installed.entries.last().bytes)
+        val output = UnityText.inspect(installed.entries.first().bytes).single().bytes
+        assertArrayEquals(raw.replace("Oui,\r","Oui,대기 {name} %d\r").toByteArray(),output)
+        ContentTransactions.restore(storage,game,backup)
+        assertArrayEquals(original,file.readBytes())
+        assertArrayEquals(original,save.readBytes())
+        val loose = EnginePack.Pack("UnityFS",listOf(EnginePack.Entry("MainMenu.csv",raw.toByteArray()))) {
+            error("unindexed CSV must not be repacked")
+        }
+        assertTrue(PackedLanguage.sources(loose).isEmpty())
+        val unindexed = EnginePack.Pack("UnityFS",installed.entries.mapIndexed { i, entry ->
+            if (i == 0) EnginePack.Entry(entry.path,UnityHanpaTest().asset("MainMenu",raw)) else entry
+        }) { error("missing serialized entry flag") }
+        assertTrue(PackedLanguage.sources(unindexed).isEmpty())
+    }
 }

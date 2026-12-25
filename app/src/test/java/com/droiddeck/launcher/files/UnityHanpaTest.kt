@@ -152,7 +152,10 @@ class UnityHanpaTest {
         assertEquals(original,file.readText())
     }
 
-    private fun checkExport(multiline: Boolean, multi: Boolean = false) {
+    @Test fun unityLocaleHeaderIdentifiesNeutralTextAssetWithoutLanguageFilename() =
+        checkExport(false,true,"MainMenu")
+
+    private fun checkExport(multiline: Boolean, multi: Boolean = false, name: String = "dialogue_en") {
         val root = temp.newFolder("csv-game")
         val storage = temp.newFolder("csv-private")
         val path = "Game_Data/resources.assets"
@@ -163,11 +166,11 @@ class UnityHanpaTest {
             "gate,330,\"Wait, {name} %d 🌙\",private,待つ,\r\ndone,331,Done,internal,完了,완료\r\n"
         else if (multiline) single.replace("private, note","private,\r\nnote")
             .replace("Wait,", "기존 한글\n\r\nWait,").replace("internal","\"internal\ncomment\"") else single
-        val original = asset("dialogue_en",raw)
+        val original = asset(name,raw)
         val file = root.resolve(path).apply { parentFile!!.mkdirs(); writeBytes(original) }
         assertEquals(listOf(path),KoreanBuild.scan(root,"") {}.unityTables)
         val source = PackedLanguage.sources(EnginePack.read(original)).single()
-        assertEquals("SerializedFile/dialogue_en.csv",source.name)
+        assertEquals("SerializedFile/$name.csv",source.name)
         val calls = mutableListOf<String>()
         val preview = PackedLanguage.generate(storage,path,original,source,{},{}) {
             calls.add(it)
@@ -176,7 +179,7 @@ class UnityHanpaTest {
         assertEquals(listOf("Wait, {name} %d 🌙"),calls)
         assertFalse(preview.lines.any { "private" in it || "internal" in it })
         assertArrayEquals(original,file.readBytes())
-        val changed = asset("dialogue_en",raw.replace("330","930"))
+        val changed = asset(name,raw.replace("330","930"))
         file.writeBytes(changed)
         fun install() = ContentTransactions.install(storage,root,listOf(preview.edit),"Unity CSV")
         assertThrows(IllegalArgumentException::class.java) { install() }
@@ -213,7 +216,10 @@ class UnityHanpaTest {
             "dialogue_en" to "\"a\",\"Hello\"\n", "dialogue_en" to csv + "a,Duplicate",
             "dialogue_en" to csv + "b,Hello,other", "dialogue_en" to csv + "b,\"bad\nline\"",
             "dialogue_en" to csv + "key,value", "dialogue_en.json" to csv,
-            "dialogue_en.exe" to csv, "inventory" to csv)) {
+            "dialogue_en.exe" to csv, "inventory" to csv,
+            "MainMenu" to "Key,Id,English(en),Korean(ko),Korean(ko)\na,1,Hello,,",
+            "MainMenu" to "Key,Id,English(en),Korean(ko)\na,1,Hello,\nb,1,Again,",
+            "MainMenu" to "Key,Id,English(en),Korean(ko)\na,1,Hello,완료")) {
             val original = asset(name,table)
             file.writeBytes(original)
             assertTrue(KoreanBuild.scan(root,"") {}.unityTables.isEmpty())

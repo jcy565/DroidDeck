@@ -165,4 +165,44 @@ class GeneralAiChatFlowTest {
         assertEquals(listOf(question to "", question to ""), calls.toList())
         assertTrue(root.listFiles().isNullOrEmpty())
     }
+
+    @Test fun gameChatRetainsWorkerFailureAndRetriesWithoutDuplicatingTheQuestion() {
+        val root = temp.newFolder("game-chat")
+        val running = mutableStateOf(false)
+        val question = "이 게임을 처음 시작해요"
+        val calls = CopyOnWriteArrayList<Pair<String,String>>()
+        compose.setContent {
+            DroidDeckTheme {
+                Column(Modifier.verticalScroll(rememberScrollState())) {
+                    GameAiPanel("Example",root,running.value,localChat = { request, data ->
+                        calls.add(request to data)
+                        if (calls.size == 1) throw com.droiddeck.launcher.session.AppEventLog.ModelFailure(
+                            com.droiddeck.launcher.session.AppEventLog.Hint.WORKER_LOW_MEMORY)
+                        "다시 받은 답변"
+                    })
+                }
+            }
+        }
+        val input = compose.onNodeWithTag("game_chat_input")
+        val send = compose.onNodeWithText("AI에게 보내기")
+        input.performScrollTo().performTextReplacement(question)
+        send.performScrollTo().assertIsEnabled().performClick()
+        val code = "DD-CHAT-REPLY-WORKER_LOW_MEMORY"
+        awaitText(code)
+        input.assertTextContains(question)
+        compose.onNodeWithText("오류 코드 복사").assertExists()
+        compose.runOnIdle { running.value = true }
+        send.assertIsNotEnabled()
+        compose.runOnIdle { running.value = false }
+        assertEquals(1,calls.size)
+        input.assertTextContains(question)
+        send.performScrollTo().assertIsEnabled().performClick()
+        awaitText("다시 받은 답변")
+        compose.onNodeWithText(code).assertDoesNotExist()
+        assertEquals(2,calls.size)
+        assertEquals(calls.first(),calls.last())
+        assertFalse(calls.last().second.contains(question))
+        compose.onAllNodesWithText(question).assertCountEquals(1)
+        assertTrue(root.listFiles().isNullOrEmpty())
+    }
 }
