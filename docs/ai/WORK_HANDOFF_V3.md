@@ -641,6 +641,22 @@ apk_verify=51721681179:<conclusion>
 
 - 성공 시 실제 로그의 패키지, versionCode 63, ARM64 native offline AI, 단일 고정 CI 서명 및 v2/v3 확인 후에만 canonical 62에서 clean 63으로 nonforce FF. Canonical 검증 또한 별도 수행. 기기 설치 확인 없음. main/release/개인키 변경 없음.
 
+## 2026-12-25 KST · Preview 63 canonical 검증 등록
+
+- 독립 격리 APK verifier receipt 8055438932, run 51721681179 job 159889597115 실제 로그 확인. APK SHA-256 `ffe70fd031735aa902ac72f54761a62f0f5c21a0185fbacd466f62d48602e1c6`, ZIP SHA-256 `5fe0fbfdf3c2acbc4390b94cc86286d94abe2bfceb2b438a92802613e37174af` 검증 완료. versionCode 63, ARM64 native offline AI, v2/v3 true, CI signer 1개 고정 pin, awaiting-local-signature.
+- canonical 62 정확한 head 확인 및 5개 의도한 파일만 비교한 후 clean 63 `8cbe4767773bb984421060af8a4a8ce994e0f789`으로 nonforce FF 완료. canonical 4개 검사 중. 다음 사전 등록 receipt:
+
+```
+DROIDDECK_CI_COMPLETE_V1
+commit=8cbe4767773bb984421060af8a4a8ce994e0f789
+build=51721827106:<conclusion>
+unit_tests=51721826998:<conclusion>
+native=51721826989:<conclusion>
+model=51721827006:<conclusion>
+```
+
+- 성공 시 실제 artifact XML, model 로그, 독립 canonical direct Kotlin PreviewDownload 검증까지 확인 후 사용자 제공. 기존 사용자 버전 50 → 62 설치 문제: v50의 강제 GitHub 재조회는 소스에서 확인, 61+에서 중복 조회 수정했으나 기기 설치 미확인. main/release/개인키 변경 없음.
+
 ## 최신 인계 · 2026-12-20 KST
 
 - **최우선 · 정식 49 900204728cacba8a37f22508f3646b7d707f9ea6 실기 채팅·한패 실패 제보**. 원인 미확정. 신규 포맷·최적화 보류. 아래는 소스 추적이며 실제 모델·폰 검증 아님. Preview 50 격리 2007342513fea4f614d62896cfe33a1c1f439bf8 runs 여전히 0, 승격 금지.
