@@ -12,6 +12,8 @@
 
 ## 현재 체크포인트 (사실, 완료 아님)
 
+- 2026-12-26 20:51 KST: I04 실제 AI 작업로그 소스 구현, [실제 Q4/Q6](https://github.com/jcy565/DroidDeck/actions/runs/51942210643)·native 통과, Android Maven 429로 미실행. 이전 통합 Android 30건 실패(한패27/모델2/그래픽 compact assertion1); Steam fixture 소유 대상 정리 및 고·저RAM 두 입력 경로 테스트를 보강한 [전체 Android 재검사](https://github.com/jcy565/DroidDeck/actions/runs/51943444698) 진행. 60개 항목 유지, 정식91 불변.
+
 - 2026-12-26 20:27 KST: 사용자 I04/B05/B08 실시간 실제 작업 로그 요청. Codex 실제 단계/시간/카운터·백그라운드 복귀 작업 시작, fixed deadline 대체는 검증된 진척 기반 정지 감지일 때만. 그래픽 실제 Q4/Q6 host/native 통과, Android는 신규 검사 private 함수 접근 컴파일 실패 확인하고 1라인 internal 변경; [통합 Android 재검사](https://github.com/jcy565/DroidDeck/actions/runs/51940916042) 진행. 60개 유지, 공개91 불변.
 
 - 2026-12-26 20:18 KST: 정식 91 사용자 실기 설치 확인, 180초 그래픽 추천 실패 재현. 축소 요청·단계별 오류 그래픽 native 통과, Android targeted/실제 Q4·Q6 대기. 한패·모델 백그라운드 통합 전 검사 29 실패(한패27, 모델2), Codex 테스트 예약 해제 보정 후 통합 clean 34591a757ee667ae83652bbd9f29dddac26fc31a Android full run51940230568 재검사 시작. 92 배포 전 실제 검증 필요. 완료 항목 추가 없음.
