@@ -1825,6 +1825,11 @@ unit_attempt=2
 - PR4 github-actions[bot] receipt8104139144 exact processed, a5e050d42baba679f39fc77b9dec95c5508077d7 run52012381009 attempt1 job160817539129 failure. Actual XML ZIP17937259579 8156949 B SHA256 5559869ce92103cfe2a64ba91d8569604f09d260d0577068c957da8c6e1287b2 CRC 정상, 845 suites/6839 total/6836 pass/2 failure/1 skip/0 error. 이전 한패/model/Unity/graphics 19개 회귀 및 PhysicalShortcuts NPE 없음. 남은 ModDraftFlowTest 2건: reopenAndCancelBeforeWorkerDispatchKeepsRequest line85, localButtonContinuesAfterCloseAndRevalidatesOnReopen line40, compose.setContent 시작에서 AppNotIdleException 60s. 원인 미확정, 실제 product/fixture loading IO·indeterminate 상태 검토.
 - Codex 재개 inProgress (codex-after95-mod-flow-idle-fix), clean00c7fd87 기반. 생산 IO 기본/서비스/승인 보호 및 실제 UI 검사 유지, 원인 입증하고 작은 correction, no skip/무한 timeout. 추가 기능 보류, 세 기능 96 후보 재검증 우선, 공개95/60 open/실기 미검증.
 
+## 2026-12-27 06:56 KST · 모드 초기 화면 idle 개선 및 전체 재검사
+
+- Codex remote clean 764dcb01299c0356f7b7682c5cd2a26998aa4f15 (codex-after95-mod-flow-idle-fix), parent00c7fd87 ahead1 behind0, 2개 관련 파일 ModStudioDialog.kt·ModDraftFlowTest.kt 수정. 상품 초기 읽기/재검증 dispatcher 기본 IO 유지, 초기 loading/checking 무한 애니메이션 대신 실제 단계 문구, 기존 foreground 작업 진행 표시 유지. 테스트 실제 버튼 열기·다른 게임 전환·재진입/취소 유지, 화면 초기 IO는 Unconfined로 격리. Host 148건 및 UI 발췌 컴파일 보고, Android SDK 미설정, 실제 두 테스트 통과 미확인.
+- **통합 Android preregistration** dot-after95-mod-flow-idle-check 044c85f915df52f977eadb4c9f97d394470e61b7 push run52014365790 in_progress, relay dot-after95-mod-flow-idle-ready → PR4 github-actions[bot] DROIDDECK_CI_COMPLETE_V1 exact commit=044c85f915df52f977eadb4c9f97d394470e61b7, unit_tests=52014365790:<conclusion>. 실제 XML 성공 후 세 기능 96 묶음 격리 build/native/model/unit 진행. 공개95/60 open/실기 미검증.
+
 ## 최신 인계 · 2026-12-20 KST
 
 - **최우선 · 정식 49 900204728cacba8a37f22508f3646b7d707f9ea6 실기 채팅·한패 실패 제보**. 원인 미확정. 신규 포맷·최적화 보류. 아래는 소스 추적이며 실제 모델·폰 검증 아님. Preview 50 격리 2007342513fea4f614d62896cfe33a1c1f439bf8 runs 여전히 0, 승격 금지.
