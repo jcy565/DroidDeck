@@ -12,6 +12,8 @@
 
 ## 현재 체크포인트 (사실, 완료 아님)
 
+- 2026-12-27 06:38 KST: 통합 Android compileReleaseUnitTestKotlin LibraryVisibilityTest fixture key 누락 1건, test-only clean00c7fd87로 실제 entry-point game directory 소유 dispatch/종료 수정. [통합 Android 재검사](https://github.com/jcy565/DroidDeck/actions/runs/52012381009) 시작. 공개95/60 open/실제 UI 및 휴대폰 미검증.
+
 - 2026-12-27 06:29 KST: 회귀 fixture에서 AI 설정 모델 자동 검증 예약 경합 재현 보고; test-only clean ff43d429, 생산 가드/원본 승인 유지, host226건 보고. [세 기능 통합 Android 재검사](https://github.com/jcy565/DroidDeck/actions/runs/52011319121) 진행. 공개95/60 open/실기 미확인.
 
 - 2026-12-27 06:24 KST: 로컬 모드 초안 clean86e7d001, Codex host223 보고. [수동 한패 Android](https://github.com/jcy565/DroidDeck/actions/runs/52008836396) 6803 pass/19 failures/1 skip. 첫 service pending intent 불일치 및 뒤따르는 공유 예약 문제 조사. 최신 세 기능 유지한 Codex 회귀 수정 inProgress; 통합 검사 대기, 공개95/60 open/실기 미검증.
