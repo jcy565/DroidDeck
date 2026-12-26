@@ -12,6 +12,8 @@
 
 ## 현재 체크포인트 (사실, 완료 아님)
 
+- 2026-12-27 03:16 KST: [작업 단계 시간 Android 검사](https://github.com/jcy565/DroidDeck/actions/runs/51986342674) 6813 pass/1 skip/0 failure, clean7abaee2a 보존. 실제 Android RAM 저메모리 기준 및 이전 관측치 차이 표시 clean d87c788e, [Android 검사](https://github.com/jcy565/DroidDeck/actions/runs/51988506328) 진행. 공개94/60개 미완료/실기 미검증.
+
 - 2026-12-27 03:00 KST: 수동 한패 Codex 작업 중단(원격 변경 미확인), 안전한 별도 Dot 소규모 I04 단계별 경과시간/기록 생략 수 표시 7abaee2a, [격리 Android 검사](https://github.com/jcy565/DroidDeck/actions/runs/51986342674) 진행. 공개94 유지, 60개 미완료.
 
 - 2026-12-27 02:57 KST: [Preview94 공개 검증](https://github.com/jcy565/DroidDeck/actions/runs/51985757921) 성공, 6812 Android pass/1 skip/0 failure, 실제 Q4/Q6 및 서명·ZIP 일치. [94 ZIP](https://nightly.link/jcy565/DroidDeck/suites/140526392520/artifacts/17926850332) 전달. B08/D01–D05/I04 수동 한패 제작·검토의 Compose scope 남은 작업을 서비스 소유로 이전하는 Codex turn 01a2b37f-b91a-779f-8d97-71b0a3cc40de 실제 inProgress 확인. 60개 미완료 및 실기 미검증 유지.
