@@ -2,14 +2,14 @@ name: AI model inference smoke test
 on:
   workflow_dispatch:
   push:
-    branches: [ai-quality-first-models, ai-quality-apk-check]
+    branches: [dot-preview78-paired-model-registration-check]
     paths-ignore:
       - "**/*.md"
       - "docs/**"
 permissions:
   contents: read
 concurrency:
-  group: ai-model-smoke
+  group: dot-preview78-paired-model-registration-check
   cancel-in-progress: true
 jobs:
   model-smoke:
