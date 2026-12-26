@@ -296,7 +296,7 @@ internal object GraphicsInventory {
                         // A generic filename gives no evidence for numeric quality ranges.
                         val observed = if (!userSettings) parsed else parsed.filter { field ->
                             field.key.substringBeforeLast('/', "").lowercase(Locale.ROOT) in graphicsSections &&
-                                (basename == "user.settings" || groups[leafKey(field.key)] == "toggle") &&
+                                (basename == "user.settings" || groups[field.key.substringAfterLast('/').lowercase(Locale.ROOT)] == "toggle") &&
                                 field.kind == "toggle" && field.value.lowercase(Locale.ROOT) in setOf("true", "false")
                         }
                         observed to ContentTransactions.hash(bytes)
