@@ -258,4 +258,32 @@ class UniversalGraphicsFlowTest {
         assertEquals(1,calls.get())
         assertEquals("ShadowQuality=4",target.readText())
     }
+    @Test fun staleRecommendationRechecksBackupWithoutClaimingPathFailureOrWriting() {
+        val context=org.robolectric.RuntimeEnvironment.getApplication()
+        val root=temp.newFolder("stale-apply-review").canonicalFile
+        val target=root.resolve("graphics.ini").apply { writeText("ShadowQuality=4\n") }
+        compose.setContent {
+            DroidDeckTheme {
+                Column(Modifier.verticalScroll(rememberScrollState())) {
+                    UniversalGraphicsAnalysis(context,root,null,"8872",true,false,Dispatchers.Unconfined) { _, observation ->
+                        val id=requireNotNull(Regex("(?m)^(\\d+): ShadowQuality=4 ").find(observation)).groupValues[1]
+                        """{"changes":[{"id":$id,"value":"2","reason":"그림자 부하 절감"}]}"""
+                    }
+                }
+            }
+        }
+        awaitText("그래픽 항목 1개")
+        compose.onNodeWithTag("generic_graphics_performance").performScrollTo().assertIsEnabled().performClick()
+        awaitText("4 → 2")
+        target.appendText("# external edit\n")
+        compose.onNodeWithTag("generic_graphics_apply").performScrollTo().assertIsEnabled().performClick()
+        awaitText("활성 백업 기록이 없어요")
+        awaitText("GRAPHICS_STALE")
+        compose.onNodeWithText("이전 설정 백업 경로를 확인할 수 없어 적용과 복원을 보류했어요.").assertDoesNotExist()
+        compose.onNodeWithTag("generic_graphics_apply").assertIsNotEnabled()
+        compose.onNodeWithText("설정 다시 분석").assertIsEnabled()
+        assertEquals("ShadowQuality=4\n# external edit\n",target.readText())
+        assertFalse(GraphicsOptimizationCoordinator.hasBackup(context,root,null,"8872"))
+    }
+
 }

@@ -26,6 +26,12 @@ import kotlinx.coroutines.withContext
 
 /** The log carries only fixed support IDs, not raw file paths, model output or exception text. */
 internal object GraphicsDiagnostics {
+    // Use fixed, stage-specific support codes; never display raw path or data.
+    inline fun <T> guard(hint: Hint, block: () -> T): T = try { block() }
+    catch (e: java.util.concurrent.CancellationException) { throw e }
+    catch (e: AppEventLog.ModelFailure) { throw e }
+    catch (e: Exception) { throw AppEventLog.ModelFailure(hint).also { it.initCause(e) } }
+
     internal fun describe(step: Step, error: Throwable): Pair<Hint,String> {
         val hint = AppEventLog.hint(error)
         val code = requireNotNull(AppEventLog.errorCode(AppEventLog.Work.GRAPHICS,step,AppEventLog.Result.FAILED,hint))
@@ -58,6 +64,8 @@ internal fun resolveGraphicsPrefix(context: Context, selected: File, prefix: Fil
         }
     }
 
+private enum class BackupRecheck { NONE, PRESENT, UNKNOWN }
+
 /** Common analysis and approved game-file changes. A saved setting is not a benchmark. */
 @Composable
 internal fun UniversalGraphicsAnalysis(context: Context, root: File, prefix: File?, gameId: String?,
@@ -85,9 +93,15 @@ internal fun UniversalGraphicsAnalysis(context: Context, root: File, prefix: Fil
     val prefixStatus = snapshot?.resolution?.status
     val runtime = snapshot?.runtime.orEmpty()
     val evidence = snapshot?.evidence
-    val backup = snapshot?.backup == true
-    var backupUncertain by remember(key) { mutableStateOf(false) }
-    val backupUnknown = snapshot?.backup == null || backupUncertain
+    var backupRecheck by remember(key,snapshot) { mutableStateOf<BackupRecheck?>(null) }
+    var reviewStale by remember(key,snapshot) { mutableStateOf(false) }
+    val backup = when (backupRecheck) {
+        BackupRecheck.PRESENT -> true
+        BackupRecheck.NONE, BackupRecheck.UNKNOWN -> false
+        null -> snapshot?.backup == true
+    }
+    val backupUnknown = backupRecheck == BackupRecheck.UNKNOWN ||
+        (backupRecheck == null && snapshot?.backup == null)
     val recommendations = job?.result?.changes
     var status by remember(key) { mutableStateOf("") }
     var completion by remember(key) { mutableStateOf("") }
@@ -101,7 +115,7 @@ internal fun UniversalGraphicsAnalysis(context: Context, root: File, prefix: Fil
         val visible = lifecycle.currentState.isAtLeast(androidx.lifecycle.Lifecycle.State.STARTED)
         completion = ""
         status = GraphicsJobs.start(context,key,visible,snapshot,goal,localAnalysis).orEmpty()
-        if (status.isEmpty()) backupUncertain = false
+        if (status.isEmpty()) { backupRecheck = null; reviewStale = false }
     }
 
     LaunchedEffect(key,sessionRunning,visible) {
@@ -117,7 +131,7 @@ internal fun UniversalGraphicsAnalysis(context: Context, root: File, prefix: Fil
         if (busy || sessionRunning || backupUnknown) return
         val source = report
         val selected = recommendations
-        if (!restore && (source == null || selected.isNullOrEmpty() || backup)) return
+        if (!restore && (source == null || selected.isNullOrEmpty() || backup || reviewStale)) return
         if (restore && !backup) return
         writing = true
         completion = ""
@@ -143,9 +157,26 @@ internal fun UniversalGraphicsAnalysis(context: Context, root: File, prefix: Fil
                 AppEventLog.record(context,AppEventLog.Work.GRAPHICS,if (restore) Step.GRAPHICS_RESTORE else Step.GRAPHICS_APPLY,AppEventLog.Result.DONE)
             } catch (e: CancellationException) { throw e }
             catch (e: Exception) {
-                status = "설정 변경 또는 복원을 끝내지 못했어요. 백업 상태를 확인하세요. " +
-                    GraphicsDiagnostics.fail(context,if (restore) Step.GRAPHICS_RESTORE else Step.GRAPHICS_APPLY,e)
-                backupUncertain = true
+                reviewStale = AppEventLog.hint(e) in setOf(Hint.GRAPHICS_STALE,Hint.GRAPHICS_PLAN)
+                val detail = GraphicsDiagnostics.fail(context,if (restore) Step.GRAPHICS_RESTORE else Step.GRAPHICS_APPLY,e)
+                // A preflight failure does not mean backup metadata was lost.
+                // Inspect only the current verified target; never infer absence from an exception.
+                backupRecheck = withContext(graphicsIo) {
+                    try {
+                        val game = UnitySetup.resolve(root,context.filesDir)
+                        val discovered = resolveGraphicsPrefix(context,game,prefix,gameId).path
+                        require(discovered == resolvedPrefix)
+                        if (GraphicsOptimizationCoordinator.hasBackup(context,game,discovered,gameId))
+                            BackupRecheck.PRESENT else BackupRecheck.NONE
+                    } catch (cancelled: CancellationException) { throw cancelled }
+                      catch (_: Exception) { BackupRecheck.UNKNOWN }
+                }
+                status = "설정 변경 또는 복원을 끝내지 못했어요. $detail " + when (backupRecheck) {
+                    BackupRecheck.PRESENT -> "복원용 백업을 확인했어요. 먼저 원복하세요."
+                    BackupRecheck.NONE -> if (reviewStale) "활성 백업 기록이 없어요. 설정을 다시 분석하세요."
+                        else "활성 백업 기록이 없어요. 다시 분석하거나 변경안을 확인해 재시도하세요."
+                    else -> "백업 상태를 확인하지 못해 적용과 복원을 계속 보류해요."
+                }
             } finally { writing = false }
         }
     }
@@ -189,7 +220,7 @@ internal fun UniversalGraphicsAnalysis(context: Context, root: File, prefix: Fil
                 color = MaterialTheme.colorScheme.onSurfaceVariant)
             val hasGameChange = recommendations.orEmpty().any { !it.field.kind.startsWith("runtime_") }
             if (!hasGameChange) Text("게임 내부 설정 추천이 없어 통합 최적화를 적용하지 않아요.")
-            Button(enabled = !busy && !sessionRunning && !backup && !backupUnknown && hasGameChange, onClick = { applyOrRestore(false) },
+            Button(enabled = !busy && !sessionRunning && !backup && !backupUnknown && !reviewStale && hasGameChange, onClick = { applyOrRestore(false) },
                 modifier = Modifier.testTag("generic_graphics_apply")) { Text("검토한 게임 설정 일괄 적용") }
         }
         if (backup && !backupUnknown) Text("이전 AI 설정을 먼저 원복하면 새 추천을 받을 수 있어요.")

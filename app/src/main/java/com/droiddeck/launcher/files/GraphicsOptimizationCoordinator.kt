@@ -5,6 +5,7 @@ import com.droiddeck.launcher.session.SessionPrefs
 import com.droiddeck.launcher.session.SessionService
 import com.droiddeck.launcher.session.SessionPhase
 import com.droiddeck.launcher.session.SessionState
+import com.droiddeck.launcher.session.AppEventLog.Hint
 import java.io.File
 import java.nio.file.Files
 import java.nio.file.LinkOption.NOFOLLOW_LINKS
@@ -119,13 +120,14 @@ internal object GraphicsOptimizationCoordinator {
               reviewedProfile: GraphicsRunEvidence? = null, check: ()->Unit = {}) =
         synchronized(SessionState.startLock) {
             idle()
-            require(!hasBackup(context,root,prefix,id)) { "먼저 이전 최적화 설정을 원복하세요." }
+            val existing = GraphicsDiagnostics.guard(Hint.GRAPHICS_BACKUP) { hasBackup(context,root,prefix,id) }
+            if (existing) throw com.droiddeck.launcher.session.AppEventLog.ModelFailure(Hint.GRAPHICS_BACKUP_EXISTS)
             val fileChanges=selected.filterNot { it.field.scope==RUNTIME }
             // Do not turn a FPS-only change into a successful game optimization.
             require(fileChanges.isNotEmpty()) { "실제 게임 설정을 포함한 추천안만 통합 적용할 수 있어요." }
             val runtimeChanges=selected.filter { it.field.scope==RUNTIME }
             val available=options(context,id,report.fields.size+1)
-            require(runtime==available)
+            GraphicsDiagnostics.guard(Hint.GRAPHICS_STALE) { require(runtime==available) }
             var resolution: GameRenderReview.Plan?=null
             var fps: RuntimeReview.Limit?=null
             for (change in runtimeChanges) {
@@ -138,35 +140,45 @@ internal object GraphicsOptimizationCoordinator {
                 }
             }
             check()
-            if (reviewedProfile != null) require(reviewedProfile == RuntimeReview.evidence(context,id)) {
-                "실행 설정이 변경됐어요. 다시 분석하세요."
+            if (reviewedProfile != null) GraphicsDiagnostics.guard(Hint.GRAPHICS_STALE) {
+                require(reviewedProfile == RuntimeReview.evidence(context,id))
             }
             val plan=RuntimePlan(resolution,fps)
-            if (resolution!=null || fps!=null) save(context,root,requireNotNull(id),plan)
+            if (resolution!=null || fps!=null) GraphicsDiagnostics.guard(Hint.GRAPHICS_BACKUP) {
+                save(context,root,requireNotNull(id),plan)
+            }
             try {
                 UniversalGraphicsChanges.apply(context.noBackupFilesDir,root,prefix,id,report,fileChanges,check)
                 check()
-                resolution?.let { GameRenderReview.apply(context,id?.toIntOrNull(),it) }
-                check()
-                fps?.let { RuntimeReview.apply(context,id,it) }
+                GraphicsDiagnostics.guard(Hint.GRAPHICS_WRITE) {
+                    resolution?.let { GameRenderReview.apply(context,id?.toIntOrNull(),it) }
+                    check()
+                    fps?.let { RuntimeReview.apply(context,id,it) }
+                }
             } catch (e: Exception) {
                 if (runCatching { if (hasBackup(context,root,prefix,id)) restore(context,root,prefix,id) }.isFailure)
-                    throw IllegalStateException("통합 변경이 중단됐어요. 백업을 보존했어요. 원복 상태를 확인하세요.")
+                    throw com.droiddeck.launcher.session.AppEventLog.ModelFailure(Hint.GRAPHICS_ROLLBACK).also { it.initCause(e) }
                 throw e
             }
         }
 
     fun restore(context: Context, root: File, prefix: File?, id: String?) = synchronized(SessionState.startLock) {
         idle()
-        val fileBackup=UniversalGraphicsChanges.hasBackup(context.noBackupFilesDir,root,prefix,id)
-        val record=load(context,root,id)
-        require(fileBackup || record!=null)
+        val fileBackup=GraphicsDiagnostics.guard(Hint.GRAPHICS_BACKUP) {
+            UniversalGraphicsChanges.hasBackup(context.noBackupFilesDir,root,prefix,id)
+        }
+        val record=GraphicsDiagnostics.guard(Hint.GRAPHICS_BACKUP) { load(context,root,id) }
+        GraphicsDiagnostics.guard(Hint.GRAPHICS_BACKUP) { require(fileBackup || record!=null) }
         // Preflight both game files and runtime values before changing either.
-        if (fileBackup) UniversalGraphicsChanges.verifyRestore(context.noBackupFilesDir,root,prefix,id)
-        val plan=restoreRuntimePlans(context,root,id)
-        plan.fps?.let { RuntimeReview.apply(context,id,it) }
-        plan.resolution?.let { GameRenderReview.apply(context,id?.toIntOrNull(),it) }
-        if (fileBackup) UniversalGraphicsChanges.restore(context.noBackupFilesDir,root,prefix,id)
-        if (record!=null) Files.delete(receipt(context,root,id).toPath())
+        if (fileBackup) GraphicsDiagnostics.guard(Hint.GRAPHICS_BACKUP) {
+            UniversalGraphicsChanges.verifyRestore(context.noBackupFilesDir,root,prefix,id)
+        }
+        val plan=GraphicsDiagnostics.guard(Hint.GRAPHICS_STALE) { restoreRuntimePlans(context,root,id) }
+        GraphicsDiagnostics.guard(Hint.GRAPHICS_ROLLBACK) {
+            plan.fps?.let { RuntimeReview.apply(context,id,it) }
+            plan.resolution?.let { GameRenderReview.apply(context,id?.toIntOrNull(),it) }
+            if (fileBackup) UniversalGraphicsChanges.restore(context.noBackupFilesDir,root,prefix,id)
+            if (record!=null) Files.delete(receipt(context,root,id).toPath())
+        }
     }
 }

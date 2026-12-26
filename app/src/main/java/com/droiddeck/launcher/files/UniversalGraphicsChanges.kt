@@ -2,6 +2,7 @@ package com.droiddeck.launcher.files
 
 import com.droiddeck.launcher.session.SessionState
 import com.droiddeck.launcher.session.SessionPhase
+import com.droiddeck.launcher.session.AppEventLog.Hint
 import java.io.File
 import java.nio.file.Files
 import java.nio.file.LinkOption.NOFOLLOW_LINKS
@@ -75,28 +76,35 @@ internal object UniversalGraphicsChanges {
         val rows = JSONArray().apply {
             changes.forEach { row -> put(JSONObject().put("id",row.field.id).put("value",row.proposed).put("reason",row.reason)) }
         }
-        require(GraphicsInventory.parseProposal(JSONObject().put("changes",rows).toString(),reviewed.fields) == changes)
-        require(GraphicsInventory.inspect(root,prefix,id,check) == reviewed) { "설정이 바뀌었어요. 다시 분석하세요." }
+        GraphicsDiagnostics.guard(Hint.GRAPHICS_PLAN) {
+            require(GraphicsInventory.parseProposal(JSONObject().put("changes",rows).toString(),reviewed.fields) == changes)
+        }
+        GraphicsDiagnostics.guard(Hint.GRAPHICS_STALE) {
+            require(GraphicsInventory.inspect(root,prefix,id,check) == reviewed)
+        }
         val scopes = eligible(root,prefix,id)
         val history = storage(base,root)
-        require(pending(history,scopes).isEmpty()) { "이전에 적용한 설정을 먼저 복원하세요." }
-        val edits = changes.groupBy { it.field.scope to it.field.file }.map { (key,selected) ->
+        val previous = GraphicsDiagnostics.guard(Hint.GRAPHICS_BACKUP) { pending(history,scopes) }
+        if (previous.isNotEmpty()) throw com.droiddeck.launcher.session.AppEventLog.ModelFailure(Hint.GRAPHICS_BACKUP_EXISTS)
+        val edits = GraphicsDiagnostics.guard(Hint.GRAPHICS_SOURCE) { changes.groupBy { it.field.scope to it.field.file }.map { (key,selected) ->
             val scope = requireNotNull(scopes[key.first])
             val target = ContentTransactions.target(scope,key.second)
             val original = ContentTransactions.read(target,24000)
             val after = GraphicsInventory.rewrite(original,target.extension.lowercase(java.util.Locale.ROOT),selected)
             scope to ContentTransactions.Edit(key.second,original,after)
-        }.groupBy({it.first},{it.second})
+        }.groupBy({it.first},{it.second}) }
         check()
         try {
             for ((scope,files) in edits) {
                 requireIdle()
                 check()
-                ContentTransactions.install(history,scope,files,"AI 그래픽 설정")
+                GraphicsDiagnostics.guard(Hint.GRAPHICS_WRITE) {
+                    ContentTransactions.install(history,scope,files,"AI 그래픽 설정")
+                }
             }
         } catch (failure: Exception) {
             if (runCatching { restoreAll(history,pending(history,scopes)) }.isFailure)
-                throw IllegalStateException("설정 적용이 중단됐어요. 백업을 보존했어요. 복원 상태를 확인하세요.")
+                throw com.droiddeck.launcher.session.AppEventLog.ModelFailure(Hint.GRAPHICS_ROLLBACK).also { it.initCause(failure) }
             throw failure
         }
     }

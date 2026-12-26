@@ -618,4 +618,36 @@ class GraphicsInventoryTest {
         active.resolve("292030/pfx").mkdirs()
         assertNull(GraphicsInventory.resolvePrefix(null,"292030") { listOf(active,alternate) })
     }
+    @Test fun threeObservedSettingsApplyTogetherAndPreserveExactOriginalBytesOnRestore() {
+        val context=org.robolectric.RuntimeEnvironment.getApplication()
+        val game=temp.newFolder("three-observed-settings").canonicalFile
+        val prefix=temp.newFolder("compatdata","292030","pfx").canonicalFile
+        val original="[Viewport]\r\nResolution=\"1920x1080\"\r\n[Rendering/RT]\r\nRTAOEnabled=true\r\n[Rendering]\r\nSSREnabled=true\r\n[Audio]\r\nMusicVolume=80\r\n"
+        val file=put(prefix,"drive_c/users/steamuser/Documents/Example/user.settings",original)
+        val id="292030"
+        val report=GraphicsInventory.inspect(game,prefix,id)
+        val runtime=GraphicsOptimizationCoordinator.options(context,id,report.fields.size+1)
+        val profile=RuntimeReview.evidence(context,id)
+        val offered=GraphicsInventory.choicesForGoal(report.fields,GraphicsGoal.PERFORMANCE)
+        fun key(name:String)=offered.single { it.key==name }.id
+        val result="""{"changes":[{"id":${key("Viewport/Resolution")},"value":"720","reason":"해상도 감소"},{"id":${key("Rendering/RT/RTAOEnabled")},"value":"false","reason":"광원 추적 감소"},{"id":${key("Rendering/SSREnabled")},"value":"false","reason":"반사 효과 감소"}]}"""
+        val plan=GraphicsInventory.parseProposal(result,offered,true).map { row ->
+            row.copy(field=report.fields.single { it.id==row.field.id })
+        }
+        file.appendText("; external configuration edit\r\n")
+        val failure=assertThrows(com.droiddeck.launcher.session.AppEventLog.ModelFailure::class.java) {
+            GraphicsOptimizationCoordinator.apply(context,game,prefix,id,report,runtime,plan,profile)
+        }
+        assertEquals(com.droiddeck.launcher.session.AppEventLog.Hint.GRAPHICS_STALE,failure.reason)
+        assertFalse(GraphicsOptimizationCoordinator.hasBackup(context,game,prefix,id))
+        assertTrue(file.readText().endsWith("; external configuration edit\r\n"))
+        file.writeText(original)
+        GraphicsOptimizationCoordinator.apply(context,game,prefix,id,report,runtime,plan,profile)
+        assertEquals(original.replace("1920x1080","1280x720").replace("RTAOEnabled=true","RTAOEnabled=false").replace("SSREnabled=true","SSREnabled=false"),file.readText())
+        assertTrue(GraphicsOptimizationCoordinator.hasBackup(context,game,prefix,id))
+        GraphicsOptimizationCoordinator.restore(context,game,prefix,id)
+        assertArrayEquals(original.toByteArray(),file.readBytes())
+        assertFalse(GraphicsOptimizationCoordinator.hasBackup(context,game,prefix,id))
+    }
+
 }
