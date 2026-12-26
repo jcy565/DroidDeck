@@ -1647,6 +1647,11 @@ unit_attempt=2
 
 - 별도 Codex 작업 시작 확인 B02/B08/I04, 기존 XUnity source f914961ff7e6523087814e0d9487646fc1838162 기준 독립 브랜치. 사용자 시작 로컬 대화 요청·질문/결과·실제 작업 기록의 화면 이동 후 재진입 보존, 취소/게임 격리·4GB 가드·공통 작업 예약 유지. 외부 GPT 호출/인증 및 93 검사 소스 수정 제외. 작업 결과를 93 이후 별도 독립 검증. 구현 또는 실기 성공 아직 미확인.
 
+## 2026-12-27 01:16 KST · 일반 AI 대화 백그라운드 구현 및 별도 Android 검사
+
+- Codex 원격 `codex-chat-background` `66ded8f8932515bf26803aa7ec7cfc8aca0714c2` 확인, XUnity f914961ff7e6523087814e0d9487646fc1838162 기준 ahead1 behind0, source6/test2/doc1. ChatJobs shared foreground/LocalJobCoordinator, 동일 대화 질문·답변·오류·작업기록 재진입 보존·취소 늦은 결과 폐기, 기존 대화 저장 정책/4GB/게임 epoch 및 중복 작업 제한. Codex 보고 로컬/복구/공통50+XUnity43+pinned ZIP6 host 통과, Compose 발췌 컴파일만 통과; Android SDK 부재, 실제 모델 답변 및 폰 미검증. 실제 코드/차이 확인. 공개92 및 격리93 후보 미변경.
+- **별도 Android 검사 사전등록** `dot-after93-chat-background-check` SHA `cc3f2422859126de49f67b2a54229c732815dcd4` push unit_tests51973882160 in_progress. Relay `dot-after93-chat-background-ready` → PR4 github-actions[bot] exact DROIDDECK_CI_COMPLETE_V1 commit=cc3f2422859126de49f67b2a54229c732815dcd4, unit_tests=51973882160:<conclusion>. 실제 XML 특히 GeneralAiChatFlow·ChatJobs·XUnity/한패/모델 회귀 확인 후 93 이후 묶음 검토. versionCode/정식/배포·서명 미변경, 60개 목표 미완료.
+
 ## 최신 인계 · 2026-12-20 KST
 
 - **최우선 · 정식 49 900204728cacba8a37f22508f3646b7d707f9ea6 실기 채팅·한패 실패 제보**. 원인 미확정. 신규 포맷·최적화 보류. 아래는 소스 추적이며 실제 모델·폰 검증 아님. Preview 50 격리 2007342513fea4f614d62896cfe33a1c1f439bf8 runs 여전히 0, 승격 금지.
