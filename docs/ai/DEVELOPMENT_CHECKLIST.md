@@ -12,6 +12,8 @@
 
 ## 현재 체크포인트 (사실, 완료 아님)
 
+- 2026-12-27 08:51 KST: 전체 확인 설정 점수 기반 빠른 추천 후보 [코드](https://github.com/jcy565/DroidDeck/commit/25e7c9ed633ddd32d6caed54a0e4cec7be3160df), [통합 Android 회귀](https://github.com/jcy565/DroidDeck/actions/runs/52027333998) 시작. 6개 초과 적용/원복 테스트 포함; 점수는 기기 압박 기반 추정. 기존 AI 상세 경로는 별도 모드이며 전수 검토·실측 보정·지원 범위 확장 미완료(F01–F10).
+
 - 2026-12-27 08:46 KST: 사용자 NVIDIA식 전체 그래픽 설정 검토 요청(F01–F10). 단일 6개 후보 제한 제거, 모든 발견 필드 처리/미지원 사유, 하드웨어·실측 기반 공통 빠른 추천, 불확실 설정만 AI 배치. 대화창 Codex 실행 실제 한도 오류, 재개 예정.
 
 - 2026-12-27 08:42 KST: [모델 삭제 회귀](https://github.com/jcy565/DroidDeck/actions/runs/52024753165) 실제 XML 6837 pass/1 skip/0 fail, B06 실기 미확인. 97 통합 검사 52026314896 대기.
