@@ -39,8 +39,12 @@ import kotlinx.coroutines.Dispatchers
 class KoreanPatchFlowTest {
     @get:Rule val compose = createRobolectricComposeRule()
     @get:Rule val temp = TemporaryFolder()
+    private val explicitGraphicsFixtureRoots = mutableListOf<File>()
     @org.junit.After fun finishFixtureScan() {
         finishUndeliveredGraphicsScan(temp.root)
+        // The Witcher fixtures are placed under the mock Steam library, not TemporaryFolder.
+        // Drain only those targets owned by this test before Robolectric drops their watchdog.
+        explicitGraphicsFixtureRoots.forEach(::finishUndeliveredGraphicsScan)
     }
 
     private fun awaitText(text: String) {
@@ -1328,7 +1332,9 @@ class KoreanPatchFlowTest {
 
     @Test fun witcherLaunchReviewAndRestoreLeaveGameSettingsAndOtherProfilesIntact() {
         val context = org.robolectric.RuntimeEnvironment.getApplication()
-        val fixture = WitcherFixture(com.droiddeck.launcher.session.SessionPrefs.activeSteamRoot(context))
+        val fixture = WitcherFixture(com.droiddeck.launcher.session.SessionPrefs.activeSteamRoot(context)).also {
+            explicitGraphicsFixtureRoots.add(it.root.canonicalFile)
+        }
         val settings = fixture.settings.readBytes()
         val full = GameResolution.Fixed(1920,1080)
         GameEnvironmentStore.setGameResolution(context,"440",full)
@@ -1364,7 +1370,9 @@ class KoreanPatchFlowTest {
     @Test fun witcherManualBaselineAndComparisonAreReadOnly() {
         val context = org.robolectric.RuntimeEnvironment.getApplication()
         val library = com.droiddeck.launcher.session.SessionPrefs.activeSteamRoot(context)
-        val fixture = WitcherFixture(library)
+        val fixture = WitcherFixture(library).also {
+            explicitGraphicsFixtureRoots.add(it.root.canonicalFile)
+        }
         val original = fixture.settings.readBytes()
         val manifest = fixture.manifest.readBytes()
         val save = fixture.folder.resolve("gamesaves").apply { mkdir() }.resolve("slot.sav").apply { writeText("keep") }

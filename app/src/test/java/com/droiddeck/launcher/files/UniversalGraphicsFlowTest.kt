@@ -73,6 +73,16 @@ class UniversalGraphicsFlowTest {
 
     @Test fun reviewApplyRestoreRefreshActualGameFilesAndRuntimeWithoutASecondManualScan() {
         val context = org.robolectric.RuntimeEnvironment.getApplication()
+        fun availableMemory(bytes: Long) {
+            val manager = requireNotNull(context.getSystemService(android.app.ActivityManager::class.java))
+            org.robolectric.Shadows.shadowOf(manager).setMemoryInfo(android.app.ActivityManager.MemoryInfo().apply {
+                totalMem = 8L shl 30
+                availMem = bytes
+                threshold = 512L shl 20
+            })
+            assertEquals(bytes,OfflineAi.availableRam(context))
+        }
+        availableMemory(4L shl 30)
         val root = temp.newFolder("graphics-flow")
         val original = "ShadowQuality=4\r\n"
         val target = root.resolve("graphics.ini").apply { writeText(original) }
@@ -117,12 +127,19 @@ class UniversalGraphicsFlowTest {
         compose.onNodeWithTag("generic_graphics_restore").assertDoesNotExist()
         assertEquals(original,target.readText())
         assertEquals(previous,com.droiddeck.launcher.session.SessionPrefs.savedFpsLimit(context,key))
+        availableMemory(2L shl 30)
         recommend.performScrollTo().assertIsEnabled().performClick()
         awaitText("추천안 생성 완료")
         assertEquals(2,prompts.size)
-        assertTrue(prompts.all { "Saved game direct=" in it && "Android Vulkan GPU=" in it &&
-            "Global RUN only:" in it && "game FPS limit=0" in it })
-        assertTrue(prompts.all { "ShadowQuality=4" in it })
+        val full = prompts[0]
+        assertTrue("Saved game direct=" in full && "Android Vulkan GPU=" in full &&
+            "Global RUN only:" in full && "game FPS limit=0" in full)
+        assertTrue("RAM free 4096/total 8192 MiB" in full)
+        val compact = prompts[1]
+        assertTrue("RAM free 2048/total 8192 MiB" in compact && "Android Vulkan GPU=" in compact &&
+            "saved res=" in compact && "global res=" in compact && "FPS cap=0 (not measured)" in compact)
+        assertFalse("Global RUN only:" in compact)
+        assertTrue(prompts.all { "ShadowQuality=4" in it && "FPS 상한=0" in it })
         assertEquals(original,target.readText())
     }
 
