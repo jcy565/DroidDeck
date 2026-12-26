@@ -1759,6 +1759,12 @@ unit_attempt=2
 - Actual isolated APK ZIP17931050550 suite140555587334 125668498 B SHA256 63e74bc1ffc68c17e4a14d76ffa4d488790dcc2e2bd2c1e5ac0d9cc125455811 CRC 정상, build-info exact commit/run/version95, APK digest 6b9a13d9ba1f52c28e38d2b408dc6e20362827d1b931df82c1c38bebcd8bb96d matches archive. CI 서명/직접 전송/익명 byte equality는 독립 verifier 대기.
 - **Isolated verifier preregistration** dot-preview95-isolated-apk-verify commit 03566af8bc36a8c0497e964f1a6c480911c541c4 push run51995865477, relay dot-preview95-isolated-verifier-ready → PR4 github-actions[bot] exact DROIDDECK_CI_COMPLETE_V1, commit=03566af8bc36a8c0497e964f1a6c480911c541c4, apk_verify=51995865477:<conclusion>. 실제 로그 확인 후 clean a8f0a7f7 non-force FF from expected canonical94 bab6b972, canonical 4종 재검사, canonical APK verifier 성공 전 공개94 유지. 60 open.
 
+## 2026-12-27 04:19 KST · 95 격리 APK 독립 검증 및 clean canonical 승격
+
+- PR4 bot receipt8101197516 exact processed. Verifier 03566af8bc36a8c0497e964f1a6c480911c541c4 run51995865477 attempt1 job160764453575 success. 실제 Kotlin PreviewDownload GitHub 직접→productionresultssa16.blob.core.windows.net, anonymous 전체 ZIP byte equality, SHA256 63e74bc1ffc68c17e4a14d76ffa4d488790dcc2e2bd2c1e5ac0d9cc125455811, APK 6b9a13d9ba1f52c28e38d2b408dc6e20362827d1b931df82c1c38bebcd8bb96d 및 guest script 정확. Package com.droiddeck.launcher.ai version95 ARM64, v1/v2/v3 true, CI signer a40da80a59d170caa950cf15c18c454d47a39b26989d8b640ecd745ba71bf5dc 한 개. 실기·개인 서명 미검증.
+- Exact expected canonical bab6b972d79d6230fc7bbc6c9a0f0bcfee6e4017 compare ahead4 behind0, 10 관련 source/test/version files only, non-force FF 성공 → clean a8f0a7f778a0975758c4eed081b59f92f9022e29. 공개 catalog94 변경 없음.
+- **Canonical95 4종 사전등록** ai-quality-apk-check a8f0a7f778a0975758c4eed081b59f92f9022e29 push build51995993322, unit_tests51995993293, native51995993332, model51995993342 in_progress. Relay dot-preview95-canonical-ready → PR4 github-actions[bot] exact DROIDDECK_CI_COMPLETE_V1 commit=a8f0a7f778a0975758c4eed081b59f92f9022e29, build=51995993322:<conclusion>, unit_tests=51995993293:<conclusion>, native=51995993332:<conclusion>, model=51995993342:<conclusion>. 4종 실제 artifact/log 체크와 canonical APK verifier 성공 후에만 public catalog95/사용자 링크. 60개 open, 실기 미검증.
+
 ## 최신 인계 · 2026-12-20 KST
 
 - **최우선 · 정식 49 900204728cacba8a37f22508f3646b7d707f9ea6 실기 채팅·한패 실패 제보**. 원인 미확정. 신규 포맷·최적화 보류. 아래는 소스 추적이며 실제 모델·폰 검증 아님. Preview 50 격리 2007342513fea4f614d62896cfe33a1c1f439bf8 runs 여전히 0, 승격 금지.
