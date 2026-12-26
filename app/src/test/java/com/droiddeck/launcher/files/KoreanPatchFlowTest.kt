@@ -226,10 +226,15 @@ class KoreanPatchFlowTest {
         assertArrayEquals(korean.toByteArray(), ko.readBytes())
     }
 
-    @Test fun packedDialogueWithoutLooseLanguagesNeedsReviewAndRestoresWholeBundle() {
+    @Test fun packedDialogueWithoutLooseLanguagesNeedsReviewAndRestoresWholeBundle() =
+        packedReview(UnityBundleTest().bundle(), "CAB-a/dialogue_en.csv", Charsets.UTF_8)
+
+    @Test fun utf16MenuWithoutLooseLanguagesNeedsReviewAndRestoresWholeBundle() =
+        packedReview(UnityBundleTest().menuBundle(), "CAB-a/MainMenu.csv", Charsets.UTF_16LE)
+
+    private fun packedReview(original: ByteArray, source: String, charset: java.nio.charset.Charset) {
         val root = temp.newFolder("Packed")
         val path = "Game_Data/StreamingAssets/Offline Text/dialogue.bundle"
-        val original = UnityBundleTest().bundle()
         val file = root.resolve(path).apply { parentFile!!.mkdirs(); writeBytes(original) }
         val save = root.resolve("saves/story.bundle").apply { parentFile!!.mkdirs(); writeBytes(original) }
         val calls = java.util.concurrent.CopyOnWriteArrayList<String>()
@@ -245,8 +250,8 @@ class KoreanPatchFlowTest {
             }
         }
         tap("한패 만들기")
-        tap("CAB-a/dialogue_en.csv")
-        val title = "압축 한패 · CAB-a/dialogue_en.csv"
+        tap(source)
+        val title = "압축 한패 · $source"
         awaitText(title)
         assertEquals(listOf("Wait {name} %d"),calls.toList())
         tap("백업 후 적용")
@@ -262,7 +267,7 @@ class KoreanPatchFlowTest {
         compose.waitForIdle()
         tap("리소스 복원 검토")
         val entries = EnginePack.read(file.readBytes()).entries
-        assertTrue(UnityText.inspect(entries.first().bytes).single().bytes.decodeToString().contains("Oui,대기 {name} %d"))
+        assertTrue(UnityText.inspect(entries.first().bytes).single().bytes.toString(charset).contains("Oui,대기 {name} %d"))
         assertArrayEquals(EnginePack.read(original).entries.last().bytes,entries.last().bytes)
         assertArrayEquals(original,save.readBytes())
         try {

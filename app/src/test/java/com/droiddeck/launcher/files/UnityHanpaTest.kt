@@ -13,8 +13,40 @@ class UnityHanpaTest {
     private val json = """{"items":[{"key":"gate","value":"Find {name} %d"}]}"""
     private val tail = "untouched opaque bytes".toByteArray()
 
+    @Test fun standaloneUtf16DraftResumesWithoutRetranslatingSavedRows() {
+        val root = temp.newFolder()
+        val storage = temp.newFolder()
+        val path = "Demo_Data/resources.assets"
+        val text = "\uFEFFKey,Id,English(en),Korean(ko)\r\ngate,330,Wait {name} %d,\r\nexit,331,Leave now,\r\n"
+        val original = assetBytes("MainMenu", text.toByteArray(Charsets.UTF_16BE))
+        val file = root.resolve(path).apply { parentFile!!.mkdirs(); writeBytes(original) }
+        assertEquals(listOf(path), KoreanBuild.scan(root, "") {}.unityTables)
+        fun draft(translate: (String) -> String) = PackedLanguage.generate(storage, path, original,
+            PackedLanguage.discovered(root, path, file.readBytes()).single(), {}, {}, translate)
+        assertThrows(java.util.concurrent.CancellationException::class.java) {
+            draft {
+                if (it == "Leave now") throw java.util.concurrent.CancellationException()
+                "대기 {name} %d"
+            }
+        }
+        assertArrayEquals(original, file.readBytes())
+        val calls = mutableListOf<String>()
+        val preview = draft { calls.add(it); "지금 나가기" }
+        assertEquals(listOf("Leave now"), calls)
+        assertArrayEquals(original, file.readBytes())
+        val backup = ContentTransactions.install(storage, root, listOf(preview.edit), "Unity CSV")
+        val expected = text.replace("%d,\r", "%d,대기 {name} %d\r").replace("now,\r", "now,지금 나가기\r")
+        assertArrayEquals(expected.toByteArray(Charsets.UTF_16BE), UnityText.inspect(file.readBytes()).single().bytes)
+        ContentTransactions.restore(storage, root, backup)
+        assertArrayEquals(original, file.readBytes())
+    }
+
+
     internal fun asset(name: String = "localizedText_en", payload: String = json): ByteArray {
-        val body = payload.toByteArray()
+        return assetBytes(name, payload.toByteArray())
+    }
+
+    internal fun assetBytes(name: String, body: ByteArray): ByteArray {
         val label = name.toByteArray()
         val aligned = (label.size + 3) and -4
         val size = (8 + aligned + body.size + 3) and -4

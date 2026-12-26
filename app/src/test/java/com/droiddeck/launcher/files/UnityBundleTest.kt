@@ -12,6 +12,51 @@ class UnityBundleTest {
     private val raw = "\uFEFFKey,Id,English(en),French(fr),Korean(ko)\r\ngate,330,Wait {name} %d,Oui,\r\ndone,331,Done,Non,완료\r\n"
     private val audio = "opaque resource".toByteArray()
 
+    @Test fun markedUtf16MenuSurvivesOfflineReviewApplyAndRestore() {
+        for (charset in listOf(Charsets.UTF_16LE, Charsets.UTF_16BE)) {
+            val game = temp.newFolder()
+            val storage = temp.newFolder()
+            val file = game.resolve(path).apply { parentFile!!.mkdirs() }
+            val menu = raw.replace("Oui", "Oui 🎮")
+            val original = menuBundle(menu.toByteArray(charset))
+            file.writeBytes(original)
+            assertEquals(listOf(path), KoreanBuild.scan(game, "") {}.unityTables)
+            val source = PackedLanguage.discovered(game, path, original).single()
+            assertEquals("CAB-a/MainMenu.csv", source.name)
+            val preview = PackedLanguage.generate(storage, path, original, source, {}, {}) {
+                assertEquals("Wait {name} %d", it)
+                "대기 {name} %d"
+            }
+            assertTrue(preview.lines.any { "Wait {name} %d → 대기 {name} %d" in it })
+            assertArrayEquals(original, file.readBytes())
+            val backup = ContentTransactions.install(storage, game, listOf(preview.edit), "Unity CSV")
+            val pack = UnityBundle.read(game, path, file.readBytes())
+            assertArrayEquals(audio, pack.entries.last().bytes)
+            val output = UnityText.inspect(pack.entries.first().bytes).single().bytes
+            assertArrayEquals(menu.replace("🎮,\r", "🎮,대기 {name} %d\r").toByteArray(charset), output)
+            ContentTransactions.restore(storage, game, backup)
+            assertArrayEquals(original, file.readBytes())
+        }
+    }
+
+    internal fun menuBundle(bytes: ByteArray = raw.toByteArray(Charsets.UTF_16LE), flag: Int = 4) = EnginePack.buildUnity(listOf(
+        EnginePack.Entry("CAB-a", UnityHanpaTest().assetBytes("MainMenu", bytes)),
+        EnginePack.Entry("CAB-a.resS", audio)
+    ), listOf(flag, 0), 7, "5.x.x", "2020.3.0f1")
+
+    @Test fun rejectMalformedUnmarkedAndUnindexedUtf16() {
+        val game = temp.newFolder()
+        val file = game.resolve(path).apply { parentFile!!.mkdirs() }
+        val valid = raw.toByteArray(Charsets.UTF_16LE)
+        val malformed = valid.copyOf().apply { this[lastIndex] = 0xd8.toByte() }
+        for (bytes in listOf(menuBundle(valid, 0), menuBundle(valid.drop(2).toByteArray()),
+            menuBundle(valid + 0.toByte()), menuBundle(malformed))) {
+            file.writeBytes(bytes)
+            assertTrue(KoreanBuild.scan(game, "") {}.unityTables.isEmpty())
+            assertArrayEquals(bytes, file.readBytes())
+        }
+    }
+
     internal fun bundle(flag: Int = 4) = EnginePack.buildUnity(listOf(
         EnginePack.Entry("CAB-a", UnityHanpaTest().asset("dialogue_en", raw)),
         EnginePack.Entry("CAB-a.resS", audio)

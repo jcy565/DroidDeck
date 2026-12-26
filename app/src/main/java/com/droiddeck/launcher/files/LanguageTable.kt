@@ -103,10 +103,19 @@ internal object LanguageTable {
         }
     }
 
+    fun textAssetCharset(raw: ByteArray) = when {
+        raw.size < 2 -> Charsets.UTF_8
+        raw[0] == 0xff.toByte() && raw[1] == 0xfe.toByte() -> Charsets.UTF_16LE
+        raw[0] == 0xfe.toByte() && raw[1] == 0xff.toByte() -> Charsets.UTF_16BE
+        else -> Charsets.UTF_8
+    }
+
     // Unity often stores the TextAsset name without its original extension.
     // A header selects a parser only. PackedLanguage still validates the entire payload.
     fun extensionlessPath(name: String, raw: ByteArray): String {
-        val prefix = raw.decodeToString(0, minOf(raw.size, 520)).removePrefix("\uFEFF")
+        val charset = textAssetCharset(raw)
+        val limit = if (charset == Charsets.UTF_8) 520 else 1040
+        val prefix = String(raw, 0, minOf(raw.size, limit), charset).removePrefix("\uFEFF")
         val first = prefix.substringBefore('\n', "").removeSuffix("\r")
         val ext = when {
             header(first, ',') || unityLayout(first) != null -> "csv"

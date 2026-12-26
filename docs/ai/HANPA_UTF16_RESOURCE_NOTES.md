@@ -1,0 +1,7 @@
+# Offline Unity TextAsset review
+
+Base df987eb7b67081463e974e472ba24e680355f78b. The new UnityBundleTest marked-menu fixture produced an empty KoreanBuild.scan result on that base. Only verified serialized TextAssets receive strict BOM-selected UTF-16LE/BE conversion. The existing UTF-8 review pipeline retains U+FEFF, then repacking restores the original byte order. The 1 MiB payload and staging limits and existing language parser rules still apply. No guessing for unmarked UTF-16, loose files or raw bundle entries.
+
+Host JVM verification used synthetic fixtures and deterministic translations. JUnit 4.13.2 passed 86 tests across UnityBundleTest, UnityHanpaTest, LanguageTableTest, KoreanBuildTest, UnityCsvTest, KoreanPropertiesTest and KoreanDraftsTest. A temporary Kotlin 1.9.24 harness omitted Robolectric runners, extracted JVM-only helpers from GameAgent, LocalGameAdvisor and AppEventLog, used two unrelated constants and the JVM cancellation exception. Checks include cancellation after one saved row, resume, untouched locale and opaque bytes, review before install, malformed input rejection and exact restoration.
+
+Android Gradle configuration stopped at missing SDK. Run the three UnityBundleTest, UnityHanpaTest and KoreanPatchFlowTest suites in Android CI, especially utf16MenuWithoutLooseLanguagesNeedsReviewAndRestoresWholeBundle. No device, model or real game was tested. Keep D01–D06 and G01/G02/G05 open.

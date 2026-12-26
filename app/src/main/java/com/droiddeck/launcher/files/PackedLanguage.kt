@@ -1,6 +1,7 @@
 package com.droiddeck.launcher.files
 
 import java.io.File
+import java.nio.ByteBuffer
 
 internal object PackedLanguage {
     data class Source(val name: String, val data: ByteArray, val pack: (ByteArray)->ByteArray)
@@ -16,11 +17,26 @@ internal object PackedLanguage {
                 if (!named && !(verifiedTextAsset && label.endsWith(".csv",true))) return
                 // A verified TextAsset can have a neutral name. Require explicit
                 // English and Korean columns before relaxing the filename filter.
+                // Keep the BOM as U+FEFF in the UTF-8 draft and encode only the reviewed payload back.
+                val charset = if (verifiedTextAsset) LanguageTable.textAssetCharset(bytes) else Charsets.UTF_8
+                val draft = if (charset == Charsets.UTF_8) bytes else try {
+                    charset.newDecoder().decode(ByteBuffer.wrap(bytes)).toString().toByteArray()
+                } catch (_: java.nio.charset.CharacterCodingException) {
+                    return
+                }
+                if (draft.size > 1048576) return
                 if (runCatching {
-                    val text = LocalGameAdvisor.decode(bytes)
+                    val text = LocalGameAdvisor.decode(draft)
                     (named || LanguageTable.fillsKorean(label,text)) && LanguageTable.parse(label,text).isNotEmpty()
                 }.getOrDefault(false))
-                    out += Source(label,bytes) { pack.replace(i,reassemble(it)) }
+                    out += Source(label,draft) { replacement ->
+                        val payload = if (charset == Charsets.UTF_8) replacement else {
+                            val rendered = LocalGameAdvisor.decode(replacement)
+                            require(rendered.startsWith('\uFEFF'))
+                            rendered.toByteArray(charset)
+                        }
+                        pack.replace(i,reassemble(payload))
+                    }
             }
             if (pack.kind.startsWith("Unity") && !name.endsWith(".resS",true))
                 runCatching { UnityText.inspect(entry.bytes) }.getOrNull()?.forEach { text ->
