@@ -1513,6 +1513,9 @@ unit_attempt=2
 ## 2026-12-26 17:19 KST — Preview91 canonical build started directly
 - Verified canonical clean90 exact head then nonforce FF with expected SHA to clean91 8160dfca9161d7730718a8280f61ec127b07b4a0. Actual exact push canonical build51920841087 unit51920841057 native51920841031 model51920841037 all queued/running. Preregister PR4 bot DROIDDECK_CI_COMPLETE_V1 commit=8160dfca9161d7730718a8280f61ec127b07b4a0 build=51920841087:<conclusion> unit_tests=51920841057:<conclusion> native=51920841031:<conclusion> model=51920841037:<conclusion>. Independently verify all terminal, actual XML/model outputs, independent canonical APK signature/guest/manifest and exact full direct/anonymous transfer. No catalog publication until success. Prior90 canonical receipt superseded for publication, record terminal outcomes only; public84 stays until91. 92 tests remain independent and not part of91.
 
+## 2026-12-26 17:19 KST — Superseded Preview90 canonical receipt closed
+- PR4 bot8088514740 exact prereg and independently verified terminal for clean90 deed8e852a646ac6d3a397be5c3e9e4fc358ae72: canonical build51918827136 cancelled when 91 canonical started, unit51918826406/native51918826413/model51918826407/XR51918826412 success. Not a build failure requiring retry: owner explicitly superseded publication. Prior isolated 90 exact package/independent transfer verified; keep evidence, do not attempt 90 release or rerun. Receipt processed. Canonical91 gates ongoing per previous registration.
+
 ## 최신 인계 · 2026-12-20 KST
 
 - **최우선 · 정식 49 900204728cacba8a37f22508f3646b7d707f9ea6 실기 채팅·한패 실패 제보**. 원인 미확정. 신규 포맷·최적화 보류. 아래는 소스 추적이며 실제 모델·폰 검증 아님. Preview 50 격리 2007342513fea4f614d62896cfe33a1c1f439bf8 runs 여전히 0, 승격 금지.
