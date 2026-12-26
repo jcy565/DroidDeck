@@ -1559,6 +1559,11 @@ unit_attempt=2
 - 클린 307116fec0d7e034fc417dc8451c3fc189222363 dot-preview92-engine-hint-test-fix, 통합34591a757의 OfflineAi.engineHint private→internal 1라인 변경, 접근 범위만 수정, 테스트 삭제/기능 변경 없음. 이전 full integrated 51940230568는 동일 테스트 컴파일 결함 포함, superseded (terminal receipt는 독립 처리). **새 full Android 사전등록** dot-preview92-engine-hint-retest SHA cfb622508a3f792d1f034490c4ada3a62ab34fad push run51940916042 in_progress, relay dot-preview92-engine-hint-retest-ready → PR4 github-actions[bot] DROIDDECK_CI_COMPLETE_V1, commit=cfb622508a3f792d1f034490c4ada3a62ab34fad, unit_tests=51940916042:<conclusion>. 실제 전체 XML 결과 확인, 29 failure 회복 및 그래픽 신규 테스트 필수. Public91 유지, 다음 release는 검증 후.
 - **신규 요구** 20:24 사용자 180초 고정 시간 제한 질문, 20:25 “실제로 무슨작업하는지 로그같은걸해줘”. 사용자에게 실제 작업 진행 로그 추가 안내. 새 독립 Codex 작업 admitted 20:26, in progress 확인. Branch codex-ai-live-work-progress from exact clean307116fec: 그래픽 모델 native→IPC→UI 실제 단계와 시간/카운터, background 돌아와도 로그, 취소/안전 guard; 가능한 한 한패·모델의 실제 진행 카운터 공통 구조. 단순 타이머/가짜 진행률·내부 추론/텍스트·경로/토큰 등 기록 금지, bounded. 실제 진척 기반 stall 판정이 안전하게 검증되면 고정180초 대체 검토, 무한 대기 금지. 현재 안정화 작업에는 중첩 변경 없는 별도 feature branch, 기존 실기 문제 미해결. 실제 진행 상태 확인 전 적용/배포 성공 표현 금지.
 
+
+## 2026-12-26 20:28 KST · 이전 통합 검사 종료
+
+- PR4 bot receipt8091836180 exact: commit=5d3feffe03b394fe11be57f88ec577b15f3f0455 unit_tests=51940230568:failure. 독립 terminal 확인, job160588888493 로그에 OfflineAiPromptTest lines100–106 private engineHint 접근 오류와 compileReleaseUnitTestKotlin FAILED 확인. 앞서 수정한 단일 원인 동일; 이전 run 처리 완료 및 superseded, 새 51940916042 진행 중이므로 추가 재시작·중복 작업 금지. 정식91 유지.
+
 ## 최신 인계 · 2026-12-20 KST
 
 - **최우선 · 정식 49 900204728cacba8a37f22508f3646b7d707f9ea6 실기 채팅·한패 실패 제보**. 원인 미확정. 신규 포맷·최적화 보류. 아래는 소스 추적이며 실제 모델·폰 검증 아님. Preview 50 격리 2007342513fea4f614d62896cfe33a1c1f439bf8 runs 여전히 0, 승격 금지.
