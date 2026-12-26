@@ -18,6 +18,42 @@ class GraphicsInventoryTest {
         writeText(value)
     }
 
+    @Test fun scopedRendererSettingsSupportQuotedResolutionAndExactHierarchicalFields() {
+        val root = temp.newFolder("render-game").canonicalFile
+        val prefix = temp.newFolder("compatdata","99","pfx").canonicalFile
+        val backup = temp.newFolder("render-backup").canonicalFile
+        // Synthetic exact key grammar; no actual player file or account data.
+        val content = "[Viewport]\r\nResolution=\"1920x1080\"\r\nVSync=true\r\n" +
+            "[Rendering/RT]\r\nEnableRT=true\r\nUnknown.EnableRT=true\r\n" +
+            "[Rendering/Shadows]\r\nScreenShadows=true\r\n" +
+            "[Engine]\r\nLimitFPS=90\r\n[Other]\r\nEnableRT=true\r\n" +
+            "[PostProcess]\r\nFSR2Quality=2\r\n"
+        val file = put(prefix,"drive_c/users/steamuser/Documents/Example/dx12user.settings",content)
+        val report = GraphicsInventory.inspect(root,prefix,"99")
+        val fields = report.fields.associateBy { it.key }
+        assertEquals(setOf("Viewport/Resolution","Viewport/VSync","Rendering/RT/EnableRT",
+            "Rendering/Shadows/ScreenShadows","Engine/LimitFPS"),fields.keys)
+        val resolution = fields.getValue("Viewport/Resolution")
+        assertEquals("1920x1080",resolution.current)
+        assertEquals("resolution_pair",resolution.kind)
+        val offered = GraphicsInventory.choicesForGoal(report.fields,GraphicsGoal.PERFORMANCE)
+        val options = offered.single { it.id == resolution.id }
+        assertTrue("1280x720" in options.choices)
+        assertFalse("1280x600" in options.choices)
+        fun proposal(w: String) = """{"changes":[{"id":${resolution.id},"value":"$w","reason":"해상도 부하 감소"}]}"""
+        assertThrows(IllegalArgumentException::class.java) {
+            GraphicsInventory.parseProposal(proposal("1280x600"),offered,true)
+        }
+        val change = GraphicsInventory.parseProposal(proposal("1280x720"),offered,true)
+            .map { it.copy(field=resolution) }
+        assertTrue(GraphicsInventory.choicesForGoal(report.fields,GraphicsGoal.QUALITY)
+            .filter { it.key.endsWith("EnableRT") }.all { it.choices.isEmpty() })
+        UniversalGraphicsChanges.apply(backup,root,prefix,"99",report,change)
+        assertArrayEquals(content.replaceFirst("1920x1080","1280x720").toByteArray(),file.readBytes())
+        UniversalGraphicsChanges.restore(backup,root,prefix,"99")
+        assertArrayEquals(content.toByteArray(),file.readBytes())
+    }
+
     @Test fun discoversActualFieldsAcrossFormatsAndOnlyVerifiedPrefixWithoutSaveData() {
         val root = temp.newFolder("game").canonicalFile
         val ini = put(root,"config/graphics.ini","[Graphics]\nShadowQuality=3\nTextureQuality=2\nPassword=PRIVATE_FIXTURE\n")

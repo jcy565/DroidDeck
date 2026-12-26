@@ -26,6 +26,28 @@ internal object GraphicsInventory {
     private val candidate = Regex("(?i)(?:graphics|graphic|video|display|render|quality|settings|config).*")
     private val userSettingsNames = setOf("user.settings", "dx11user.settings", "dx12user.settings")
     private val graphicsSections = setOf("graphics", "video", "display", "rendering", "renderer")
+    // The renderer settings grammar uses exact hierarchical sections. Generic
+    // scalar names do not authorize lookalikes, capability/driver switches or
+    // unknown quality enums. Only these well-typed, observable values are offered.
+    private val settingsHeavyEffects = setOf("rendering/rt/enablert","rendering/rt/enablertradiance",
+        "rendering/rt/rtaoenabled","rendering/rt/pathtracer/ptenable",
+        "rendering/ssrenabled","rendering/shadows/screenshadows")
+    private val scopedSettingsKinds = mapOf(
+        "viewport/vsync" to "toggle", "viewport/resolution" to "resolution_pair",
+        "engine/limitfps" to "fps"
+    ) + settingsHeavyEffects.associateWith { "toggle" }
+    private val resolutionPair = Regex("""([0-9]{3,4})x([0-9]{3,4})""")
+    private val quotedResolution = Regex("""^\s*(Resolution)\s*=\s*"([0-9]{3,4}x[0-9]{3,4})"\s*$""", RegexOption.IGNORE_CASE)
+    private fun resolutionSize(value: String): Pair<Int,Int>? {
+        val m = resolutionPair.matchEntire(value) ?: return null
+        val w = m.groupValues[1].toInt()
+        val h = m.groupValues[2].toInt()
+        return (w to h).takeIf { w in 320..7680 && h in 200..4320 && w % 2 == 0 && h % 2 == 0 }
+    }
+    private fun settingsAssignment(extension: String, section: String, line: String): MatchResult? =
+        assignment(extension).matchEntire(line) ?: if (extension == "settings" &&
+            section.equals("Viewport",true)) quotedResolution.matchEntire(line) else null
+    private fun heavy(key: String) = leafKey(key) in heavyEffects || key.lowercase(Locale.ROOT) in settingsHeavyEffects
     private val scalar = Regex("(?i)(?:true|false|on|off|yes|no|[+-]?[0-9]{1,7}(?:\\.[0-9]{1,6})?)")
     private val assigned = Regex("""^\s*"?([A-Za-z][A-Za-z0-9_. -]{0,79})"?\s*=\s*(true|false|on|off|yes|no|[+-]?[0-9]{1,7}(?:\.[0-9]{1,6})?)\s*,?\s*$""", RegexOption.IGNORE_CASE)
     // Count every syntactically plausible assignment, even if its value is not a supported scalar.
@@ -124,7 +146,7 @@ internal object GraphicsInventory {
                 val qualified = if (section.isEmpty()) observedKey else "$section/$observedKey"
                 val normalizedKey = qualified.lowercase(Locale.ROOT)
                 occurrences[normalizedKey] = (occurrences[normalizedKey] ?: 0) + 1
-                val match = assignment(extension).matchEntire(raw) ?: continue
+                val match = settingsAssignment(extension,section,raw) ?: continue
                 val key = match.groupValues[1].trim()
                 val value = match.groupValues[2]
                 values += (if (section.isEmpty()) key else "$section/$key") to value
@@ -135,12 +157,16 @@ internal object GraphicsInventory {
             rows.size == 1 && (extension == "json" || occurrences[rows.single().first.lowercase(Locale.ROOT)] == 1)
         }.map { it.single() }
         return unique.mapNotNull { (key,value) ->
-            if (key.length > 100 || key.any(Char::isISOControl) || !scalar.matches(value)) return@mapNotNull null
-            val kind = graphicsKind(key) ?: return@mapNotNull null
+            if (key.length > 100 || key.any(Char::isISOControl)) return@mapNotNull null
+            val scopedKind = if (extension == "settings") scopedSettingsKinds[key.lowercase(Locale.ROOT)] else null
+            val kind = scopedKind ?: graphicsKind(key) ?: return@mapNotNull null
+            if (kind != "resolution_pair" && !scalar.matches(value)) return@mapNotNull null
             val number = value.toDoubleOrNull()
             val valid = when(kind) {
-                "toggle" -> if (leafKey(key) in (heavyEffects - setOf("raytracing","raytracingenabled")) + fsrToggles + otherUpscalerToggles)
-                    number == null else number == null || number == 0.0 || number == 1.0
+                "toggle" -> if (scopedKind == "toggle") value.lowercase(Locale.ROOT) in setOf("true","false")
+                    else if (leafKey(key) in (heavyEffects - setOf("raytracing","raytracingenabled")) + fsrToggles + otherUpscalerToggles)
+                        number == null else number == null || number == 0.0 || number == 1.0
+                "resolution_pair" -> resolutionSize(value) != null
                 "quality" -> number != null && number in 0.0..maxQuality(key).toDouble() && number % 1.0 == 0.0
                 "width" -> number != null && number in 320.0..7680.0 && number % 1.0 == 0.0
                 "height" -> number != null && number in 200.0..4320.0 && number % 1.0 == 0.0
@@ -254,7 +280,13 @@ internal object GraphicsInventory {
             val remaining = scanRoots.size - index
             val visitLimit = visits + ((MAX_VISITS - visits) / remaining).coerceAtLeast(1)
             val fileLimit = examined + ((MAX_FILES - examined) / remaining).coerceAtLeast(1)
-            val fieldLimit = out.size + ((MAX_FIELDS - out.size) / remaining).coerceAtLeast(1)
+            val share = ((MAX_FIELDS - out.size) / remaining).coerceAtLeast(1)
+            // Renderer documents often contain more useful fields than the
+            // surrounding app-data roots. Reserve capacity while still leaving
+            // each later scope at least one field under the global bound.
+            val allowance = if (scope == "게임 전용 Documents")
+                maxOf(share,minOf(12,MAX_FIELDS-out.size-(remaining-1))) else share
+            val fieldLimit = out.size + allowance
             Files.walkFileTree(start, emptySet(), 6, object : SimpleFileVisitor<Path>() {
                 private fun advance(): FileVisitResult {
                     check()
@@ -295,9 +327,10 @@ internal object GraphicsInventory {
                         val parsed = fields(text,ext)
                         // A generic filename gives no evidence for numeric quality ranges.
                         val observed = if (!userSettings) parsed else parsed.filter { field ->
-                            field.key.substringBeforeLast('/', "").lowercase(Locale.ROOT) in graphicsSections &&
-                                (basename == "user.settings" || groups[field.key.substringAfterLast('/').lowercase(Locale.ROOT)] == "toggle") &&
-                                field.kind == "toggle" && field.value.lowercase(Locale.ROOT) in setOf("true", "false")
+                            scopedSettingsKinds[field.key.lowercase(Locale.ROOT)] == field.kind ||
+                                (field.key.substringBeforeLast('/', "").lowercase(Locale.ROOT) in graphicsSections &&
+                                 (basename == "user.settings" || groups[field.key.substringAfterLast('/').lowercase(Locale.ROOT)] == "toggle") &&
+                                 field.kind == "toggle" && field.value.lowercase(Locale.ROOT) in setOf("true", "false"))
                         }
                         observed to ContentTransactions.hash(bytes)
                     }.getOrNull() ?: return step
@@ -332,7 +365,7 @@ internal object GraphicsInventory {
                     section = trimmed.drop(1).dropLast(1)
                     continue
                 }
-                val match = assignment(extension).matchEntire(line.value) ?: continue
+                val match = settingsAssignment(extension,section,line.value) ?: continue
                 val key = match.groupValues[1].trim()
                 val full = if (section.isEmpty()) key else "$section/$key"
                 val after = updates[full] ?: continue
@@ -374,8 +407,8 @@ internal object GraphicsInventory {
                     // observed FSR enable switch for performance/balance, never
                     // invent an FSR mode or enable two observed upscalers at once.
                     val desired = when {
-                        key in heavyEffects && goal == GraphicsGoal.QUALITY -> null
-                        key in heavyEffects -> false
+                        heavy(f.key) && goal == GraphicsGoal.QUALITY -> null
+                        heavy(f.key) -> false
                         key in otherUpscalerToggles -> null
                         key in fsrToggles -> {
                             val upscalers = fields.filter { it.scope == f.scope && it.file == f.file &&
@@ -404,6 +437,16 @@ internal object GraphicsInventory {
                 "scale" -> if (old == null) emptyList() else {
                     val values = if (old <= 2) listOf("0.5","0.67","0.75","0.85","1.0") else listOf("50","67","75","85","100")
                     values.filter { directed(old,it.toDouble(),if (old<=2) 0.85 else 85.0) }
+                }
+                "resolution_pair" -> {
+                    val size = resolutionSize(f.current)
+                    if (size == null) emptyList() else {
+                        val (w,h) = size
+                        listOf(540,720,900,1080).filter { directed(h.toDouble(),it.toDouble(),720.0) }
+                            .mapNotNull { nextH ->
+                                if (w * nextH % h != 0) null else "${w * nextH / h}x$nextH".takeIf { resolutionSize(it) != null }
+                            }
+                    }
                 }
                 "width","height" -> {
                     val pair = pairs[f.scope to f.file].orEmpty()
@@ -445,9 +488,9 @@ internal object GraphicsInventory {
         // Send the known high-impact knobs first; a large list of lower-impact
         // toggles or runtime caps must not crowd out observed graphics options.
         fun order(field: Field): Int = when {
-            leafKey(field.key) in heavyEffects -> 0
+            heavy(field.key) -> 0
             leafKey(field.key) in fsrToggles || field.kind == "scale" -> 1
-            field.kind in setOf("width","height") || field.kind == "runtime_resolution" -> 2
+            field.kind in setOf("width","height","resolution_pair","runtime_resolution") -> 2
             field.kind == "quality" -> 3
             field.kind == "toggle" -> 4
             else -> 5
@@ -490,8 +533,16 @@ internal object GraphicsInventory {
             val proposed = row.get("value") as? String ?: error("Invalid value")
             val reason = row.get("reason") as? String ?: error("Invalid reason")
             if (strictChoices || field.choices.isNotEmpty()) require(proposed in field.choices)
-            require(proposed.length <= 16 && scalar.matches(proposed) && proposed != field.current &&
+            require(proposed.length <= 16 && proposed != field.current &&
                 reason.length in 1..160 && reason.none(Char::isISOControl))
+            if (field.kind == "resolution_pair") {
+                val (w,h) = requireNotNull(resolutionSize(field.current))
+                val (newW,newH) = requireNotNull(resolutionSize(proposed))
+                require(newW * h == w * newH && newH in setOf(540,720,900,1080) &&
+                    field.key.equals("Viewport/Resolution",true))
+                return@map Recommendation(field,proposed,reason)
+            }
+            require(scalar.matches(proposed))
             val a = field.current.toDoubleOrNull()
             val b = proposed.toDoubleOrNull()
             require((a == null) == (b == null))
