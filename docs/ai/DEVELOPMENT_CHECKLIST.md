@@ -12,6 +12,8 @@
 
 ## 현재 체크포인트 (사실, 완료 아님)
 
+- 2026-12-26 22:29 KST: 공개 Preview92 배포 검증 완료 (canonical52ff7dfb, final51954384046, public catalog28012af7). 6796 Android pass/1 skip/0 failure, Q4/Q6 actual host success. 사용자 업데이트 및 위쳐3 작업기록 확인 요청. 실제 S23+ 설치/추론/번역/게임 성능 미검증, 기존 180s native timeout 유지. 60개 미완료 유지.
+
 - 2026-12-26 22:00 KST: 92 재검사 6796 pass, 1 skip, 0 fail; 격리 실제 Kotlin ZIP 전송/서명/ARM64/guest/anonymous exact 검증 성공. canonical clean52ff7dfb FF 및 4종 gate 시작 (build51951223098/unit51951223196/native51951223066/model51951223049). 정식 APK 전송 검증 전, 공개91 유지; 60개 미완료, 실기 미검증.
 
 - 2026-12-26 21:43 KST: 92 격리 build/native/model 성공, 실제 Android 6795 pass/1 skip/1 fail (completion callback test timing), test-only 동기화 52ff7dfb 후 full retest 51949325153 진행. APK ZIP CRC/SHA 및 build-info 일치; 실제 서명/전송 검증과 정식 배포 전, 공개91 유지. 실기 미검증. 60개 미완료 유지.
