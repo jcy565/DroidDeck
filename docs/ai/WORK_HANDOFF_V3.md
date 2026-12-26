@@ -1712,6 +1712,11 @@ unit_attempt=2
 
 - **정식 3종 실물 검증:** Android ZIP17925099957 8,074,376 B SHA256 41096537efb52286518acf3ae82248d63437915270cbb1aad26e638ec2cfc95d 실제 다운로드 CRC 정상; 843 suites, 6813 total/6812 pass/1 skip/0 failure/0 error. ChatJobs6/6 GeneralAiChatFlow7/7 GraphicsJob6/6 KoreanPatchFlow48/48 LocalJobCoordinator3/3 ModelForeground5/5 OfflineAiPrompt10/10 UnityJobs5/5 UnityRecoveryFlow3/3 UniversalGraphicsFlow6/6 WorkLog4/4. Native job160722639588 성공. Q4 job160722639506 max RSS2959028224 B, Q6 job160722639832 max RSS3888263168 B: 실제 모델 번역·대화·그래픽 추천 통과(그래픽 Q4 최대45.7s, Q6 최대77.1s). 실기와 180초 초과 실제 추론은 미검증. 빌드 재시도 및 APK 독립 검사 대기.
 
+## 2026-12-27 02:54 KST · Preview94 정식 빌드 재시도 성공, APK 검증 시작
+
+- PR4 bot receipt8099488969 exact; canonical bab6b972d79d6230fc7bbc6c9a0f0bcfee6e4017 build51982700526 attempt2 success (Python/native160729223725, compile160729227080, aggregate160731545056 success); unit/native/model attempt1 success 및 실제 proof 위 기록. Retry2 처리 완료. 실제 APK artifact17926850332 suite140526392520, size125664402, ZIP SHA256 482659dd321922d445d6af8c5247d55733103b1abc4a9b9a811a1b7b146dc8d3, CRC 정상; APK SHA256 b1cc28a4505cb5402160430c5fd2ad8463c83ffd976f2546245ee773e69ae626 실제 bytes/hash/build-info 일치, package com.droiddeck.launcher.ai v94 ARM64 AI library present, awaiting-local-signature. 기존 키·정식93 공개 유지.
+- **정식94 독립 APK verifier 사전등록:** dot-preview94-canonical-apk-verify commit 0248272896f9720efe381e121146468245747e21 push run51985757921 in_progress. Relay dot-preview94-canonical-verifier-ready commit d3b5d5152100959e3bb8ece93745a16d8cf23a83 → PR4 github-actions[bot] exact DROIDDECK_CI_COMPLETE_V1, commit=0248272896f9720efe381e121146468245747e21, apk_verify=51985757921:<conclusion>. 실제 Kotlin direct+exact ZIP/APK+guest+manifest94+single pinned CI signer+anonymous exact 전송 성공 로그 검증 후 catalog94 공개. Galaxy 실기 검증 아님.
+
 ## 최신 인계 · 2026-12-20 KST
 
 - **최우선 · 정식 49 900204728cacba8a37f22508f3646b7d707f9ea6 실기 채팅·한패 실패 제보**. 원인 미확정. 신규 포맷·최적화 보류. 아래는 소스 추적이며 실제 모델·폰 검증 아님. Preview 50 격리 2007342513fea4f614d62896cfe33a1c1f439bf8 runs 여전히 0, 승격 금지.
