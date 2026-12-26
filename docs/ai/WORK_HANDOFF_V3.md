@@ -1932,6 +1932,10 @@ unit_attempt=2
 
 - **사전등록** 정정 전체 점수+EOS Android unit push run **52028188165**, branch dot-after96-profile-signature-fix-check, SHA **de9eba624a3bb3a03c2bd7534386b48774ffa585** attempt 1. 정확한 PR #4 봇 영수증 `DROIDDECK_CI_COMPLETE_V1\ncommit=de9eba624a3bb3a03c2bd7534386b48774ffa585\nunit_tests=52028188165:<conclusion>`. 실제 XML 확인 후에만 97 후보에 반영. 52027333998 처리됨.
 
+## 2026-12-27 08:58 KST · EOS 새 테스트 통과, 기존 오류 타입 4건만 재현
+
+- 사전등록 PR #4 봇 영수증 **8106893342**, SHA `f1c465141260b848dab8a702cbb6b794a3b88b14`, branch dot-after96-eos-config-check, push unit run 52026314896 attempt 1 failure 독립 확인. 실제 XML artifact **17942689941**, 8,159,261 B, SHA256 `4b6872bea302aa485e48d2a7cc986a84e5aab8bc78a94b38f50447be0d7f5c5d`, CRC 정상, 843 suites/6841 total/6836 pass/4 fail/1 skip/0 error. UnitySetupDiagnosisTest **8/8**, 신규 EOS 설정 스키마·경로·실제 보호 표식·변경 없음 테스트 통과. 나머지 4건은 앞서 확인한 stale 오류 타입 기대치 불일치 그대로. 이미 정정한 52027773447 및 52028188165 검사 진행 중이므로 새 중복 검사 시작하지 않는다. 실제 사용자 파일 경로/게임 번역 실행 미확인.
+
 ## 최신 인계 · 2026-12-20 KST
 
 - **최우선 · 정식 49 900204728cacba8a37f22508f3646b7d707f9ea6 실기 채팅·한패 실패 제보**. 원인 미확정. 신규 포맷·최적화 보류. 아래는 소스 추적이며 실제 모델·폰 검증 아님. Preview 50 격리 2007342513fea4f614d62896cfe33a1c1f439bf8 runs 여전히 0, 승격 금지.
