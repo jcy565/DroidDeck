@@ -1710,6 +1710,8 @@ unit_attempt=2
 - PR4 bot receipt 8099342745 일치. `bab6b972d79d6230fc7bbc6c9a0f0bcfee6e4017` canonical push build51982700526 attempt1 failure, unit51982700539/native51982700521/model51982700510 success (각각 attempt1). APK compile job160724599237 success; Python/native regression job160723122485 실제 Mali 헤더 다운로드 HTTP 503, curl exit22, aggregate160728904932 failure. 정식93 유지. 소스·서명·검사 변경 없이 실패 jobs만 1회 재시도 승인된 기존 범위에서 시작. 기존 receipt 처리 완료(실패), 재시도 결과 별도 확인.
 - **Retry2 사전등록:** relay `dot-preview94-canonical-retry-ready` commit `d8092436354dc42edcbd99eefdb10cefd5f16baa` → exact PR4 github-actions[bot] DROIDDECK_CI_COMPLETE_V1, commit=bab6b972d79d6230fc7bbc6c9a0f0bcfee6e4017, build_retry2=51982700526:<conclusion>, unit_tests=51982700539:success, native=51982700521:success, model=51982700510:success. Build attempt2 및 다른 세 run attempt1 실제 terminal 확인, XML·Q4/Q6·APK 독립 검사 후 공개. 재시도 실패 시 반복하지 말 것. Galaxy 실기 미확인.
 
+- **정식 3종 실물 검증:** Android ZIP17925099957 8,074,376 B SHA256 41096537efb52286518acf3ae82248d63437915270cbb1aad26e638ec2cfc95d 실제 다운로드 CRC 정상; 843 suites, 6813 total/6812 pass/1 skip/0 failure/0 error. ChatJobs6/6 GeneralAiChatFlow7/7 GraphicsJob6/6 KoreanPatchFlow48/48 LocalJobCoordinator3/3 ModelForeground5/5 OfflineAiPrompt10/10 UnityJobs5/5 UnityRecoveryFlow3/3 UniversalGraphicsFlow6/6 WorkLog4/4. Native job160722639588 성공. Q4 job160722639506 max RSS2959028224 B, Q6 job160722639832 max RSS3888263168 B: 실제 모델 번역·대화·그래픽 추천 통과(그래픽 Q4 최대45.7s, Q6 최대77.1s). 실기와 180초 초과 실제 추론은 미검증. 빌드 재시도 및 APK 독립 검사 대기.
+
 ## 최신 인계 · 2026-12-20 KST
 
 - **최우선 · 정식 49 900204728cacba8a37f22508f3646b7d707f9ea6 실기 채팅·한패 실패 제보**. 원인 미확정. 신규 포맷·최적화 보류. 아래는 소스 추적이며 실제 모델·폰 검증 아님. Preview 50 격리 2007342513fea4f614d62896cfe33a1c1f439bf8 runs 여전히 0, 승격 금지.
