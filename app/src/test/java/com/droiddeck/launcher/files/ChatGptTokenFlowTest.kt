@@ -34,7 +34,7 @@ class ChatGptTokenFlowTest {
     private val callback = ChatGptPlanAi.Callback("fixture+code=","oaiapp_fixture")
 
     private class FakeHttp(val status: Int = 200, val body: String = "{}",
-                           val failAt: String = "") : java.net.HttpURLConnection(
+                           val failAt: String = "", val onOpen: () -> Unit = {}) : java.net.HttpURLConnection(
         java.net.URL("https://auth.openai.com/api/accounts/oauth/token")
     ) {
         var closed = false
@@ -48,6 +48,7 @@ class ChatGptTokenFlowTest {
         override fun disconnect() { closed = true }
         override fun usingProxy() = false
         override fun getOutputStream(): java.io.OutputStream {
+            onOpen()
             if (failAt == "OPEN") throw UnknownHostException("PRIVATE")
             return sent
         }
@@ -180,6 +181,65 @@ class ChatGptTokenFlowTest {
         val failed = login.loginFailure(ChatGptPlanAi.LoginStage.SAVE, IOException("PRIVATE"))
         assertEquals(ChatGptPlanAi.LoginReason.LOCAL,failed.reason)
         assertFalse(failed.label.contains("PRIVATE"))
+    }
+
+    @Test fun cancelledOwnerDuringDnsFailureNeverOpensRetry() {
+        val owner = kotlinx.coroutines.Job()
+        val attempt = ChatGptPlanAi.LoginAttempt(owner)
+        val first = FakeHttp(failAt = "OPEN", onOpen = { owner.cancel() })
+        var retries = 0
+        assertThrows(java.util.concurrent.CancellationException::class.java) {
+            login.exchangeCode(callback, "PRIVATE", redirect,
+                retryOpen = { retries++; FakeHttp() }, login = attempt) { first }
+        }
+        assertTrue(first.closed)
+        assertEquals(0, first.sent.size())
+        assertEquals(0, retries)
+    }
+
+    @Test fun cancelBeforeOpeningAndWhileOpeningStopsPayloadAndClosesConnection() {
+        val attempt = ChatGptPlanAi.LoginAttempt(kotlin.coroutines.EmptyCoroutineContext)
+        val first = FakeHttp(failAt = "OPEN")
+        val second = FakeHttp(onOpen = { assertTrue(attempt.cancel()) })
+        val cancelled = assertThrows(java.util.concurrent.CancellationException::class.java) {
+            login.exchangeCode(callback, "PRIVATE", redirect, retryOpen = { second }, login = attempt) { first }
+        }
+        assertFalse(cancelled.message.orEmpty().contains("PRIVATE"))
+        assertTrue(first.closed && second.closed)
+        assertEquals(0, first.sent.size() + second.sent.size())
+        assertThrows(java.util.concurrent.CancellationException::class.java) {
+            login.exchangeCode(callback, "PRIVATE", redirect, login = attempt) { error("must not reopen") }
+        }
+    }
+
+    @Test fun lateCancellationCannotClaimToUndoOrReplaySubmission() {
+        for (fault in listOf("", "SEND", "STATUS")) {
+            val attempt = ChatGptPlanAi.LoginAttempt(kotlin.coroutines.EmptyCoroutineContext)
+            val http = FakeHttp(failAt = fault)
+            val result = runCatching {
+                login.exchangeCode(callback, "PRIVATE", redirect, login = attempt) { http }
+            }
+            if (fault.isEmpty()) assertTrue(result.isSuccess)
+            else assertTrue(result.exceptionOrNull() is ChatGptPlanAi.LoginFailure)
+            assertTrue(http.closed)
+            assertFalse(attempt.cancel())
+            assertFalse(attempt.cancelled)
+            val replay = FakeHttp()
+            assertThrows(ChatGptPlanAi.LoginFailure::class.java) {
+                login.exchangeCode(callback, "PRIVATE", redirect, login = attempt) { replay }
+            }
+            assertEquals(0, replay.sent.size())
+        }
+    }
+
+    @Test fun gameStartedAndEndedDuringOpenStillInvalidatesTheAttempt() {
+        val attempt = ChatGptPlanAi.LoginAttempt(kotlin.coroutines.EmptyCoroutineContext)
+        val http = FakeHttp(onOpen = { AiGameGate.cancelForGame() })
+        assertThrows(java.util.concurrent.CancellationException::class.java) {
+            login.exchangeCode(callback, "PRIVATE", redirect, login = attempt) { http }
+        }
+        assertTrue(http.closed)
+        assertEquals(0, http.sent.size())
     }
 
     @Test fun optionalSystemDefaultRetryUsedOnlyOnDnsBeforePayload() {

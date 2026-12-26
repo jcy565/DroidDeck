@@ -130,4 +130,33 @@ class ChatGptConnectionPanelTest {
         compose.onNodeWithText("Hades II · 게임 내부 설정의 자동 변경은 현재 지원되지 않습니다.").assertExists()
         compose.onNodeWithText("FPS 설정").assertExists()
     }
+    @Test fun cancelPendingBrowserConsentAllowsFreshLoginWithoutAnInferenceRequest() {
+        val attempts = java.util.concurrent.CopyOnWriteArrayList<ChatGptPlanAi.LoginAttempt>()
+        compose.setContent {
+            DroidDeckTheme {
+                Column(Modifier.verticalScroll(rememberScrollState())) {
+                    ChatGptConnectionPanel(false) { _, login ->
+                        attempts.add(login)
+                        kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
+                            while (!login.cancelled) kotlinx.coroutines.delay(20)
+                        }
+                        login.checkpoint()
+                        error("cancelled login must stop")
+                    }
+                }
+            }
+        }
+        repeat(2) {
+            val connect = compose.onNodeWithTag("gpt_settings_connect")
+            connect.performScrollTo().assertIsEnabled().performClick()
+            compose.onNodeWithTag("gpt_settings_cancel").performScrollTo().performClick()
+            compose.waitUntil(10_000) {
+                compose.onAllNodesWithText("연결을 취소했어요", substring = true).fetchSemanticsNodes().isNotEmpty() &&
+                    compose.onAllNodes(hasTestTag("gpt_settings_connect") and isEnabled()).fetchSemanticsNodes().isNotEmpty()
+            }
+            compose.onNodeWithTag("gpt_settings_test").assertDoesNotExist()
+        }
+        org.junit.Assert.assertEquals(2, attempts.distinct().size)
+        org.junit.Assert.assertTrue(attempts.all { it.cancelled })
+    }
 }

@@ -10,17 +10,24 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.currentCoroutineContext
+import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 
 /** The settings entry point is visible independently of the offline model. Sign-in and the
  * explicit connection test are separate; no game text is sent or automatic request started. */
 @Composable
-internal fun ChatGptConnectionPanel(sessionRunning: Boolean) {
+internal fun ChatGptConnectionPanel(
+    sessionRunning: Boolean,
+    signIn: suspend (ChatGptPlanAi, ChatGptPlanAi.LoginAttempt) -> ChatGptPlanAi.Account =
+        { connection, attempt -> connection.signIn(attempt) }
+) {
     val ctx = LocalContext.current.applicationContext
     val connection = remember(ctx) { ChatGptPlanAi(ctx) }
     val scope = rememberCoroutineScope()
     var account by remember { mutableStateOf<ChatGptPlanAi.Account?>(null) }
+    var pendingLogin by remember { mutableStateOf<ChatGptPlanAi.LoginAttempt?>(null) }
     var busy by remember { mutableStateOf(false) }
     var status by remember { mutableStateOf("") }
     var creditOffConfirmed by remember { mutableStateOf(false) }
@@ -77,10 +84,27 @@ internal fun ChatGptConnectionPanel(sessionRunning: Boolean) {
             Button(enabled = enabled, modifier = Modifier.testTag("gpt_settings_connect"), onClick = {
                 creditOffConfirmed = false
                 act {
-                    val signed = connection.signIn()
-                    status = signed.signInLabel
+                    val login = ChatGptPlanAi.LoginAttempt(currentCoroutineContext())
+                    pendingLogin = login
+                    status = "브라우저에서 로그인한 뒤 앱으로 돌아오세요."
+                    try {
+                        status = signIn(connection, login).signInLabel
+                    } catch (cancel: CancellationException) {
+                        currentCoroutineContext().ensureActive()
+                        status = if (login.cancelled) "연결을 취소했어요. 다시 연결하려면 브라우저에서 새로 승인하세요."
+                            else "연결이 중단됐어요. 게임이 종료된 상태에서 다시 연결하세요."
+                    } finally {
+                        pendingLogin = null
+                    }
                 }
             }) { Text("ChatGPT 연결하기") }
+        }
+        pendingLogin?.let { login ->
+            TextButton(modifier = Modifier.testTag("gpt_settings_cancel"), onClick = {
+                pendingLogin = null
+                status = if (login.cancel()) "연결 취소 중 · 브라우저의 인증 창을 닫아도 돼요."
+                    else "인증 코드 전송을 시작해 취소할 수 없어요. 연결 결과를 기다려 주세요."
+            }) { Text("전송 전 연결 취소") }
         }
         TextButton(enabled = !busy, modifier = Modifier.testTag("gpt_settings_usage"), onClick = {
             runCatching {

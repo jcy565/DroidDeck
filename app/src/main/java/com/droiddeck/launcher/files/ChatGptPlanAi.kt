@@ -24,6 +24,8 @@ import java.security.Signature
 import java.security.spec.RSAPublicKeySpec
 import java.util.Base64
 import java.util.UUID
+import kotlin.coroutines.CoroutineContext
+import kotlin.coroutines.EmptyCoroutineContext
 import kotlin.coroutines.coroutineContext
 
 /** Official Sign in with ChatGPT public-client flow. No developer API key or paid API fallback. */
@@ -265,32 +267,62 @@ internal class ChatGptPlanAi(private val context: Context) {
         } finally { try { c.disconnect() } finally { AiGameGate.release(c) } }
     }
 
+    // Cancellation and the first possible authorization-code write compete for one boundary.
+    internal class LoginAttempt(private val owner: CoroutineContext) {
+        private val epoch = AiGameGate.epoch()
+        private var submitted = false
+        @Volatile var cancelled = false
+            private set
+
+        @Synchronized fun cancel(): Boolean {
+            if (submitted) return false
+            cancelled = true
+            return true
+        }
+
+        fun checkpoint() {
+            owner.ensureActive()
+            AiGameGate.check(epoch)
+            if (cancelled) throw kotlinx.coroutines.CancellationException("ChatGPT 연결 취소")
+        }
+
+        @Synchronized fun beginSubmission() {
+            checkpoint()
+            check(!submitted)
+            submitted = true
+        }
+    }
+
     internal fun exchangeCode(callback: Callback, verifier: String, redirect: String,
                               retryOpen: (() -> HttpURLConnection)? = null,
+                              login: LoginAttempt = LoginAttempt(EmptyCoroutineContext),
                               open: () -> HttpURLConnection = { connect(TOKEN) }): JSONObject {
         for (attempt in 0..1) {
             var step = TokenStep.OPEN
             try {
+                login.checkpoint()
                 val connection = if (attempt == 0) open() else (retryOpen ?: open)()
                 require(connection.url.toExternalForm() == TOKEN)
                 return sendForm(connection, mapOf("grant_type" to "authorization_code", "client_id" to callback.client,
                     "code" to callback.code, "code_verifier" to verifier, "redirect_uri" to redirect,
-                    "resource" to RESOURCE), true) { step = it }
+                    "resource" to RESOURCE), true) {
+                    step = it
+                    if (it == TokenStep.SEND) login.beginSubmission() else login.checkpoint()
+                }
             } catch (cancelled: kotlinx.coroutines.CancellationException) {
                 throw cancelled
             } catch (error: Exception) {
+                login.checkpoint()
                 val failure = loginFailure(LoginStage.TOKEN, error, step)
                 // Only retry DNS at OPEN: sendForm marks SEND before writing
                 // the first authorization-code byte. Never replay a submitted
                 // or possibly submitted one-time code, nor override DNS/TLS.
                 if (attempt != 0 || step != TokenStep.OPEN || failure.reason != LoginReason.DNS)
                     throw failure
-                AiGameGate.check()
                 try { Thread.sleep(300L) } catch (_: InterruptedException) {
                     Thread.currentThread().interrupt()
                     throw kotlinx.coroutines.CancellationException("인증 연결 확인 중단")
                 }
-                AiGameGate.check()
             }
         }
         error("Unreachable exchange state")
@@ -367,11 +399,11 @@ internal class ChatGptPlanAi(private val context: Context) {
         return CallbackResult(Callback(code,client))
     }
 
-    private suspend fun receive(server: ServerSocket, state: String, existingClient: String): Callback {
+    private fun receive(server: ServerSocket, state: String, existingClient: String, login: LoginAttempt): Callback {
         val end = android.os.SystemClock.elapsedRealtime() + 180000
         server.soTimeout = 1000
         while (android.os.SystemClock.elapsedRealtime() < end) {
-            coroutineContext.ensureActive()
+            login.checkpoint()
             val socket = try { server.accept() } catch (_: SocketTimeoutException) { continue }
             socket.use {
                 it.soTimeout = 2000
@@ -430,9 +462,12 @@ internal class ChatGptPlanAi(private val context: Context) {
         return JSONObject(current.toString()).put("pendingClient", issued)
     }
 
-    suspend fun signIn(): Account = withContext(Dispatchers.IO) {
+    suspend fun signIn(): Account = signIn(LoginAttempt(coroutineContext))
+
+    suspend fun signIn(login: LoginAttempt): Account = withContext(Dispatchers.IO) {
         var stage = LoginStage.PREPARE
         try {
+        login.checkpoint()
         val previous = synchronized(lock) { load() }
         val verifiedClient = previous.optString("client")
         val client = verifiedClient.ifBlank { previous.optString("pendingClient") }
@@ -455,11 +490,12 @@ internal class ChatGptPlanAi(private val context: Context) {
             if (client.isBlank()) params["agent_name_hint"] = "DroidDeck AI"
             else if (!planGranted(previous.optString("scope"))) params["prompt"] = "consent"
             withContext(Dispatchers.Main) {
+                login.checkpoint()
                 context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse("$AUTHORIZE?" + form(params)))
                     .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
             }
             stage = LoginStage.CALLBACK
-            returned = receive(server, state, client)
+            returned = receive(server, state, client, login)
         }
         // Retain only the issued registration ID until identity and credentials are verified.
         // A failed/expired one-time code must not create another registration on every retry.
@@ -471,8 +507,8 @@ internal class ChatGptPlanAi(private val context: Context) {
         stage = LoginStage.TOKEN
         coroutineContext.ensureActive()
         val tokens = exchangeCode(returned, verifier, redirect,
-            retryOpen = { connect(TOKEN,currentDefaultNetwork = true) })
-        coroutineContext.ensureActive()
+            retryOpen = { connect(TOKEN,currentDefaultNetwork = true) }, login = login)
+        login.checkpoint()
         stage = LoginStage.IDENTITY
         val identity = validateIdentity(tokens.getString("id_token"), returned.client, nonce)
         val sub = identity.getString("sub")
@@ -487,6 +523,7 @@ internal class ChatGptPlanAi(private val context: Context) {
         stage = LoginStage.SAVE
         synchronized(lock) {
             val current = load()
+            login.checkpoint()
             check(current.optString("client") == verifiedClient)
             if (verifiedClient.isBlank()) check(current.optString("pendingClient") == returned.client)
             save(updated)

@@ -1,0 +1,7 @@
+# C01–C05 · Cancel pending browser sign-in before code submission
+
+Base c82c540249777005fd4a2f3bd17f4f739b0e7921. A synthetic HttpURLConnection cancelled its owning coroutine and threw UnknownHostException during the initial OPEN. Before this change the same exchange opened a second connection and wrote the code. Afterward it opened once, wrote zero payload bytes and propagated cancellation. This does not diagnose the user's DNS failures.
+
+AI settings offers cancellation during browser consent or connection setup. The attempt checks its owner and game epoch across the existing retry and before sending. Explicit cancel and the first possible code write share one synchronized boundary. After submission starts, cancellation cannot claim to undo it. Blocking platform I/O may take time to return. Existing encrypted pending registrations are retained for fresh browser authorization. No automatic registration, revocation or inference was added. See [official sign-in flow](https://developers.openai.com/siwc/token-sharing-open-source/sign-in).
+
+Host Kotlin/JVM JUnit passed 18 tests including the full token flow suite and four non-Compose panel logic cases. Synthetic HTTP only. The temporary harness used real coroutines, ChatGptPlanAi and AiGameGate with Android URI, clock, context and session substitutes, unavailable credential storage and no browser. Gradle stopped at missing Android SDK. Run ChatGptConnectionPanelTest and ChatGptTokenFlowTest on Android CI. Browser consent, Android Keystore, real responses and device DNS remain unverified.
