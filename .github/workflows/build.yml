@@ -3,7 +3,7 @@ run-name: ${{ github.event_name == 'pull_request' && format('building pr {0} on 
 
 on:
   push:
-    branches: [ main, ai-simple-rebuild, ai-quality-apk-check ]
+    branches: [ main, ai-simple-rebuild, ai-quality-apk-check , dot-preview74-corrected-package-check]
     paths-ignore:
       - '**/*.md'
       - 'LICENSE'
