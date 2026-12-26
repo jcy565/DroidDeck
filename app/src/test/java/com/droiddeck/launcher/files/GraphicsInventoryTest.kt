@@ -369,4 +369,57 @@ class GraphicsInventoryTest {
         assertArrayEquals(source.toByteArray(),target.readBytes())
         excluded.forEachIndexed { i, file -> assertArrayEquals(originals[i],file.readBytes()) }
     }
+
+    @Test fun observedHairRayAndFsrBooleanSwitchesArePrioritizedAndSafelyRestored() {
+        val root=temp.newFolder("portable-game").canonicalFile
+        val backups=temp.newFolder("portable-backups").canonicalFile
+        val prefix=temp.newFolder("compatdata","888","pfx").canonicalFile
+        val original="[Rendering]\r\nHairWorksEnabled=true\r\nRTGlobalIllumination=true\r\nFSREnabled=false\r\nDLSSEnabled=false\r\nFSRQuality=2\r\nHairWorks=2\r\n[Input]\r\nEnableFSR=true\r\n"
+        val config=put(prefix,"drive_c/users/steamuser/Documents/Example/dx12user.settings",original)
+        val report=GraphicsInventory.inspect(root,prefix,"888")
+        assertEquals(setOf("Rendering/HairWorksEnabled","Rendering/RTGlobalIllumination","Rendering/FSREnabled","Rendering/DLSSEnabled"),
+            report.fields.map { it.key }.toSet())
+        val performance=GraphicsInventory.choicesForGoal(report.fields,GraphicsGoal.PERFORMANCE)
+        fun field(name:String)=performance.single { it.key.endsWith("/$name") }
+        assertEquals(listOf("false"),field("HairWorksEnabled").choices)
+        assertEquals(listOf("false"),field("RTGlobalIllumination").choices)
+        assertEquals(listOf("true"),field("FSREnabled").choices)
+        assertTrue(field("DLSSEnabled").choices.isEmpty())
+        val quality=GraphicsInventory.choicesForGoal(report.fields,GraphicsGoal.QUALITY)
+        assertTrue(quality.all { it.choices.isEmpty() })
+        val (prompt, offered)=requireNotNull(GraphicsInventory.actionableExcerpt(report.copy(fields=performance),"Adreno 740, available RAM 3GB, real FPS unknown"))
+        assertTrue(prompt.contains("RTGlobalIllumination=true") && prompt.contains("FSREnabled=false"))
+        assertFalse(prompt.contains("FSRQuality"))
+        val output="""{"changes":[{"id":${field("HairWorksEnabled").id},"value":"false","reason":"헤어 렌더링 부하 감소"},{"id":${field("RTGlobalIllumination").id},"value":"false","reason":"광원 추적 부하 감소"},{"id":${field("FSREnabled").id},"value":"true","reason":"업스케일링 활성화"}]}"""
+        val changes=GraphicsInventory.parseProposal(output,offered,true).map { change -> change.copy(field=report.fields.single { it.id==change.field.id }) }
+        UniversalGraphicsChanges.apply(backups,root,prefix,"888",report,changes)
+        assertEquals(original.replace("HairWorksEnabled=true","HairWorksEnabled=false").replace("RTGlobalIllumination=true","RTGlobalIllumination=false").replace("FSREnabled=false","FSREnabled=true"),config.readText())
+        UniversalGraphicsChanges.restore(backups,root,prefix,"888")
+        assertEquals(original,config.readText())
+        config.writeText(original.replace("DLSSEnabled=false","DLSSEnabled=true"))
+        val conflict=GraphicsInventory.choicesForGoal(GraphicsInventory.inspect(root,prefix,"888").fields,GraphicsGoal.PERFORMANCE)
+        assertTrue(conflict.single { it.key.endsWith("/FSREnabled") }.choices.isEmpty())
+    }
+
+    @Test fun boundedExcerptKeepsHighImpactSettingsAndCompleteResolutionPairs() {
+        val fields=mutableListOf<GraphicsInventory.Field>()
+        fun add(scope:String,file:String,key:String,value:String,kind:String,choices:List<String>) {
+            fields+=GraphicsInventory.Field(fields.size+1,scope,file,key,value,kind,"a".repeat(64),choices)
+        }
+        repeat(12) { add("game","config-$it.ini","Display/MotionBlur","true","toggle",listOf("false")) }
+        repeat(8) {
+            add("game","video-$it.ini","Display/ResolutionWidth","1920","width",listOf("1280"))
+            add("game","video-$it.ini","Display/ResolutionHeight","1080","height",listOf("720"))
+        }
+        add("game","graphics.ini","Graphics/RTShadows","true","toggle",listOf("false"))
+        add("game","graphics.ini","Graphics/FSREnabled","false","toggle",listOf("true"))
+        val report=GraphicsInventory.Report(fields,30,false,false)
+        val (prompt,offered)=requireNotNull(GraphicsInventory.actionableExcerpt(report,"x".repeat(950)))
+        assertTrue(prompt.length<=2050)
+        assertTrue(offered.any { it.key.endsWith("RTShadows") })
+        assertTrue(offered.any { it.key.endsWith("FSREnabled") })
+        for ((_,pair) in offered.filter { it.kind in setOf("width","height") }.groupBy { it.scope to it.file }) {
+            assertEquals(setOf("width","height"),pair.map { it.kind }.toSet())
+        }
+    }
 }

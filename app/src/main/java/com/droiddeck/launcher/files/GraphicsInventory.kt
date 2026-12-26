@@ -47,6 +47,15 @@ internal object GraphicsInventory {
         .takeIf { it.startsWith("sg.") }?.removePrefix("sg.")
     private fun maxQuality(key: String) = if (unrealGroup(key) in unrealQuality) 4 else 5
     private fun unrealScale(key: String) = unrealGroup(key) == "resolutionquality"
+    // Exact, observed Boolean names only. Do not infer unknown numeric upscaler
+    // modes or edit an engine-specific enumeration based on a similarly named key.
+    private val heavyEffects = setOf("raytracing","raytracingenabled","enableraytracing",
+        "raytracedshadows","raytracedreflections","raytracedambientocclusion","raytracedglobalillumination",
+        "rayshadows","rtshadows","rtreflections","rtambientocclusion","rtglobalillumination",
+        "hairworks","hairworksenabled","enablehairworks","nvidiahairworks")
+    private val fsrToggles = setOf("fsrenabled","enablefsr","fsr2enabled","enablefsr2","fsr3enabled","enablefsr3")
+    private val otherUpscalerToggles = setOf("dlssenabled","enabledlss","xessenabled","enablexess")
+    private fun leafKey(key: String) = normalized(key.substringAfterLast('/').substringAfterLast('.'))
     private val groups = mapOf(
         "shadowquality" to "quality", "shadowdetail" to "quality", "texturequality" to "quality",
         "texturedetail" to "quality", "effectsquality" to "quality", "postprocessquality" to "quality",
@@ -59,7 +68,7 @@ internal object GraphicsInventory {
         "resolutionheight" to "height", "resolutiony" to "height", "screenheight" to "height", "resy" to "height",
         "renderscale" to "scale", "resolutionscale" to "scale", "screenpercentage" to "scale",
         "framelimit" to "fps", "fpslimit" to "fps", "frameratelimit" to "fps", "maxfps" to "fps"
-    )
+    ) + (heavyEffects + fsrToggles + otherUpscalerToggles).associateWith { "toggle" }
 
     data class Field(val id: Int, val scope: String, val file: String, val key: String, val current: String, val kind: String, val digest: String, val choices: List<String> = emptyList())
     data class Report(val fields: List<Field>, val examined: Int, val partial: Boolean, val prefixVerified: Boolean)
@@ -130,7 +139,8 @@ internal object GraphicsInventory {
             val kind = graphicsKind(key) ?: return@mapNotNull null
             val number = value.toDoubleOrNull()
             val valid = when(kind) {
-                "toggle" -> number == null || number == 0.0 || number == 1.0
+                "toggle" -> if (leafKey(key) in (heavyEffects - setOf("raytracing","raytracingenabled")) + fsrToggles + otherUpscalerToggles)
+                    number == null else number == null || number == 0.0 || number == 1.0
                 "quality" -> number != null && number in 0.0..maxQuality(key).toDouble() && number % 1.0 == 0.0
                 "width" -> number != null && number in 320.0..7680.0 && number % 1.0 == 0.0
                 "height" -> number != null && number in 200.0..4320.0 && number % 1.0 == 0.0
@@ -266,7 +276,7 @@ internal object GraphicsInventory {
                         // A generic filename gives no evidence for numeric quality ranges.
                         val observed = if (!userSettings) parsed else parsed.filter { field ->
                             field.key.substringBeforeLast('/', "").lowercase(Locale.ROOT) in graphicsSections &&
-                                (basename == "user.settings" || groups[field.key.substringAfterLast('/').lowercase(Locale.ROOT)] == "toggle") &&
+                                (basename == "user.settings" || groups[leafKey(field.key)] == "toggle") &&
                                 field.kind == "toggle" && field.value.lowercase(Locale.ROOT) in setOf("true", "false")
                         }
                         observed to ContentTransactions.hash(bytes)
@@ -338,15 +348,30 @@ internal object GraphicsInventory {
                 "quality" -> if (old != null) (0..maxQuality(f.key)).filter { directed(old,it.toDouble(),2.0) }.map(Int::toString) else emptyList()
                 "toggle" -> {
                     // Lower expensive effects for performance. Preserve the observed boolean representation.
-                    val desired = when(goal) {
-                        GraphicsGoal.QUALITY -> true
+                    val key = leafKey(f.key)
+                    // Enabling RT/hair simulation needs real performance support; a
+                    // quality request alone is not evidence. Prefer an explicit
+                    // observed FSR enable switch for performance/balance, never
+                    // invent an FSR mode or enable two observed upscalers at once.
+                    val desired = when {
+                        key in heavyEffects && goal == GraphicsGoal.QUALITY -> null
+                        key in heavyEffects -> false
+                        key in otherUpscalerToggles -> null
+                        key in fsrToggles -> {
+                            val upscalers = fields.filter { it.scope == f.scope && it.file == f.file &&
+                                leafKey(it.key) in (fsrToggles + otherUpscalerToggles) }
+                            if (goal == GraphicsGoal.QUALITY || upscalers.count { leafKey(it.key) in fsrToggles } != 1 ||
+                                upscalers.any { it.id != f.id && it.current.lowercase(Locale.ROOT) in setOf("true","on","yes","1") }) null
+                            else true
+                        }
+                        goal == GraphicsGoal.QUALITY -> true
                         else -> false
                     }
                     val pair = listOf(listOf("false","true"),listOf("off","on"),listOf("no","yes"),listOf("0","1"))
                         .firstOrNull { f.current.lowercase(Locale.ROOT) in it }
                     val before = f.current
                     val lower = before.lowercase(Locale.ROOT)
-                    val next = pair?.get(if (desired) 1 else 0)?.takeUnless { it == lower }
+                    val next = desired?.let { enabled -> pair?.get(if (enabled) 1 else 0) }?.takeUnless { it == lower }
                     listOfNotNull(next?.let {
                         when {
                             before == lower -> it
@@ -397,8 +422,30 @@ internal object GraphicsInventory {
 
     /** No-op observations are not choices. Do not ask the model to invent a change. */
     internal fun actionableExcerpt(report: Report, runtime: String): Pair<String,List<Field>>? {
-        val eligible = report.copy(fields = report.fields.filter { it.choices.isNotEmpty() })
-        val result = excerpt(eligible,runtime)
+        // Send the known high-impact knobs first; a large list of lower-impact
+        // toggles or runtime caps must not crowd out observed graphics options.
+        fun order(field: Field): Int = when {
+            leafKey(field.key) in heavyEffects -> 0
+            leafKey(field.key) in fsrToggles || field.kind == "scale" -> 1
+            field.kind in setOf("width","height") || field.kind == "runtime_resolution" -> 2
+            field.kind == "quality" -> 3
+            field.kind == "toggle" -> 4
+            else -> 5
+        }
+        var eligible = report.fields.filter { it.choices.isNotEmpty() }
+            .sortedWith(compareBy<Field>({order(it)}, {it.scope}, {it.file}, {it.id}))
+        var result = excerpt(report.copy(fields = eligible),runtime)
+        // The excerpt byte/character budget can cut a pair. Never show only one
+        // axis to the model. Rebuild the bounded excerpt without incomplete pairs.
+        while (true) {
+            val incomplete = result.second.filter { it.kind in setOf("width","height") }
+                .groupBy { it.scope to it.file }
+                .filterValues { it.size != 2 || it.map { row -> row.kind }.toSet() != setOf("width","height") }
+                .keys
+            if (incomplete.isEmpty()) break
+            eligible = eligible.filterNot { it.kind in setOf("width","height") && (it.scope to it.file) in incomplete }
+            result = excerpt(report.copy(fields = eligible),runtime)
+        }
         if (result.second.none { !it.kind.startsWith("runtime_") }) return null
         return result
     }
