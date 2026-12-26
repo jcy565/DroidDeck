@@ -49,6 +49,7 @@ class UnityRecoveryFlowTest {
         fun open() {
             await(button)
             compose.onNodeWithText(button).performScrollTo().performClick()
+            compose.runOnIdle { dispatchUnityService() }
             await("이전 설정 복구")
         }
         open()
@@ -57,15 +58,54 @@ class UnityRecoveryFlowTest {
         open()
         config.appendText("manual=true")
         compose.onNodeWithText("이전 설정 복구").performClick()
+        compose.runOnIdle { dispatchUnityService() }
         await(OnlineFailure(OnlineStage.RECOVERY).message!!)
         assertTrue(config.readText().endsWith("manual=true"))
         assertTrue(pending.exists())
         config.writeBytes(after)
         open()
         compose.onNodeWithText("이전 설정 복구").performClick()
+        compose.runOnIdle { dispatchUnityService() }
         await("중단된 온라인 번역 설정을 원래대로 복구했어요.")
         assertArrayEquals(before,config.readBytes())
         assertFalse(pending.exists())
+    }
+
+    @Test fun closeWhileReviewIsQueuedAndReturnOnlyToTheSameGame() {
+        val root = temp.newFolder("first").canonicalFile
+        val other = temp.newFolder("second").canonicalFile
+        val epic = UnitySetupDiagnosisTest().epicFixture(root)
+        UnitySetupDiagnosisTest().epicFixture(other)
+        val guide = requireNotNull(UnityToolGuide.detect(root))
+        val selected = androidx.compose.runtime.mutableStateOf<java.io.File?>(root)
+        val scan = androidx.compose.runtime.mutableStateOf<UnityToolGuide?>(guide)
+        val target = UnityTarget(root,guide,epic,null)
+        compose.setContent {
+            DroidDeckTheme {
+                selected.value?.let { folder ->
+                    Column(Modifier.verticalScroll(rememberScrollState())) {
+                        HanpaToolCard(folder,"Fixture",scan.value,epic)
+                    }
+                }
+            }
+        }
+        compose.onNodeWithText("이 게임에 번역 도구 설치").performScrollTo().performClick()
+        val id = requireNotNull(UnityJobs.states.value[target]?.id)
+        compose.runOnIdle { selected.value = null; scan.value = null }
+        compose.waitForIdle()
+        assertNotNull(UnityJobs.pending(id))
+        compose.runOnIdle { dispatchUnityService() }
+        compose.waitUntil(10000) { UnityJobs.states.value[target]?.result?.plan != null }
+        compose.runOnIdle { selected.value = other }
+        compose.onNodeWithText("설치 승인").assertDoesNotExist()
+        compose.onNodeWithText("이 게임에 번역 도구 설치").assertDoesNotExist()
+        compose.runOnIdle { selected.value = root }
+        compose.onNodeWithText("설치 승인").assertIsNotEnabled()
+        assertEquals(id,UnityJobs.states.value[target]?.log?.id)
+        compose.onNodeWithText("취소").performClick()
+        assertFalse(root.resolve("BepInEx").exists())
+        assertFalse(other.resolve("BepInEx").exists())
+        assertNull(org.robolectric.Shadows.shadowOf(org.robolectric.RuntimeEnvironment.getApplication()).nextStartedService)
     }
 
     @Test fun epicWrapperStillRequiresOfflineConfirmationInInstallDialog() {
@@ -82,6 +122,7 @@ class UnityRecoveryFlowTest {
             }
         }
         compose.onNodeWithText("이 게임에 번역 도구 설치").performScrollTo().performClick()
+        compose.runOnIdle { dispatchUnityService() }
         compose.waitUntil(10000) {
             compose.onAllNodesWithText("상점 서비스 SDK가 확인됐어요.",substring=true).fetchSemanticsNodes().isNotEmpty()
         }

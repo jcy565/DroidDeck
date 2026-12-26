@@ -10,6 +10,8 @@ internal enum class WorkStage(val label: String, val unit: String = "") {
     DOWNLOAD("모델 다운로드", "%"), INTEGRITY("저장된 모델 무결성 확인"), TEST("기기 검증 준비"),
     NAME("검증 1/3 · 이름 변수 번역"), COUNT("검증 2/3 · 숫자 변수 번역"), EDIT("검증 3/3 · 설정 변경 시험"),
     SAVE("검증 결과 저장"),
+    UNITY_CHECK("번역 도구 상태 확인"), UNITY_ZIP("공식 번역 도구 다운로드", "%"),
+    UNITY_LOADER("공식 로더 다운로드", "%"), UNITY_WRITE("승인한 변경 저장 및 검증"),
     STOPPING("중단 요청"), CANCELLED("중단됨"), FAILED("실패"), DONE("완료"), ENDED("작업 종료")
 }
 

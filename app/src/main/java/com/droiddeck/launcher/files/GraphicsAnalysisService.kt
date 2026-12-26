@@ -16,14 +16,15 @@ class CancelGraphicsReceiver : BroadcastReceiver() {
         GraphicsJobs.jobs.cancel(intent.action, GraphicsJobs.CANCELLED)
         HanpaJobs.jobs.cancel(intent.action, HanpaJobs.CANCELLED)
         ModelDownloads.foreground.cancel(intent.action,null)
+        UnityJobs.cancel(intent.action)
     }
 }
 
-/** Shared foreground host for file analysis, private drafts and model transfer. Application and restoration stay in the review UI. */
+/** Foreground host for local jobs. XUnity writes require an approved, target-bound request. */
 class GraphicsAnalysisService : Service() {
     private val main = Handler(Looper.getMainLooper())
     private val manager get() = requireNotNull(getSystemService(NotificationManager::class.java))
-    private enum class Kind { GRAPHICS, HANPA, MODEL }
+    private enum class Kind { GRAPHICS, HANPA, MODEL, UNITY }
     private class Run(val id: String, val title: String, val kind: Kind,
                       val state: () -> LocalJobCoordinator.State<*>?,
                       val cancel: (String?) -> Unit,
@@ -31,6 +32,11 @@ class GraphicsAnalysisService : Service() {
 
     private fun pending(id: String?): Run? {
         val app = applicationContext
+        UnityJobs.pending(id)?.let { task ->
+            return Run(task.id, "Unity 번역 도구", Kind.UNITY, { UnityJobs.states.value[task.key] },
+                { UnityJobs.cancel(task.id,it ?: UnityJobs.CANCELLED) },
+                { UnityJobs.execute(app,task,it) }, { UnityJobs.failStart(app,task) })
+        }
         val models = ModelDownloads.foreground
         models.pending(id)?.let { task ->
             return Run(task.id, "내장 AI 모델", Kind.MODEL,
@@ -77,7 +83,10 @@ class GraphicsAnalysisService : Service() {
                 val pct = if (owner?.kind == Kind.MODEL) ModelDownloads.state.value.percent else null
                 setProgress(100,pct ?: 0,pct == null)
             }
-            .addAction(Notification.Action.Builder(R.drawable.ic_stat_session,"취소",stop).build()).build()
+            .apply {
+                if (owner?.kind != Kind.UNITY || message != UnityJobs.COMMIT)
+                    addAction(Notification.Action.Builder(R.drawable.ic_stat_session,"취소",stop).build())
+            }.build()
     }
 
     private val monitor = object : Runnable {
@@ -90,11 +99,18 @@ class GraphicsAnalysisService : Service() {
                     requireNotNull(getSystemService(ActivityManager::class.java)).getMemoryInfo(memory)
                     val elapsed = SystemClock.elapsedRealtime() - started
                     when (task.kind) {
+                        Kind.UNITY -> when {
+                            SessionState.running -> UnityJobs.CANCELLED
+                            memory.lowMemory || memory.availMem <= memory.threshold -> UnityJobs.MEMORY
+                            elapsed >= UnityJobs.LIMIT -> "시간 초과 · 설치 상태를 다시 확인하세요."
+                            else -> null
+                        }
                         Kind.HANPA -> HanpaJobs.stopReason(SessionState.running,memory.lowMemory,memory.availMem,memory.threshold,elapsed)
                         Kind.GRAPHICS -> GraphicsJobs.stopReason(SessionState.running,memory.lowMemory,memory.availMem,memory.threshold,elapsed)
                         Kind.MODEL -> ModelForeground.stopReason(SessionState.running,memory.lowMemory,memory.availMem,memory.threshold,elapsed)
                     }
                 }.getOrDefault(when (task.kind) {
+                    Kind.UNITY -> UnityJobs.MEMORY
                     Kind.HANPA -> HanpaJobs.MEMORY
                     Kind.GRAPHICS -> GraphicsJobs.MEMORY
                     Kind.MODEL -> ModelForeground.MEMORY
@@ -123,10 +139,10 @@ class GraphicsAnalysisService : Service() {
                 NotificationManager.IMPORTANCE_LOW))
             last = requireNotNull(task.state()).message
             startForeground(ID, notification(task.id,last))
-            if (task.kind == Kind.MODEL) {
+            if (task.kind == Kind.MODEL || task.kind == Kind.UNITY) {
                 val power = requireNotNull(getSystemService(android.os.PowerManager::class.java))
-                wake = power.newWakeLock(android.os.PowerManager.PARTIAL_WAKE_LOCK,"DroidDeck:ModelTransfer")
-                wake?.acquire(ModelForeground.LIMIT)
+                wake = power.newWakeLock(android.os.PowerManager.PARTIAL_WAKE_LOCK,"DroidDeck:LocalTransfer")
+                wake?.acquire(if (task.kind == Kind.UNITY) UnityJobs.LIMIT else ModelForeground.LIMIT)
             }
             started = SystemClock.elapsedRealtime()
             monitor.run()

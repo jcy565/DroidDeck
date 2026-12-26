@@ -473,7 +473,7 @@ internal fun GameAiPanel(title: String, root: File, sessionRunning: Boolean, ide
                         resources = StudioTool.PACK to ""
                     })
                 }
-                patchTools?.let { options -> key(root) { HanpaToolCard(root, title, options, epicInstall, loaderScope) } }
+                HanpaToolCard(root, title, patchTools, epicInstall, loaderScope)
             }
             val note = when {
                 sessionRunning -> "게임을 종료하면 한패와 최적화를 사용할 수 있어요."

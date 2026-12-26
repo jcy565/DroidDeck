@@ -157,7 +157,8 @@ internal object UnitySetup {
     }
 
     fun changeOnline(selected: File, files: File, reviewed: OnlineReview, transferConfirmed: Boolean,
-                     offlineConfirmed: Boolean, checkActive: () -> Unit, download: (UnityRelease)->ByteArray) {
+                     offlineConfirmed: Boolean, checkActive: () -> Unit, beforeWrite: () -> Unit = {},
+                     download: (UnityRelease)->ByteArray) {
         if (reviewed.enable && !(transferConfirmed && offlineConfirmed)) OnlineStage.CONSENT.fail()
         fun validate() {
             checkActive()
@@ -188,6 +189,7 @@ internal object UnitySetup {
                 val journal=org.json.JSONObject().put("before",java.util.Base64.getEncoder().encodeToString(original))
                     .put("record",reviewed.recordValue).put("createdDir",createdDir)
                 val initialJournal = journal.toString().toByteArray()
+                beforeWrite()
                 OnlineStage.JOURNAL.guard {
                     ContentTransactions.atomic(pending,initialJournal) {
                         require(!pending.exists() && !Files.isSymbolicLink(pending.toPath()))
@@ -393,7 +395,8 @@ internal object UnitySetup {
             epic.exe.endsWith(".exe",true) && Files.isRegularFile(File(root,epic.exe).toPath(),NOFOLLOW_LINKS)
     }.getOrDefault(false)
 
-    fun review(selected: File, files: File, source: Source, google: Boolean = false, epic: Epic? = null): Plan {
+    fun review(selected: File, files: File, source: Source, google: Boolean = false, epic: Epic? = null,
+               checkpoint: () -> Unit = {}): Plan {
         val root = resolve(selected, files)
         ensure(!onlinePending(files,root).exists() && !Files.isSymbolicLink(onlinePending(files,root).toPath()),BlockReason.MODIFIED)
         val previous = try { installed(root, files) }
@@ -412,6 +415,7 @@ internal object UnitySetup {
         Files.walk(root.toPath()).use { paths ->
             var count = 0
             paths.forEach { path ->
+                if (count % 64 == 0) checkpoint()
                 ensure(++count <= 20000, BlockReason.SCAN_LIMIT)
                 ensure(!Files.isSymbolicLink(path), BlockReason.LINK)
                 if (unsafe.containsMatchIn(path.fileName.toString())) {
@@ -508,7 +512,7 @@ internal object UnitySetup {
     }
 
     fun approve(root: File, files: File, plan: Plan, zip: ByteArray?, offlineConfirmed: Boolean, transferConfirmed: Boolean = false,
-                loaderZip: ByteArray? = null) {
+                loaderZip: ByteArray? = null, beforeWrite: () -> Unit = {}) {
         require(!plan.google || plan.removing || transferConfirmed)
         require(offlineConfirmed || plan.removing)
         val staged = if (plan.removing) emptyMap() else stage(requireNotNull(zip)) +
@@ -518,6 +522,7 @@ internal object UnitySetup {
             require(review(root, files, plan.source, plan.google, plan.epic) == plan)
             val record = receipt(files, plan.game)
             val pending = File(record.path + ".pending")
+            beforeWrite()
             if (plan.removing) {
                 if (!plan.recovering) Files.move(record.toPath(), pending.toPath())
                 for (path in plan.files.asReversed()) {

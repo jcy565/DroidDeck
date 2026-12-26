@@ -62,6 +62,7 @@ class KoreanPatchFlowTest {
         compose.onNodeWithText(text).performScrollTo()
         compose.onNodeWithText(text).assertIsDisplayed().assertIsEnabled().performClick()
         if (text == "한패 만들기") compose.runOnIdle { dispatchHanpaService() }
+        if (text == "이 게임에 번역 도구 설치") compose.runOnIdle { dispatchUnityService() }
     }
 
     @Test fun leaveAndReopenOneTapBatchBeforeReviewWithoutRestarting() {

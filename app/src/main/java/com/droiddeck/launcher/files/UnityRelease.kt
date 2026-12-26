@@ -35,7 +35,7 @@ internal enum class UnityRelease(val filename: String, val size: Int, private va
         repeat(4) { hop ->
             check()
             require(if (hop == 0) next.toExternalForm() == url else trustedRedirect(next))
-            val connection = next.openConnection() as HttpURLConnection
+            val connection = AiGameGate.track(next.openConnection() as HttpURLConnection)
             try {
                 connection.instanceFollowRedirects = false
                 connection.connectTimeout = 15000
@@ -47,7 +47,7 @@ internal enum class UnityRelease(val filename: String, val size: Int, private va
                     200 -> return connection.inputStream.use { read(it, check, progress) }
                     else -> throw Failure("HTTP-$status")
                 }
-            } finally { connection.disconnect() }
+            } finally { AiGameGate.release(connection); connection.disconnect() }
         }
         throw Failure("REDIRECT")
     }
