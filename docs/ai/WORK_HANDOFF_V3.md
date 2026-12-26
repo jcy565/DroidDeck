@@ -1902,7 +1902,7 @@ unit_attempt=2
 - 아스트로 게임 실기 화면에서 `DD-XUNITY-ONLINE`, `EpicOnlineServicesConfig.json` 탐지로 0초 실패. SDK 설정만으로 보호 기능을 단정할 수 없다. 실제 게임 경로·JSON 형식은 아직 실기 미확인. 사용자 파일 내용 공유/삭제는 요청하지 않는다.
 - Clean `e1757e0eeefae92e1e9777bcf6d732cdec49dac4` (`dot-after96-eos-config`): 공식 Unity EOS SDK 경로 및 제한된 문서화 스키마만 SDK 후보로 분류; 오프라인 단일 플레이 승인, 보호/온라인 마커 차단, 기존 파일 보존 및 해시 검증은 유지. 기존 설정 수정/외부 전송 없음. 신규 회귀 테스트 포함.
 - 사전등록 Android unit push run **52026314896** / `dot-after96-eos-config-check` / **f1c465141260b848dab8a702cbb6b794a3b88b14** / attempt 1. PR #4 기존 봇 영수증 정확히 `DROIDDECK_CI_COMPLETE_V1\ncommit=f1c465141260b848dab8a702cbb6b794a3b88b14\nunit_tests=52026314896:<conclusion>`. 성공과 실제 XML 확인 전 배포 금지. 이전 XUnity, 모델 삭제, 백업 재확인 통합 검사이며 실기 성공은 아님. 
-- 08:39 새 사용자 보고: 대화 기능 여전히 실패. 내장 AI / ChatGPT 연결 / 창 자체 미표시 구분 및 작업 기록 요청. 기기 대화 성공은 완료로 처리하지 않는다. 97 배포 전 회귀 증거 기록 및 다음 우선 작업 반영.
+- 08:40 사용자 답변: **대화창 자체가 안 열림**. 사진에서 Q4_K_M 2.79GB 검증 완료, 여유 2.27GB, 이전 실기 AI 피크 2.53GB; 별개 ChatGPT 연결 `DD-GPT-LOGIN-TOKEN-DNS-OPEN` 인증 서버 DNS 실패 확인. 메모리/ChatGPT 미연결과 UI 진입을 구별한다. 08:41 기존 Codex에 clean EOS 후보에서 대화 진입 재현 및 수정 작업을 시작: `codex-after96-chat-entry-repair` 예정. 97 통합 검사와 별개, 기기 대화 성공은 아직 미확인. 최신 원격 커밋 확인 후 별도 회귀 검증.
 
 ## 최신 인계 · 2026-12-20 KST
 
