@@ -1,7 +1,13 @@
 package com.droiddeck.launcher.files
 
 import android.app.Application
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.ui.Modifier
+import kotlinx.coroutines.Dispatchers
 import androidx.compose.ui.test.*
 import com.droiddeck.launcher.ui.DroidDeckTheme
 import com.droiddeck.launcher.ui.createRobolectricComposeRule
@@ -26,7 +32,9 @@ class ModDraftFlowTest {
         compose.waitUntil(10_000) {
             compose.onAllNodes(hasText(label) and isEnabled()).fetchSemanticsNodes().isNotEmpty()
         }
-        compose.onNodeWithText(label).performScrollTo().performClick()
+        val button = compose.onNodeWithText(label)
+        if (label != "닫기") button.performScrollTo()
+        button.assertIsDisplayed().performClick()
     }
 
     @Test fun localButtonContinuesAfterCloseAndRevalidatesOnReopen() {
@@ -34,21 +42,27 @@ class ModDraftFlowTest {
         val other = folder.newFolder("other")
         val file = root.resolve("settings.ini").apply { writeText("fps=60\n") }
         other.resolve(file.name).writeText(file.readText())
-        val screen = mutableStateOf(1)
+        val screen = mutableStateOf(0)
         val requests = CopyOnWriteArrayList<String>()
         val target = ModTarget(root,file.name,"one")
         compose.setContent {
             DroidDeckTheme {
+                // Keep a measured activity behind the dialog, including while it is closed.
+                Column(Modifier.fillMaxSize()) {
+                    TextButton(onClick = { screen.value = 1 }) { Text("첫 게임 모드") }
+                    TextButton(onClick = { screen.value = 2 }) { Text("다른 게임 모드") }
+                }
                 if (screen.value != 0) {
                     val first = screen.value == 1
                     ModStudioDialog(if (first) root else other,file.name,identity = if (first) "one" else "two",
-                        local = {
+                        readIo = Dispatchers.Unconfined, local = {
                             requests.add("local")
                             """{"section":null,"updates":{"fps":"30"}}"""
                         }) { screen.value = 0 }
                 }
             }
         }
+        compose.onNodeWithText("첫 게임 모드").performClick()
         val input = compose.onNodeWithTag("mod_request")
         compose.waitUntil(10_000) {
             compose.onAllNodes(hasTestTag("mod_request") and isEnabled()).fetchSemanticsNodes().isNotEmpty()
@@ -59,18 +73,18 @@ class ModDraftFlowTest {
         input.assertDoesNotExist()
         compose.runOnIdle { dispatchModDraft() }
         compose.waitUntil(10_000) { ModDraftJobs.jobs.states.value[target]?.result?.draft != null }
-        compose.runOnIdle { screen.value = 2 }
+        compose.onNodeWithText("다른 게임 모드").performClick()
         assertEquals("",input.fetchSemanticsNode().config[androidx.compose.ui.semantics.SemanticsProperties.EditableText].text)
         compose.onNodeWithText("확인 · 백업 후 적용").assertDoesNotExist()
         tap("닫기")
-        compose.runOnIdle { screen.value = 1 }
+        compose.onNodeWithText("첫 게임 모드").performClick()
         compose.waitUntil(10_000) { compose.onAllNodesWithText("fps: 60 → 30").fetchSemanticsNodes().isNotEmpty() }
         input.assertTextContains("프레임 제한 변경")
         compose.onNodeWithText("확인 · 백업 후 적용").assertExists()
         assertEquals("fps=60\n",file.readText())
         tap("닫기")
         file.writeText("fps=90\n")
-        compose.runOnIdle { screen.value = 1 }
+        compose.onNodeWithText("첫 게임 모드").performClick()
         compose.waitUntil(10_000) { compose.onAllNodesWithText(ModDraftJobs.STALE).fetchSemanticsNodes().isNotEmpty() }
         compose.onNodeWithText("확인 · 백업 후 적용").assertDoesNotExist()
         assertEquals("fps=90\n",file.readText())
@@ -80,20 +94,24 @@ class ModDraftFlowTest {
     @Test fun reopenAndCancelBeforeWorkerDispatchKeepsRequest() {
         val root = folder.newFolder("cancel")
         root.resolve("settings.ini").writeText("fps=60\n")
-        val open = mutableStateOf(true)
+        val open = mutableStateOf(false)
         val calls = CopyOnWriteArrayList<String>()
         compose.setContent {
             DroidDeckTheme {
-                if (open.value) ModStudioDialog(root,"settings.ini","제한 변경",local = {
+                Column(Modifier.fillMaxSize()) {
+                    TextButton(onClick = { open.value = true }) { Text("모드 열기") }
+                }
+                if (open.value) ModStudioDialog(root,"settings.ini","제한 변경",readIo = Dispatchers.Unconfined,local = {
                     calls.add("local")
                     "invalid"
                 }) { open.value = false }
             }
         }
+        compose.onNodeWithText("모드 열기").performClick()
         tap("AI 모드 초안 제작")
         tap("닫기")
         compose.onNodeWithTag("mod_request").assertDoesNotExist()
-        compose.runOnIdle { open.value = true }
+        compose.onNodeWithText("모드 열기").performClick()
         tap("초안 제작 중지")
         compose.runOnIdle { dispatchModDraft() }
         compose.waitUntil(10_000) { compose.onAllNodesWithText(ModDraftJobs.CANCELLED).fetchSemanticsNodes().isNotEmpty() }

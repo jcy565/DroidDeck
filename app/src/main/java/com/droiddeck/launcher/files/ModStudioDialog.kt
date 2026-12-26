@@ -15,13 +15,15 @@ import java.io.File
 
 @Composable
 internal fun ModStudioDialog(root: File, path: String, initialRequest: String = "",
-                             identity: String = "", local: (() -> String)? = null, close: () -> Unit) {
+                             identity: String = "", local: (() -> String)? = null,
+                             readIo: CoroutineDispatcher = Dispatchers.IO, close: () -> Unit) {
     val target = ModTarget(root,path,identity)
-    key(target) { ModEditor(target,initialRequest,local,close) }
+    key(target) { ModEditor(target,initialRequest,local,readIo,close) }
 }
 
 @Composable
-private fun ModEditor(target: ModTarget, initialRequest: String, local: (() -> String)?, close: () -> Unit) {
+private fun ModEditor(target: ModTarget, initialRequest: String, local: (() -> String)?,
+                      readIo: CoroutineDispatcher, close: () -> Unit) {
     val (root,path) = target
     val lifecycle = androidx.compose.ui.platform.LocalLifecycleOwner.current.lifecycle
     val states by ModDraftJobs.jobs.states.collectAsState()
@@ -64,11 +66,11 @@ private fun ModEditor(target: ModTarget, initialRequest: String, local: (() -> S
     }
     LaunchedEffect(root, path) {
         try {
-            original = withContext(Dispatchers.IO) { ModStudio.readSource(root, path) }.also {
+            original = withContext(readIo) { ModStudio.readSource(root, path) }.also {
                 require(it.length <= 24000) { "초기 모드 제작은 24,000자 이하 파일만 지원합니다." }
             }
-            key = withContext(Dispatchers.IO) { runCatching { store.load() }.getOrDefault("") }
-            account = withContext(Dispatchers.IO) { runCatching { plan.account() }.getOrDefault(account) }
+            key = withContext(readIo) { runCatching { store.load() }.getOrDefault("") }
+            account = withContext(readIo) { runCatching { plan.account() }.getOrDefault(account) }
         } catch (e: CancellationException) { throw e }
         catch (e: Exception) { message = e.localizedMessage ?: "파일 불러오기 실패" }
         finally { loading = false }
@@ -81,7 +83,7 @@ private fun ModEditor(target: ModTarget, initialRequest: String, local: (() -> S
         if (state.id != null || loading) return@LaunchedEffect
         checking = true
         try {
-            val validated = withContext(Dispatchers.IO) { ModDraftJobs.review(target,turn) }
+            val validated = withContext(readIo) { ModDraftJobs.review(target,turn) }
             if (ModDraftJobs.jobs.states.value[target]?.result !== turn) return@LaunchedEffect
             draft = validated
             if (validated != null) original = validated.preview.original
@@ -209,7 +211,12 @@ private fun ModEditor(target: ModTarget, initialRequest: String, local: (() -> S
                 original = restored; draft = null; consent = false
                 message = "최근 변경을 원본으로 복원했습니다."
             } }) { Text("최근 변경 복원") }
-            if (busy) LinearProgressIndicator()
+            // The foreground job already shows its own stage and measured counters above.
+            when {
+                loading -> Text("모드 원본 불러오는 중")
+                checking -> Text("모드 초안과 원본 확인 중")
+                editing -> LinearProgressIndicator()
+            }
             Text(message)
         }
     }, confirmButton = { TextButton(onClick = close, enabled = !editing) { Text("닫기") } })
