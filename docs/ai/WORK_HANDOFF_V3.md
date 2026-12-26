@@ -1805,6 +1805,11 @@ unit_attempt=2
 - PR4 bot receipt8103594010 exact, manual Hanpa 0847f55b run52008836396 failure job160806166651. Actual XML ZIP17936471636 8195226 B sha256 5093fbd54baf0393978ad5708d09c496512efc605a4f511817c64038a1c52ada CRC 정상, 843 suites 6823 total/6803 pass/19 failure/1 skip/0 error. KoreanPatchFlow 8, ModelForegroundFlow 2, UnityRecoveryFlow 3, UniversalGraphicsFlow 6. 첫 manualSelectionCompletesWhileClosedAndReopensOnlyTheChosenDraft에서 HanpaServiceFixture.kt:15 pending(intent.action) null; 후속 intent null/다른 분석 진행 중 cascade, 원인은 조사 중. 해당 receipt 처리 완료, 승격 금지. 통합 game chat run52010030038 대기.
 - **Codex 회귀 수리 inProgress** 최신 86e7d001 clean의 세 기능을 보존하고 별도 codex-after95-android-regression-fix에서 service pending/fixture 누수 진단 및 수정 지시. 검증 삭제/가드 약화/무조건 reset 금지, 실제 회귀 증거 및 추가 검사 후 전체 Android 재검사. 추가 기능 코드보다 실패 해결 우선. 공개95/60 open, 실기 미검증.
 
+## 2026-12-27 06:29 KST · 회귀 원인 수정, 세 기능 통합 Android 재검사
+
+- Codex clean ff43d4292eaee88fc0a219edf8b3f16d3ac3cef5 remote 확인 (codex-after95-android-regression-fix), parent86e7d001 ahead1/behind0, HanpaJobTest/HanpaServiceFixture/KoreanPatchFlowTest 3개 test-only 변경. 첫 실패에서 AI 설정의 모델 자동 검증 foreground 예약이 한패 dispatch보다 선행하는 조건 재현 보고; 실제 실패 XML intent ID 미기록으로 전체 cascade 동일 원인 확정 아님. 테스트 모델 자동 확인 격리, fixture 실제 대상 game/예약 ID/intent/작업자 연결 검증 및 소유 작업 명시 종료, no unconditional reset, 생산 코드/공유 가드/WakeLock/승인 보호 변경 없음. Codex host 226건 및 UI 발췌 compile 보고. 전체 Android SDK 미실행.
+- **통합 Android retest preregistration** dot-after95-regression-fix-check ca85f3cd3bd624caa66db7d92fc610124b6ed485 push run52011319121 in_progress, relay dot-after95-regression-fix-ready → PR4 github-actions[bot] exact DROIDDECK_CI_COMPLETE_V1 commit=ca85f3cd3bd624caa66db7d92fc610124b6ed485, unit_tests=52011319121:<conclusion>. 실제 XML 검사 후 pass이면 세 기능 묶음 96 후보; failure 원인 수정. 이전 통합 52010030038에 새 수정 없음, 해당 receipt 오면 과거 결과로 처리하며 새 retest 우선. 공개95, 실기 미확인/60 open.
+
 ## 최신 인계 · 2026-12-20 KST
 
 - **최우선 · 정식 49 900204728cacba8a37f22508f3646b7d707f9ea6 실기 채팅·한패 실패 제보**. 원인 미확정. 신규 포맷·최적화 보류. 아래는 소스 추적이며 실제 모델·폰 검증 아님. Preview 50 격리 2007342513fea4f614d62896cfe33a1c1f439bf8 runs 여전히 0, 승격 금지.
