@@ -2,7 +2,7 @@ name: AI model inference smoke test
 on:
   workflow_dispatch:
   push:
-    branches: [ai-quality-first-models, ai-quality-apk-check]
+    branches: [ai-quality-first-models, ai-quality-apk-check, dot-preview93-package-check]
     paths-ignore:
       - "**/*.md"
       - "docs/**"
