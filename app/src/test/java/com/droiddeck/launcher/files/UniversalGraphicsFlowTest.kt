@@ -58,8 +58,13 @@ class UniversalGraphicsFlowTest {
     }
 
     private fun awaitText(text: String) {
-        compose.waitUntil(10_000) {
-            compose.onAllNodesWithText(text,substring = true).fetchSemanticsNodes().isNotEmpty()
+        try {
+            compose.waitUntil(10_000) {
+                compose.onAllNodesWithText(text,substring = true).fetchSemanticsNodes().isNotEmpty()
+            }
+        } catch (e: androidx.compose.ui.test.ComposeTimeoutException) {
+            throw AssertionError("Missing UI text: $text\n" + compose.onRoot().printToString() +
+                "\nJob statuses: " + GraphicsJobs.jobs.states.value.values.map { it.message }, e)
         }
     }
 

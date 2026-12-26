@@ -66,6 +66,17 @@ internal fun UniversalGraphicsAnalysis(context: Context, root: File, prefix: Fil
                                        localAnalysis: ((String,String) -> String)? = null) {
     val key = remember(root,prefix,gameId) { GraphicsTarget(root,prefix,gameId) }
     val lifecycle = androidx.compose.ui.platform.LocalLifecycleOwner.current.lifecycle
+    var visible by remember(lifecycle) {
+        mutableStateOf(lifecycle.currentState.isAtLeast(androidx.lifecycle.Lifecycle.State.STARTED))
+    }
+    DisposableEffect(lifecycle) {
+        val observer = androidx.lifecycle.LifecycleEventObserver { _, _ ->
+            visible = lifecycle.currentState.isAtLeast(androidx.lifecycle.Lifecycle.State.STARTED)
+        }
+        lifecycle.addObserver(observer)
+        visible = lifecycle.currentState.isAtLeast(androidx.lifecycle.Lifecycle.State.STARTED)
+        onDispose { lifecycle.removeObserver(observer) }
+    }
     val states by GraphicsJobs.jobs.states.collectAsState()
     val job = states[key]
     val snapshot = job?.result?.snapshot
@@ -93,8 +104,10 @@ internal fun UniversalGraphicsAnalysis(context: Context, root: File, prefix: Fil
         if (status.isEmpty()) backupUncertain = false
     }
 
-    LaunchedEffect(key,sessionRunning) {
-        if (!sessionRunning && GraphicsJobs.jobs.states.value[key] == null) {
+    LaunchedEffect(key,sessionRunning,visible) {
+        // An initial composition can precede Activity STARTED. Wait for a real
+        // visible lifecycle edge instead of attempting a forbidden service start.
+        if (visible && !sessionRunning && GraphicsJobs.jobs.states.value[key] == null) {
             if (GraphicsJobs.interrupted(context,key))
                 status = "이전 분석이 중단됐어요. 설정은 변경하지 않았어요. 다시 분석하세요."
             else start(null)
