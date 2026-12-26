@@ -459,6 +459,41 @@ class GraphicsInventoryTest {
         }
     }
 
+    @Test fun installSiblingAndAppStorageAliasResolveOnlyOwnedProfile() {
+        val files=temp.newFolder("os-storage").canonicalFile
+        val alias=File(temp.root,"app-files-alias")
+        java.nio.file.Files.createSymbolicLink(alias.toPath(),files.toPath())
+        val library=files.resolve("linux/root/.local/share/Steam/steamapps")
+        val install=library.resolve("common/SyntheticGame").apply { mkdirs() }
+        val compatdata=library.resolve("compatdata").apply { mkdirs() }
+        val own=compatdata.resolve("123/pfx").apply { mkdirs() }
+        val config=put(own,"drive_c/users/steamuser/Documents/Example/dx12user.settings",
+            "[Viewport]\nResolution=\"1440x900\"\n")
+        val aliasRoot=alias.resolve(files.toPath().relativize(compatdata.toPath()).toString())
+        val aliasPrefix=aliasRoot.resolve("123/pfx")
+        assertNull(GraphicsInventory.resolvePrefix(aliasPrefix,"123") { listOf(aliasRoot) })
+        val verified=GraphicsInventory.resolvePrefix(aliasPrefix,"123",alias,install) {
+            error("valid cached path must not enumerate")
+        }
+        assertEquals(own,verified)
+        assertEquals(own,GraphicsInventory.resolvePrefix(null,"123",alias,install) {
+            error("owned install sibling must not enumerate")
+        })
+        assertEquals(own,GraphicsInventory.resolvePrefix(null,"123",alias) { listOf(aliasRoot) })
+        val report=GraphicsInventory.inspect(install,verified,"123")
+        assertTrue(report.prefixVerified)
+        assertEquals("Viewport/Resolution",report.fields.single().key)
+        assertTrue(config.isFile)
+        val link=files.resolve("unsafe").apply {
+            java.nio.file.Files.createSymbolicLink(toPath(),compatdata.toPath())
+        }
+        assertNull(GraphicsInventory.resolvePrefix(null,"123",alias) { listOf(alias.resolve(link.name)) })
+        assertNull(GraphicsInventory.resolvePrefix(aliasPrefix,"456",alias,install) { listOf(aliasRoot) })
+        compatdata.resolve("456").mkdirs()
+        java.nio.file.Files.createSymbolicLink(compatdata.resolve("456/pfx").toPath(),own.toPath())
+        assertNull(GraphicsInventory.resolvePrefix(null,"456",alias,install) { listOf(aliasRoot) })
+    }
+
     @Test fun missingCardPrefixResolvesExactRegisteredProfileAndRejectsAmbiguity() {
         val root=temp.newFolder("prefix-game").canonicalFile
         val active=temp.newFolder("active-steam").resolve("steamapps/compatdata").apply { mkdirs() }.canonicalFile

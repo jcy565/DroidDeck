@@ -91,9 +91,17 @@ internal class ChatGptPlanAi(private val context: Context) {
         Account(r.optString("email"), signedIn && planGranted(r.optString("scope")), r.optBoolean("paused"), signedIn)
     }
 
-    private fun connect(url: String, token: String? = null): HttpURLConnection {
+    private fun connect(url: String, token: String? = null, currentDefaultNetwork: Boolean = false): HttpURLConnection {
         require(url.startsWith("$ISSUER/") || url.startsWith("$RESOURCE/"))
-        return AiGameGate.track(URL(url).openConnection() as HttpURLConnection).apply {
+        val target = URL(url)
+        // Retry on the app's current SYSTEM DEFAULT network, not any selected
+        // alternate carrier, DNS provider, or non-VPN network. TLS and origin
+        // remain the platform's HTTPS connection. No process network binding.
+        val connection = if (currentDefaultNetwork) {
+            val manager = context.getSystemService(android.net.ConnectivityManager::class.java)
+            manager?.activeNetwork?.openConnection(target) ?: target.openConnection()
+        } else target.openConnection()
+        return AiGameGate.track(connection as HttpURLConnection).apply {
             instanceFollowRedirects = false
             connectTimeout = 15000
             readTimeout = 90000
@@ -145,7 +153,7 @@ internal class ChatGptPlanAi(private val context: Context) {
         CALLBACK_TIMEOUT("브라우저 인증 응답을 받지 못했어요. 다시 연결하세요."),
         INVALID_GRANT("일회용 인증 코드가 만료됐어요. 다시 연결하세요."),
         AUTH("ChatGPT가 인증 또는 계정 권한을 거부했어요."),
-        DNS("인증 서버 주소를 찾지 못했어요. DNS가 자동이어도 네트워크에서 조회가 실패할 수 있어요. Wi-Fi 또는 모바일 데이터를 바꿔 다시 연결하세요."),
+        DNS("현재 기본 네트워크에서 인증 서버 주소를 찾지 못했어요. 모바일 데이터 또는 Wi-Fi 연결 상태를 확인하고 잠시 후 다시 연결하세요."),
         TLS("보안 연결을 확인하지 못했어요. 기기 시간과 보안 네트워크 설정을 확인하세요."),
         CONNECT("인증 서버에 연결할 수 없어요. 네트워크 연결을 확인하세요."),
         TIMEOUT("인증 서버와 통신 중 시간이 초과됐어요."),
@@ -255,11 +263,12 @@ internal class ChatGptPlanAi(private val context: Context) {
     }
 
     internal fun exchangeCode(callback: Callback, verifier: String, redirect: String,
+                              retryOpen: (() -> HttpURLConnection)? = null,
                               open: () -> HttpURLConnection = { connect(TOKEN) }): JSONObject {
         for (attempt in 0..1) {
             var step = TokenStep.OPEN
             try {
-                val connection = open()
+                val connection = if (attempt == 0) open() else (retryOpen ?: open)()
                 require(connection.url.toExternalForm() == TOKEN)
                 return sendForm(connection, mapOf("grant_type" to "authorization_code", "client_id" to callback.client,
                     "code" to callback.code, "code_verifier" to verifier, "redirect_uri" to redirect,
@@ -458,7 +467,8 @@ internal class ChatGptPlanAi(private val context: Context) {
         }
         stage = LoginStage.TOKEN
         coroutineContext.ensureActive()
-        val tokens = exchangeCode(returned, verifier, redirect)
+        val tokens = exchangeCode(returned, verifier, redirect,
+            retryOpen = { connect(TOKEN,currentDefaultNetwork = true) })
         coroutineContext.ensureActive()
         stage = LoginStage.IDENTITY
         val identity = validateIdentity(tokens.getString("id_token"), returned.client, nonce)

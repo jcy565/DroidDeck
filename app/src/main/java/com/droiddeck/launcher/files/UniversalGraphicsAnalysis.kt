@@ -41,8 +41,8 @@ internal object GraphicsDiagnostics {
 /** Discover the actual game-owned profile from registered Steam storage when
  * the cached library card has no valid prefix. Both client architectures can
  * own an installed game. Never follow an arbitrary user-supplied symlink. */
-private fun resolveGraphicsPrefix(context: Context, prefix: File?, gameId: String?): File? =
-    GraphicsInventory.resolvePrefix(prefix,gameId) {
+private fun resolveGraphicsPrefix(context: Context, selected: File, prefix: File?, gameId: String?): File? =
+    GraphicsInventory.resolvePrefix(prefix,gameId,context.filesDir,selected) {
         try {
             listOf("arm64","x86_64").flatMap { arch ->
                 val libraries = com.droiddeck.launcher.frontend.Library.steamLibraries(context,arch).map { it.first }
@@ -89,7 +89,7 @@ internal fun UniversalGraphicsAnalysis(context: Context, root: File, prefix: Fil
             val (data, settings, existing) = withContext(graphicsIo) {
                 AiGameGate.work {
                     val selected = UnitySetup.resolve(root,context.filesDir)
-                    val discovered = resolveGraphicsPrefix(context,prefix,gameId)
+                    val discovered = resolveGraphicsPrefix(context,selected,prefix,gameId)
                     val inventory = GraphicsInventory.inspect(selected,discovered,gameId) { task.ensureActive(); AiGameGate.check() }
                     Triple(inventory to discovered, GraphicsOptimizationCoordinator.options(context,gameId,inventory.fields.size+1) to
                         RuntimeReview.evidence(context,gameId),
@@ -125,7 +125,7 @@ internal fun UniversalGraphicsAnalysis(context: Context, root: File, prefix: Fil
                 val task = coroutineContext
                 recommendations = withContext(graphicsIo) {
                     AiGameGate.work {
-                        val discovered = resolveGraphicsPrefix(context,prefix,gameId)
+                        val discovered = resolveGraphicsPrefix(context,UnitySetup.resolve(root,context.filesDir),prefix,gameId)
                         if (discovered != resolvedPrefix) throw AppEventLog.ModelFailure(Hint.GRAPHICS_STALE)
                         val fresh = GraphicsInventory.inspect(UnitySetup.resolve(root,context.filesDir),discovered,gameId) { task.ensureActive(); AiGameGate.check() }
                         val profile = RuntimeReview.evidence(context,gameId)
@@ -168,7 +168,7 @@ internal fun UniversalGraphicsAnalysis(context: Context, root: File, prefix: Fil
                 val task = coroutineContext
                 withContext(graphicsIo) {
                     val game = UnitySetup.resolve(root,context.filesDir)
-                    val discovered = resolveGraphicsPrefix(context,prefix,gameId)
+                    val discovered = resolveGraphicsPrefix(context,UnitySetup.resolve(root,context.filesDir),prefix,gameId)
                     if (discovered != resolvedPrefix) throw AppEventLog.ModelFailure(Hint.GRAPHICS_STALE)
                     if (restore) GraphicsOptimizationCoordinator.restore(context,game,discovered,gameId)
                     else GraphicsOptimizationCoordinator.apply(context,game,discovered,gameId,

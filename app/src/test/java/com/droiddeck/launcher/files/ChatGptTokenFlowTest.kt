@@ -173,6 +173,28 @@ class ChatGptTokenFlowTest {
         assertFalse(failed.label.contains("PRIVATE"))
     }
 
+    @Test fun optionalSystemDefaultRetryUsedOnlyOnDnsBeforePayload() {
+        val first=FakeHttp(failAt="OPEN")
+        val second=FakeHttp(body="""{"scope":"openid"}""")
+        var retries=0
+        var initial=0
+        val result=login.exchangeCode(callback,"verifier",redirect,
+            retryOpen={ retries++; second }) { initial++; first }
+        assertEquals(1,initial)
+        assertEquals(1,retries)
+        assertEquals(0,first.sent.size())
+        assertEquals("openid",result.getString("scope"))
+        assertTrue(second.closed)
+        for (step in listOf("SEND","STATUS","BODY")) {
+            val error=FakeHttp(failAt=step)
+            assertThrows(ChatGptPlanAi.LoginFailure::class.java) {
+                login.exchangeCode(callback,"verifier",redirect,
+                    retryOpen={ kotlin.error("never replay after possible code submission") }) { error }
+            }
+            assertTrue(error.closed)
+        }
+    }
+
     @Test fun transientDnsBeforeAnyCodeByteUsesOneFreshConnectionOnly() {
         val first=FakeHttp(failAt="OPEN")
         val second=FakeHttp(body="""{"scope":"openid"}""")

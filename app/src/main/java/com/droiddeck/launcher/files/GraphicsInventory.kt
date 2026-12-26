@@ -212,14 +212,34 @@ internal object GraphicsInventory {
      * Resolve the exact ID inside currently registered compatdata roots only.
      * Reject symlinks and ambiguous multiple profiles; no arbitrary folder search.
      */
-    internal fun resolvePrefix(supplied: File?, gameId: String?, roots: () -> List<File>): File? {
-        verifiedPrefix(supplied,gameId)?.let { return it }
+    internal fun resolvePrefix(supplied: File?, gameId: String?, appFiles: File? = null,
+                               installRoot: File? = null, roots: () -> List<File>): File? {
+        // Android may expose its own app storage through an OS-level alias.
+        // Reuse the install-folder resolver, which canonicalizes only that
+        // trusted anchor and rejects every descendant symlink.
+        fun storageDir(file: File): File? = if (appFiles == null) canonicalDir(file)
+            else runCatching { UnitySetup.resolve(file,appFiles) }.getOrNull()?.let(::canonicalDir)
         val names = prefixNames(gameId)
         if (names.isEmpty()) return null
-        val candidates = roots().mapNotNull(::canonicalDir).filter { it.name == "compatdata" }
-            .distinct().flatMap { base -> names.mapNotNull { name ->
-                verifiedPrefix(File(base,"$name/pfx"),gameId)
-            } }.distinct()
+        supplied?.let(::storageDir)?.let { verifiedPrefix(it,gameId) }?.let { return it }
+        // An ordinary Steam installation has a game-specific compatdata
+        // sibling. This avoids depending on stale cards and VDF enumeration.
+        // Only the exact canonical steamapps/common layout and exact ID qualify.
+        val sibling = installRoot?.let(::canonicalDir)?.parentFile
+            ?.takeIf { it.name == "common" }?.parentFile?.takeIf { it.name == "steamapps" }
+            ?.resolve("compatdata")?.let(::storageDir)
+        fun owned(base: File): List<File> = names.mapNotNull { name ->
+            verifiedPrefix(File(base,"$name/pfx"),gameId)
+        }.distinct()
+        // A verified sibling is the install library's preferred profile; do
+        // not select between conflicting signed/unsigned path aliases.
+        sibling?.let { base ->
+            val matches = owned(base)
+            if (matches.size > 1) return null
+            matches.singleOrNull()?.let { return it }
+        }
+        val candidates = roots().mapNotNull(::storageDir).filter { it.name == "compatdata" }
+            .distinct().flatMap(::owned).distinct()
         return candidates.singleOrNull()
     }
 
