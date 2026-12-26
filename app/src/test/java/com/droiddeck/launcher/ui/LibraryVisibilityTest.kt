@@ -318,6 +318,7 @@ class LibraryVisibilityTest {
         lateinit var fixtureView: android.view.View
         ctx.getSharedPreferences("ai_model_ui", 0).edit().putBoolean("automatic", false).commit()
         val directory = kotlin.io.path.createTempDirectory(ctx.cacheDir.toPath(), "ai-entry").toFile()
+        val hanpaFixture = com.droiddeck.launcher.files.HanpaServiceFixture()
         val source = directory.resolve("strings.properties").apply { writeText("start=Start game\n") }
         val save = directory.resolve("slot1.sav").apply { writeText("unchanged") }
         val game = Library.SteamGame(41912, "AI tab fixture", null, Library.ADDED,
@@ -354,7 +355,7 @@ class LibraryVisibilityTest {
             }
             compose.onNodeWithText("AI 모델 관리").assertDoesNotExist()
             compose.onNodeWithText("한패 만들기").performScrollTo().performClick()
-            compose.runOnIdle { com.droiddeck.launcher.files.dispatchHanpaService() }
+            compose.runOnIdle { hanpaFixture.dispatch(directory) }
             compose.waitUntil(10_000) {
                 compose.onAllNodesWithText("현재 버전에 맞는 번역 0 / 1 · 현재 1번째").fetchSemanticsNodes().isNotEmpty()
             }
@@ -364,7 +365,7 @@ class LibraryVisibilityTest {
             assertEquals("start=Start game\n", source.readText())
             assertEquals("unchanged", save.readText())
         } finally {
-            directory.deleteRecursively()
+            try { hanpaFixture.close(directory) } finally { directory.deleteRecursively() }
         }
     }
 

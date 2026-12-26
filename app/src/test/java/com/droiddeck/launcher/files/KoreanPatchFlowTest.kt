@@ -39,8 +39,10 @@ import kotlinx.coroutines.Dispatchers
 class KoreanPatchFlowTest {
     @get:Rule val compose = createRobolectricComposeRule()
     @get:Rule val temp = TemporaryFolder()
+    private val hanpaServices = HanpaServiceFixture()
     private val explicitGraphicsFixtureRoots = mutableListOf<File>()
     @org.junit.After fun finishFixtureScan() {
+        hanpaServices.close(temp.root)
         finishUndeliveredGraphicsScan(temp.root)
         // The Witcher fixtures are placed under the mock Steam library, not TemporaryFolder.
         // Drain only those targets owned by this test before Robolectric drops their watchdog.
@@ -54,7 +56,7 @@ class KoreanPatchFlowTest {
         println("Verified: $text")
     }
 
-    private fun tap(text: String) {
+    private fun tap(text: String, expected: HanpaTarget? = null) {
         awaitText(text)
         compose.waitUntil(10_000) {
             compose.onAllNodes(hasText(text) and isEnabled()).fetchSemanticsNodes().size == 1
@@ -62,11 +64,14 @@ class KoreanPatchFlowTest {
         compose.onNodeWithText(text).performScrollTo()
         compose.onNodeWithText(text).assertIsDisplayed().assertIsEnabled().performClick()
         if (text in setOf("한패 만들기","기존 한패 검토 · 가져오기","검색한 언어 파일 모두 보기","제작·이어하기"))
-            compose.runOnIdle { dispatchHanpaService() }
+            compose.runOnIdle { hanpaServices.dispatch(temp.root,expected) }
         if (text == "이 게임에 번역 도구 설치") compose.runOnIdle { dispatchUnityService() }
     }
 
     @Test fun manualSelectionCompletesWhileClosedAndReopensOnlyTheChosenDraft() {
+        // Opening AI settings otherwise starts a model update check on the same service.
+        val app = org.robolectric.RuntimeEnvironment.getApplication()
+        assertTrue(app.getSharedPreferences("ai_model_ui",0).edit().putBoolean("automatic",false).commit())
         val root = temp.newFolder("manual").canonicalFile
         val chosen = root.resolve("en.properties").apply { writeText("x=Find {name}") }
         val other = root.resolve("other.properties").apply { writeText("y=Open door") }
@@ -88,14 +93,14 @@ class KoreanPatchFlowTest {
         }
         val key = HanpaTarget(root,"Manual")
         tap("AI 설정")
-        tap("기존 한패 검토 · 가져오기")
+        tap("기존 한패 검토 · 가져오기",key)
         awaitText("한글 패치 검토")
         assertTrue(calls.isEmpty())
         val prior = requireNotNull(HanpaJobs.jobs.states.value[key]?.result)
         assertEquals(HanpaMode.REVIEW,prior.mode)
         val index = prior.scan.tables.indexOfFirst { it.path == chosen.name }
         compose.onAllNodesWithText("제작·이어하기")[index].performScrollTo().performClick()
-        compose.runOnIdle { dispatchHanpaService() }
+        compose.runOnIdle { hanpaServices.dispatch(temp.root,key) }
         try {
             compose.waitUntil(10000) { entered.count == 0L }
             awaitText("한패 제작 중지")
@@ -1045,7 +1050,7 @@ class KoreanPatchFlowTest {
         }
         compose.onNode(hasSetTextAction()).performTextReplacement("한글 패치 만들어줘")
         tap("AI에게 보내기")
-        compose.runOnIdle { dispatchHanpaService() }
+        compose.runOnIdle { hanpaServices.dispatch(temp.root) }
         assertMissingChoice()
         val sources = LanguageTable.parse(raw.path, ferryTable(1).decodeToString()).map { it.source }
         assertEquals(sources, calls)
@@ -1319,7 +1324,7 @@ class KoreanPatchFlowTest {
         }
         compose.onNode(hasSetTextAction()).performTextReplacement("한글 패치 만들어줘")
         tap("AI에게 보내기")
-        compose.runOnIdle { dispatchHanpaService() }
+        compose.runOnIdle { hanpaServices.dispatch(temp.root) }
         awaitText("현재 버전에 맞는 번역 2 / 2 · 현재 1번째")
         tap("설치 미리보기")
         awaitText("− Hello, {name}!")
