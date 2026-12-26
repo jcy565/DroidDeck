@@ -11,6 +11,7 @@
 - Codex는 큰 구현·통합, Dot은 가능한 작은 수정에 사용. 종료·한도·권한 문제를 정확히 기록하고 다음에 이어서 한다. 불필요한 승인 요구, 반복 체크·중간 보고, 작업 분산 금지. 검증을 생략하거나 약화하지 않는다.
 
 ## 현재 체크포인트 (사실, 완료 아님)
+- 정식 Preview 75: [빌드](https://github.com/jcy565/DroidDeck/actions/runs/51890558163), [최종 직접 ZIP/서명·guest 로더 검사](https://github.com/jcy565/DroidDeck/actions/runs/51893455294) 성공; Android 6,728 통과·1 스킵·0 실패. 중첩 renderer 설정, 쌍 해상도/FPS와 정확한 Proton 경로 재탐색, OAuth DNS OPEN 재시도, ZIP 선택 노출 개선. 공개 카탈로그 75 및 익명 실제 ZIP 검증; 실기 설치·인증·게임 추천/적용/복원 미확인, 항목 58개 유지.
 - 정식 Preview 72: [빌드](https://github.com/jcy565/DroidDeck/actions/runs/51879072274), [최종 직접 ZIP/서명·guest 로더 검증](https://github.com/jcy565/DroidDeck/actions/runs/51880856068) 성공; Android 6,721 통과·1 스킵·0 실패. 공개 카탈로그 72·GitHub 인증 보존 개선, 익명 실제 ZIP 검증 완료. 69 사용자 조회 실패로 직접 서명 방식 전달; 실기기 설치·인증·게임 기능 미확인, 기능 항목 58개 유지.
 - 정식 Preview 71: [빌드](https://github.com/jcy565/DroidDeck/actions/runs/51873447271), [직접 ZIP 전송/서명·guest 로더 검증](https://github.com/jcy565/DroidDeck/actions/runs/51877471355) 성공; Android 6,713 통과·1 스킵·0 실패, 실제 Q4/Q6 NAME COUNT EDIT 및 범용 그래픽 추천 검사 통과. Proton 로더 경로, DX11/12 실제 설정 탐색, Unity 무결성, 게임 채팅 복구, GPT 오류 진단 개선. 본폰에서 작동은 미확인, 기능 항목 58개 유지. 72 공개 catalog·GitHub 인증 유지 [Android](https://github.com/jcy565/DroidDeck/actions/runs/51873985538) 6,721 통과, [격리 전체 빌드](https://github.com/jcy565/DroidDeck/actions/runs/51875777317) 진행.
 - 정식 Preview 69: [빌드](https://github.com/jcy565/DroidDeck/actions/runs/51788159483), [실제 ZIP 전송/서명·guest 로더 검증](https://github.com/jcy565/DroidDeck/actions/runs/51790785845) 성공; Android 6,683 통과·1 스킵·0 실패. XUnity 기존 DLL 규칙 보존·로더 요청 병합 개선; 실제 사용자 게임 로더 실행/번역 미확인, 기능 58개 유지.
@@ -141,6 +142,7 @@
 - [ ] K05 실제 사용 과정 재검증을 우선으로 버그와 완료된 기능만 다음 테스트 버전에 통합. 릴리스 후 회귀 재오픈; 사용자 기기 확인 없는 결과는 명확하게 분리.
 
 ## 완료 증거 대장 (미완료 목록과 별도)
+- A02 | 정식 Preview75 `c04017372ef14d0598f42991407224d3289d0f9e`; [최종 직접 전송·APK 검증 51893455294](https://github.com/jcy565/DroidDeck/actions/runs/51893455294) 성공(2026-12-26 12:58 KST). 공개 catalog 75 게시, 동일 익명 ZIP SHA 검증 완료. 개인키 유지, 실제 설치 및 기능 검증 별도.
 - A02 | 정식 Preview72 `6d2292bb5cd2b519471557230449e7ebef09c59c`; [최종 직접 전송·APK 검증 51880856068](https://github.com/jcy565/DroidDeck/actions/runs/51880856068) 성공(2026-12-26 11:01 KST). 공개 catalog 72 게시 및 로그인 없는 동일 ZIP SHA 검증 완료; 사용자 개인키 유지, 실제 설치·기능 미완료.
 - A02 | 정식 Preview71 `d1ac1361099792c0315c7d1629db027627550ff0`; [canonical 직접 전송·APK 검증 51877471355](https://github.com/jcy565/DroidDeck/actions/runs/51877471355) 성공(2026-12-26 10:28 KST). 이전 검증된 APK 기준 superseded, 실제 기기 설치·기능은 별도 미완료. 개인키 유지. 공개 catalog 71 게시 및 로그인 없는 동일 ZIP SHA 검증 완료.
 - A02 | 정식 Preview69 4종 및 실제 Kotlin 다운로드·APK 서명·guest 로더 asset 검증 | `10946ddf0d8611b2645c7960f7054c56facaa5ec` | [Build](https://github.com/jcy565/DroidDeck/actions/runs/51788159483), [Android](https://github.com/jcy565/DroidDeck/actions/runs/51788159485) 6683 통과·1 스킵·0 실패, [실제 앱 검사](https://github.com/jcy565/DroidDeck/actions/runs/51790785845) | 실제 설치·Proton 실행·번역 별도 | 2026-12-25 22:16 KST.
