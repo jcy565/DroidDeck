@@ -26,7 +26,7 @@ class HanpaJobTest {
 
     private fun review(key: HanpaTarget): HanpaReview {
         assertNull(HanpaJobs.start(app,key,true,{ error("review cannot translate") },HanpaRequest.ReviewOnly))
-        val service = dispatchHanpaService()
+        val service = dispatchHanpaService(key)
         return try {
             val state = done(key)
             assertEquals(listOf(WorkStage.QUEUED,WorkStage.SCAN,WorkStage.DONE),state.log!!.entries.map { it.stage })
@@ -54,7 +54,7 @@ class HanpaJobTest {
         assertNull(HanpaJobs.start(app,key,true,{ calls.incrementAndGet(); "{name} 찾기" },choice))
         assertNotNull(HanpaJobs.start(app,key,true,null,choice))
         assertNotNull(HanpaJobs.start(app,second,true,null,HanpaRequest.ReviewOnly))
-        val service = dispatchHanpaService()
+        val service = dispatchHanpaService(key)
         try {
             val completed = done(key)
             val result = requireNotNull(completed.result)
@@ -91,7 +91,7 @@ class HanpaJobTest {
             assertNull(HanpaJobs.start(app,key,true,{ error("stale") },HanpaRequest.Selected(previous,table)))
             if (sibling) ko.writeText(ko.readText().replace("열기","열어"))
             else source.writeText(source.readText().replace("Wait","Stop"))
-            val service = dispatchHanpaService()
+            val service = dispatchHanpaService(key)
             try {
                 val result = requireNotNull(done(key).result)
                 assertEquals(HanpaMode.STALE,result.mode)
@@ -118,7 +118,7 @@ class HanpaJobTest {
                 "{n} 수집"
             }
         },select()))
-        val service = dispatchHanpaService()
+        val service = dispatchHanpaService(key)
         try {
             assertTrue(entered.await(5,TimeUnit.SECONDS))
             val active = HanpaJobs.jobs.states.value.getValue(key)
@@ -131,7 +131,7 @@ class HanpaJobTest {
         assertEquals(setOf("a"),file.inputStream().use { KoreanProperties.decode(it,source.name) }.rows.keys)
         val calls = mutableListOf<String>()
         assertNull(HanpaJobs.start(app,key,true,{ calls.add(it); "{n} 수집" },select()))
-        val resumed = dispatchHanpaService()
+        val resumed = dispatchHanpaService(key)
         try {
             assertEquals(2,done(key).result!!.summaries.single().ready)
             assertEquals(listOf("Collect {n}"),calls)
@@ -158,7 +158,7 @@ class HanpaJobTest {
         val next = review(key)
         assertNull(HanpaJobs.start(app,key,true,{ error("already saved") },
             HanpaRequest.Selected(next,next.scan.tables.single())))
-        val service = dispatchHanpaService()
+        val service = dispatchHanpaService(key)
         try {
             assertEquals(1,done(key).result!!.summaries.single().ready)
             assertArrayEquals(bytes,draft.readBytes())
@@ -172,7 +172,7 @@ class HanpaJobTest {
         }
         fun ask(text: String): HanpaReview {
             assertNull(HanpaJobs.start(app,key,true,{ "{name} 찾기" },HanpaRequest.Question(text)))
-            val service = dispatchHanpaService()
+            val service = dispatchHanpaService(key)
             return try { requireNotNull(done(key).result) } finally { service.onDestroy() }
         }
         val options = ask("en.json 한패 만들어줘")
@@ -181,6 +181,69 @@ class HanpaJobTest {
         val result = ask("two/en.json 한패 만들어줘")
         assertEquals("two/en.json",result.summaries.single().path)
         assertEquals(1,result.summaries.single().ready)
+        HanpaJobs.dismiss(app,key)
+    }
+
+    @Test fun automaticModelCheckOwnsTheSharedIntentUntilStoppedThenManualReviewDispatches() {
+        val key = target()
+        key.root.resolve("en.properties").writeText("x=Find {name}")
+        val queue = org.robolectric.Shadows.shadowOf(app)
+        val model = ModelForeground(ModelTransfer(kotlinx.coroutines.CoroutineScope(kotlinx.coroutines.Dispatchers.IO)))
+        assertTrue(model.request(app,ModelAction.UPDATE,true,true) { _,_,_ -> fail("No network before dispatch") })
+        val intent = requireNotNull(queue.peekNextStartedService())
+        val ticket = requireNotNull(model.pending(intent.action))
+        val released = CountDownLatch(1)
+        ticket.job.invokeOnCompletion { released.countDown() }
+        val fixture = HanpaServiceFixture()
+        try {
+            assertEquals(GraphicsAnalysisService::class.java.name,intent.component!!.className)
+            assertNotNull(HanpaJobs.start(app,key,true,null,HanpaRequest.ReviewOnly))
+            assertNull(HanpaJobs.jobs.pending(intent.action))
+            assertFalse(key in HanpaJobs.jobs.states.value)
+            assertThrows(IllegalStateException::class.java) { fixture.dispatch(temp.root,key) }
+            assertEquals(ticket.id,requireNotNull(queue.nextStartedService).action)
+        } finally {
+            model.fail(ticket)
+            assertTrue(released.await(10,TimeUnit.SECONDS))
+        }
+        assertNull(HanpaJobs.start(app,key,true,null,HanpaRequest.ReviewOnly))
+        try {
+            fixture.dispatch(temp.root,key)
+            assertEquals(HanpaMode.REVIEW,done(key).result!!.mode)
+            assertNull(queue.nextStartedService)
+        } finally { fixture.close(temp.root); HanpaJobs.dismiss(app,key) }
+    }
+
+    @Test fun mismatchedTicketFailsWithoutDispatchAndReleasesOnlyItsOwnReservation() {
+        val key = target()
+        key.root.resolve("en.properties").writeText("x=Find {name}")
+        val queue = org.robolectric.Shadows.shadowOf(app)
+        val stale = android.content.Intent(app,GraphicsAnalysisService::class.java).setAction("old")
+        app.startForegroundService(stale)
+        assertNull(HanpaJobs.start(app,key,true,null,HanpaRequest.ReviewOnly))
+        val id = requireNotNull(HanpaJobs.jobs.states.value[key]?.id)
+        assertThrows(AssertionError::class.java) { dispatchHanpaService(key) }
+        assertEquals("old",requireNotNull(queue.nextStartedService).action)
+        assertEquals(id,requireNotNull(queue.nextStartedService).action)
+        assertNull(HanpaJobs.jobs.pending(id))
+        assertEquals(WorkStage.FAILED,done(key).log!!.entries.last().stage)
+        assertEquals(HanpaMode.REVIEW,review(key).mode)
+        HanpaJobs.dismiss(app,key)
+    }
+
+    @Test fun abortedClickIsReportedAndOnlyTheOwningFixtureCanReleaseIt() {
+        val key = target()
+        val other = temp.newFolder()
+        val fixture = HanpaServiceFixture()
+        assertNull(HanpaJobs.start(app,key,true,null,HanpaRequest.ReviewOnly))
+        val id = requireNotNull(HanpaJobs.jobs.states.value[key]?.id)
+        fixture.close(other)
+        assertNotNull(HanpaJobs.jobs.pending(id))
+        assertThrows(AssertionError::class.java) { fixture.close(temp.root) }
+        assertNull(HanpaJobs.jobs.pending(id))
+        assertEquals(WorkStage.FAILED,done(key).log!!.entries.last().stage)
+        val queue = org.robolectric.Shadows.shadowOf(app)
+        assertEquals(id,requireNotNull(queue.nextStartedService).action)
         HanpaJobs.dismiss(app,key)
     }
 
@@ -195,10 +258,11 @@ class HanpaJobTest {
         finishUndeliveredGraphicsScan(temp.root)
 
         assertNull(HanpaJobs.start(app,key,true,{ "문 열기" }))
-        dispatchHanpaService()
-        assertEquals(1,done(key).result!!.summaries.single().ready)
-        assertArrayEquals(original,file.readBytes())
-        HanpaJobs.dismiss(app,key)
+        val service = dispatchHanpaService(key)
+        try {
+            assertEquals(1,done(key).result!!.summaries.single().ready)
+            assertArrayEquals(original,file.readBytes())
+        } finally { service.onDestroy(); HanpaJobs.dismiss(app,key) }
     }
 
     @Test fun foregroundHanpaKeepsCpuAwakeUntilServiceCloses() {
@@ -211,7 +275,7 @@ class HanpaJobTest {
             check(release.await(10,TimeUnit.SECONDS))
             "문 열기"
         }))
-        val service = dispatchHanpaService()
+        val service = dispatchHanpaService(key)
         try {
             assertTrue(entered.await(5,TimeUnit.SECONDS))
             val lock = requireNotNull(org.robolectric.shadows.ShadowPowerManager.getLatestWakeLock())
