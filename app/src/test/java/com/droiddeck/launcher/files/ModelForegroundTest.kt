@@ -1,0 +1,164 @@
+package com.droiddeck.launcher.files
+
+import java.util.concurrent.CountDownLatch
+import java.util.concurrent.TimeUnit
+import java.util.concurrent.atomic.AtomicBoolean
+import kotlinx.coroutines.*
+import kotlinx.coroutines.flow.first
+import org.junit.Assert.*
+import org.junit.Test
+import org.robolectric.RuntimeEnvironment
+
+@org.junit.runner.RunWith(org.robolectric.RobolectricTestRunner::class)
+@org.robolectric.annotation.Config(sdk = [34], application = android.app.Application::class)
+class ModelForegroundTest {
+    private val app get() = RuntimeEnvironment.getApplication()
+    private val owner = ModelTransfer(CoroutineScope(SupervisorJob() + Dispatchers.IO))
+    private val jobs = ModelForeground(owner)
+
+    private fun start(action: ModelAction, work: ModelTransfer.(Job,Long,() -> Unit) -> Unit): ModelForeground.Ticket {
+        lateinit var task: ModelForeground.Ticket
+        assertTrue(jobs.request(app,action,false,true,{ _,ticket -> task=ticket },work))
+        return task
+    }
+    private fun drain(ticket: ModelForeground.Ticket) {
+        runBlocking { withTimeout(10_000) { ticket.job.join() } }
+        assertFalse(owner.state.value.busy)
+    }
+
+    @Test fun promotionRequiredAndInterruptedSwitchRequiresExplicitFreshRequest() {
+        assertFalse(jobs.request(app,ModelAction.UPDATE,false,false,{ _,_ -> fail() }) { _,_,_ -> fail() })
+        val first = start(ModelAction.LIGHT) { _,_,_ -> fail("before promotion") }
+        assertFalse(first.job.isActive)
+        assertEquals(ModelAction.LIGHT,ModelForeground.interrupted(app))
+        assertFalse(jobs.request(app,ModelAction.STANDARD,false,true,{ _,_ -> fail() }) { _,_,_ -> fail() })
+        assertFalse(LocalAiSlot.reserve("another"))
+        jobs.fail(first)
+        drain(first)
+        assertEquals(ModelForeground.START_FAILED,owner.state.value.message)
+        val restarted = ModelForeground(ModelTransfer(CoroutineScope(SupervisorJob()+Dispatchers.IO)))
+        assertFalse(restarted.request(app,ModelAction.UPDATE,true,true,{ _,_ -> fail() }) { _,_,_ -> fail() })
+        val second = start(ModelAction.VERIFY) { _,_,_ -> status("reviewed") }
+        jobs.cancel(first.id,null)
+        jobs.execute(second) {}
+        drain(second)
+        assertNull(ModelForeground.interrupted(app))
+        assertEquals("reviewed",owner.state.value.message)
+    }
+
+    @Test fun pauseDuringByteLoopKeepsPrefixAndRehashesBeforeCompletion() {
+        val data = ByteArray(2*1024*1024) { (it % 123).toByte() }
+        val sha = ContentTransactions.hash(data)
+        val part = java.io.File.createTempFile("synthetic",".part",app.filesDir)
+        val size = data.size.toLong()
+        val first = start(ModelAction.UPDATE) { job,_,_ ->
+            downloading()
+            HighQualityAiModel.receivePart(part,0,size,sha,{ data.inputStream() },{ job.ensureActive() }) {
+                downloadProgress(it,size,1.0)
+                jobs.pauseCurrent()
+            }
+        }
+        jobs.execute(first) {}
+        drain(first)
+        assertTrue(owner.state.value.paused)
+        assertEquals(50,owner.state.value.percent)
+        assertEquals(size/2,part.length())
+        val retry = start(ModelAction.UPDATE) { job,_,_ ->
+            val offset = part.length().toInt()
+            check(HighQualityAiModel.receivePart(part,part.length(),size,sha,
+                { data.inputStream(offset,data.size-offset) },{ job.ensureActive() },{}))
+            status("hash checked")
+        }
+        jobs.execute(retry) {}
+        drain(retry)
+        assertEquals("hash checked",owner.state.value.message)
+        assertArrayEquals(data,part.readBytes())
+    }
+
+    @Test fun detachedVerificationReportsOnlyPhaseAndRejectsLateActivation() {
+        val entered = CountDownLatch(1)
+        val release = CountDownLatch(1)
+        val committed = AtomicBoolean()
+        val task = start(ModelAction.LIGHT) { _,_,commit ->
+            verifying(VerificationStep.COUNT,1000)
+            status("PRIVATE_FIXTURE")
+            LocalAiSlot.inference({ error("owner") }) {
+                entered.countDown()
+                check(release.await(10,TimeUnit.SECONDS))
+            }
+            commit()
+            committed.set(true)
+        }
+        jobs.execute(task) {}
+        try {
+            assertTrue(entered.await(5,TimeUnit.SECONDS))
+            assertEquals(VerificationStep.COUNT,runBlocking { owner.state.first() }.verification?.step)
+            val label = requireNotNull(jobs.notification(task,3500)).message
+            assertTrue(label.contains("2/3"))
+            assertFalse(label.contains("PRIVATE"))
+            assertNull(jobs.pending(task.id))
+            assertFalse(LocalAiSlot.reserve("concurrent"))
+            jobs.cancel(task.id,ModelForeground.MEMORY)
+        } finally { release.countDown() }
+        drain(task)
+        assertFalse(committed.get())
+        assertEquals(ModelForeground.MEMORY,owner.state.value.message)
+        assertEquals(ModelAction.LIGHT,ModelForeground.interrupted(app))
+        assertEquals(AiModelCatalog.initial,AiModelCatalog.selected(app))
+        assertTrue(LocalAiSlot.reserve("released"))
+        LocalAiSlot.release("released")
+    }
+
+    @Test fun gameEpochAndPressureGuardBeforeExecution() {
+        assertNull(ModelForeground.stopReason(false,false,200,100,0))
+        assertEquals(ModelForeground.MEMORY,ModelForeground.stopReason(false,true,200,100,0))
+        assertNotNull(ModelForeground.stopReason(false,false,100,100,0))
+        assertNotNull(ModelForeground.stopReason(false,false,200,100,ModelForeground.LIMIT))
+        assertNotNull(ModelForeground.stopReason(true,false,200,100,0))
+        val ran = AtomicBoolean()
+        val task = start(ModelAction.VERIFY) { _,_,_ -> ran.set(true) }
+        AiGameGate.cancelForGame()
+        jobs.execute(task) {}
+        drain(task)
+        assertFalse(ran.get())
+        assertTrue(task.job.isCancelled)
+    }
+
+    @Test fun completedPartAndAllVerificationStagesPrecedeSavingAndCannotSelectAnotherProfile() {
+        val data = "synthetic model fixture".toByteArray()
+        val model = AiModelCatalog.light.copy(size=data.size.toLong(),sha=ContentTransactions.hash(data),
+            url="https://invalid.invalid/fixture")
+        val dir = app.noBackupFilesDir.resolve("offline-ai").apply { mkdirs() }
+        val part = dir.resolve("${model.sha}.part").apply { writeBytes(data) }
+        val saved = dir.resolve("${model.sha}.gguf")
+        val steps = mutableListOf<VerificationStep>()
+        val task = start(ModelAction.LIGHT) { job,_,commit ->
+            target(model)
+            HighQualityAiModel.transfer(app,model,{ job.ensureActive() }) { error("local part only") }
+            check(!HighQualityAiModel.tested(app,model))
+            val peak = LocalAiSlot.inference({ error("owner") }) {
+                OfflineAi.verifySamples({ job.ensureActive() },{ steps.add(it); verifying(it,1000) }) { _,text,translate ->
+                    val output = when {
+                        !translate -> """{"section":"game","updates":{"price":"200"}}"""
+                        "{name}" in text -> "시작 {name}"
+                        else -> "저장 실패. %d초 후 다시 시도하세요."
+                    }
+                    output to 1000L
+                }
+            }
+            commit()
+            HighQualityAiModel.markTested(app,model,peak)
+            status("fixture complete")
+        }
+        jobs.execute(task) {}
+        drain(task)
+        assertEquals(listOf(VerificationStep.NAME,VerificationStep.COUNT,VerificationStep.EDIT),steps)
+        assertEquals("fixture complete",owner.state.value.message)
+        assertFalse(part.exists())
+        assertArrayEquals(data,saved.readBytes())
+        assertTrue(HighQualityAiModel.tested(app,model))
+        assertThrows(IllegalArgumentException::class.java) { AiModelCatalog.selectTestedProfile(app,true,model) }
+        assertEquals(AiModelCatalog.initial,AiModelCatalog.selected(app))
+        assertFalse(jobs.request(app,ModelAction.UPDATE,true,true,{ _,_ -> fail() }) { _,_,_ -> fail() })
+    }
+}

@@ -44,12 +44,16 @@ internal fun VerificationStatus(progress: VerificationProgress) {
 internal class ModelTransfer(private val scope: CoroutineScope) {
     data class State(val busy: Boolean = false, val paused: Boolean = false,
                      val progress: String? = null, val message: String = "", val revision: Int = 0,
-                     val verification: VerificationProgress? = null)
+                     val verification: VerificationProgress? = null,
+                     val target: String? = null, val percent: Int? = null, val downloading: Boolean = false)
     private val current = MutableStateFlow(State())
     val state: kotlinx.coroutines.flow.StateFlow<State> get() = current
     private var active: Job? = null
 
-    @Synchronized fun start(automatic: Boolean, block: suspend ModelTransfer.() -> Unit): Job? {
+    fun start(automatic: Boolean, block: suspend ModelTransfer.() -> Unit): Job? =
+        prepare(automatic,block)?.also { it.start() }
+
+    @Synchronized fun prepare(automatic: Boolean, block: suspend ModelTransfer.() -> Unit): Job? {
         if (active != null || automatic && current.value.paused) return null
         current.value = State(busy = true, revision = current.value.revision)
         val job = scope.launch(start = CoroutineStart.LAZY) { block() }
@@ -61,25 +65,37 @@ internal class ModelTransfer(private val scope: CoroutineScope) {
                 current.value = old.copy(busy = false, verification = null, revision = old.revision + 1,
                     progress = if (old.paused) old.progress else null,
                     message = when {
-                        old.paused -> "일시중지됨 · 설치 버튼을 누르면 이어서 확인합니다."
+                        old.paused -> old.message
                         cause is CancellationException -> "AI 모델 작업이 중단되었습니다."
                         else -> old.message
                     })
             }
         }
-        job.start()
         return job
     }
 
-    @Synchronized fun pause() {
+    @Synchronized fun pause(reason: String = "일시중지됨 · 설치 버튼을 누르면 이어서 확인합니다.") {
         val job = active ?: return
-        current.value = current.value.copy(paused = true)
+        current.value = current.value.copy(paused = true, message = reason)
         job.cancel()
+    }
+
+    @Synchronized fun target(model: AiModelCatalog.Model) {
+        current.value = current.value.copy(target = "${model.name} · ${ModelResourceSummary.format(model.size)}")
+    }
+
+    @Synchronized fun downloading() {
+        current.value = current.value.copy(verification = null, downloading = true)
+    }
+
+    @Synchronized fun downloadProgress(percent: Int, bytes: Long, speed: Double) {
+        if (!current.value.paused) current.value = current.value.copy(percent = percent,
+            progress = aiModelProgressText(percent,bytes,speed))
     }
 
     @Synchronized fun verifying(step: VerificationStep, now: Long = android.os.SystemClock.elapsedRealtime()) {
         val old = current.value
-        if (old.busy && !old.paused) current.value = old.copy(progress = null,
+        if (old.busy && !old.paused) current.value = old.copy(progress = null, percent = null, downloading = false,
             verification = VerificationProgress(step, old.verification?.started ?: now, now))
     }
 
@@ -93,14 +109,24 @@ internal class ModelTransfer(private val scope: CoroutineScope) {
 internal object ModelDownloads {
     private val owner = ModelTransfer(CoroutineScope(SupervisorJob() + Dispatchers.IO))
     val state get() = owner.state
-    fun pause() = owner.pause()
-    fun start(context: Context, checkOnly: Boolean, verifySaved: Boolean = false,
+    val foreground = ModelForeground(owner)
+    fun pause() {
+        if (!foreground.pauseCurrent()) owner.pause()
+    }
+    fun start(context: Context, checkOnly: Boolean, visible: Boolean, verifySaved: Boolean = false,
               useLight: Boolean? = null) {
         require(useLight == null || (!checkOnly && !verifySaved))
         val ctx = context.applicationContext
-        if (SessionState.running) return
-        val epoch = AiGameGate.epoch()
-        owner.start(checkOnly) { update(ctx, checkOnly, epoch, verifySaved, useLight) }
+        require(!checkOnly || !verifySaved)
+        val action = when {
+            verifySaved -> ModelAction.VERIFY
+            useLight == true -> ModelAction.LIGHT
+            useLight == false -> ModelAction.STANDARD
+            else -> ModelAction.UPDATE
+        }
+        foreground.request(ctx,action,checkOnly,visible) { job, epoch, commit ->
+            update(ctx,checkOnly,epoch,verifySaved,useLight,job,commit)
+        }
     }
 
     fun testConversation(context: Context) {
@@ -140,34 +166,49 @@ internal object ModelDownloads {
         }
     }
 
-    private suspend fun ModelTransfer.update(ctx: Context, checkOnly: Boolean, epoch: Long, verifySaved: Boolean, useLight: Boolean?) {
+    private fun ModelTransfer.update(ctx: Context, checkOnly: Boolean, epoch: Long, verifySaved: Boolean, useLight: Boolean?,
+                                     owner: Job, commit: () -> Unit) {
         var step = AppEventLog.Step.LOOKUP
         var targetName: String? = null
         try {
             AiGameGate.check(epoch)
+            owner.ensureActive()
+            if (checkOnly) {
+                val cm = ctx.getSystemService(Context.CONNECTIVITY_SERVICE) as ConnectivityManager
+                if (cm.activeNetwork == null || cm.isActiveNetworkMetered) {
+                    status("자동 다운로드는 비종량제 연결에서만 진행합니다.")
+                    return
+                }
+            }
             if (!verifySaved) status("모델 목록 확인 중")
-            val (offered, offeredEnvelope) = withContext(Dispatchers.IO) {
-                if (useLight != null) return@withContext (if (useLight) AiModelCatalog.light else AiModelCatalog.standard(ctx)) to null
-                if (verifySaved) return@withContext AiModelCatalog.selected(ctx) to null
+            val (offered, offeredEnvelope) = run {
+                if (useLight != null) return@run (if (useLight) AiModelCatalog.light else AiModelCatalog.standard(ctx)) to null
+                if (verifySaved) return@run AiModelCatalog.selected(ctx) to null
                 try { AiModelCatalog.candidate(ctx) }
                 catch (e: CancellationException) { throw e }
                 catch (_: Exception) { AiModelCatalog.selected(ctx) to null }
             }
             AiGameGate.check(epoch)
+            owner.ensureActive()
             val candidate = offered
             targetName = candidate.name
+            target(candidate)
             val envelope = offeredEnvelope
             if (envelope == null) {
-                val intact = withContext(Dispatchers.IO) {
+                val intact = run {
                     AiGameGate.check(epoch)
-                    HighQualityAiModel.readyFile(ctx, candidate) != null
+                    if (HighQualityAiModel.tested(ctx,candidate)) {
+                        step = AppEventLog.Step.VERIFY
+                        verifying(VerificationStep.FILE)
+                        HighQualityAiModel.verifiedFile(ctx,candidate) { owner.ensureActive(); AiGameGate.check(epoch) } != null
+                    } else false
                 }
 
                 if (intact) {
-                    val owner = currentCoroutineContext()
                     if (useLight != null) synchronized(SessionState.startLock) {
                         owner.ensureActive()
                         AiGameGate.check(epoch)
+                        commit()
                         AppEventLog.modelCheck(AppEventLog.Hint.MODEL_ACTIVATE) {
                             AiModelCatalog.selectTestedProfile(ctx, useLight, candidate)
                         }
@@ -180,9 +221,8 @@ internal object ModelDownloads {
                     AppEventLog.Result.FAILED, AppEventLog.Hint.MEMORY)
                 status("고성능 AI 설치 시험에 필요한 메모리가 부족합니다. 다른 앱을 닫은 뒤 다시 시도하세요."); return
             }
-            val finished = withContext(Dispatchers.IO) {
+            val finished = run {
                 AiGameGate.check(epoch)
-                val owner = currentCoroutineContext()
                 if (verifySaved) {
                     step = AppEventLog.Step.VERIFY
                     verifying(VerificationStep.FILE)
@@ -193,9 +233,10 @@ internal object ModelDownloads {
                 } else {
                     val cm = ctx.getSystemService(Context.CONNECTIVITY_SERVICE) as ConnectivityManager
                     if (checkOnly && (cm.activeNetwork == null || cm.isActiveNetworkMetered)) {
-                        status("자동 다운로드는 비종량제 연결에서만 진행합니다."); return@withContext false
+                        status("자동 다운로드는 비종량제 연결에서만 진행합니다."); return@run false
                     }
                     step = AppEventLog.Step.DOWNLOAD
+                    downloading()
                     status("${candidate.name} 다운로드 및 검증 중")
                     val started = System.nanoTime()
                     var initial = -1
@@ -212,7 +253,7 @@ internal object ModelDownloads {
                         if (initial < 0) initial = pct
                         val seconds = (System.nanoTime() - started).coerceAtLeast(1L) / 1e9
                         val speed = (pct - initial) * candidate.size / 100.0 / seconds / 1048576
-                        status(aiModelProgressText(pct, candidate.size, speed), progress = true)
+                        downloadProgress(pct, candidate.size, speed)
                     }
                 }
                 owner.ensureActive()
@@ -226,6 +267,7 @@ internal object ModelDownloads {
                 synchronized(SessionState.startLock) {
                     AiGameGate.check(epoch)
                     owner.ensureActive()
+                    commit()
                     AppEventLog.modelCheck(AppEventLog.Hint.MODEL_SAVE) {
                         HighQualityAiModel.markTested(ctx, candidate, peakRss)
                     }
@@ -267,6 +309,9 @@ internal fun AiModelPanel(sessionRunning: Boolean, onReadyChanged: (Boolean) -> 
     val prefs = remember { ctx.getSharedPreferences("ai_model_ui", Context.MODE_PRIVATE) }
     val state by ModelDownloads.state.collectAsState()
     val busy = state.busy
+    val lifecycle = androidx.compose.ui.platform.LocalLifecycleOwner.current.lifecycle
+    fun visible() = lifecycle.currentState.isAtLeast(androidx.lifecycle.Lifecycle.State.STARTED)
+    val interrupted = remember(state.revision,busy) { if (busy) null else ModelForeground.interrupted(ctx) }
     val selected = remember(state.revision) { AiModelCatalog.selected(ctx) }
     val installed = remember(state.revision) { HighQualityAiModel.tested(ctx, selected) }
     var resourceRefresh by remember { mutableIntStateOf(0) }
@@ -288,13 +333,13 @@ internal fun AiModelPanel(sessionRunning: Boolean, onReadyChanged: (Boolean) -> 
     var automatic by remember { mutableStateOf(prefs.getBoolean("automatic", true)) }
     LaunchedEffect(installed) { onReadyChanged(installed) }
     LaunchedEffect(automatic, sessionRunning) {
-        if (automatic && !sessionRunning) { ModelDownloads.start(ctx, true) }
+        if (automatic && !sessionRunning && interrupted == null) ModelDownloads.start(ctx,true,visible())
     }
     Column {
         ChatGptConnectionPanel(sessionRunning)
         HorizontalDivider()
         Text("AI 모델 관리", style = MaterialTheme.typography.titleMedium)
-        Text(selected.name + when {
+        Text(selected.name + " · " + ModelResourceSummary.format(selected.size) + when {
             installed -> " · 검증 완료"
             HighQualityAiModel.installed(ctx, selected) -> " · 파일 있음 · 기기 검증 필요"
             else -> " · 설치 필요"
@@ -325,21 +370,34 @@ internal fun AiModelPanel(sessionRunning: Boolean, onReadyChanged: (Boolean) -> 
         Switch(automatic, { automatic = it; prefs.edit().putBoolean("automatic", it).apply() }, enabled = !busy && !sessionRunning)
         if (!installed && HighQualityAiModel.installed(ctx, selected)) {
             TextButton(enabled = !busy && !sessionRunning, onClick = {
-                ModelDownloads.start(ctx, checkOnly = false, verifySaved = true)
+                ModelDownloads.start(ctx, checkOnly = false, visible = visible(), verifySaved = true)
             }) { Text("저장된 모델만 다시 검증") }
         }
-        TextButton(enabled = !busy && !sessionRunning, onClick = { ModelDownloads.start(ctx, false) }) {
+        TextButton(enabled = !busy && !sessionRunning, onClick = { ModelDownloads.start(ctx, false, visible()) }) {
             Text(if (lightSelected) "경량 모델 확인" else "고성능 모델 설치 / 업데이트 확인")
         }
         val alternate = if (lightSelected) AiModelCatalog.standard(ctx) else AiModelCatalog.light
         TextButton(enabled = !busy && !sessionRunning, onClick = {
-            ModelDownloads.start(ctx, checkOnly = false, useLight = !lightSelected)
+            ModelDownloads.start(ctx, checkOnly = false, visible = visible(), useLight = !lightSelected)
         }) {
             val action = if (lightSelected) "기존 모델로 돌아가기" else "경량 모델 선택"
-            Text("$action · ${alternate.name}" + if (HighQualityAiModel.installed(ctx, alternate)) " · 저장된 파일 사용"
-                else " · %.2f GB 다운로드".format(Locale.ROOT, alternate.size / 1_000_000_000.0))
+            Text("$action · ${alternate.name} · ${ModelResourceSummary.format(alternate.size)}" + when {
+                HighQualityAiModel.tested(ctx,alternate) -> " · 검증 기록 있음 · 파일 확인 후 전환"
+                HighQualityAiModel.installed(ctx,alternate) -> " · 저장된 파일 검증 후 전환"
+                else -> " 다운로드"
+            })
         }
-        if (busy) { LinearProgressIndicator(); TextButton(onClick = { ModelDownloads.pause() }) { Text("일시중지") } }
+        if (HighQualityAiModel.installed(ctx,alternate))
+            Text("저장된 전환 대상이 손상된 경우에만 파일을 다시 받아 검증해요.")
+        if (busy) {
+            state.target?.let { Text("작업 대상 · $it") }
+            if (state.target != null && !GraphicsAnalysisService.notificationsVisible(ctx))
+                Text("알림이 꺼져 있어요. 이 화면에서 작업을 일시중지할 수 있어요.")
+            LinearProgressIndicator()
+            TextButton(enabled = !state.paused, onClick = { ModelDownloads.pause() }) { Text("일시중지") }
+        } else if (interrupted != null) {
+            Text("이전 작업 · ${interrupted.label} · 완료를 확인하지 못했어요. 같은 작업을 다시 선택하면 저장된 파일을 먼저 확인해요.")
+        }
         val status = if (state.paused) listOfNotNull(state.progress, state.message).joinToString("\n") else state.progress ?: state.message
         val verification = state.verification
         when {

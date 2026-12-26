@@ -15,33 +15,46 @@ class CancelGraphicsReceiver : BroadcastReceiver() {
     override fun onReceive(context: Context, intent: Intent) {
         GraphicsJobs.jobs.cancel(intent.action, GraphicsJobs.CANCELLED)
         HanpaJobs.jobs.cancel(intent.action, HanpaJobs.CANCELLED)
+        ModelDownloads.foreground.cancel(intent.action,null)
     }
 }
 
-/** Processes local files and private drafts only. Application and restoration stay in the review UI. */
+/** Shared foreground host for file analysis, private drafts and model transfer. Application and restoration stay in the review UI. */
 class GraphicsAnalysisService : Service() {
     private val main = Handler(Looper.getMainLooper())
     private val manager get() = requireNotNull(getSystemService(NotificationManager::class.java))
-    private class Run(val id: String, val title: String, val hanpa: Boolean,
+    private enum class Kind { GRAPHICS, HANPA, MODEL }
+    private class Run(val id: String, val title: String, val kind: Kind,
                       val state: () -> LocalJobCoordinator.State<*>?,
                       val cancel: (String?) -> Unit,
                       val execute: (() -> Unit) -> Unit, val fail: () -> Unit)
 
     private fun pending(id: String?): Run? {
         val app = applicationContext
+        val models = ModelDownloads.foreground
+        models.pending(id)?.let { task ->
+            return Run(task.id, "내장 AI 모델", Kind.MODEL,
+                { models.notification(task,SystemClock.elapsedRealtime()) },
+                { models.cancel(task.id,it) }, { models.execute(task,it) }, { models.fail(task) })
+        }
         HanpaJobs.jobs.pending(id)?.let { task ->
-            return Run(task.id, "오프라인 한패 제작", true, { HanpaJobs.jobs.states.value[task.key] },
+            return Run(task.id, "오프라인 한패 제작", Kind.HANPA, { HanpaJobs.jobs.states.value[task.key] },
                 { HanpaJobs.jobs.cancel(task.id,it ?: HanpaJobs.CANCELLED) },
                 { HanpaJobs.execute(app,task,it) }, { HanpaJobs.failStart(app,task) })
         }
         GraphicsJobs.jobs.pending(id)?.let { task ->
-            return Run(task.id, "게임 그래픽 분석", false, { GraphicsJobs.jobs.states.value[task.key] },
+            return Run(task.id, "게임 그래픽 분석", Kind.GRAPHICS, { GraphicsJobs.jobs.states.value[task.key] },
                 { GraphicsJobs.jobs.cancel(task.id,it ?: GraphicsJobs.CANCELLED) },
                 { GraphicsJobs.execute(app,task,it) }, { GraphicsJobs.failStart(app,task) })
         }
         return null
     }
     private var owner: Run? = null
+    private var wake: android.os.PowerManager.WakeLock? = null
+    private fun releaseWake() {
+        wake?.let { runCatching { if (it.isHeld) it.release() } }
+        wake = null
+    }
     private var started = 0L
     private var last = ""
 
@@ -60,7 +73,10 @@ class GraphicsAnalysisService : Service() {
             }
             .setContentTitle(owner?.title).setContentText(message)
             .setOnlyAlertOnce(true).setOngoing(true).setContentIntent(open)
-            .setProgress(0,0,true)
+            .apply {
+                val pct = if (owner?.kind == Kind.MODEL) ModelDownloads.state.value.percent else null
+                setProgress(100,pct ?: 0,pct == null)
+            }
             .addAction(Notification.Action.Builder(R.drawable.ic_stat_session,"취소",stop).build()).build()
     }
 
@@ -73,9 +89,16 @@ class GraphicsAnalysisService : Service() {
                 val reason = runCatching {
                     requireNotNull(getSystemService(ActivityManager::class.java)).getMemoryInfo(memory)
                     val elapsed = SystemClock.elapsedRealtime() - started
-                    if (task.hanpa) HanpaJobs.stopReason(SessionState.running,memory.lowMemory,memory.availMem,memory.threshold,elapsed)
-                    else GraphicsJobs.stopReason(SessionState.running,memory.lowMemory,memory.availMem,memory.threshold,elapsed)
-                }.getOrDefault(if (task.hanpa) HanpaJobs.MEMORY else GraphicsJobs.MEMORY)
+                    when (task.kind) {
+                        Kind.HANPA -> HanpaJobs.stopReason(SessionState.running,memory.lowMemory,memory.availMem,memory.threshold,elapsed)
+                        Kind.GRAPHICS -> GraphicsJobs.stopReason(SessionState.running,memory.lowMemory,memory.availMem,memory.threshold,elapsed)
+                        Kind.MODEL -> ModelForeground.stopReason(SessionState.running,memory.lowMemory,memory.availMem,memory.threshold,elapsed)
+                    }
+                }.getOrDefault(when (task.kind) {
+                    Kind.HANPA -> HanpaJobs.MEMORY
+                    Kind.GRAPHICS -> GraphicsJobs.MEMORY
+                    Kind.MODEL -> ModelForeground.MEMORY
+                })
                 if (reason != null) task.cancel(reason)
             }
             if (last != state.message) {
@@ -92,13 +115,19 @@ class GraphicsAnalysisService : Service() {
             if (owner == null) stopSelf(startId)
             return START_NOT_STICKY
         }
+        releaseWake()
         owner = task
         main.removeCallbacks(monitor)
         try {
-            manager.createNotificationChannel(NotificationChannel(CHANNEL,"게임 분석 및 한패 제작",
+            manager.createNotificationChannel(NotificationChannel(CHANNEL,"게임 분석 · 한패 · 모델 작업",
                 NotificationManager.IMPORTANCE_LOW))
             last = requireNotNull(task.state()).message
             startForeground(ID, notification(task.id,last))
+            if (task.kind == Kind.MODEL) {
+                val power = requireNotNull(getSystemService(android.os.PowerManager::class.java))
+                wake = power.newWakeLock(android.os.PowerManager.PARTIAL_WAKE_LOCK,"DroidDeck:ModelTransfer")
+                wake?.acquire(ModelForeground.LIMIT)
+            }
             started = SystemClock.elapsedRealtime()
             monitor.run()
             task.execute { main.post { close(task) } }
@@ -111,6 +140,7 @@ class GraphicsAnalysisService : Service() {
 
     private fun close(task: Run) {
         if (owner !== task) return
+        releaseWake()
         owner = null
         main.removeCallbacks(monitor)
         stopForeground(STOP_FOREGROUND_REMOVE)
@@ -120,6 +150,7 @@ class GraphicsAnalysisService : Service() {
     override fun onDestroy() {
         main.removeCallbacks(monitor)
         owner?.cancel?.invoke(null)
+        releaseWake()
         owner = null
         super.onDestroy()
     }
