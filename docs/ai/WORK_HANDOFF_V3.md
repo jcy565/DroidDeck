@@ -1440,6 +1440,10 @@ unit_attempt=2
 ## 2026-12-26 15:34 KST — Hanpa background interrupted
 - Codex began scoped Hanpa background implementation on clean86, reports 86 existing host regressions passed including UTF16 Unity drafts and interrupted rows, but ended before remaining worker reservation/cancellation/reopen tests or verified pushed commit. Remote branch search returned no branch; no integration or test claim. Resume the same interrupted work rather than duplicate. Existing 84 package/85/86 Android gates continue independently; when the permitted existing worker resumes, reconcile any newer verified base. Keep original file/approval and all other constraints. No account details or private scheduling information recorded here.
 
+## 2026-12-26 15:38 KST — independent 87 local XUnity error history
+- Scoped Dot fix from clean86, branch dot-preview87-xunity-event-log clean 08f407c8fbd7a538c960de0e502ba7e3dd3d91f1. The installed Google toggle previously exposed stage error only in temporary UI; new fixed enum codes in local AppEventLog for review/change/recovery and success/cancel/failure, typed failure stage mapping only, no raw exception/game data/paths/accounts. New Robolectric test covers all stage codes, generic transfer, recovery success/cancel, no raw private payload. No actual Android result yet. Does not overlap intended Codex Hanpa draft background implementation (reconcile version/base on restart).
+- **Preregister isolated Android** dot-preview87-xunity-event-log-check SHA db19e50981b89a1e7df01da8e626abcacac8dfec push run51910124701. Exact PR4 bot receipt DROIDDECK_CI_COMPLETE_V1 commit=db19e50981b89a1e7df01da8e626abcacac8dfec unit_tests=51910124701:<conclusion>. Independently verify XML UnityOnlineEventsTest and all 85/86/earlier regressions; no promotion until full gates. 84 package remains in progress. No uncontrolled timed retries, no release/signing changes.
+
 ## 최신 인계 · 2026-12-20 KST
 
 - **최우선 · 정식 49 900204728cacba8a37f22508f3646b7d707f9ea6 실기 채팅·한패 실패 제보**. 원인 미확정. 신규 포맷·최적화 보류. 아래는 소스 추적이며 실제 모델·폰 검증 아님. Preview 50 격리 2007342513fea4f614d62896cfe33a1c1f439bf8 runs 여전히 0, 승격 금지.
