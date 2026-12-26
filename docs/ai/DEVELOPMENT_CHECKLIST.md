@@ -12,6 +12,8 @@
 
 ## 현재 체크포인트 (사실, 완료 아님)
 
+- 2026-12-27 01:17 KST: 일반 AI 대화 background 원격66ded8f8 확인, 호스트 99건 통과 보고(실제 모델·전체 Compose 미실행), [별도 Android 검사](https://github.com/jcy565/DroidDeck/actions/runs/51973882160) 진행. 다음 F04/B05/I04 실제 진척 기반 그래픽 한도 Codex 작업 시작. 공개92 및 93 격리 후보 유지, 실기 미검증·60개 미완료.
+
 - 2026-12-27 01:08 KST: XUnity 백그라운드 구현 원격 f914961f 확인, Codex 보고 호스트 67 통과(실제 Android UI 미실행). [93 격리 Android](https://github.com/jcy565/DroidDeck/actions/runs/51972792290)·build/native/Q4/Q6 모델 검사 시작; clean090ae67c, 공개92 유지. 다음 B02/B08/I04 일반 AI 대화 백그라운드 Codex 작업 별도 시작. 실기 미검증, 60개 유지.
 
 - 2026-12-27 00:52 KST: B08/E03/E05 XUnity 장시간 작업 서비스 소유, 취소·재진입·검토 승인 및 원복 안전 개선 Codex 작업 시작. 검증된 post92 clean30465fcd 기준, 작업기록 복사와 묶음. 구현·검사·실기 미확인, 공개92와 60개 미완료 유지.
