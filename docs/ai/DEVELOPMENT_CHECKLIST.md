@@ -11,6 +11,8 @@
 - Codex는 큰 구현·통합, Dot은 가능한 작은 수정에 사용. 종료·한도·권한 문제를 정확히 기록하고 다음에 이어서 한다. 불필요한 승인 요구, 반복 체크·중간 보고, 작업 분산 금지. 검증을 생략하거나 약화하지 않는다.
 
 ## 현재 체크포인트 (사실, 완료 아님)
+
+- 2026-12-26 19:53 KST: B08/D03/D04/G05 자동 언어 탐색·초안 제작의 백그라운드 서비스 통합, Codex 보고 호스트 122개 통과(실제 Android SDK 구성 실패). 원격 커밋 33508e2889eb11cb7249887a95b88f42f541ec3f 및 충돌 없는 통합 03d853f5b91294154cea3d8ef18142c6f5382f6a 확인. [92 Android 검사](https://github.com/jcy565/DroidDeck/actions/runs/51937175136) 진행. 모델 다운로드·검증 백그라운드 J01/B08 별도 Codex 시작. 91번 원본 APK 검증 및 ZIP 별도 전달, 공개 서버 복구 확인 후 최종 재검사. 실기 미검증 및 60개 미완료 유지.
 - 2026-12-26 16:48 KST: 실기 위쳐3 8개 설정 파일·12개 필드·등록 Proton 확인 후 추천 180초 ENGINE_DEADLINE, 설정 변경 없음. B05/F04 소형 프롬프트(시스템 문구 38% 축소, 선택/검증/승인 보호 유지) [91 Android](https://github.com/jcy565/DroidDeck/actions/runs/51917648054)·[실제 Q4/Q6 모델](https://github.com/jcy565/DroidDeck/actions/runs/51917647993) 검사 시작. 실기 시간/메모리 개선 보장 없음. 90 패키지와 별도, 공개84 유지. 60개 미완료 유지.
 - 2026-12-26 16:27 KST: [90 Android](https://github.com/jcy565/DroidDeck/actions/runs/51913449506) 실제 XML 6,774 통과·1 스킵·0 실패. UniversalGraphicsFlow6/6(재진입/승인/원복 포함), OpenTTD3/3·GPT Panel7/7, GraphicsJob4/4·Coordinator3/3·XUnity 복구/SDK/로그 모두 통과. 모의 서비스 이전 대기 작업 테스트 문제 해결 확인. [90 격리 통합 패키지](https://github.com/jcy565/DroidDeck/actions/runs/51915410146) 4종 검사 시작. 실제 기기 앱 전환/연결/번역 미확인, 기타 장시간 작업 미완료, 공개84 유지. 60개 항목 유지.
 - 2026-12-26 16:18 KST: [정식 Preview84 빌드](https://github.com/jcy565/DroidDeck/actions/runs/51911599958)·[최종 직접·익명 ZIP/APK 검증](https://github.com/jcy565/DroidDeck/actions/runs/51914286175) 성공, 실제 Android XML 6,755 통과·1 스킵, 실제 Q4/Q6 추천 통과. 공개 catalog84 게시 및 익명 정확한 메타 확인; 사용자에게 업데이트 및 ZIP 링크 전달. 새 백그라운드/Astrea 수정은 90 후속 검사 진행, 실기 미확인; 60개 미완료 유지.
