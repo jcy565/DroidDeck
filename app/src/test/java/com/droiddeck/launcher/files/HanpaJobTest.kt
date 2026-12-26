@@ -41,6 +41,34 @@ class HanpaJobTest {
         HanpaJobs.dismiss(app,key)
     }
 
+    @Test fun foregroundHanpaKeepsCpuAwakeUntilServiceCloses() {
+        val key = target()
+        val source = key.root.resolve("en.properties").apply { writeText("a=Open door") }
+        val entered = CountDownLatch(1)
+        val release = CountDownLatch(1)
+        assertNull(HanpaJobs.start(app,key,true,{
+            entered.countDown()
+            check(release.await(10,TimeUnit.SECONDS))
+            "문 열기"
+        }))
+        val service = dispatchHanpaService()
+        try {
+            assertTrue(entered.await(5,TimeUnit.SECONDS))
+            val lock = requireNotNull(org.robolectric.shadows.ShadowPowerManager.getLatestWakeLock())
+            assertTrue(lock.isHeld)
+            release.countDown()
+            assertEquals(1,done(key).result!!.summaries.single().ready)
+            assertEquals("a=Open door",source.readText())
+            service.onDestroy()
+            assertFalse(lock.isHeld)
+        } finally {
+            release.countDown()
+            service.onDestroy()
+            done(key)
+            HanpaJobs.dismiss(app,key)
+        }
+    }
+
     @Test fun notificationCancellationRejectsLateJsonAndResumeUsesOnlyCurrentRows() {
         val key = target()
         val file = key.root.resolve("en.json")

@@ -8,7 +8,7 @@ import org.robolectric.RuntimeEnvironment
 import org.robolectric.Shadows.shadowOf
 
 /** Robolectric records startForegroundService but does not dispatch it to the service. */
-internal fun dispatchHanpaService() {
+internal fun dispatchHanpaService(): GraphicsAnalysisService {
     val app = RuntimeEnvironment.getApplication()
     val intent = requireNotNull(shadowOf(app).nextStartedService)
     assertEquals(GraphicsAnalysisService::class.java.name, intent.component!!.className)
@@ -21,6 +21,7 @@ internal fun dispatchHanpaService() {
             threshold = 512L shl 20
         })
     service.onStartCommand(intent,0,1)
+    return service
 }
 
 // A graphics dialog can request a scan even when the test only exercises manual

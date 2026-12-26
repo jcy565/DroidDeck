@@ -31,12 +31,13 @@ internal object HanpaJobs {
     const val MEMORY = "여유 RAM 부족 · 저장된 초안은 유지돼요."
     const val TIMEOUT = "한패 제작 시간 초과 · 한패 만들기로 저장된 초안부터 이어가세요."
     private const val START_FAILED = "화면을 연 상태에서 한패 만들기를 다시 시작하세요."
+    const val LIMIT = 30 * 60_000L
     private const val FAILED = "한패 제작 중단 · 원문과 저장 공간을 확인하세요. 저장된 초안은 유지돼요."
 
     fun stopReason(running: Boolean, lowMemory: Boolean, available: Long, threshold: Long, elapsed: Long) = when {
         running -> CANCELLED
         lowMemory || available <= threshold -> MEMORY
-        elapsed >= 30 * 60_000L -> TIMEOUT
+        elapsed >= LIMIT -> TIMEOUT
         else -> null
     }
 

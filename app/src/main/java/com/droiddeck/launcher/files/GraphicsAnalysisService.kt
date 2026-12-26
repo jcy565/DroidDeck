@@ -147,16 +147,17 @@ class GraphicsAnalysisService : Service() {
                 NotificationManager.IMPORTANCE_LOW))
             last = requireNotNull(task.state()).message
             startForeground(ID, notification(task.id,last))
-            if (task.kind == Kind.GRAPHICS || task.kind == Kind.CHAT || task.kind == Kind.MODEL || task.kind == Kind.UNITY) {
-                val power = requireNotNull(getSystemService(android.os.PowerManager::class.java))
-                wake = power.newWakeLock(android.os.PowerManager.PARTIAL_WAKE_LOCK,"DroidDeck:LocalTransfer")
-                wake?.acquire(when (task.kind) {
-                    Kind.GRAPHICS -> GraphicsJobs.SERVICE_LIMIT
-                    Kind.CHAT -> ChatJobs.LIMIT
-                    Kind.UNITY -> UnityJobs.LIMIT
-                    else -> ModelForeground.LIMIT
-                })
-            }
+            val power = requireNotNull(getSystemService(android.os.PowerManager::class.java))
+            wake = power.newWakeLock(android.os.PowerManager.PARTIAL_WAKE_LOCK,"DroidDeck:LocalTransfer")
+            // Match the existing service guard for every job, including a Hanpa batch.
+            // Release on completion, cancellation/termination, and service destruction.
+            wake?.acquire(when (task.kind) {
+                Kind.GRAPHICS -> GraphicsJobs.SERVICE_LIMIT
+                Kind.HANPA -> HanpaJobs.LIMIT
+                Kind.CHAT -> ChatJobs.LIMIT
+                Kind.UNITY -> UnityJobs.LIMIT
+                Kind.MODEL -> ModelForeground.LIMIT
+            })
             started = SystemClock.elapsedRealtime()
             monitor.run()
             task.execute { main.post { close(task) } }
