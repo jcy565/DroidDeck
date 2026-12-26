@@ -12,6 +12,8 @@
 
 ## 현재 체크포인트 (사실, 완료 아님)
 
+- 2026-12-27 08:12 KST: Crying Suns 실기 Proton 로더 [DD-XUNITY-PROFILE-FILES], 온라인 UNKNOWN, 0초 실패. E01/E04/E05/I04: 제거용 exact config 검사와 로더 활성화 분리, known endpoint/lang 일치 및 pinned DLL/receipt/dir/recovery guard 유지, 구체적 실패 단계와 쓰기 직전 log 보강 clean cef27686. [Android 검사](https://github.com/jcy565/DroidDeck/actions/runs/52023226708) 진행. 실제 사용자 파일 원인 및 기기 미확정, 96과 별도 97 후보. 공개95/60 open.
+
 - 2026-12-27 08:04 KST: [96 격리 APK 검사](https://github.com/jcy565/DroidDeck/actions/runs/52021960371) 직접/익명/서명/ARM64/guest exact 성공. clean23f3b330 FF, [정식 96 빌드](https://github.com/jcy565/DroidDeck/actions/runs/52022143159) 4종 진행. 공개95/60 open/실기 미검증. 직접 모드 초안 변경은 별도 보존.
 
 - 2026-12-27 08:01 KST: 96 두 기능 격리 4종 성공, 실제 6832 Android pass/1 skip/0 fail, HanpaJob16/16 KoreanPatchFlow50/50 ChatJobs11/11 GeneralAiChatFlow9/9. [독립 APK 검증](https://github.com/jcy565/DroidDeck/actions/runs/52021960371) 진행. 공개95/60 open/실기 미검증. 신규 직접 모드 초안 별도 보존.
