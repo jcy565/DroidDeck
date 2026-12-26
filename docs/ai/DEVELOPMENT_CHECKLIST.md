@@ -12,6 +12,8 @@
 
 ## 현재 체크포인트 (사실, 완료 아님)
 
+- 2026-12-26 20:16 KST: 91 설치 후 위쳐3 실기에서 180초 추천 시간 초과 재현, 설정 변경 없음, 여유 2192MiB, RAM·백그라운드 원인 확정 불가. F04/B05/I04 우선: [그래픽 저메모리 후보 축소·단계 오류 Android](https://github.com/jcy565/DroidDeck/actions/runs/51939730148), [실제 Q4/Q6 모델](https://github.com/jcy565/DroidDeck/actions/runs/51939730149) 및 native 검증 진행. 92 한패 서비스 fixture 27건 및 Robolectric 1건 회귀 수정 중, 모델 백그라운드 실제 Android 검사 병행. 공개91 유지, 60개 항목 미완료.
+
 - 2026-12-26 19:53 KST: B08/D03/D04/G05 자동 언어 탐색·초안 제작의 백그라운드 서비스 통합, Codex 보고 호스트 122개 통과(실제 Android SDK 구성 실패). 원격 커밋 33508e2889eb11cb7249887a95b88f42f541ec3f 및 충돌 없는 통합 03d853f5b91294154cea3d8ef18142c6f5382f6a 확인. [92 Android 검사](https://github.com/jcy565/DroidDeck/actions/runs/51937175136) 진행. 모델 다운로드·검증 백그라운드 J01/B08 별도 Codex 시작. 91번 원본 APK 검증 및 ZIP 별도 전달, 공개 서버 복구 확인 후 최종 재검사. 실기 미검증 및 60개 미완료 유지.
 - 2026-12-26 16:48 KST: 실기 위쳐3 8개 설정 파일·12개 필드·등록 Proton 확인 후 추천 180초 ENGINE_DEADLINE, 설정 변경 없음. B05/F04 소형 프롬프트(시스템 문구 38% 축소, 선택/검증/승인 보호 유지) [91 Android](https://github.com/jcy565/DroidDeck/actions/runs/51917648054)·[실제 Q4/Q6 모델](https://github.com/jcy565/DroidDeck/actions/runs/51917647993) 검사 시작. 실기 시간/메모리 개선 보장 없음. 90 패키지와 별도, 공개84 유지. 60개 미완료 유지.
 - 2026-12-26 16:27 KST: [90 Android](https://github.com/jcy565/DroidDeck/actions/runs/51913449506) 실제 XML 6,774 통과·1 스킵·0 실패. UniversalGraphicsFlow6/6(재진입/승인/원복 포함), OpenTTD3/3·GPT Panel7/7, GraphicsJob4/4·Coordinator3/3·XUnity 복구/SDK/로그 모두 통과. 모의 서비스 이전 대기 작업 테스트 문제 해결 확인. [90 격리 통합 패키지](https://github.com/jcy565/DroidDeck/actions/runs/51915410146) 4종 검사 시작. 실제 기기 앱 전환/연결/번역 미확인, 기타 장시간 작업 미완료, 공개84 유지. 60개 항목 유지.
