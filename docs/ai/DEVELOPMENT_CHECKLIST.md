@@ -12,6 +12,8 @@
 
 ## 현재 체크포인트 (사실, 완료 아님)
 
+- 2026-12-27 07:12 KST: [Android 재검사](https://github.com/jcy565/DroidDeck/actions/runs/52014365790) 6836 pass/2 fail/1 skip. 모드 첫 화면 생성은 해결, 실제 dialog 열기 후 idle 2건 잔존. Codex 최소 수정 진행, 검증 약화 금지. 공개95/60 open/실기 미확인.
+
 - 2026-12-27 06:56 KST: clean 764dcb01 초기 모드 UI loading·검토 단계 문구 및 결정적 IO 테스트 보강, 실제 버튼/취소/재진입/승인 유지, host148 보고. [통합 Android 재검사](https://github.com/jcy565/DroidDeck/actions/runs/52014365790) 진행. 공개95/60 open/실기 미검증.
 
 - 2026-12-27 06:52 KST: [통합 Android](https://github.com/jcy565/DroidDeck/actions/runs/52012381009) 6836 pass/2 fail/1 skip, 이전 19건 회귀 및 PhysicalShortcuts 실패 해결. 신규 ModDraftFlowTest 최초 Compose idle 2건 원인 수정 Codex 진행, 실제 UI/원본/승인 검사 유지. 공개95/60 open/실기 미검증.
