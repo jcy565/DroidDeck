@@ -1858,6 +1858,12 @@ unit_attempt=2
 - Expected canonical95 a8f0a7f778a0975758c4eed081b59f92f9022e29 compare ahead4 behind0, 17 source/test/doc/version paths only, FF with no force → clean96 23f3b330517385d00dab38254db2e9b4002e7d62 성공. Public catalog95 그대로.
 - **Canonical96 4종 preregistration** ai-quality-apk-check clean23f3b330517385d00dab38254db2e9b4002e7d62 push build52022143159, unit_tests52022143071, native52022143047, model52022143060 in_progress. Relay dot-preview96-canonical-ready → PR4 github-actions[bot] exact DROIDDECK_CI_COMPLETE_V1 commit=23f3b330517385d00dab38254db2e9b4002e7d62, build=52022143159:<conclusion>, unit_tests=52022143071:<conclusion>, native=52022143047:<conclusion>, model=52022143060:<conclusion>. 실제 artifact/log 및 canonical APK verifier 성공 후 공개 catalog update. 96 출시 범위 수동 한패·게임 상세 AI background, 신규 직접 모드 초안 별도 보존. 공개95/60 open/실기 미검증.
 
+## 2026-12-27 08:12 KST · Crying Suns 실제 XUnity 로더 활성화 실패 제보
+
+- 사용자 실제 Crying Suns 화면(08:10~08:11): 온라인 상태 UNKNOWN, Proton 로더 활성화 [DD-XUNITY-PROFILE-FILES], 실제 log 작업 시작→번역 도구 상태 확인→승인 변경 저장 및 검증→실패, 0초. XUnity 설치 기록 표시만 확인, 정확한 파일·번역 결과 미확인. 삭제·강제 재설치 안내 금지. 원인 소스: UnityLoaderProfile.apply 호출이 제거용 UnitySetup.review/verifyInstalled(설정 파일 exact original digest) 재사용하여 정상 실행 후 생성된 config에서도 실패 가능. 실제 장치 원인은 미확정.
+- Dot clean cef276861f11e0a5f8dc2f8af6b2c7b14ea311d2 (dot-after96-xunity-loader-diagnostics), parent clean96 23f3b330. UnitySetup.reviewLoader: 완료된 clean 설치 receipt, recovery journal absent, exact pinned DLL/loader hashes 및 기존 directory-layout 검사 유지; 정상 확장 config에 대해 엄격한 기존 UnityOnlineConfig.inspect 언어/endpoint 및 승인된 google 기록 검증, 파일 쓰기 없음. 기존 제거/복구 hash policy 동일. 고정 관리 파일명과 RECEIPT/RECOVERY/CONFIG/BINARY/LAYOUT 단계 오류 구분. UnityJobs PROFILE의 commit/실제 쓰기 단계는 검증 후로 이동(기존 잠금/취소/rollback 유지). 테스트 생성 config 보존, 승인 없는 endpoint 거부, missing receipt/journal/pins 구분 추가. 실제 사용자 파일 원인 및 device 미검증.
+- **Isolated Android preregistration** dot-after96-xunity-loader-check 83d0e14898aa593ef3a42c3cf8f08849bacf5d78 push run52023226708 in_progress, relay dot-after96-xunity-loader-ready → PR4 github-actions[bot] exact DROIDDECK_CI_COMPLETE_V1 commit=83d0e14898aa593ef3a42c3cf8f08849bacf5d78, unit_tests=52023226708:<conclusion>. 실제 XML 확인 후 96 공개 검증 끝나면 97 후보 우선 검토. 96 설치본에는 이 fix 미포함; 현재 public95 및 96 canonical 검사 진행, 60 open.
+
 ## 최신 인계 · 2026-12-20 KST
 
 - **최우선 · 정식 49 900204728cacba8a37f22508f3646b7d707f9ea6 실기 채팅·한패 실패 제보**. 원인 미확정. 신규 포맷·최적화 보류. 아래는 소스 추적이며 실제 모델·폰 검증 아님. Preview 50 격리 2007342513fea4f614d62896cfe33a1c1f439bf8 runs 여전히 0, 승격 금지.
