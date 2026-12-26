@@ -11,6 +11,7 @@
 - Codex는 큰 구현·통합, Dot은 가능한 작은 수정에 사용. 종료·한도·권한 문제를 정확히 기록하고 다음에 이어서 한다. 불필요한 승인 요구, 반복 체크·중간 보고, 작업 분산 금지. 검증을 생략하거나 약화하지 않는다.
 
 ## 현재 체크포인트 (사실, 완료 아님)
+- 2026-12-26 15:06 KST 실기 제보: 최적화 화면에서 설정 파일 8개·그래픽 항목 12개·게임 전용 Proton 경로와 추천 버튼 활성 확인. 실제 사용 파일 및 추천 적용/복원·성능은 미확인. 다른 앱을 열면 장시간 AI 최적화가 중단됨. 모든 장시간 작업 백그라운드 진행 요구로 P0 B08 추가. XUnity 온라인 번역 ON 시 기존 파일 또는 복구 상태 오류가 표시됨(정확한 원인 미확인), E05 추가. Codex에 공통 백그라운드 작업의 최적화 첫 구현 지시 전달. 미완료 60개.
 - 2026-12-26 15:01 KST: [정식 Preview78 빌드](https://github.com/jcy565/DroidDeck/actions/runs/51903210949)·[최종 APK·전송 검사](https://github.com/jcy565/DroidDeck/actions/runs/51906322057) 성공, Android XML 6,734 통과·1 스킵·0 실패, Q4/Q6 실제 추천 및 익명 전체 ZIP 일치. 공개 catalog 78 게시 확인; 실제 사용자가 설치 및 기능 확인 전. 82 Codex UTF-16 TextAsset [Android 검사](https://github.com/jcy565/DroidDeck/actions/runs/51905390949), 83 Codex AI 메모리 재시도 [Android 검사](https://github.com/jcy565/DroidDeck/actions/runs/51905920135) 진행, 범용 최적화 후속 Code 작업 진행. 체크리스트 58개 항목 유지.
 - 2026-12-26 14:38 KST: [80 Android](https://github.com/jcy565/DroidDeck/actions/runs/51901866175) 6,739 통과·1 스킵, KoreanBuild30/30·KoreanPatchFlow46/46, [81 Android](https://github.com/jcy565/DroidDeck/actions/runs/51902485269) 6,740 통과·1 스킵, UnityLaunch9/9·UnityOnlineConfig3/3. D02/D03/E04 코드 및 합성 UI 검사 성공, 실기 미확인. 78 격리 실제 APK 검증 성공 후 [정식 빌드](https://github.com/jcy565/DroidDeck/actions/runs/51903210949) 진행. 공개 75 유지. 58개 미완료 항목 그대로.
 - 2026-12-26 14:25 KST: [79 Android](https://github.com/jcy565/DroidDeck/actions/runs/51901063596) 실제 XML 6,737 통과·1 스킵·0 실패, GraphicsInventory 19/19·UniversalGraphicsFlow 4/4. F01/F02/H04/I04 프로필·읽기 실패 진단의 합성 검사 성공; 실기 아직 미확인. [80 한패 검사](https://github.com/jcy565/DroidDeck/actions/runs/51901866175) 및 [81 XUnity 초기화 기록/온라인 변경 이전 기록 차단 검사](https://github.com/jcy565/DroidDeck/actions/runs/51902485269) 진행. E04/D02 등 미완료 유지. 공개 75 유지, 78 패키지 재검사 중.
@@ -75,6 +76,8 @@
 - [ ] B06 현재 모델 및 전환 대상의 이름·양자화·크기·검증 상태 분명히 표시. 경량↔고성능 전환/중단/재시도 시 기존 정상 모델 파일 보존, 실제 선택값이 UI와 일치.
 - [ ] B07 실제 모델에서 정상 응답, 재현 가능한 실패 후 복구, 한패 예제 실제 출력까지 테스트. 대역 응답과 분리; 동일 앱의 대표 Android 실기에서 확인.
 
+- [ ] B08 장시간 작업 공통 백그라운드 실행: AI 최적화·한패 탐색/제작·모델 검증/다운로드·모드/번역도구 설치·앱 업데이트 등 사용자 시작 작업을 화면 전환/다른 앱/화면 꺼짐에도 지속. Android 지원 foreground service/알림으로 진행률·상태·취소·재진입 시 결과를 제공; 중복 실행 방지, 안전한 중단/체크포인트/재개, 게임 시작·램 부족 시 취소 및 복구. 강제종료/OS kill 이후 무조건 지속 보장 금지, 재개 시 stale 계획 재검증·승인 유지, 계정/원문 로그 금지. 대표 Galaxy 실기 검증.
+
 ### C. ChatGPT 연결 (계정 외부 사용 승인 별도)
 - [ ] C01 AI 설정에서 로컬 모델 유무와 관계없이 찾기 쉬운 'ChatGPT 연결하기' 버튼·계정 상태·사용량 관리·연결 해제·다시 연결 제공. 실제 사용자 화면에서 확인.
 - [ ] C02 공식 Sign in with ChatGPT 방식만으로 브라우저 로그인/명시적 plan 권한 승인/토큰 갱신/취소/해제/권한 거부 처리. 로그인 성공과 구독 사용 권한·실제 응답 성공 구분. [공식 문서](https://developers.openai.com/siwc/token-sharing-open-source/sign-in).
@@ -95,6 +98,8 @@
 - [ ] E02 지원 가능한 Unity Mono 및 IL2CPP 경로를 구분, 호환 버전 공식 BepInEx/XUnity ZIP·해시·아키텍처·필수 의존성 검증. 지원되지 않는 실행 환경에는 잘못된 도구 설치 금지.
 - [ ] E03 '이 게임에 번역 도구 설치' 버튼으로 게임 폴더에 다운로드·설치·한국어 설정·원복. 중단, 재시도, 기존 파일 충돌, 다운로드 오류와 폴더 오류 분리. 단순 ZIP 저장으로 설치 완료 처리 금지.
 - [ ] E04 실제 게임 실행 시 로더/플러그인 로드 상태·의존성 오류·현재 설치 이후 로그 확인. 실제 한국어 표시 여부까지 검증; 승인 없는 온라인 텍스트 전송 금지. 실시간 자체 번역 시스템은 제작 범위 밖.
+
+- [ ] E05 XUnity 기존 설치 이후 게임이 정상 생성/갱신한 설정 파일 때문에 Google 온라인 번역 ON/OFF가 실패하는 실기 문제 진단 및 안전한 검토/복구. 기존 변경·캐시를 보존하고 관리되지 않은 바이너리/외부 설정/복구 상태는 임의 덮어쓰지 않음. 명시적 전송 동의·정확한 원인 분류·현재 파일 확인·취소/원복 및 실제 온라인 한국어 표시 검증.
 
 ## P1 — 범용 AI 능력 및 실제 사용자 경험
 
