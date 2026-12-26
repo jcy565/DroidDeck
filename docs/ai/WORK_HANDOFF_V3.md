@@ -1777,6 +1777,10 @@ unit_attempt=2
 - Public catalog dot-preview-public-catalog/preview.json commit 373f0c3cfaa9048a686caf1dce7f4d697b1937f1 blob 6ce913a221949de150e56d18bc19322fcc5d3525 raw match. Canonical a8f0a7f778a0975758c4eed081b59f92f9022e29 run51995993322 suite140564536928 artifact17932370726, expiry1800906468, [95 ZIP](https://nightly.link/jcy565/DroidDeck/suites/140564536928/artifacts/17932370726) 사용자 전달. 6815 Android pass/1 skip/0 fail/error, host Q4/Q6 models, stage log/RAM diagnostic/Hanpa foreground wake lock 개선. 기기 설치/화면 꺼짐/실제 한패·번역·최적화 검증 미완료, 60개 open.
 - 다음 큰 작업: 수동 한패 선택 원본/검토용 scan/draft의 Compose scope 작업을 기존 HanpaJobs service로 이전(B08/D01–D05/I04). 최신 clean95 기준으로 충돌 없이 이어서 검증; 기존 승인·fingerprint·원본 보존·duplicate/reentry/cancel·로그 유지. 이전 Codex 작업이 사용량 제한으로 중단되었으므로 확인된 재개 가능 시점에 동일 작업을 이어간다. 공개95 유지.
 
+## 2026-12-27 05:57 KST · 수동 한패 Codex 재개
+
+- 이전 중단된 Codex 작업을 최신 검증된 공개95 a8f0a7f778a0975758c4eed081b59f92f9022e29로 재개, 실행 상태 inProgress 확인. B08/D01–D05/I04 수동 선택 원본/검토 전용 scan/draft의 화면 소유 scope를 기존 HanpaJobs foreground service로 이전. 기존 WakeLock·진행 로그·RAM 진단, fingerprint/명시 승인/원본 보존/원복, duplicate/cancel/reentry/stale source/game isolation 유지. 별도 clean branch 검증 요청, canonical/main/version/workflow/release/signing 변경 금지. 원격 결과 및 실제 테스트는 아직 미확인. 공개95 유지.
+
 ## 최신 인계 · 2026-12-20 KST
 
 - **최우선 · 정식 49 900204728cacba8a37f22508f3646b7d707f9ea6 실기 채팅·한패 실패 제보**. 원인 미확정. 신규 포맷·최적화 보류. 아래는 소스 추적이며 실제 모델·폰 검증 아님. Preview 50 격리 2007342513fea4f614d62896cfe33a1c1f439bf8 runs 여전히 0, 승격 금지.
