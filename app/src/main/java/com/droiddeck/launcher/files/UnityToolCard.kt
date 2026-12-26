@@ -1,6 +1,7 @@
 package com.droiddeck.launcher.files
 
 import android.os.Build
+import com.droiddeck.launcher.session.AppEventLog
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.rememberScrollState
@@ -38,23 +39,28 @@ internal fun HanpaToolCard(root: File, title: String, guide: UnityToolGuide, epi
     fun open(link: HanpaTools.Link) {
         if (runCatching { browser.openUri(link.url) }.isFailure) message = "브라우저를 열 수 없어요. ${link.url}"
     }
-    fun action(error: String, block: suspend () -> Unit) {
+    fun action(error: String, onlineStep: AppEventLog.Step? = null, block: suspend () -> Unit) {
         if (busy) return
         busy = true
         scope.launch {
-            try { block() }
-            catch (cancel: CancellationException) { throw cancel }
+            fun record(result: AppEventLog.Result, failure: Throwable? = null) {
+                onlineStep?.let { UnityOnlineEvents.record(ctx, it, result, failure) }
+            }
+            try { block(); record(AppEventLog.Result.DONE) }
+            catch (cancel: CancellationException) { record(AppEventLog.Result.STOPPED); throw cancel }
             catch (blocked: UnityLoaderProfile.Blocked) {
                 android.util.Log.w("UnityLoaderProfile", blocked.message.orEmpty())
                 message = blocked.userText
+                record(AppEventLog.Result.FAILED, blocked)
             }
             catch (blocked: UnitySetup.Blocked) {
                 android.util.Log.w("UnitySetup", "DD-XUNITY-${blocked.reason.name}")
                 message = blocked.userText
+                record(AppEventLog.Result.FAILED, blocked)
             }
-            catch (failure: OnlineFailure) { message = failure.message.orEmpty() }
-            catch (failure: UnityRelease.Failure) { message = failure.message.orEmpty() }
-            catch (_: Exception) { message = error }
+            catch (failure: OnlineFailure) { message = failure.message.orEmpty(); record(AppEventLog.Result.FAILED, failure) }
+            catch (failure: UnityRelease.Failure) { message = failure.message.orEmpty(); record(AppEventLog.Result.FAILED, failure) }
+            catch (failure: Exception) { message = error; record(AppEventLog.Result.FAILED, failure) }
             finally { busy = false }
         }
     }
@@ -85,19 +91,19 @@ internal fun HanpaToolCard(root: File, title: String, guide: UnityToolGuide, epi
                 if(online in setOf(UnitySetup.OnlineStatus.ON,UnitySetup.OnlineStatus.OFF)) {
                     val turnOn=online==UnitySetup.OnlineStatus.OFF
                     TextButton(enabled=!busy,onClick={
-                        action("온라인 번역 설정을 확인하지 못했어요. 기존 파일은 보존했어요. [DD-XUNITY-ON-CONFIG]") {
+                        action("온라인 번역 설정을 확인하지 못했어요. 기존 파일은 보존했어요. [DD-XUNITY-ON-CONFIG]", AppEventLog.Step.ONLINE_REVIEW) {
                             onlineReview=withContext(Dispatchers.IO) { UnitySetup.reviewOnline(root,ctx.filesDir,turnOn) }
                         }
                     }) { Text(if(turnOn) "Google 온라인 번역 켜기" else "Google 온라인 번역 끄기") }
                 } else if(online==UnitySetup.OnlineStatus.PENDING) {
                     TextButton(enabled=!busy,onClick={
-                        action("복구 기록을 확인하지 못했어요. [DD-XUNITY-ON-RECOVERY]") {
+                        action("복구 기록을 확인하지 못했어요. [DD-XUNITY-ON-RECOVERY]", AppEventLog.Step.ONLINE_REVIEW) {
                             recovery=withContext(Dispatchers.IO) { UnitySetup.reviewRecovery(root,ctx.filesDir) }
                         }
                     }) { Text("중단된 온라인 번역 설정 복구 검토") }
                 } else {
                     TextButton(enabled=!busy,onClick={
-                        action("번역 설정 형식과 설치 기록을 확인하세요. [DD-XUNITY-ON-CONFIG]") {
+                        action("번역 설정 형식과 설치 기록을 확인하세요. [DD-XUNITY-ON-CONFIG]", AppEventLog.Step.ONLINE_REVIEW) {
                             online=withContext(Dispatchers.IO) {
                                 UnitySetup.inspectOnline(root,ctx.filesDir)
                             }
@@ -214,7 +220,7 @@ internal fun HanpaToolCard(root: File, title: String, guide: UnityToolGuide, epi
             dismissButton={ TextButton(onClick={ recovery=null }) { Text("취소") } },
             confirmButton={ Button(enabled=!busy && (!reviewed.restoreEnabled || offlineConfirmed),onClick={
                 recovery=null
-                action("복구 기록을 확인하세요. [DD-XUNITY-ON-RECOVERY]") {
+                action("복구 기록을 확인하세요. [DD-XUNITY-ON-RECOVERY]", AppEventLog.Step.ONLINE_RECOVERY) {
                     withContext(Dispatchers.IO) { UnitySetup.recoverOnline(root,ctx.filesDir,reviewed) }
                     online=withContext(Dispatchers.IO) { UnitySetup.onlineStatus(root,ctx.filesDir) }
                     launchStatus=null
@@ -246,7 +252,7 @@ internal fun HanpaToolCard(root: File, title: String, guide: UnityToolGuide, epi
                     val allowed=consent
                     val confirmed=offline
                     onlineReview=null
-                    action("설정을 다시 검토하세요. [DD-XUNITY-ON-STALE]") {
+                    action("설정을 다시 검토하세요. [DD-XUNITY-ON-STALE]", AppEventLog.Step.ONLINE_CHANGE) {
                         try {
                             withContext(Dispatchers.IO) {
                                 val job=currentCoroutineContext()

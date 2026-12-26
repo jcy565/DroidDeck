@@ -14,12 +14,13 @@ import java.util.regex.PatternSyntaxException
 
 internal object AppEventLog {
     enum class Work(val title: String) {
-        APP("앱 실행"), MODEL("내장 모델 설치"), PATCH("한패 초안"), CHAT("AI 대화"), UPDATE("앱 업데이트"), GRAPHICS("게임 최적화")
+        APP("앱 실행"), MODEL("내장 모델 설치"), PATCH("한패 초안"), CHAT("AI 대화"), UPDATE("앱 업데이트"), GRAPHICS("게임 최적화"), XUNITY("Unity 번역 도구")
     }
 
     enum class Step(val title: String) {
         RUN("실행 중"), LOOKUP("목록 확인"), DOWNLOAD("파일 다운로드"), VERIFY("기기 검증"),
-        TRANSLATE("번역 생성"), REPLY("답변 생성"), LOCAL_TEST("내장 AI 대화 시험"), GRAPHICS_SCAN("게임 설정 분석"), GRAPHICS_RECOMMEND("AI 추천 검증"), GRAPHICS_APPLY("검토한 설정 적용"), GRAPHICS_RESTORE("게임 설정 복원")
+        TRANSLATE("번역 생성"), REPLY("답변 생성"), LOCAL_TEST("내장 AI 대화 시험"), GRAPHICS_SCAN("게임 설정 분석"), GRAPHICS_RECOMMEND("AI 추천 검증"), GRAPHICS_APPLY("검토한 설정 적용"), GRAPHICS_RESTORE("게임 설정 복원"),
+        ONLINE_REVIEW("온라인 설정 검토"), ONLINE_CHANGE("온라인 설정 변경"), ONLINE_RECOVERY("온라인 변경 복구")
     }
 
     enum class Result(val title: String) {
@@ -72,6 +73,16 @@ internal object AppEventLog {
         MODEL_SHORT("모델 전송이 끝나기 전에 끊겼어요. 설치에서 다시 확인하세요."),
         GRAPHICS_STALE("게임 설정이 분석 이후 바뀌었어요. 다시 분석해 주세요."),
         GRAPHICS_PLAN("AI가 유효한 설정 변경안을 반환하지 않았어요. 파일은 변경하지 않았어요."),
+        ON_CONSENT("오프라인 게임 확인과 문구 전송 동의가 필요해요."),
+        ON_SESSION("게임을 완전히 종료한 뒤 다시 시도하세요."),
+        ON_STALE("검토 이후 설치 상태가 달라졌어요. 다시 검토하세요."),
+        ON_DOWNLOAD("공식 ZIP을 받지 못했어요. 연결을 확인하세요."),
+        ON_ZIP("공식 ZIP 검증에 실패했어요."),
+        ON_PLUGIN("번역 플러그인 파일 또는 폴더를 확인하세요. 기존 파일은 덮어쓰지 않아요."),
+        ON_CONFIG("번역 설정 형식이나 쓰기 권한을 확인하세요."),
+        ON_JOURNAL("변경 기록을 저장하지 못했어요. 앱 저장 공간을 확인하세요."),
+        ON_RECEIPT("설치 기록을 갱신하지 못했어요. 앱 저장 공간을 확인하세요."),
+        ON_RECOVERY("설정과 복구 기록을 확인하세요. 변경된 파일을 자동으로 덮어쓰지 않아요."),
         UNKNOWN("이 단계에서 작업을 마치지 못했어요.")
     }
 
