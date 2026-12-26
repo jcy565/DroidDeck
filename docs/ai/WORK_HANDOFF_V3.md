@@ -1127,6 +1127,10 @@ unit_attempt=2
 ## 2026-12-26 08:59 KST · 사용자 ChatGPT 오류 단계 확인
 - 실제 스크린샷에 ChatGPT 미연결 및 **DD-GPT-LOGIN-TOKEN-NETWORK** (서버에 연결하지 못했어요) 표기 확인. Q4 모델 검증 완료/AI 추론 상한 4 GB 표시와 별개이며 로그인 토큰 교환 단계에서 실패로 분류됨; 실제 DNS·TLS·HTTP·계정 권한 중 어느 원인인지는 아직 확인되지 않음. 동일 활성 Codex turn 01a2afa4-36a0-71b0-ac6f-7d9f198bbf36로 구체 오류를 보내 steer 성공. 민감한 계정/토큰 수집 또는 전송 없음.
 
+## 2026-12-26 09:02 KST · Codex 통합 Android 실제 XML 검사 통과
+- PR #4 bot 8079628762 등록 일치. isolated 3fa17e9f1e5cfc0442e57f9beff6db1cdbcff811 unit 51866126278 job160352182264 success. 실제 XML ZIP17879832867 SHA256 0296c87f291f4f1363466ec2498fd14817968663fd1447ac7783635beaf09ccd CRC 확인. 총 6696 통과·1 스킵·0 실패/오류. GraphicsInventoryTest 12/12, GraphicsRunEvidenceTest 3/3, UniversalGraphicsFlowTest 2/2, UnityBundleTest 4/4, UnityHanpaTest 12/12, GameChatRecoveryTest 5/5, GeneralAiChatFlowTest 6/6. 실제 새 게임 대화 저메모리 오류·입력 보존·수동 재전송 UI 회귀와 설정 후보/검토/적용·복원 UI 회귀, 내장표 재패킹 검사 통과. 앱 실제 모델/실기 확인 아님. 51866126278 처리 완료.
+- 584cd3a 무결성 및 ee351d5 DX12/11 이름 후속 수정은 기존 통합에 미포함이고 별도 Android 51867489631 진행 중. 성공 후에만 실제 70 패키지 이후 통합 대상. 정식 69 유지, 70 패키징 제한 재시도 별도. 실기 TOKEN-NETWORK investigation Codex 진행 중. 58 기능 항목 미완료 판정 없음.
+
 ## 최신 인계 · 2026-12-20 KST
 
 - **최우선 · 정식 49 900204728cacba8a37f22508f3646b7d707f9ea6 실기 채팅·한패 실패 제보**. 원인 미확정. 신규 포맷·최적화 보류. 아래는 소스 추적이며 실제 모델·폰 검증 아님. Preview 50 격리 2007342513fea4f614d62896cfe33a1c1f439bf8 runs 여전히 0, 승격 금지.
