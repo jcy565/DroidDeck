@@ -15,7 +15,7 @@ internal enum class WorkStage(val label: String, val unit: String = "") {
     ANSWER("대화 답변 검증"), STOPPING("중단 요청"), CANCELLED("중단됨"), FAILED("실패"), DONE("완료"), ENDED("작업 종료")
 }
 
-internal data class WorkLog(val id: String, val entries: List<Entry> = emptyList()) {
+internal data class WorkLog(val id: String, val entries: List<Entry> = emptyList(), val omittedEntries: Int = 0) {
     data class Entry(val stage: WorkStage, val count: Long?, val started: Long, val confirmed: Long,
                      val wall: Long, val lastWall: Long)
 
@@ -26,7 +26,9 @@ internal data class WorkLog(val id: String, val entries: List<Entry> = emptyList
             if (count == null || count <= (last.count ?: -1L)) return this
             entries.dropLast(1) + last.copy(count = count, confirmed = now, lastWall = wall)
         } else entries + Entry(stage,count,now,now,wall,wall)
-        return copy(entries = if (next.size <= 20) next else next.take(1) + next.takeLast(19))
+        val omitted = (next.size - 20).coerceAtLeast(0)
+        return copy(entries = if (omitted == 0) next else next.take(1) + next.takeLast(19),
+            omittedEntries = omittedEntries + omitted)
     }
 
     fun display(now: Long, active: Boolean, expanded: Boolean): String {
@@ -37,9 +39,14 @@ internal data class WorkLog(val id: String, val entries: List<Entry> = emptyList
         return buildString {
             append("경과 ${seconds(entries.first().started)}초 · 최근 확인 ${clock.format(last.lastWall)}")
             if (active) append(" (${seconds(last.confirmed)}초 전)")
-            for (e in if (expanded) entries else entries.takeLast(1)) {
+            for ((index,e) in entries.withIndex()) {
+                if (!expanded && index != entries.lastIndex) continue
+                if (expanded && omittedEntries > 0 && index == 1) append("\n중간 작업 기록 ${omittedEntries}개 생략")
                 append("\n${clock.format(e.wall)}  ${e.stage.label}")
                 if (e.count != null) append(" ${e.count}${e.stage.unit}")
+                // A gap in retained history makes the first stage duration unknown.
+                val stageEnd = if (index == entries.lastIndex) end else if (index == 0 && omittedEntries > 0) null else entries[index + 1].started
+                if (stageEnd != null) append(" · 단계 경과 ${(stageEnd - e.started).coerceAtLeast(0) / 1_000_000_000}초")
             }
         }
     }

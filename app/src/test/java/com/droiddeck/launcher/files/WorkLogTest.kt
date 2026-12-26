@@ -66,16 +66,37 @@ class WorkLogTest {
         assertEquals(WorkStage.CANCELLED,jobs.states.value.getValue(1).log?.entries?.last()?.stage)
     }
 
+    @Test fun elapsedPerStageUsesMonotonicTimeAndCountsDoNotResetStageStart() {
+        val log = WorkLog("id").record(WorkStage.QUEUED,now=0,wall=0)
+            .record(WorkStage.LOAD,0,now=2_000_000_000,wall=2000)
+            .record(WorkStage.LOAD,50,now=5_000_000_000,wall=500)
+            .record(WorkStage.GENERATE,6,now=8_000_000_000,wall=8000)
+            .record(WorkStage.DONE,now=11_000_000_000,wall=11000)
+        val display = log.display(40_000_000_000,false,true)
+        assertTrue(display.contains("경과 11초"))
+        assertTrue(display.contains("작업 시작 요청 · 단계 경과 2초"))
+        assertTrue(display.contains("모델 로드 50% · 단계 경과 6초"))
+        assertTrue(display.contains("출력 생성 6토큰 · 단계 경과 3초"))
+        assertFalse(display.contains("중간 작업 기록"))
+    }
+
     @Test fun elapsedTimeIsNotEvidenceOfProgressAndHistoryRemainsBounded() {
         var log = WorkLog("id").record(WorkStage.QUEUED,now=0,wall=0)
         repeat(50) {
             log = log.record(if (it % 2 == 0) WorkStage.READ else WorkStage.RUNTIME,now=1_000_000_000,wall=1000)
         }
         assertEquals(20,log.entries.size)
+        assertEquals(31,log.omittedEntries)
+        val expanded = log.display(9_000_000_000,true,true)
+        assertTrue(expanded.contains("중간 작업 기록 31개 생략"))
+        assertFalse(expanded.lines().first { it.contains("작업 시작 요청") }.contains("단계 경과"))
+        assertTrue(expanded.lines().last().contains("단계 경과 8초"))
         val text = log.display(9_000_000_000,true,false)
         assertTrue(text.contains("경과 9초"))
         assertTrue(text.contains("8초 전"))
         assertFalse(text.contains("%"))
+        assertFalse(text.contains("중간 작업 기록"))
+        assertTrue(text.contains("단계 경과 8초"))
         assertTrue(log.display(9_000_000_000,false,false).contains("경과 1초"))
     }
 }
