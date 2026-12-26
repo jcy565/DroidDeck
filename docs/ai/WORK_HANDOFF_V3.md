@@ -1652,6 +1652,10 @@ unit_attempt=2
 - Codex 원격 `codex-chat-background` `66ded8f8932515bf26803aa7ec7cfc8aca0714c2` 확인, XUnity f914961ff7e6523087814e0d9487646fc1838162 기준 ahead1 behind0, source6/test2/doc1. ChatJobs shared foreground/LocalJobCoordinator, 동일 대화 질문·답변·오류·작업기록 재진입 보존·취소 늦은 결과 폐기, 기존 대화 저장 정책/4GB/게임 epoch 및 중복 작업 제한. Codex 보고 로컬/복구/공통50+XUnity43+pinned ZIP6 host 통과, Compose 발췌 컴파일만 통과; Android SDK 부재, 실제 모델 답변 및 폰 미검증. 실제 코드/차이 확인. 공개92 및 격리93 후보 미변경.
 - **별도 Android 검사 사전등록** `dot-after93-chat-background-check` SHA `cc3f2422859126de49f67b2a54229c732815dcd4` push unit_tests51973882160 in_progress. Relay `dot-after93-chat-background-ready` → PR4 github-actions[bot] exact DROIDDECK_CI_COMPLETE_V1 commit=cc3f2422859126de49f67b2a54229c732815dcd4, unit_tests=51973882160:<conclusion>. 실제 XML 특히 GeneralAiChatFlow·ChatJobs·XUnity/한패/모델 회귀 확인 후 93 이후 묶음 검토. versionCode/정식/배포·서명 미변경, 60개 목표 미완료.
 
+## 2026-12-27 01:17 KST · 다음 P0 실제 그래픽 진척 기반 제한 개선 시작
+
+- F04/B05/I04 Codex 작업 시작 확인. 일반 대화 source66ded8f8932515bf26803aa7ec7cfc8aca0714c2에서 독립 브랜치. 91에서 사용자 반복 180초 오류, 92 로그는 실제 폰 미확인. 그래픽 추천에 한해 native180초·IPC210초·서비스 제한을 실제 단조 진척으로 제한적으로 연장하고 정지/전체 상한/4GB/게임 실행/취소 보호 유지, 대화·한패·검증 고정 정책 보존, fake clock·native·Kotlin·실제 Q4/Q6 검사 요구. 구현과 테스트 증거 없음. 93 격리·일반 대화 검사 후보 건드리지 않고 이후 묶음 검토. 공개92·60개 미완료 유지.
+
 ## 최신 인계 · 2026-12-20 KST
 
 - **최우선 · 정식 49 900204728cacba8a37f22508f3646b7d707f9ea6 실기 채팅·한패 실패 제보**. 원인 미확정. 신규 포맷·최적화 보류. 아래는 소스 추적이며 실제 모델·폰 검증 아님. Preview 50 격리 2007342513fea4f614d62896cfe33a1c1f439bf8 runs 여전히 0, 승격 금지.
