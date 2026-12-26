@@ -54,10 +54,12 @@ internal class ChatGptPlanAi(private val context: Context) {
 
     private val store = AiCredentials(context, "droiddeck_siwc_v1", "droiddeck_siwc_v1")
     private val prefs = context.getSharedPreferences("droiddeck_siwc_host_v1", Context.MODE_PRIVATE)
-    data class Account(val email: String, val connected: Boolean, val paused: Boolean, val signedIn: Boolean = connected) {
+    data class Account(val email: String, val connected: Boolean, val paused: Boolean, val signedIn: Boolean = connected,
+                       val registrationRetained: Boolean = false) {
         val signInLabel get() = when {
             connected -> "로그인 및 구독 권한 확인 · 실제 응답은 AI 설정에서 별도로 시험하세요."
             signedIn -> "로그인 완료 · 구독 사용 권한 없음. 계정·워크스페이스 정책과 권한 승인을 확인하세요."
+            registrationRetained -> "등록 정보 보존 · ChatGPT 미연결 · 다시 연결할 때 기존 등록을 사용해요."
             else -> "ChatGPT 미연결"
         }
     }
@@ -88,7 +90,8 @@ internal class ChatGptPlanAi(private val context: Context) {
     fun account(): Account = synchronized(lock) {
         val r = load()
         val signedIn = r.optString("access").isNotBlank() && r.optString("id").isNotBlank()
-        Account(r.optString("email"), signedIn && planGranted(r.optString("scope")), r.optBoolean("paused"), signedIn)
+        Account(r.optString("email"), signedIn && planGranted(r.optString("scope")), r.optBoolean("paused"), signedIn,
+            r.optString("client").startsWith("oaiapp_") || r.optString("pendingClient").startsWith("oaiapp_"))
     }
 
     private fun connect(url: String, token: String? = null, currentDefaultNetwork: Boolean = false): HttpURLConnection {

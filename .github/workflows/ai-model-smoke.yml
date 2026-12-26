@@ -170,5 +170,12 @@ jobs:
           assert any(row["id"] == 4 for row in first), "Actual model did not select available per-game runtime resolution improvement"
           assert {row["id"] for row in second} == {2,4}, "Mixed observations must select only the actionable file and runtime setting"
           assert not third, "Already-low settings must not request inference or a change"
+          # The app exposes a paired resolution as a height token: the
+          # transaction maps that token back to an exact offered aspect pair.
+          # Synthetic observations only, never a player's actual config.
+          compound={7:("Viewport/Resolution height","900","resolution_pair_height",["540","720"]),8:("Rendering/RT/EnableRT","false","toggle",[]),9:("Engine/LimitFPS","30","fps",[])}
+          compound_result=run(compound)
+          assert {row["id"] for row in compound_result} == {7}, "Actual model did not choose offered paired-resolution height"
+          assert compound_result[0]["value"] in ("540","720"), "Model did not choose an allowed height token"
           print("Actual model selected validated settings from observations and respected changed input; no device benchmark")
           PY

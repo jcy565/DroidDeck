@@ -40,6 +40,9 @@ internal fun ChatGptConnectionPanel(sessionRunning: Boolean) {
                 throw e
             } catch (failure: ChatGptPlanAi.LoginFailure) {
                 status = failure.label
+                // An issued registration can have been securely saved before
+                // the token exchange failed. Refresh without masking the failure.
+                try { refresh() } catch (cancel: CancellationException) { throw cancel } catch (_: Exception) { }
             } catch (_: Exception) {
                 status = "ChatGPT 작업 실패 · 네트워크·계정 권한을 확인하세요."
             } finally {
@@ -66,6 +69,7 @@ internal fun ChatGptConnectionPanel(sessionRunning: Boolean) {
             active.paused -> "구독 사용 중지 · 사용량 확인 필요"
             active.connected -> "로그인 및 ChatGPT 구독 사용 권한 확인"
             active.signedIn -> "로그인 완료 · 구독 사용 권한 없음"
+            active.registrationRetained -> active.signInLabel
             else -> "ChatGPT 미연결"
         })
         Text("로그인 성공과 실제 응답 성공은 별개입니다. 내장 AI와 별도의 연결입니다.")

@@ -40,6 +40,17 @@ class GraphicsInventoryTest {
         val options = offered.single { it.id == resolution.id }
         assertTrue("1280x720" in options.choices)
         assertFalse("1280x600" in options.choices)
+        val (prompt,presented) = requireNotNull(GraphicsInventory.actionableExcerpt(
+            report.copy(fields=offered),"Synthetic device"))
+        assertTrue(prompt.contains("Viewport/Resolution height=1080 (resolution_pair_height) allowed="))
+        assertFalse(prompt.contains("allowed=1280x720"))
+        val alias = """{"changes":[{"id":${resolution.id},"value":"720","reason":"해상도 부하 감소"}]}"""
+        val aliased = GraphicsInventory.parseProposal(alias,presented,true).single()
+        assertEquals("1280x720",aliased.proposed)
+        val widthOnly=alias.replace("\"720\"","\"1280\"")
+        assertThrows(IllegalArgumentException::class.java) {
+            GraphicsInventory.parseProposal(widthOnly,presented,true)
+        }
         fun proposal(w: String) = """{"changes":[{"id":${resolution.id},"value":"$w","reason":"해상도 부하 감소"}]}"""
         assertThrows(IllegalArgumentException::class.java) {
             GraphicsInventory.parseProposal(proposal("1280x600"),offered,true)

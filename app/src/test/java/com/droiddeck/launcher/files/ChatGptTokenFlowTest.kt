@@ -147,6 +147,15 @@ class ChatGptTokenFlowTest {
         assertTrue(ChatGptPlanAi.planGranted(record.getString("scope")))
     }
 
+    @Test fun retainedRegistrationStatusDoesNotImplyLoginOrExposeRegistrationId() {
+        val retained=ChatGptPlanAi.Account("",false,false,false,true)
+        assertTrue(retained.signInLabel.contains("등록 정보 보존"))
+        assertTrue(retained.signInLabel.contains("미연결"))
+        assertFalse(retained.connected)
+        assertFalse(retained.signedIn)
+        assertEquals("ChatGPT 미연결",ChatGptPlanAi.Account("",false,false).signInLabel)
+    }
+
     @Test fun loginOrPartialTextCannotStandInForAnInferenceResult() {
         val identityOnly = ChatGptPlanAi.Account("",false,false,true)
         assertTrue(identityOnly.signInLabel.contains("권한 없음"))

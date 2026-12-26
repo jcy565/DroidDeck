@@ -494,7 +494,16 @@ internal object GraphicsInventory {
         val offered = mutableListOf<Field>()
         for (field in report.fields) {
             val source = userSettingsName(field)?.let { " file=$it (active unknown)" }.orEmpty()
-            val row = "${field.id}: ${field.key}=${field.current} (${field.kind})" +
+            // Small models were observed returning only the width when given
+            // WxH strings. Expose unique offered heights as numeric choice
+            // tokens. The transaction still uses and validates the exact full
+            // same-aspect pair from field.choices, never an invented width.
+            val pair = if (field.kind == "resolution_pair") resolutionSize(field.current) else null
+            val row = if (pair != null) {
+                val heights = field.choices.mapNotNull { resolutionSize(it)?.second?.toString() }
+                "${field.id}: ${field.key} height=${pair.second} (resolution_pair_height)" +
+                    " allowed=" + (heights.takeIf { it.isNotEmpty() }?.joinToString(",") ?: "none") + source + "\n"
+            } else "${field.id}: ${field.key}=${field.current} (${field.kind})" +
                 " allowed=" + (field.choices.takeIf { it.isNotEmpty() }?.joinToString(",") ?: "none") + source + "\n"
             if (out.length + row.length > 2050) break
             out.append(row)
@@ -550,7 +559,10 @@ internal object GraphicsInventory {
             val id = (row.get("id") as? Number)?.toInt() ?: error("Invalid ID")
             require(row.get("id").toString() == id.toString() && seen.add(id))
             val field = offered.single { it.id == id }
-            val proposed = row.get("value") as? String ?: error("Invalid value")
+            val response = row.get("value") as? String ?: error("Invalid value")
+            val proposed = if (strictChoices && field.kind == "resolution_pair" && response !in field.choices)
+                requireNotNull(field.choices.singleOrNull { resolutionSize(it)?.second?.toString() == response })
+            else response
             val reason = row.get("reason") as? String ?: error("Invalid reason")
             if (strictChoices || field.choices.isNotEmpty()) require(proposed in field.choices)
             require(proposed.length <= 16 && proposed != field.current &&
