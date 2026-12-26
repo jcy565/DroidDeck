@@ -1930,6 +1930,8 @@ unit_attempt=2
 - 사전등록 PR #4 봇 영수증 **8106884361**, SHA `29e9186b80f637179a74a0fd7eb855c0dc16bab7`, branch dot-after96-graphics-profile-scoring-check, push unit run 52027333998 attempt 1 **failure** 독립 확인. job 160865284309 실제 로그: 상품 Kotlin 컴파일은 진행했으나 `compileReleaseUnitTestKotlin`에서 GraphicsJobTest/HanpaJobTest의 기존 trailing lambda 호출이 새 마지막 Boolean 인자를 참조. 테스트 실행 전 컴파일 실패, XML 성공 수 없음.
 - Clean **df90d1682a8d5a75837589b16c2c0229811a4864** branch `dot-after96-profile-signature-fix`, base a454c222... (전체 점수 후보 + stale fixture 정정). 상품 함수의 기존 6인자 API overload 그대로 유지하고 새 빠른 모드는 명시 7인자 함수로 전달. 기존 테스트와 동작 유지. isolated commit `de9eba624a3bb3a03c2bd7534386b48774ffa585` / `dot-after96-profile-signature-fix-check` 통합 검사 시작. 97 EOS/백업 수정 단독 재시험 52027773447도 진행 중. 실기 성공 미확인.
 
+- **사전등록** 정정 전체 점수+EOS Android unit push run **52028188165**, branch dot-after96-profile-signature-fix-check, SHA **de9eba624a3bb3a03c2bd7534386b48774ffa585** attempt 1. 정확한 PR #4 봇 영수증 `DROIDDECK_CI_COMPLETE_V1\ncommit=de9eba624a3bb3a03c2bd7534386b48774ffa585\nunit_tests=52028188165:<conclusion>`. 실제 XML 확인 후에만 97 후보에 반영. 52027333998 처리됨.
+
 ## 최신 인계 · 2026-12-20 KST
 
 - **최우선 · 정식 49 900204728cacba8a37f22508f3646b7d707f9ea6 실기 채팅·한패 실패 제보**. 원인 미확정. 신규 포맷·최적화 보류. 아래는 소스 추적이며 실제 모델·폰 검증 아님. Preview 50 격리 2007342513fea4f614d62896cfe33a1c1f439bf8 runs 여전히 0, 승격 금지.
