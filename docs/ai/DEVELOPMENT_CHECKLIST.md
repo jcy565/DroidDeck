@@ -12,6 +12,8 @@
 
 ## 현재 체크포인트 (사실, 완료 아님)
 
+- 2026-12-27 04:19 KST: [95 격리 APK 검증](https://github.com/jcy565/DroidDeck/actions/runs/51995865477) 직접·익명 ZIP, 서명, ARM64, guest asset 모두 통과. clean95 a8f0a7f7 FF, [정식 95 빌드](https://github.com/jcy565/DroidDeck/actions/runs/51995993322) 4종 진행. 공개94/60 open/실기 미검증.
+
 - 2026-12-27 04:17 KST: 95 격리 build/unit/native/model 모두 성공, 실제 unit 6815 pass/1 skip/0 failure, 모델 Q4/Q6 실제 host 검증 성공. [독립 95 APK 검사](https://github.com/jcy565/DroidDeck/actions/runs/51995865477) 진행. 공개94 유지, 60개 미완료 및 실기 미검증.
 
 - 2026-12-27 03:52 KST: [한패 CPU 보호 Android 검사](https://github.com/jcy565/DroidDeck/actions/runs/51990789840) 6815 pass/1 skip/0 error/fail, 실제 foreground service WakeLock held/released 및 원본 보존 검사 통과. 세 개선 묶음 clean95 a8f0a7f7, [격리 95 패키지](https://github.com/jcy565/DroidDeck/actions/runs/51992861862) 4종 진행. 공개94/60 open/실기 미검증.
