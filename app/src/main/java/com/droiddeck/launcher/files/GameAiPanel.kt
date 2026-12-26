@@ -184,8 +184,8 @@ internal fun GameAiPanel(title: String, root: File, sessionRunning: Boolean, ide
                     journal.write(task,TaskState.WAITING_APPROVAL)
                     return@launch
                 }
-                record("분석 $task",scan.details)
-                if (automatic && scan.koreanTextFound && scan.unityTables.isEmpty() && scan.gettextTables.isEmpty() && projects.none { it.applied } &&
+                record("분석 $task",scan.details + "\n" + scan.scopeSummary())
+                if (automatic && !scan.incomplete && scan.rejected == 0 && scan.koreanTextFound && scan.unityTables.isEmpty() && scan.gettextTables.isEmpty() && projects.none { it.applied } &&
                     (projects.isEmpty() || projects.all { it.covered } ||
                         (projects.size == 1 && scan.existing.size == 1 && projects.single().reference == null))) {
                     projects = emptyList()
@@ -219,6 +219,8 @@ internal fun GameAiPanel(title: String, root: File, sessionRunning: Boolean, ide
                 if (automatic) {
                     val batch = KoreanBuild.automaticSources(scan)
                     if (batch.isEmpty()) {
+                        if (scan.rejected > 0 || scan.incomplete)
+                            patchNotice = "일부 언어 파일을 확인하지 못했어요. 자동 제작 대신 아래 후보를 직접 검토하세요."
                         journal.write(task, TaskState.WAITING_APPROVAL)
                         return@launch
                     }
@@ -422,6 +424,9 @@ internal fun GameAiPanel(title: String, root: File, sessionRunning: Boolean, ide
             }
             if (!busy && !sessionRunning) {
                 if (patchNotice.isNotBlank()) Text(patchNotice)
+                examined?.takeIf { projects.isEmpty() }?.let {
+                    Text(it.scopeSummary(), modifier = Modifier.testTag("hanpa_scan_scope"))
+                }
                 examined?.takeIf { it.mixedUnity && it.installation == root.absolutePath && studio == null }?.let { scan ->
                     if (scan.unityTables.isNotEmpty()) {
                         Text("일반 언어 파일과 별도로 편집 가능한 Unity 언어 표를 찾았어요. 게임 전체 대사인지는 알 수 없어요.")
@@ -1033,7 +1038,7 @@ internal fun GameAiPanel(title: String, root: File, sessionRunning: Boolean, ide
             title = { Text("한글 패치 검토") },
             text = { Column(Modifier.verticalScroll(rememberScrollState())) {
             Text("한글 패치 · 언어 파일 ${projects.size}개")
-            examined?.let { Text(it.coverage(opened)) }
+            examined?.let { Text(it.coverage(opened)); Text(it.scopeSummary(),modifier = Modifier.testTag("hanpa_scan_scope")) }
             var page by remember(projects) { mutableIntStateOf(0) }
             projects.drop(page*4).take(4).forEach { table ->
                 Text("${table.path} · ${table.count}개")

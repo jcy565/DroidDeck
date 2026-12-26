@@ -56,6 +56,28 @@ class KoreanPatchFlowTest {
         compose.onNodeWithText(text).assertIsDisplayed().assertIsEnabled().performClick()
     }
 
+    @Test fun rejectedLanguageFileRequiresReviewAndDisplaysObservedRowsWithoutTranslation() {
+        val root = temp.newFolder("partial-language-scan")
+        val dir = root.resolve("locales/en").apply { mkdirs() }
+        val good = dir.resolve("menu.properties").apply { writeText("play=Start game\nwait=Wait %d") }
+        val bad = dir.resolve("dialogue.json").apply { writeText("{broken") }
+        val calls = java.util.concurrent.atomic.AtomicInteger()
+        compose.setContent {
+            DroidDeckTheme {
+                Column(Modifier.verticalScroll(rememberScrollState())) {
+                    GameAiPanel("Partial language",root,false,localKorean={ calls.incrementAndGet(); "번역" })
+                }
+            }
+        }
+        tap("한패 만들기")
+        awaitText("한글 패치 검토")
+        compose.onNodeWithTag("hanpa_scan_scope").assertTextContains("원문 항목 합계 2개",substring=true)
+        compose.onNodeWithTag("hanpa_scan_scope").assertTextContains("읽기 또는 형식 오류 1개",substring=true)
+        assertEquals(0,calls.get())
+        assertEquals("play=Start game\nwait=Wait %d",good.readText())
+        assertEquals("{broken",bad.readText())
+    }
+
     private fun tapTextureControl(tag: String) {
         val control = compose.onNodeWithTag(tag)
         try {

@@ -15,6 +15,33 @@ class KoreanBuildTest {
         } finally { dir.deleteRecursively() }
     }
 
+    @Test fun observedLanguageCountsExcludeRejectedAndPackedWithoutAutomaticPartialDraft() = fixture { root, work ->
+        val dir = root.resolve("locales/en").apply { mkdirs() }
+        val good = dir.resolve("menu.properties").apply { writeText("play=Start game\nwait=Wait %d") }
+        val bad = dir.resolve("dialogue.json").apply { writeText("{broken") }
+        val scan = KoreanBuild.scan(root,"") {}
+        assertEquals(2,scan.candidateFiles)
+        assertEquals(2,scan.attemptedFiles)
+        assertEquals(1,scan.rejected)
+        assertEquals(2,scan.tables.single().count)
+        assertTrue(KoreanBuild.automaticSources(scan).isEmpty())
+        val summary = scan.copy(unityTables=listOf("private-path-fixture"),gettextTables=listOf("other-path-fixture")).scopeSummary()
+        assertTrue(summary.contains("원문 항목 합계 2개"))
+        assertTrue(summary.contains("읽기 또는 형식 오류 1개"))
+        assertTrue(summary.contains("Unity 1개 · GNU MO 1개"))
+        assertTrue(summary.contains("게임 전체 대사 수나 번역 완료율이 아니에요"))
+        assertFalse(summary.contains("private-path-fixture"))
+        val named = KoreanBuild.scan(root,"locales/en/menu.properties 한패 제작") {}
+        assertEquals(2,named.candidateFiles)
+        assertEquals(1,named.attemptedFiles)
+        assertTrue(named.namedOnly)
+        assertTrue(named.scopeSummary().contains("지정한 파일만 검사했어요"))
+        assertEquals("locales/en/menu.properties",KoreanBuild.automaticSources(named).single().path)
+        assertEquals("play=Start game\nwait=Wait %d",good.readText())
+        assertEquals("{broken",bad.readText())
+        assertTrue(work.listFiles()!!.isEmpty())
+    }
+
     @Test fun tinyExportNeedsStrongerEvidenceAndNeverLosesSiblingOrExplicitSelection() = fixture { root,_ ->
         val path = "StreamingAssets/localizedText_en.json"
         val tiny = root.resolve(path).apply { parentFile!!.mkdirs() }

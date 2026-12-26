@@ -55,7 +55,25 @@ internal object KoreanBuild {
         val installation: String? = null,
         val mixedUnity: Boolean = false,
         val gettextTables: List<String> = emptyList(),
+        val candidateFiles: Int = tables.size + existing.size + rejected,
+        val selectedFiles: Int = candidateFiles,
+        val attemptedFiles: Int = selectedFiles,
+        val namedOnly: Boolean = false,
     ) {
+        /** Counts only observed loose rows; packed assets and uninspected candidates are not included. */
+        fun scopeSummary(): String {
+            val rows = tables.sumOf { it.count.toLong() }
+            val sampleRows = tables.filter { it.sample }.sumOf { it.count.toLong() }
+            return "일반 언어 후보 ${candidateFiles}개 중 검사 ${attemptedFiles}개 · 원문 표 ${tables.size}개 · 원문 항목 합계 ${rows}개" +
+                (if (sampleRows > 0) " · 예제 항목 ${sampleRows}개 포함" else "") +
+                (if (existing.isNotEmpty()) "\n한국어 후보 ${existing.size}개 (원문 합계 제외)" else "") +
+                (if (namedOnly) "\n지정한 파일만 검사했어요. 나머지 후보는 검사하지 않았어요." else "") +
+                (if (selectedFiles > attemptedFiles) "\n검사 한도 밖 후보 ${selectedFiles-attemptedFiles}개" else "") +
+                (if (rejected > 0) "\n읽기 또는 형식 오류 ${rejected}개 · 자동 제작 대신 직접 검토하세요." else "") +
+                (if (incomplete) "\n검색 범위 제한으로 전체 후보를 확인하지 못했어요." else "") +
+                (if (unityTables.isNotEmpty() || gettextTables.isNotEmpty()) "\n별도 리소스: Unity ${unityTables.size}개 · GNU MO ${gettextTables.size}개 (항목 수는 별도 검토)" else "") +
+                "\n확인한 항목 수이며 게임 전체 대사 수나 번역 완료율이 아니에요."
+        }
         fun inspection(path: String): String? {
             val table = tables.find { it.path == path } ?: return null
             if (table.applied) return null
@@ -174,12 +192,13 @@ internal object KoreanBuild {
         // Do not guess between paths with the same explicitly requested filename,
         // even if only one could be parsed. The caller can show the valid options.
         return Scan(tables, existing, detail, requiresSelection = named && specified.size > 1,
-            koreanTextFound = koreanTextFound, incomplete = result.partial || files.size > 64, unityTables = unity, tools = tools, rejected = rejected, fingerprints = fingerprints, installation = root.canonicalPath, mixedUnity = mixed, gettextTables = gettext)
+            koreanTextFound = koreanTextFound, incomplete = result.partial || files.size > 64, unityTables = unity, tools = tools, rejected = rejected, fingerprints = fingerprints, installation = root.canonicalPath, mixedUnity = mixed, gettextTables = gettext,
+            candidateFiles = candidates.size, selectedFiles = files.size, attemptedFiles = minOf(files.size,64), namedOnly = named)
     }
 
     // A bounded group of English tables from the same locale directory. Never merge projects.
     fun automaticSources(scan: Scan): List<Table> {
-        if (scan.requiresSelection || scan.incomplete ||
+        if (scan.requiresSelection || scan.incomplete || scan.rejected > 0 ||
             scan.tables.any { it.applied }) return emptyList()
         val sources = preferred(scan.tables).filter { !it.covered && english.containsMatchIn(it.path) }
         if (scan.existing.any { path -> scan.tables.none { it.reference == path } }) return emptyList()
