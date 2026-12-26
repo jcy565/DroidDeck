@@ -12,6 +12,8 @@
 
 ## 현재 체크포인트 (사실, 완료 아님)
 
+- 2026-12-27 08:42 KST: [모델 삭제 회귀](https://github.com/jcy565/DroidDeck/actions/runs/52024753165) 실제 XML 6837 pass/1 skip/0 fail, B06 실기 미확인. 97 통합 검사 52026314896 대기.
+
 - 2026-12-27 08:41 KST: 아스트로 XUnity `DD-XUNITY-ONLINE` (EpicOnlineServicesConfig.json): 공식 SDK 설정 경로·형식만 엄격히 식별, 보호/온라인 차단과 오프라인 승인 유지. 위쳐 백업 읽기 재확인·구체 오류 진단과 모델 삭제 포함 [97 통합 회귀 검사](https://github.com/jcy565/DroidDeck/actions/runs/52026314896) 진행 중. 대화창 자체 미표시 재보고, Q4 모델 검증 완료 상태에도 발생; 별개 ChatGPT `DD-GPT-LOGIN-TOKEN-DNS-OPEN` 확인. 대화 UI 진입 경로 우선 Codex 수정 시작, 실기 성공 아님.
 
 
