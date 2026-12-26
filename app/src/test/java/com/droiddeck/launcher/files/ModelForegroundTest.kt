@@ -15,14 +15,21 @@ class ModelForegroundTest {
     private val app get() = RuntimeEnvironment.getApplication()
     private val owner = ModelTransfer(CoroutineScope(SupervisorJob() + Dispatchers.IO))
     private val jobs = ModelForeground(owner)
+    private val completion = mutableMapOf<String, CountDownLatch>()
 
     private fun start(action: ModelAction, work: ModelTransfer.(Job,Long,() -> Unit) -> Unit): ModelForeground.Ticket {
         lateinit var task: ModelForeground.Ticket
         assertTrue(jobs.request(app,action,false,true,{ _,ticket -> task=ticket },work))
+        // Register before execution/cancellation, after the transfer and foreground cleanup handlers.
+        // Job.join() alone may resume before those completion handlers have finished.
+        val done = CountDownLatch(1)
+        completion[task.id] = done
+        task.job.invokeOnCompletion { done.countDown() }
         return task
     }
     private fun drain(ticket: ModelForeground.Ticket) {
         runBlocking { withTimeout(10_000) { ticket.job.join() } }
+        assertTrue("completion callbacks", requireNotNull(completion.remove(ticket.id)).await(10, TimeUnit.SECONDS))
         assertFalse(owner.state.value.busy)
     }
 
