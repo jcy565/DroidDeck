@@ -490,6 +490,12 @@ class GraphicsInventoryTest {
         assertEquals(own,GraphicsInventory.resolvePrefix(null,"123",alias,install) {
             error("owned install sibling must not enumerate")
         })
+        val aliasInstall=alias.resolve(files.toPath().relativize(install.toPath()).toString())
+        val byAlias=GraphicsInventory.resolvePrefixDetails(null,"123",alias,aliasInstall) {
+            error("owned install alias must not enumerate")
+        }
+        assertEquals(own,byAlias.path)
+        assertEquals(GraphicsInventory.PrefixStatus.INSTALL_LIBRARY,byAlias.status)
         assertEquals(own,GraphicsInventory.resolvePrefix(null,"123",alias) { listOf(aliasRoot) })
         val report=GraphicsInventory.inspect(install,verified,"123")
         assertTrue(report.prefixVerified)
@@ -503,6 +509,55 @@ class GraphicsInventoryTest {
         compatdata.resolve("456").mkdirs()
         java.nio.file.Files.createSymbolicLink(compatdata.resolve("456/pfx").toPath(),own.toPath())
         assertNull(GraphicsInventory.resolvePrefix(null,"456",alias,install) { listOf(aliasRoot) })
+    }
+
+    @Test fun prefixDiagnosticsDistinguishMissingIdLibrariesAndConflictingProfilesWithoutPaths() {
+        val storage=temp.newFolder("diagnostic-storage").canonicalFile
+        val first=storage.resolve("first/steamapps/compatdata").apply { mkdirs() }
+        val second=storage.resolve("second/steamapps/compatdata").apply { mkdirs() }
+        val invalid=GraphicsInventory.resolvePrefixDetails(null,"unknown") { error("invalid ID must not enumerate") }
+        assertEquals(GraphicsInventory.PrefixStatus.INVALID_ID,invalid.status)
+        assertNull(invalid.path)
+        assertEquals(GraphicsInventory.PrefixStatus.ROOTS_UNAVAILABLE,
+            GraphicsInventory.resolvePrefixDetails(null,"123") { null }.status)
+        assertEquals(GraphicsInventory.PrefixStatus.NO_ROOTS,
+            GraphicsInventory.resolvePrefixDetails(null,"123") { emptyList() }.status)
+        assertEquals(GraphicsInventory.PrefixStatus.NO_MATCH,
+            GraphicsInventory.resolvePrefixDetails(null,"123") { listOf(first) }.status)
+        val found=first.resolve("123/pfx").apply { mkdirs() }
+        val match=GraphicsInventory.resolvePrefixDetails(null,"123") { listOf(first,second) }
+        assertEquals(GraphicsInventory.PrefixStatus.REGISTERED_LIBRARY,match.status)
+        assertEquals(found,match.path)
+        second.resolve("123/pfx").mkdirs()
+        val ambiguous=GraphicsInventory.resolvePrefixDetails(null,"123") { listOf(first,second) }
+        assertEquals(GraphicsInventory.PrefixStatus.AMBIGUOUS,ambiguous.status)
+        assertNull(ambiguous.path)
+        val card=GraphicsInventory.resolvePrefixDetails(found,"123") { error("verified card must not enumerate") }
+        assertEquals(GraphicsInventory.PrefixStatus.CARD,card.status)
+        assertTrue(GraphicsInventory.PrefixStatus.entries.all { !it.label.contains(storage.path) && !it.label.contains("123") })
+    }
+
+    @Test fun reportsUnreadableSettingsAndMissingDocumentsWithoutInventingGraphicsFields() {
+        val install=temp.newFolder("diagnostic-install").canonicalFile
+        val prefix=temp.newFolder("diagnostic-prefix").resolve("compatdata/327/pfx").apply { mkdirs() }
+        val invalid=install.resolve("graphics.ini").apply { writeBytes(byteArrayOf(0xff.toByte(),0xfe.toByte())) }
+        val unsupported=put(install,"video.cfg","MusicVolume=30")
+        val original=invalid.readBytes()
+        val report=GraphicsInventory.inspect(install,prefix,"327")
+        assertTrue(report.prefixVerified)
+        assertFalse(report.documentsScanned)
+        assertEquals(2,report.examined)
+        assertEquals(1,report.unreadable)
+        assertTrue(report.partial)
+        assertTrue(report.fields.isEmpty())
+        val doc=put(prefix,"drive_c/users/steamuser/Documents/SyntheticGame/user.settings","[Rendering]\nBloom=true")
+        val scanned=GraphicsInventory.inspect(install,prefix,"327")
+        assertTrue(scanned.documentsScanned)
+        assertEquals(1,scanned.unreadable)
+        assertEquals("Rendering/Bloom",scanned.fields.single().key)
+        assertArrayEquals(original,invalid.readBytes())
+        assertEquals("MusicVolume=30",unsupported.readText())
+        assertEquals("[Rendering]\nBloom=true",doc.readText())
     }
 
     @Test fun missingCardPrefixResolvesExactRegisteredProfileAndRejectsAmbiguity() {

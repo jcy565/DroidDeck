@@ -87,6 +87,24 @@ class UniversalGraphicsFlowTest {
         assertEquals(original,target.readText())
     }
 
+    @Test fun emptyGraphicsAnalysisShowsFixedDiagnosticAndDoesNotOfferChanges() {
+        val context=org.robolectric.RuntimeEnvironment.getApplication()
+        val root=temp.newFolder("diagnostic-ui").canonicalFile
+        root.resolve("graphics.ini").writeBytes(byteArrayOf(0xff.toByte()))
+        compose.setContent {
+            DroidDeckTheme {
+                Column(Modifier.verticalScroll(rememberScrollState())) {
+                    UniversalGraphicsAnalysis(context,root,null,"invalid",true,false,Dispatchers.Unconfined,
+                        localAnalysis={ _,_ -> error("No graphics values must not invoke model") })
+                }
+            }
+        }
+        awaitText("그래픽 항목 0개")
+        compose.onNodeWithTag("generic_graphics_prefix_status").assertTextContains("게임 식별 정보를 확인하지 못했어요.",substring=true)
+        compose.onNodeWithTag("generic_graphics_unreadable").assertTextContains("설정 파일 1개",substring=true)
+        compose.onNodeWithTag("generic_graphics_performance").assertIsNotEnabled()
+    }
+
     @Test fun verifiedUserSettingsCanBeReviewedAppliedAndRestoredWithoutRuntimeChanges() =
         reviewUserSettings("user.settings")
 

@@ -41,8 +41,8 @@ internal object GraphicsDiagnostics {
 /** Discover the actual game-owned profile from registered Steam storage when
  * the cached library card has no valid prefix. Both client architectures can
  * own an installed game. Never follow an arbitrary user-supplied symlink. */
-private fun resolveGraphicsPrefix(context: Context, selected: File, prefix: File?, gameId: String?): File? =
-    GraphicsInventory.resolvePrefix(prefix,gameId,context.filesDir,selected) {
+private fun resolveGraphicsPrefix(context: Context, selected: File, prefix: File?, gameId: String?): GraphicsInventory.PrefixResolution =
+    GraphicsInventory.resolvePrefixDetails(prefix,gameId,context.filesDir,selected) {
         try {
             listOf("arm64","x86_64").flatMap { arch ->
                 val libraries = com.droiddeck.launcher.frontend.Library.steamLibraries(context,arch).map { it.first }
@@ -53,7 +53,7 @@ private fun resolveGraphicsPrefix(context: Context, selected: File, prefix: File
         } catch (_: Exception) {
             // Incomplete storage enumeration is not authorization to choose
             // a different profile. Retain the installation-only scan.
-            emptyList()
+            null
         }
     }
 
@@ -64,6 +64,7 @@ internal fun UniversalGraphicsAnalysis(context: Context, root: File, prefix: Fil
                                        graphicsIo: kotlinx.coroutines.CoroutineDispatcher = Dispatchers.IO,
                                        localAnalysis: ((String,String) -> String)? = null) {
     var resolvedPrefix by remember(root,prefix,gameId) { mutableStateOf<File?>(null) }
+    var prefixStatus by remember(root,prefix,gameId) { mutableStateOf<GraphicsInventory.PrefixStatus?>(null) }
     var evidence by remember(root,prefix,gameId) { mutableStateOf<GraphicsRunEvidence?>(null) }
     var report by remember(root,prefix,gameId) { mutableStateOf<GraphicsInventory.Report?>(null) }
     var runtime by remember(root,prefix,gameId) { mutableStateOf<List<GraphicsOptimizationCoordinator.RuntimeOption>>(emptyList()) }
@@ -82,6 +83,7 @@ internal fun UniversalGraphicsAnalysis(context: Context, root: File, prefix: Fil
         report = null
         runtime = emptyList()
         resolvedPrefix = null
+        prefixStatus = null
         backupUnknown = true
         recommendations = null
         try {
@@ -89,15 +91,17 @@ internal fun UniversalGraphicsAnalysis(context: Context, root: File, prefix: Fil
             val (data, settings, existing) = withContext(graphicsIo) {
                 AiGameGate.work {
                     val selected = UnitySetup.resolve(root,context.filesDir)
-                    val discovered = resolveGraphicsPrefix(context,selected,prefix,gameId)
+                    val resolution = resolveGraphicsPrefix(context,selected,prefix,gameId)
+                    val discovered = resolution.path
                     val inventory = GraphicsInventory.inspect(selected,discovered,gameId) { task.ensureActive(); AiGameGate.check() }
-                    Triple(inventory to discovered, GraphicsOptimizationCoordinator.options(context,gameId,inventory.fields.size+1) to
+                    Triple(inventory to resolution, GraphicsOptimizationCoordinator.options(context,gameId,inventory.fields.size+1) to
                         RuntimeReview.evidence(context,gameId),
                         runCatching { GraphicsOptimizationCoordinator.hasBackup(context,selected,discovered,gameId) }.getOrNull())
                 }
             }
             report = data.first
-            resolvedPrefix = data.second
+            resolvedPrefix = data.second.path
+            prefixStatus = data.second.status
             runtime = settings.first
             evidence = settings.second
             backup = existing == true
@@ -125,7 +129,7 @@ internal fun UniversalGraphicsAnalysis(context: Context, root: File, prefix: Fil
                 val task = coroutineContext
                 recommendations = withContext(graphicsIo) {
                     AiGameGate.work {
-                        val discovered = resolveGraphicsPrefix(context,UnitySetup.resolve(root,context.filesDir),prefix,gameId)
+                        val discovered = resolveGraphicsPrefix(context,UnitySetup.resolve(root,context.filesDir),prefix,gameId).path
                         if (discovered != resolvedPrefix) throw AppEventLog.ModelFailure(Hint.GRAPHICS_STALE)
                         val fresh = GraphicsInventory.inspect(UnitySetup.resolve(root,context.filesDir),discovered,gameId) { task.ensureActive(); AiGameGate.check() }
                         val profile = RuntimeReview.evidence(context,gameId)
@@ -168,7 +172,7 @@ internal fun UniversalGraphicsAnalysis(context: Context, root: File, prefix: Fil
                 val task = coroutineContext
                 withContext(graphicsIo) {
                     val game = UnitySetup.resolve(root,context.filesDir)
-                    val discovered = resolveGraphicsPrefix(context,UnitySetup.resolve(root,context.filesDir),prefix,gameId)
+                    val discovered = resolveGraphicsPrefix(context,UnitySetup.resolve(root,context.filesDir),prefix,gameId).path
                     if (discovered != resolvedPrefix) throw AppEventLog.ModelFailure(Hint.GRAPHICS_STALE)
                     if (restore) GraphicsOptimizationCoordinator.restore(context,game,discovered,gameId)
                     else GraphicsOptimizationCoordinator.apply(context,game,discovered,gameId,
@@ -205,6 +209,11 @@ internal fun UniversalGraphicsAnalysis(context: Context, root: File, prefix: Fil
             Text("확인한 설정 파일 ${data.examined}개 · 그래픽 항목 ${data.fields.size}개" +
                 if (data.partial) " · 일부 검사" else "", modifier = Modifier.testTag("generic_graphics_inventory"))
             Text(if (data.prefixVerified) "게임 전용 Proton 설정 경로 확인" else "게임 전용 Proton 경로 미확인 · 설치 폴더만 분석 (다른 프로필은 사용하지 않아요)")
+            prefixStatus?.let { Text(it.label, modifier = Modifier.testTag("generic_graphics_prefix_status")) }
+            if (data.prefixVerified && !data.documentsScanned)
+                Text("이 게임 프로필의 Documents 폴더는 안전하게 탐색하지 못했어요.", modifier = Modifier.testTag("generic_graphics_documents"))
+            if (data.unreadable > 0)
+                Text("설정 파일 ${data.unreadable}개는 읽거나 해석하지 못해 제외했어요.", modifier = Modifier.testTag("generic_graphics_unreadable"))
             val settingsNames = data.fields.mapNotNull(GraphicsInventory::userSettingsName).distinct()
             if (settingsNames.isNotEmpty()) {
                 Text("설정 후보 · ${settingsNames.joinToString()}\n게임이 실제로 사용하는 파일은 미확인입니다. 적용 전 추천안의 파일명을 확인하세요.")

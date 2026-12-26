@@ -93,7 +93,20 @@ internal object GraphicsInventory {
     ) + (heavyEffects + fsrToggles + otherUpscalerToggles).associateWith { "toggle" }
 
     data class Field(val id: Int, val scope: String, val file: String, val key: String, val current: String, val kind: String, val digest: String, val choices: List<String> = emptyList())
-    data class Report(val fields: List<Field>, val examined: Int, val partial: Boolean, val prefixVerified: Boolean)
+    data class Report(val fields: List<Field>, val examined: Int, val partial: Boolean, val prefixVerified: Boolean,
+                      val unreadable: Int = 0, val documentsScanned: Boolean = false)
+
+    enum class PrefixStatus(val label: String) {
+        CARD("등록된 게임 프로필 확인"),
+        INSTALL_LIBRARY("게임 설치 라이브러리의 전용 프로필 확인"),
+        REGISTERED_LIBRARY("등록된 Steam 라이브러리의 전용 프로필 확인"),
+        INVALID_ID("게임 식별 정보를 확인하지 못했어요."),
+        ROOTS_UNAVAILABLE("등록된 Steam 저장소 목록을 확인하지 못했어요."),
+        NO_ROOTS("접근 가능한 등록 Steam 저장소가 없어요."),
+        NO_MATCH("이 게임 ID의 전용 프로필을 찾지 못했어요."),
+        AMBIGUOUS("같은 게임 ID의 전용 프로필이 여러 개라 선택하지 않았어요.")
+    }
+    data class PrefixResolution(val path: File?, val status: PrefixStatus)
     data class Recommendation(val field: Field, val proposed: String, val reason: String)
     private data class Found(val key: String, val value: String, val kind: String)
 
@@ -213,19 +226,26 @@ internal object GraphicsInventory {
      * Reject symlinks and ambiguous multiple profiles; no arbitrary folder search.
      */
     internal fun resolvePrefix(supplied: File?, gameId: String?, appFiles: File? = null,
-                               installRoot: File? = null, roots: () -> List<File>): File? {
+                               installRoot: File? = null, roots: () -> List<File>): File? =
+        resolvePrefixDetails(supplied,gameId,appFiles,installRoot,roots).path
+
+    /** Status contains only a fixed label. Never include profile IDs, paths or file contents in the UI. */
+    internal fun resolvePrefixDetails(supplied: File?, gameId: String?, appFiles: File? = null,
+                                      installRoot: File? = null, roots: () -> List<File>?): PrefixResolution {
         // Android may expose its own app storage through an OS-level alias.
         // Reuse the install-folder resolver, which canonicalizes only that
         // trusted anchor and rejects every descendant symlink.
         fun storageDir(file: File): File? = if (appFiles == null) canonicalDir(file)
             else runCatching { UnitySetup.resolve(file,appFiles) }.getOrNull()?.let(::canonicalDir)
         val names = prefixNames(gameId)
-        if (names.isEmpty()) return null
-        supplied?.let(::storageDir)?.let { verifiedPrefix(it,gameId) }?.let { return it }
+        if (names.isEmpty()) return PrefixResolution(null,PrefixStatus.INVALID_ID)
+        supplied?.let(::storageDir)?.let { verifiedPrefix(it,gameId) }?.let {
+            return PrefixResolution(it,PrefixStatus.CARD)
+        }
         // An ordinary Steam installation has a game-specific compatdata
         // sibling. This avoids depending on stale cards and VDF enumeration.
         // Only the exact canonical steamapps/common layout and exact ID qualify.
-        val sibling = installRoot?.let(::canonicalDir)?.parentFile
+        val sibling = installRoot?.let(::storageDir)?.parentFile
             ?.takeIf { it.name == "common" }?.parentFile?.takeIf { it.name == "steamapps" }
             ?.resolve("compatdata")?.let(::storageDir)
         fun owned(base: File): List<File> = names.mapNotNull { name ->
@@ -235,12 +255,18 @@ internal object GraphicsInventory {
         // not select between conflicting signed/unsigned path aliases.
         sibling?.let { base ->
             val matches = owned(base)
-            if (matches.size > 1) return null
-            matches.singleOrNull()?.let { return it }
+            if (matches.size > 1) return PrefixResolution(null,PrefixStatus.AMBIGUOUS)
+            matches.singleOrNull()?.let { return PrefixResolution(it,PrefixStatus.INSTALL_LIBRARY) }
         }
-        val candidates = roots().mapNotNull(::storageDir).filter { it.name == "compatdata" }
-            .distinct().flatMap(::owned).distinct()
-        return candidates.singleOrNull()
+        val registered = roots() ?: return PrefixResolution(null,PrefixStatus.ROOTS_UNAVAILABLE)
+        val bases = registered.mapNotNull(::storageDir).filter { it.name == "compatdata" }.distinct()
+        if (bases.isEmpty()) return PrefixResolution(null,PrefixStatus.NO_ROOTS)
+        val candidates = bases.flatMap(::owned).distinct()
+        return when (candidates.size) {
+            1 -> PrefixResolution(candidates.single(),PrefixStatus.REGISTERED_LIBRARY)
+            0 -> PrefixResolution(null,PrefixStatus.NO_MATCH)
+            else -> PrefixResolution(null,PrefixStatus.AMBIGUOUS)
+        }
     }
 
     /** Only a single unambiguous observed GameUserSettings.ini in the existing
@@ -292,11 +318,14 @@ internal object GraphicsInventory {
         val out = mutableListOf<Field>()
         var visits = 0
         var examined = 0
+        var unreadable = 0
+        var documentsScanned = false
         var partial = false
         for ((index, entry) in scanRoots.withIndex()) {
             val (scope, folder) = entry
             val start = folder.toPath()
             if (visits >= MAX_VISITS || examined >= MAX_FILES || out.size >= MAX_FIELDS) { partial = true; break }
+            if (scope == "게임 전용 Documents") documentsScanned = true
             val remaining = scanRoots.size - index
             val visitLimit = visits + ((MAX_VISITS - visits) / remaining).coerceAtLeast(1)
             val fileLimit = examined + ((MAX_FILES - examined) / remaining).coerceAtLeast(1)
@@ -353,7 +382,11 @@ internal object GraphicsInventory {
                                  field.kind == "toggle" && field.value.lowercase(Locale.ROOT) in setOf("true", "false"))
                         }
                         observed to ContentTransactions.hash(bytes)
-                    }.getOrNull() ?: return step
+                    }.getOrNull() ?: run {
+                        unreadable++
+                        partial = true
+                        return step
+                    }
                     for (field in found.first) {
                         if (out.size == fieldLimit) { partial = true; break }
                         out += Field(out.size + 1, scope, path, field.key, field.value, field.kind, found.second)
@@ -365,7 +398,7 @@ internal object GraphicsInventory {
                 }
             })
         }
-        return Report(out.toList(),examined,partial,ownedPrefix != null)
+        return Report(out.toList(),examined,partial,ownedPrefix != null,unreadable,documentsScanned)
     }
 
     internal fun rewrite(original: ByteArray, extension: String, changes: List<Recommendation>): ByteArray {
