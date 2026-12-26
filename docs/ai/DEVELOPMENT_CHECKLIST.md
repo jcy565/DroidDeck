@@ -11,6 +11,7 @@
 - Codex는 큰 구현·통합, Dot은 가능한 작은 수정에 사용. 종료·한도·권한 문제를 정확히 기록하고 다음에 이어서 한다. 불필요한 승인 요구, 반복 체크·중간 보고, 작업 분산 금지. 검증을 생략하거나 약화하지 않는다.
 
 ## 현재 체크포인트 (사실, 완료 아님)
+- 2026-12-26 16:18 KST: [정식 Preview84 빌드](https://github.com/jcy565/DroidDeck/actions/runs/51911599958)·[최종 직접·익명 ZIP/APK 검증](https://github.com/jcy565/DroidDeck/actions/runs/51914286175) 성공, 실제 Android XML 6,755 통과·1 스킵, 실제 Q4/Q6 추천 통과. 공개 catalog84 게시 및 익명 정확한 메타 확인; 사용자에게 업데이트 및 ZIP 링크 전달. 새 백그라운드/Astrea 수정은 90 후속 검사 진행, 실기 미확인; 60개 미완료 유지.
 - 2026-12-26 16:08 KST: [89 Android](https://github.com/jcy565/DroidDeck/actions/runs/51911888222) XML 6,768 통과·6 실패·1 스킵. 새 진단으로 모의 OpenTTD 화면의 이전 서비스 대기 작업이 차단 원인임을 확인. 해당 테스트에서 실제 15초 startup watchdog과 종료를 검증하도록 고친 [90 Android](https://github.com/jcy565/DroidDeck/actions/runs/51913449506) 전체 재검사 시작. 기존 6개 UI 확인 유지, 테스트 성공/실기 작동 미확인. 84 정식 빌드 병행, 공개78 유지.
 - 2026-12-26 15:53 KST: [87](https://github.com/jcy565/DroidDeck/actions/runs/51910124701)·[88](https://github.com/jcy565/DroidDeck/actions/runs/51910394018) 실제 XML 각각 6,768 통과·6 실패·1 스킵, 신규 XUnity 로그 1/1. 그래픽 화면 초기 대기 실패 6개 동일; 신규 진단에서 다른 분석 작업이 남아 초기 요청 차단 확인. Hades UI 검사에서 Android 모의 서비스 콜백 미전달 시 대기 작업 종료를 실제 15초 watchdog으로 검증하는 [89 Android](https://github.com/jcy565/DroidDeck/actions/runs/51911888222) 시작. 6개 기존 검사 유지, 원인 확정 및 실제 기기 기능은 미확인. 정식 84 검사 병행, 공개78 유지.
 - 2026-12-26 15:51 KST: [84 격리 APK 직접·익명 전송 및 서명](https://github.com/jcy565/DroidDeck/actions/runs/51911477184) 성공. 원본 검증된 클린84로 안전 FF 후 [84 정식 빌드](https://github.com/jcy565/DroidDeck/actions/runs/51911599958)·Android·native·실제 모델 4종 시작. 공개78 유지, 정식 APK·다운로드 검증 전 배포 금지. 85–88 별도 기능 검사, 60개 항목 유지.
@@ -164,6 +165,7 @@
 - [ ] K05 실제 사용 과정 재검증을 우선으로 버그와 완료된 기능만 다음 테스트 버전에 통합. 릴리스 후 회귀 재오픈; 사용자 기기 확인 없는 결과는 명확하게 분리.
 
 ## 완료 증거 대장 (미완료 목록과 별도)
+- A02 | 정식 Preview84 `c82c540249777005fd4a2f3bd17f4f739b0e7921`; [최종 정확한 직접 및 익명 APK 전송 검증](https://github.com/jcy565/DroidDeck/actions/runs/51914286175) 성공(2026-12-26 16:18 KST), 공개 catalog84 동일 SHA 및 단일 기존 CI signer, Android XML 6,755 통과·1 스킵. 실제 개인 서명/설치/게임 기능은 별도.
 - A02 | 정식 Preview78 `b80aa8a773e4c6f613a0af4df739bf5f9e09fd84`; [최종 APK·직접 전송·익명 전송 검사51906322057](https://github.com/jcy565/DroidDeck/actions/runs/51906322057) 성공(2026-12-26 15:01 KST). 공개 catalog 78 동일 SHA 및 기존 단일 CI cert 확인. 개인 서명·실제 설치·기능 검증 별도.
 - A02 | 정식 Preview75 `c04017372ef14d0598f42991407224d3289d0f9e`; [최종 직접 전송·APK 검증 51893455294](https://github.com/jcy565/DroidDeck/actions/runs/51893455294) 성공(2026-12-26 12:58 KST). 공개 catalog 75 게시, 동일 익명 ZIP SHA 검증 완료. 개인키 유지, 실제 설치 및 기능 검증 별도.
 - A02 | 정식 Preview72 `6d2292bb5cd2b519471557230449e7ebef09c59c`; [최종 직접 전송·APK 검증 51880856068](https://github.com/jcy565/DroidDeck/actions/runs/51880856068) 성공(2026-12-26 11:01 KST). 공개 catalog 72 게시 및 로그인 없는 동일 ZIP SHA 검증 완료; 사용자 개인키 유지, 실제 설치·기능 미완료.
