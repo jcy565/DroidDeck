@@ -96,6 +96,15 @@ class OfflineAiPromptTest {
         }
         assertFalse(OfflineAi.retryAfterWorkerLowMemory(IllegalStateException(),true,false,true,enough))
     }
+    @Test fun graphicsDeadlineStagesAreExactAndLegacyDeadlineStillWorks() {
+        assertEquals(Hint.ENGINE_DEADLINE,OfflineAi.engineHint("Offline inference deadline elapsed"))
+        assertEquals(Hint.GRAPHICS_DEADLINE_LOAD,OfflineAi.engineHint("Graphics inference deadline: model load"))
+        assertEquals(Hint.GRAPHICS_DEADLINE_INPUT,OfflineAi.engineHint("Graphics inference deadline: input preparation"))
+        assertEquals(Hint.GRAPHICS_DEADLINE_CONTEXT,OfflineAi.engineHint("Graphics inference deadline: context initialization"))
+        assertEquals(Hint.GRAPHICS_DEADLINE_PROMPT,OfflineAi.engineHint("Graphics inference deadline: prompt evaluation"))
+        assertEquals(Hint.GRAPHICS_DEADLINE_GENERATE,OfflineAi.engineHint("Graphics inference deadline: generation"))
+        assertEquals(Hint.INFERENCE,OfflineAi.engineHint("Graphics inference deadline: unknown"))
+    }
     @Test fun graphicsSystemIsCompactButPreservesCandidateAndReviewConstraints() {
         val marker = "<|im_start|>system\nDROIDDECK_GRAPHICS_REVIEW\n"
         val observation = "1: ShadowQuality=4 (quality) allowed=1,2,3\n2: Viewport/Resolution height=900 (resolution_pair_height) allowed=540,720\n3: DroidDeck fixed resolution height=1080 (runtime_resolution) allowed=720"

@@ -549,8 +549,8 @@ internal object GraphicsInventory {
     }
 
     // Local AI sees bounded observations, never raw config, absolute paths, saves or credentials.
-    fun excerpt(report: Report, runtime: String): Pair<String,List<Field>> {
-        val out = StringBuilder("Device/runtime data: ").append(runtime.take(950)).append("\nGraphics scalar candidates:\n")
+    fun excerpt(report: Report, runtime: String, compact: Boolean = false): Pair<String,List<Field>> {
+        val out = StringBuilder("Device/runtime data: ").append(runtime.take(if (compact) 450 else 950)).append("\nGraphics scalar candidates:\n")
         val offered = mutableListOf<Field>()
         for (field in report.fields) {
             val source = userSettingsName(field)?.let { " file=$it (active unknown)" }.orEmpty()
@@ -565,7 +565,7 @@ internal object GraphicsInventory {
                     " allowed=" + (heights.takeIf { it.isNotEmpty() }?.joinToString(",") ?: "none") + source + "\n"
             } else "${field.id}: ${field.key}=${field.current} (${field.kind})" +
                 " allowed=" + (field.choices.takeIf { it.isNotEmpty() }?.joinToString(",") ?: "none") + source + "\n"
-            if (out.length + row.length > 2050) break
+            if (out.length + row.length > (if (compact) 1200 else 2050) || (compact && offered.size >= 6)) break
             out.append(row)
             offered += field
         }
@@ -573,7 +573,7 @@ internal object GraphicsInventory {
     }
 
     /** No-op observations are not choices. Do not ask the model to invent a change. */
-    internal fun actionableExcerpt(report: Report, runtime: String): Pair<String,List<Field>>? {
+    internal fun actionableExcerpt(report: Report, runtime: String, compact: Boolean = false): Pair<String,List<Field>>? {
         // Send the known high-impact knobs first; a large list of lower-impact
         // toggles or runtime caps must not crowd out observed graphics options.
         fun order(field: Field): Int = when {
@@ -586,7 +586,7 @@ internal object GraphicsInventory {
         }
         var eligible = report.fields.filter { it.choices.isNotEmpty() }
             .sortedWith(compareBy<Field>({order(it)}, {it.scope}, {it.file}, {it.id}))
-        var result = excerpt(report.copy(fields = eligible),runtime)
+        var result = excerpt(report.copy(fields = eligible),runtime,compact)
         // The excerpt byte/character budget can cut a pair. Never show only one
         // axis to the model. Rebuild the bounded excerpt without incomplete pairs.
         while (true) {
@@ -596,7 +596,7 @@ internal object GraphicsInventory {
                 .keys
             if (incomplete.isEmpty()) break
             eligible = eligible.filterNot { it.kind in setOf("width","height") && (it.scope to it.file) in incomplete }
-            result = excerpt(report.copy(fields = eligible),runtime)
+            result = excerpt(report.copy(fields = eligible),runtime,compact)
         }
         if (result.second.none { !it.kind.startsWith("runtime_") }) return null
         return result

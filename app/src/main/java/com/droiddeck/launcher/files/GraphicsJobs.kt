@@ -18,7 +18,7 @@ internal data class GraphicsSnapshot(
     val evidence: GraphicsRunEvidence,
     val backup: Boolean?
 )
-internal data class GraphicsReview(val snapshot: GraphicsSnapshot, val changes: List<GraphicsInventory.Recommendation>?)
+internal data class GraphicsReview(val snapshot: GraphicsSnapshot, val changes: List<GraphicsInventory.Recommendation>?, val limited: Boolean = false)
 internal typealias GraphicsTask = LocalJobCoordinator<GraphicsTarget, GraphicsReview>.Task
 
 internal object GraphicsJobs {
@@ -80,10 +80,13 @@ internal object GraphicsJobs {
                     throw AppEventLog.ModelFailure(AppEventLog.Hint.GRAPHICS_STALE)
                 val originals = runtime.map { it.field } + fresh.fields
                 val directed = fresh.copy(fields = GraphicsInventory.choicesForGoal(originals,goal))
-                val (excerpt,offered) = GraphicsInventory.actionableExcerpt(directed,
-                    RuntimeReview.inspect(app,key.gameId,GraphicsInventory.verifiedPrefix(discovered,key.gameId),profile))
+                val compact = OfflineAi.availableRam(app) < 3_500_000_000L
+                val evidence = if (compact) RuntimeReview.compactOptimization(app,profile)
+                    else RuntimeReview.inspect(app,key.gameId,GraphicsInventory.verifiedPrefix(discovered,key.gameId),profile)
+                val (excerpt,offered) = GraphicsInventory.actionableExcerpt(directed,evidence,compact)
                     ?: return@work GraphicsReview(snapshot,emptyList())
-                task.progress(MODEL)
+                val limited = offered.size < directed.fields.count { it.choices.isNotEmpty() }
+                task.progress(if (limited) "$MODEL 우선순위 후보 ${offered.size}개만 검토 중" else MODEL)
                 check()
                 val query = "${goal.title} 게임 그래픽 최적화"
                 val output = localAnalysis?.invoke(query,excerpt)
@@ -96,7 +99,7 @@ internal object GraphicsJobs {
                     }
                 }
                 check()
-                GraphicsReview(snapshot, changes)
+                GraphicsReview(snapshot, changes, limited)
             }
         } ?: return if (!visible || !idle) START_FAILED else "다른 분석이 진행 중이에요. 완료 후 다시 시도하세요."
         if (localAnalysis != null) {
@@ -128,6 +131,7 @@ internal object GraphicsJobs {
                 when {
                     value.changes == null -> ""
                     value.changes.isEmpty() -> "확실한 변경안을 찾지 못했어요."
+                    value.limited -> "우선순위 후보 추천 완료 · 아직 변경하지 않았어요."
                     else -> "추천안 생성 완료 · 아직 변경하지 않았어요."
                 }
             } catch (_: CancellationException) { CANCELLED }

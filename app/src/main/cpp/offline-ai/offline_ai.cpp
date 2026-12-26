@@ -38,11 +38,11 @@ ws ::= [ \t\r\n]*
 
 // Syntax constraint only: the actual model still selects an ID and a value.
 // Kotlin independently rejects non-offered IDs, types, values or unsafe plans.
-constexpr const char* graphics_review_grammar = R"gbnf(root ::= ws "{" ws "\"changes\"" ws ":" ws "[" ws (entry (ws "," ws entry)*)? ws "]" ws "}" ws
+constexpr const char* graphics_review_grammar = R"gbnf(root ::= ws "{" ws "\"changes\"" ws ":" ws "[" ws (entry (ws "," ws entry){0,2})? ws "]" ws "}" ws
 entry ::= "{" ws "\"id\"" ws ":" ws id ws "," ws "\"value\"" ws ":" ws scalar ws "," ws "\"reason\"" ws ":" ws reason ws "}"
 id ::= [1-9] [0-9]*
 scalar ::= "\"" ("true" | "false" | "on" | "off" | "yes" | "no" | [0-9]+ ("." [0-9]+)?) "\""
-reason ::= "\"" character+ "\""
+reason ::= "\"" character{1,24} "\""
 character ::= [^"\\\x00-\x1f] | "\\" ["\\/bfnrt] | "\\u" hex hex hex hex
 hex ::= [0-9a-fA-F]
 ws ::= [ \t\r\n]*
@@ -173,6 +173,8 @@ std::string infer(const std::string& path, const std::string& prompt, int contex
     std::call_once(backend_once, [] { llama_backend_init(); });
     using Clock = std::chrono::steady_clock;
     auto deadline = Clock::now() + std::chrono::seconds(180);
+    const bool graphics_review = prompt.rfind("<|im_start|>system\nDROIDDECK_GRAPHICS_REVIEW\n", 0) == 0;
+    const char* graphics_deadline = "Graphics inference deadline: model load";
     if (cancelled.load()) throw std::runtime_error("Inference cancelled");
     auto owned = shared ? nullptr : std::make_unique<VerificationModel>();
     auto& session = shared ? *shared : *owned;
@@ -182,7 +184,7 @@ std::string infer(const std::string& path, const std::string& prompt, int contex
     const auto check_running = [&] {
         memory.check();
         if (cancelled.load()) throw std::runtime_error("Inference cancelled");
-        if (Clock::now() >= deadline) throw std::runtime_error("Offline inference deadline elapsed");
+        if (Clock::now() >= deadline) throw std::runtime_error(graphics_review ? graphics_deadline : "Offline inference deadline elapsed");
     };
     check_running();
     if (!model) {
@@ -203,15 +205,17 @@ std::string infer(const std::string& path, const std::string& prompt, int contex
     } else if (session.path != path) {
         throw std::runtime_error("Verification model changed");
     }
+    graphics_deadline = "Graphics inference deadline: input preparation";
     const auto* vocab = llama_model_get_vocab(model.get());
 
     if (context_size != 4096 && context_size != 2048 && context_size != 1024)
         throw std::runtime_error("Invalid context size");
     const bool resource_selection = prompt.rfind("<|im_start|>system\nDROIDDECK_RESOURCE_SELECTION\n", 0) == 0;
-    const bool graphics_review = prompt.rfind("<|im_start|>system\nDROIDDECK_GRAPHICS_REVIEW\n", 0) == 0;
+
     const bool edit_probe = is_edit_probe(shared != nullptr, prompt);
     const bool count_probe = is_count_probe(shared != nullptr, prompt);
-    const int max_output = output_limit(resource_selection, edit_probe || count_probe);
+    // The graphics grammar limits proposals to three short entries. Keep a bounded output allowance.
+    const int max_output = graphics_review ? 224 : output_limit(resource_selection, edit_probe || count_probe);
     const int max_prompt = context_size - max_output - 32;
     std::vector<llama_token> tokens(max_prompt);
     const int n = llama_tokenize(vocab, prompt.data(), static_cast<int32_t>(prompt.size()),
@@ -225,6 +229,7 @@ std::string infer(const std::string& path, const std::string& prompt, int contex
     ContextPtr ctx(nullptr, llama_free);
     bool initialized = false;
     const auto load_prompt = [&](bool quantized) -> bool {
+        graphics_deadline = "Graphics inference deadline: context initialization";
         check_running();
         auto cp = llama_context_default_params();
         cp.n_ctx = actual_context;
@@ -248,6 +253,7 @@ std::string infer(const std::string& path, const std::string& prompt, int contex
             const auto& state = *static_cast<AbortState*>(data);
             return cancelled.load() || state.memory->failed() || Clock::now() >= state.deadline;
         }, &abort_state);
+        graphics_deadline = "Graphics inference deadline: prompt evaluation";
         for (int offset = 0; offset < n; offset += batch_size) {
             check_running();
             const int count = std::min(batch_size, n - offset);
@@ -265,6 +271,7 @@ std::string infer(const std::string& path, const std::string& prompt, int contex
         if (initialized || !nanbeige_cache || actual_context != 1024 || !load_prompt(false))
             throw std::runtime_error(initialized ? "Prompt evaluation failed" : "Cannot initialize inference context");
     }
+    graphics_deadline = "Graphics inference deadline: generation";
     std::unique_ptr<llama_sampler, decltype(&llama_sampler_free)> sampler(
         llama_sampler_chain_init(llama_sampler_chain_default_params()), llama_sampler_free);
     if (!sampler) throw std::runtime_error("Cannot initialize sampler");

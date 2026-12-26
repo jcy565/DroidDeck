@@ -56,6 +56,11 @@ internal object RuntimeReview {
             SessionPrefs.resolutionChoice(context,mode,panel))
     }
 
+    // Prioritize device observations for memory-constrained recommendation requests; UI still shows full evidence.
+    fun compactOptimization(context: Context, profile: GraphicsRunEvidence): String =
+        deviceObservations(context) + " Android Vulkan GPU=${profile.gpu}; saved res=${profile.resolution}, " +
+            "global res=${profile.globalResolution}, FPS cap=${profile.cap ?: "unknown"} (not measured)."
+
     fun inspect(context: Context, gameId: String?, prefix: File?,
                 profile: GraphicsRunEvidence = evidence(context,gameId)): String {
         val hints = mutableSetOf<String>()

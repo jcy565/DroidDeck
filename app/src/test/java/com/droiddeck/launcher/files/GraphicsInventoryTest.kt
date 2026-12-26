@@ -488,6 +488,20 @@ class GraphicsInventoryTest {
         }
     }
 
+    @Test fun compactRecommendationStillUsesActualChoicesAndCompletePairs() {
+        val fields = (1..12).map { id -> GraphicsInventory.Field(id,"game","video-$id.ini","Rendering/RTShadows","true","toggle","a".repeat(64),listOf("false")) }
+        val report = GraphicsInventory.Report(fields,12,false,false)
+        val (prompt,offered) = requireNotNull(GraphicsInventory.actionableExcerpt(report,"RAM 2192 MiB",compact=true))
+        assertTrue(prompt.length <= 1200)
+        assertEquals(6,offered.size)
+        assertTrue(offered.all { it in fields })
+        val omitted = fields.first { it !in offered }
+        assertTrue(runCatching { GraphicsInventory.parseProposal("""{"changes":[{"id":${omitted.id},"value":"false","reason":"그림자 낮춤"}]}""",offered,true) }.isFailure)
+        val pair = listOf(GraphicsInventory.Field(13,"game","screen.ini","Width","1920","width","b".repeat(64),listOf("1280")),GraphicsInventory.Field(14,"game","screen.ini","Height","1080","height","b".repeat(64),listOf("720")))
+        val onlyPair = requireNotNull(GraphicsInventory.actionableExcerpt(report.copy(fields=pair),"RAM 2192 MiB",true)).second
+        assertEquals(setOf("width","height"),onlyPair.map { it.kind }.toSet())
+    }
+
     @Test fun installSiblingAndAppStorageAliasResolveOnlyOwnedProfile() {
         val files=temp.newFolder("os-storage").canonicalFile
         val alias=File(temp.root,"app-files-alias")
