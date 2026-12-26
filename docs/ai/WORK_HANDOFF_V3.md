@@ -1864,6 +1864,12 @@ unit_attempt=2
 - Dot clean cef276861f11e0a5f8dc2f8af6b2c7b14ea311d2 (dot-after96-xunity-loader-diagnostics), parent clean96 23f3b330. UnitySetup.reviewLoader: 완료된 clean 설치 receipt, recovery journal absent, exact pinned DLL/loader hashes 및 기존 directory-layout 검사 유지; 정상 확장 config에 대해 엄격한 기존 UnityOnlineConfig.inspect 언어/endpoint 및 승인된 google 기록 검증, 파일 쓰기 없음. 기존 제거/복구 hash policy 동일. 고정 관리 파일명과 RECEIPT/RECOVERY/CONFIG/BINARY/LAYOUT 단계 오류 구분. UnityJobs PROFILE의 commit/실제 쓰기 단계는 검증 후로 이동(기존 잠금/취소/rollback 유지). 테스트 생성 config 보존, 승인 없는 endpoint 거부, missing receipt/journal/pins 구분 추가. 실제 사용자 파일 원인 및 device 미검증.
 - **Isolated Android preregistration** dot-after96-xunity-loader-check 83d0e14898aa593ef3a42c3cf8f08849bacf5d78 push run52023226708 in_progress, relay dot-after96-xunity-loader-ready → PR4 github-actions[bot] exact DROIDDECK_CI_COMPLETE_V1 commit=83d0e14898aa593ef3a42c3cf8f08849bacf5d78, unit_tests=52023226708:<conclusion>. 실제 XML 확인 후 96 공개 검증 끝나면 97 후보 우선 검토. 96 설치본에는 이 fix 미포함; 현재 public95 및 96 canonical 검사 진행, 60 open.
 
+## 2026-12-27 08:15 KST · Crying Suns 온라인 읽기 검사의 추가 실제 오류
+
+- 사용자 08:14 '온라인 번역 설정 다시 확인' 실제 화면 DD-XUNITY-ON-PLUGIN, 0초. 따라서 config 내용 검사 전 onlineRecord에 해당하는 설치 기록/중단된 기록/관리된 DLL pin/기록에 없는 Google DLL 중 하나에서 실패. 정상 생성 config만이 실기 원인이라고 단정 금지. 아직 정확한 파일 및 기기 성공 미확인.
+- Dot clean7eb9fc52fc4d200c981741634fb30fdf22d8840b (dot-after96-xunity-online-diagnostics), parent cef27686. 공통 verifyManagedPin에 고정 관리 상대 파일명과 누락/일반 파일 아님/공식 hash 불일치/읽기 실패 구분, 로더/온라인 검증 둘 다 동일 pin 유지. OnlineFailure 기존 DD-XUNITY-ON-PLUGIN 유지 + 설치 기록 없음/형식 오류/중단 journal/기록에 없는 Google DLL 등 구체적 evidence; 사용자 경로·원문·계정·해시 로그 없음. 실제 파일/기록 쓰지 않음, XUnity 위험 파일 및 승인 guard 유지. 테스트 missing record, invalid record, missing pin/modified pin 및 원본 보존. 임의 삭제·덮어쓰기·자동 재설치 금지. 실제 파일명 확인 후 안전한 복구 검토.
+- **Integrated isolated Android preregistration** dot-after96-xunity-online-check 495ed4eb54e9b323da4b224faf7fcd35191a7944 push run52023478066 in_progress, relay dot-after96-xunity-online-ready → PR4 github-actions[bot] exact DROIDDECK_CI_COMPLETE_V1 commit=495ed4eb54e9b323da4b224faf7fcd35191a7944, unit_tests=52023478066:<conclusion>. 이전 loader-only run52023226708 별도 진행, 결과 받으면 기록하되 최신 통합 검사 우선. 96 canonical/public 독립 검증 완료 후 97 후보, 공개95 유지. 기존 mod draft branch 보존, 60 open.
+
 ## 최신 인계 · 2026-12-20 KST
 
 - **최우선 · 정식 49 900204728cacba8a37f22508f3646b7d707f9ea6 실기 채팅·한패 실패 제보**. 원인 미확정. 신규 포맷·최적화 보류. 아래는 소스 추적이며 실제 모델·폰 검증 아님. Preview 50 격리 2007342513fea4f614d62896cfe33a1c1f439bf8 runs 여전히 0, 승격 금지.
