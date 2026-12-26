@@ -1,6 +1,8 @@
 package com.droiddeck.launcher.files
 
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertTrue
+import org.junit.Assert.assertNull
 import org.junit.Test
 
 class ModelResourceSummaryTest {
@@ -26,5 +28,18 @@ class ModelResourceSummaryTest {
         assertEquals(null, ordinary.lowMemoryAdvice())
         assertEquals(null, ordinary.copy(totalRamBytes = 0).totalRamLabel())
         assertEquals(null, ordinary.copy(totalRamBytes = null).totalRamLabel())
+    }
+    @Test fun actualRamComparisonDoesNotInventReadinessOrReservedSpace() {
+        val info = ModelResourceSummary(null, 2_200_000_000, false, 7_000_000_000, 800_000_000)
+        assertEquals("Android 저메모리 판단 기준: 0.80 GB · 예약 RAM은 아니에요.", info.lowMemoryThresholdLabel())
+        val comparison = requireNotNull(info.measuredRamComparison(3_000_000_000))
+        assertTrue(comparison.contains("0.80 GB"))
+        assertTrue(comparison.contains("실제 필요 RAM은 작업에 따라 달라요"))
+        assertNull(info.measuredRamComparison(2_000_000_000))
+        assertNull(info.measuredRamComparison(0))
+        assertNull(info.copy(availableRamBytes = null).measuredRamComparison(3_000_000_000))
+        assertNull(info.copy(availableRamBytes = -1).measuredRamComparison(3_000_000_000))
+        assertNull(info.copy(lowMemoryThresholdBytes = null).lowMemoryThresholdLabel())
+        assertNull(info.copy(lowMemoryThresholdBytes = 0).lowMemoryThresholdLabel())
     }
 }
