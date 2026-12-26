@@ -64,7 +64,7 @@ class UniversalGraphicsFlowTest {
             }
         } catch (e: androidx.compose.ui.test.ComposeTimeoutException) {
             throw AssertionError("Missing UI text: $text\n" + compose.onRoot().printToString() +
-                "\nJob statuses: " + GraphicsJobs.jobs.states.value.values.map { it.message }, e)
+                "\nJob statuses: " + GraphicsJobs.jobs.states.value.entries.map { it.key.root.name to it.value.message }, e)
         }
     }
 

@@ -129,6 +129,20 @@ class ChatGptConnectionPanelTest {
         compose.onNodeWithTag("optimization_fps_only").assertExists()
         compose.onNodeWithText("Hades II · 게임 내부 설정의 자동 변경은 현재 지원되지 않습니다.").assertExists()
         compose.onNodeWithText("FPS 설정").assertExists()
+        // Robolectric records startForegroundService but does not deliver its service
+        // callback automatically. Exercise the existing bounded startup watchdog so a
+        // pending Hades fixture cannot remain as a global job in the next UI test.
+        val target = GraphicsTarget(root,null,"1145350")
+        compose.waitUntil(10_000) { GraphicsJobs.jobs.states.value.containsKey(target) }
+        val state = requireNotNull(GraphicsJobs.jobs.states.value[target])
+        if (state.id != null) {
+            org.junit.Assert.assertNotNull(GraphicsJobs.jobs.pending(state.id))
+            org.robolectric.Shadows.shadowOf(android.os.Looper.getMainLooper())
+                .idleFor(16, java.util.concurrent.TimeUnit.SECONDS)
+            compose.waitUntil(10_000) { GraphicsJobs.jobs.states.value[target]?.id == null }
+            org.junit.Assert.assertEquals(GraphicsJobs.START_FAILED, GraphicsJobs.jobs.states.value[target]?.message)
+        }
+        GraphicsJobs.jobs.forget(target)
     }
     @Test fun cancelPendingBrowserConsentAllowsFreshLoginWithoutAnInferenceRequest() {
         val attempts = java.util.concurrent.CopyOnWriteArrayList<ChatGptPlanAi.LoginAttempt>()
