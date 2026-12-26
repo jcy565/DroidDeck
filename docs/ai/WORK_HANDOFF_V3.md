@@ -1753,6 +1753,12 @@ unit_attempt=2
 - 95 clean a8f0a7f778a0975758c4eed081b59f92f9022e29 (dot-preview95-clean), clean 633ec9ca에 tools/offline-ai/version-code 95만 변경. Stage 로그 상세·RAM 진단·한패 CPU 보호 묶음. 공개 canonical94 bab6b972 유지, checklist 60 open.
 - **Preview95 isolated 4종 사전등록** dot-preview95-package-check b9097720b9d8048a388be8f6debf32238d4ce024, push build51992861862, unit_tests51992861888, native51992861858, model51992861861 in_progress. 4개 workflow 필터·격리 모델 동시성 외 동일 clean. Relay dot-preview95-package-ready → PR4 github-actions[bot] exact DROIDDECK_CI_COMPLETE_V1 commit=b9097720b9d8048a388be8f6debf32238d4ce024, build=51992861862:<conclusion>, unit_tests=51992861888:<conclusion>, native=51992861858:<conclusion>, model=51992861861:<conclusion>. 독립 실제 artifact/검사 재확인 및 APK verifier 성공 후 clean fast-forward 검토. 모든 게이트 통과 전 공개94 유지.
 
+## 2026-12-27 04:17 KST · Preview95 격리 4종 성공, 독립 APK 검증 시작
+
+- Exact PR4 bot receipt8101157577 processed. Isolated b9097720b9d8048a388be8f6debf32238d4ce024 all push attempt1 success: build51992861862 compile160757751001 aggregate160763789814 native/Python160755157586, unit51992861888 job160754904660, native51992861858 job160754904233, model51992861861 Q6 job160754904188 Q4 job160754904666. Actual unit ZIP17930317492 8133401 B SHA256 f7dd566d4b1fca81ef547b16b6c4015348d39600afc4265666994eb8a9083dd8 CRC 정상 843 suites/6816 total/6815 pass/1 skip/0 fail/error. Actual model Q4 peak2958999552 B graphics max71.5s; Q6 observed3888218112 B graphics max60.3s, 실제 채팅·번역·추천 host 성공. 기기 미검증.
+- Actual isolated APK ZIP17931050550 suite140555587334 125668498 B SHA256 63e74bc1ffc68c17e4a14d76ffa4d488790dcc2e2bd2c1e5ac0d9cc125455811 CRC 정상, build-info exact commit/run/version95, APK digest 6b9a13d9ba1f52c28e38d2b408dc6e20362827d1b931df82c1c38bebcd8bb96d matches archive. CI 서명/직접 전송/익명 byte equality는 독립 verifier 대기.
+- **Isolated verifier preregistration** dot-preview95-isolated-apk-verify commit 03566af8bc36a8c0497e964f1a6c480911c541c4 push run51995865477, relay dot-preview95-isolated-verifier-ready → PR4 github-actions[bot] exact DROIDDECK_CI_COMPLETE_V1, commit=03566af8bc36a8c0497e964f1a6c480911c541c4, apk_verify=51995865477:<conclusion>. 실제 로그 확인 후 clean a8f0a7f7 non-force FF from expected canonical94 bab6b972, canonical 4종 재검사, canonical APK verifier 성공 전 공개94 유지. 60 open.
+
 ## 최신 인계 · 2026-12-20 KST
 
 - **최우선 · 정식 49 900204728cacba8a37f22508f3646b7d707f9ea6 실기 채팅·한패 실패 제보**. 원인 미확정. 신규 포맷·최적화 보류. 아래는 소스 추적이며 실제 모델·폰 검증 아님. Preview 50 격리 2007342513fea4f614d62896cfe33a1c1f439bf8 runs 여전히 0, 승격 금지.
