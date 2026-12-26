@@ -26,6 +26,37 @@ class UniversalGraphicsFlowTest {
     @get:Rule val compose = createRobolectricComposeRule()
     @get:Rule val temp = TemporaryFolder()
 
+    @Test fun commentedIniHasOneReviewBeforeWritingAndRestoresBytes() {
+        val context = org.robolectric.RuntimeEnvironment.getApplication()
+        val root = temp.newFolder("commented-ini").canonicalFile
+        val original = "\uFEFF[Graphics] ; PRIVATE_HEADER\r\nRayTracing = True ; PRIVATE_NOTE\r\n" +
+            "[Account] ; hidden\r\nBloom=true\r\n"
+        val target = root.resolve("video.ini").apply { writeText(original) }
+        compose.setContent {
+            DroidDeckTheme {
+                Column(Modifier.verticalScroll(rememberScrollState())) {
+                    UniversalGraphicsAnalysis(context,root,null,"12456",true,false,Dispatchers.Unconfined,
+                        localAnalysis = { _, observation ->
+                            require("PRIVATE" !in observation && "Bloom" !in observation)
+                            val id = requireNotNull(Regex("(?m)^(\\d+): Graphics/RayTracing=True ").find(observation)).groupValues[1]
+                            """{"changes":[{"id":$id,"value":"False","reason":"광선 추적 부하 감소 예상"}]}"""
+                        })
+                }
+            }
+        }
+        awaitText("그래픽 항목 1개")
+        compose.onNodeWithTag("generic_graphics_performance").performScrollTo().assertIsEnabled().performClick()
+        awaitText("video.ini · Graphics/RayTracing")
+        awaitText("True → False · 광선 추적 부하 감소 예상")
+        assertArrayEquals(original.toByteArray(),target.readBytes())
+        compose.onNodeWithTag("generic_graphics_apply").performScrollTo().assertIsEnabled().performClick()
+        awaitText("게임/실행 설정 저장 검증 완료")
+        assertArrayEquals(original.replace("= True","= False").toByteArray(),target.readBytes())
+        compose.onNodeWithTag("generic_graphics_restore").performScrollTo().assertIsEnabled().performClick()
+        awaitText("게임 설정 및 실행 설정 원복 완료")
+        assertArrayEquals(original.toByteArray(),target.readBytes())
+    }
+
     private fun awaitText(text: String) {
         compose.waitUntil(10_000) {
             compose.onAllNodesWithText(text,substring = true).fetchSemanticsNodes().isNotEmpty()

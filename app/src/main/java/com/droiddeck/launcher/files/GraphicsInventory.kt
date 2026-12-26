@@ -136,33 +136,60 @@ internal object GraphicsInventory {
         return groups[normalized(leaf)]
     }
 
+    private val iniHeader = Regex("""^\[([^\[\]]+)]([ \t]+[;#][^\[\]\r\n]*)?$""")
+    private val commentedIniScalar = Regex(
+        """^[ \t]*([A-Za-z][A-Za-z0-9_. -]{0,79})[ \t]*=[ \t]*(${scalar.pattern})[ \t]+[;#][^=\r\n]*$""",
+        RegexOption.IGNORE_CASE
+    )
+    private val iniSections = graphicsSections + setOf("scalabilitygroups", "/script/engine.gameusersettings")
+
+    // Discovery and edits must agree on section boundaries and exact value offsets.
+    // A null match still counts as an occurrence for duplicate detection.
+    private fun settingsRows(text: String, extension: String, visit: (String, MatchResult?, Int) -> Unit) {
+        var section = ""
+        var skipSection = false
+        for (line in Regex("[^\\r\\n]+").findAll(text)) {
+            val raw = line.value
+            require(raw.length <= 4096)
+            val trimmed = raw.trim()
+            if (extension == "ini") require(!trimmed.endsWith('\\'))
+            if (extension == "ini" && trimmed.startsWith("[")) {
+                val header = requireNotNull(iniHeader.matchEntire(trimmed))
+                section = header.groupValues[1].trim()
+                require(section.isNotEmpty())
+                skipSection = header.groups[2] != null && section.lowercase(Locale.ROOT) !in iniSections
+                continue
+            }
+            if (trimmed.startsWith("[") && trimmed.endsWith("]")) {
+                section = trimmed.drop(1).dropLast(1)
+                continue
+            }
+            val observed = assignmentKey.find(raw)?.groupValues?.get(1)?.trim() ?: continue
+            val qualified = if (section.isEmpty()) observed else "$section/$observed"
+            val match = when {
+                skipSection -> null
+                extension == "ini" && (section.isEmpty() || section.lowercase(Locale.ROOT) in iniSections) ->
+                    assigned.matchEntire(raw) ?: commentedIniScalar.matchEntire(raw)
+                else -> settingsAssignment(extension, section, raw)
+            }
+            visit(qualified, match, line.range.first)
+        }
+    }
+
     private fun fields(text: String, extension: String): List<Found> {
         require(text.length <= MAX_BYTES && '\u0000' !in text)
         // The bounded line parser cannot safely locate values inside block comments
-        // or multiline strings. Do not offer any values from such SJSON files.
-        if (extension == "sjson") require("/*" !in text && "*/" !in text && "\"\"\"" !in text)
+        // or multiline strings. Do not offer any values from such files.
+        if (extension == "sjson" || extension == "ini") require("/*" !in text && "*/" !in text && "\"\"\"" !in text)
         val values = mutableListOf<Pair<String, String>>()
         val occurrences = mutableMapOf<String, Int>()
         if (extension == "json") {
             values.addAll(JsonModPreview.scalarValues(text).toList())
         } else {
-            var section = ""
-            for (raw in text.lineSequence()) {
-                require(raw.length <= 4096)
-                val line = raw.trim()
-                if (line.startsWith("[") && line.endsWith("]")) {
-                    section = line.drop(1).dropLast(1)
-                    continue
-                }
-                val keyMatch = assignmentKey.find(raw) ?: continue
-                val observedKey = keyMatch.groupValues[1].trim()
-                val qualified = if (section.isEmpty()) observedKey else "$section/$observedKey"
-                val normalizedKey = qualified.lowercase(Locale.ROOT)
+            settingsRows(text, extension) { key, match, _ ->
+                val normalizedKey = key.lowercase(Locale.ROOT)
                 occurrences[normalizedKey] = (occurrences[normalizedKey] ?: 0) + 1
-                val match = settingsAssignment(extension,section,raw) ?: continue
-                val key = match.groupValues[1].trim()
-                val value = match.groupValues[2]
-                values += (if (section.isEmpty()) key else "$section/$key") to value
+                if (match != null) values += key to match.groupValues[2]
             }
         }
         // Ambiguous keys (including repeated ones in unparsed SJSON nested blocks) are not offered.
@@ -409,22 +436,13 @@ internal object GraphicsInventory {
         val updates = changes.associate { it.field.key to it.proposed }
         require(updates.size == changes.size && changes.all { before[it.field.key] == it.field.current })
         val changed = if (extension == "json") JsonModPreview.preview(text,updates).proposed else {
-            var section = ""
             val seen = mutableSetOf<String>()
             val replacements = mutableListOf<Pair<IntRange,String>>()
-            for (line in Regex("[^\\r\\n]+|\\r\\n|\\r|\\n").findAll(text)) {
-                val trimmed = line.value.trim()
-                if (trimmed.startsWith("[") && trimmed.endsWith("]")) {
-                    section = trimmed.drop(1).dropLast(1)
-                    continue
-                }
-                val match = settingsAssignment(extension,section,line.value) ?: continue
-                val key = match.groupValues[1].trim()
-                val full = if (section.isEmpty()) key else "$section/$key"
-                val after = updates[full] ?: continue
-                require(seen.add(full))
-                val value = requireNotNull(match.groups[2]).range
-                replacements += (line.range.first + value.first..line.range.first + value.last) to after
+            settingsRows(text, extension) { key, match, offset ->
+                val after = updates[key] ?: return@settingsRows
+                require(seen.add(key))
+                val value = requireNotNull(match?.groups?.get(2)).range
+                replacements += (offset + value.first..offset + value.last) to after
             }
             require(seen == updates.keys)
             StringBuilder(text).apply {

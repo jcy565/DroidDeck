@@ -1,0 +1,9 @@
+# F01–F04, F06–F07 · Commented INI graphics values
+
+Base ecf80c7ddcea902ba76094a5c011988a595af10f. On a synthetic video.ini, candidate 83 missed two graphics switches with inline comments and offered Bloom from a commented Account header as a top-level setting. The new fixture reproduced both errors before the change.
+
+Discovery and rewrite share section parsing and scalar positions. Whitespace-separated semicolon and hash comments are accepted on unquoted scalar assignments at top level and in recognized graphics sections. Unknown commented sections are skipped. Duplicate detection includes unsupported values. Malformed headers, possible continuations, block comments and triple quotes exclude the INI. A possible continuation includes a line ending in a backslash, so some ambiguous Windows path files can be excluded. Existing scope, size, approval, digest, transaction and game-session guards remain in place.
+
+Host Kotlin 1.9.24 and JUnit 4.13.2 passed 20 tests. Three new GraphicsIniTest cases and 17 GraphicsInventoryTest cases ran with production inventory, strict proposal checks, UniversalGraphicsChanges and ContentTransactions against synthetic files. The temporary JVM harness omitted Robolectric and the two Android runtime-preferences tests. It used a session-state substitute, JVM helpers extracted from production sources and a placeholder for Android external storage. The tests cover changed input, running session, duplicate and ambiguous fields, private comments, exact Proton ownership and byte restoration.
+
+Android Gradle configuration stopped at SDK location not found. Run GraphicsIniTest, GraphicsInventoryTest and UniversalGraphicsFlowTest on Android CI, including commentedIniHasOneReviewBeforeWritingAndRestoresBytes. The Compose test uses a deterministic recommendation. No real game, active renderer, device performance or FPS was verified. The original device's missing-fields cause is still unknown.
