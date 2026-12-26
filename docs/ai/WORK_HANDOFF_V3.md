@@ -1908,6 +1908,11 @@ unit_attempt=2
 
 - 사전등록 PR #4 봇 영수증 **8106606444**, SHA `3079ecccd3f2ced12b4e47b091f31558ff872ecc`, branch `dot-after96-model-delete-check`, unit push run **52024753165** attempt 1 success 독립 확인. 실제 artifact **17941518758**, 8,184,673 B, SHA256 `387ec9b2db2ea55468e6c658c2a141a3d5576709c8b314503ab48062dbc6ce06` 일치, ZIP CRC 정상, 843 suites/6838 total/6837 passed/1 skip/0 fail/error. AiModelRetentionTest 2/2, ModelForegroundFlowTest 3/3, UnitySetupDiagnosisTest 7/7. 사용자 모델 파일 변경·삭제하지 않았고 실기 확인 전 B06 미완료 유지. 다음 통합 EOS+그래픽 검사 52026314896 진행 중이며 대화창 수정 Codex 별도 시작.
 
+## 2026-12-27 08:46 KST · 사용자 요구: NVIDIA 방식 전체 그래픽 설정 최적화
+
+- 사용자가 6개 후보의 총량 제한을 없애고 게임의 전체 그래픽 설정을 함께 검토하라고 명시. 기존 구현에서 `GraphicsInventory.excerpt` compact는 6개·1200자, 비compact는 2050자만 노출하며 `parseProposal`도 6개 제한; `GraphicsJobs`는 그 단일 배치만 실행. 실제 확인된 12개 항목 중 6개 이하만 보고하는 구조의 원인이다. 처음부터 후보 전체를 의미 분류하고, 안전한 모든 설정을 평가한다. 알려진 값은 기기·목표·실측 근거에 맞는 공통 빠른 엔진; 불확실한 항목만 작은 AI 배치에 전달. 미확인 또는 지원되지 않는 필드/형식은 누락 대신 미지원·검토 보류로 표시한다. 각 항목 변경/유지/미지원 상태, 검토 개수/발견 개수 및 제한 원인 표시, 파일 쓰기는 기존 일괄 승인/검증/복원 유지. NVIDIA 공식 OPS는 다양한 하드웨어 조합 테스트 결과를 클라우드에서 내려받는 프리셋 방식; DroidDeck은 유료 서버 없이 로컬 공통 규칙 및 허용된 실측을 저장, 미측정은 추정이라고 표시. [공식 NVIDIA 안내](https://support-shield.nvidia.com/shield-tv-pro-user-guide/GeForce_Experience.htm).
+- 대화창 수정 Codex 실행이 실제 할당량 오류로 중단됨; 정확한 서비스 재개 시각 확인 후 한 번만 재개 예정. 일반 AI 대화창 문제는 미해결(별개 ChatGPT DNS). 현재 97 통합 검사 및 범용 설정 전수 분석의 독립 작업은 Dot에서 계속한다.
+
 ## 최신 인계 · 2026-12-20 KST
 
 - **최우선 · 정식 49 900204728cacba8a37f22508f3646b7d707f9ea6 실기 채팅·한패 실패 제보**. 원인 미확정. 신규 포맷·최적화 보류. 아래는 소스 추적이며 실제 모델·폰 검증 아님. Preview 50 격리 2007342513fea4f614d62896cfe33a1c1f439bf8 runs 여전히 0, 승격 금지.
