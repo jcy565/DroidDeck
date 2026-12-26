@@ -1143,6 +1143,12 @@ unit_attempt=2
 - 사용자 저장 Q6_K 복귀 선택 및 Q4 유지. COUNT 732→257 bytes, actual 180초 및 4GB 상한과 NAME/COUNT/EDIT 검증 그대로. 통합 model smoke uses app inputs and shared session 1024 context on both pinned model profiles; stage token/times/RSS/outputs and exact count/edit checks. Model result and S23+ stability unverified. GPT DNS/TLS/HTTP stage diagnosis only, not proof of live account response.
 - **격리 71 CI 사전등록** branch `dot-preview71-ai-integration-check` SHA `d6a008b6810406656c1a63d19a23651c5a84c477`, tree `e76c21c5ddcf27f8ba636fc1e83cf68681ac7c70`. Only the four CI push filters/model group differ from clean tree. Build 51869644153, unit 51869644241, native 51869644124, model 51869644224 running. Relay `dot-preview71-ai-integration-ready` → PR #4 bot `DROIDDECK_CI_COMPLETE_V1`, commit=d6a008b6810406656c1a63d19a23651c5a84c477, build=51869644153:<결론>, unit_tests=51869644241:<결론>, native=51869644124:<결론>, model=51869644224:<결론>. Require independent exact push run verification, actual XML including above four test classes, real model logs NAME/COUNT/EDIT each profile, inspect outputs and <4GB RSS/180s, build artifact signer and APK independent validation; no promotion on failure. 70 and 71 have ordered parent relationship; avoid stale publication and never move canonical backwards. No functional checklist closure absent real user-device proof.
 
+## 2026-12-26 09:30 KST · 스마트 메모리 기존 기능 보존 검사
+
+- 사용자 스마트 메모리 문의. 71 격리 소스 `d6a008b6810406656c1a63d19a23651c5a84c477`의 upstream automatic memory management 문서와 코드 확인. 게임 실행 중 MemAvailable 감소율·PSI·zRAM 여유 등을 읽어 필요한 만큼 비활성 클라이언트/세션 메모리를 압축, zRAM 40% 예비 공간 등, 사용자 별도 켜기 설정 없음. AI 추론 4GB 상한과 별도 기능. 기존 정책 소스 변경 없음.
+- 독립 클라우드 Linux 호스트에서 exact head 확인 후 `python -m unittest tools.tests.test_memory_pressure tools.tests.test_client_zram_focus tools.tests.test_zram_preload tools.tests.test_zram_spill_preload` 실행: 107 tests, 81 pass, 26 skipped, 0 failures/errors, 33.033s. 호스트 측 회귀 증거지 Android 실제 RAM/성능 측정은 아님. 기존 기기 설정/세이브 및 RAM 정책 유지.
+- 09:26 71 actual model smoke job 160363486181(initial)와 160363486518(light) 양쪽 pinned model SHA 확인, shared NAME COUNT EDIT step success, 실제 일반 번역/대화·도구 추론 step success. 상세 로그 및 전체 model run·APK·Android unit 결론은 아직 필요하다.
+
 ## 최신 인계 · 2026-12-20 KST
 
 - **최우선 · 정식 49 900204728cacba8a37f22508f3646b7d707f9ea6 실기 채팅·한패 실패 제보**. 원인 미확정. 신규 포맷·최적화 보류. 아래는 소스 추적이며 실제 모델·폰 검증 아님. Preview 50 격리 2007342513fea4f614d62896cfe33a1c1f439bf8 runs 여전히 0, 승격 금지.
