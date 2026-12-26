@@ -12,6 +12,8 @@
 
 ## 현재 체크포인트 (사실, 완료 아님)
 
+- 2026-12-27 08:04 KST: [96 격리 APK 검사](https://github.com/jcy565/DroidDeck/actions/runs/52021960371) 직접/익명/서명/ARM64/guest exact 성공. clean23f3b330 FF, [정식 96 빌드](https://github.com/jcy565/DroidDeck/actions/runs/52022143159) 4종 진행. 공개95/60 open/실기 미검증. 직접 모드 초안 변경은 별도 보존.
+
 - 2026-12-27 08:01 KST: 96 두 기능 격리 4종 성공, 실제 6832 Android pass/1 skip/0 fail, HanpaJob16/16 KoreanPatchFlow50/50 ChatJobs11/11 GeneralAiChatFlow9/9. [독립 APK 검증](https://github.com/jcy565/DroidDeck/actions/runs/52021960371) 진행. 공개95/60 open/실기 미검증. 신규 직접 모드 초안 별도 보존.
 
 - 2026-12-27 07:33 KST: [모드 clock 재검사](https://github.com/jcy565/DroidDeck/actions/runs/52016723430) 6836 pass/2 fail/1 skip, 동일 모드 dialog idle 남아 신규 모드 코드 별도 보존 및 출시 보류. 한패/게임 상세 AI만 포함 clean96 23f3b330에 엄격한 fixture 검사 이관. [96 격리 전체 패키지](https://github.com/jcy565/DroidDeck/actions/runs/52018758306) 4종 시작. 공개95/60 open/실기 미검증.
