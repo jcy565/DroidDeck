@@ -156,25 +156,45 @@ internal object GraphicsInventory {
         file.absoluteFile.takeIf { it == it.canonicalFile && Files.isDirectory(it.toPath(), NOFOLLOW_LINKS) }
     }.getOrNull()
 
-    internal fun verifiedPrefix(prefix: File?, gameId: String?): File? {
-        if (gameId == null || !gameId.matches(Regex("[0-9]{1,20}"))) return null
-        val id = gameId.toULongOrNull()?.takeIf { it.toString() == gameId && it > 0uL } ?: return null
+    private fun prefixNames(gameId: String?): Set<String> {
+        if (gameId == null || !gameId.matches(Regex("[0-9]{1,20}"))) return emptySet()
+        val id = gameId.toULongOrNull()?.takeIf { it.toString() == gameId && it > 0uL } ?: return emptySet()
         // AddedGames stores the shortcut launch ID as (appId << 32) | 0x02000000.
         // Library.protonPrefix uses its 32-bit appId and also recognizes the signed
         // legacy directory name. Keep the original launch ID for the runtime cap
         // and transaction receipt; only derive the exact allowed prefix names.
-        val names = when {
+        return when {
             id <= 0xffffffffuL -> setOf(gameId)
             (id and 0xffffffffuL) == 0x02000000uL && (id shr 32) >= 0x80000000uL -> {
                 val appId = id shr 32
                 setOf(appId.toString(), appId.toInt().toString())
             }
-            else -> return null
+            else -> emptySet()
         }
+    }
+
+    internal fun verifiedPrefix(prefix: File?, gameId: String?): File? {
+        val names = prefixNames(gameId)
+        if (names.isEmpty()) return null
         val dir = prefix?.let(::canonicalDir) ?: return null
         // Do not read a shared prefix or a different game's profile.
         if (dir.name != "pfx" || dir.parentFile?.name !in names || dir.parentFile?.parentFile?.name != "compatdata") return null
         return dir
+    }
+
+    /** A stale library card can lack protonPrefix even after Steam creates it.
+     * Resolve the exact ID inside currently registered compatdata roots only.
+     * Reject symlinks and ambiguous multiple profiles; no arbitrary folder search.
+     */
+    internal fun resolvePrefix(supplied: File?, gameId: String?, roots: () -> List<File>): File? {
+        verifiedPrefix(supplied,gameId)?.let { return it }
+        val names = prefixNames(gameId)
+        if (names.isEmpty()) return null
+        val candidates = roots().mapNotNull(::canonicalDir).filter { it.name == "compatdata" }
+            .distinct().flatMap { base -> names.mapNotNull { name ->
+                verifiedPrefix(File(base,"$name/pfx"),gameId)
+            } }.distinct()
+        return candidates.singleOrNull()
     }
 
     /** Only a single unambiguous observed GameUserSettings.ini in the existing

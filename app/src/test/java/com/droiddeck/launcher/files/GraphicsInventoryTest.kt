@@ -422,4 +422,31 @@ class GraphicsInventoryTest {
             assertEquals(setOf("width","height"),pair.map { it.kind }.toSet())
         }
     }
+
+    @Test fun missingCardPrefixResolvesExactRegisteredProfileAndRejectsAmbiguity() {
+        val root=temp.newFolder("prefix-game").canonicalFile
+        val active=temp.newFolder("active-steam").resolve("steamapps/compatdata").apply { mkdirs() }.canonicalFile
+        val alternate=temp.newFolder("alternate-steam").resolve("steamapps/compatdata").apply { mkdirs() }.canonicalFile
+        val foreign=active.resolve("999/pfx").apply { mkdirs() }
+        val own=alternate.resolve("292030/pfx").apply { mkdirs() }
+        val source="\uFEFF[Rendering]\r\nHairWorksEnabled=true\r\n"
+        val ownFile=put(own,"drive_c/users/steamuser/Documents/Example/dx12user.settings",source)
+        val foreignFile=put(foreign,"drive_c/users/steamuser/Documents/Example/dx12user.settings","[Rendering]\nHairWorksEnabled=false")
+        assertNull(GraphicsInventory.resolvePrefix(null,"bad") { error("invalid ID must not enumerate") })
+        val found=GraphicsInventory.resolvePrefix(null,"292030") { listOf(active,alternate,alternate) }
+        assertEquals(own,found)
+        assertEquals(own,GraphicsInventory.resolvePrefix(foreign,"292030") { listOf(active,alternate) })
+        assertEquals(own,GraphicsInventory.resolvePrefix(own,"292030") { error("valid cached profile must not enumerate") })
+        val report=GraphicsInventory.inspect(root,found,"292030")
+        assertTrue(report.prefixVerified)
+        assertEquals("true",report.fields.single().current)
+        assertEquals(source,ownFile.readText())
+        assertTrue(foreignFile.readText().endsWith("false"))
+        active.resolve("292030").mkdirs()
+        java.nio.file.Files.createSymbolicLink(active.resolve("292030/pfx").toPath(),own.toPath())
+        assertEquals(own,GraphicsInventory.resolvePrefix(null,"292030") { listOf(active,alternate) })
+        java.nio.file.Files.delete(active.resolve("292030/pfx").toPath())
+        active.resolve("292030/pfx").mkdirs()
+        assertNull(GraphicsInventory.resolvePrefix(null,"292030") { listOf(active,alternate) })
+    }
 }

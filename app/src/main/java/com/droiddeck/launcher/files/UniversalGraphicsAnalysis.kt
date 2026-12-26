@@ -38,12 +38,32 @@ internal object GraphicsDiagnostics {
     }
 }
 
+/** Discover the actual game-owned profile from registered Steam storage when
+ * the cached library card has no valid prefix. Both client architectures can
+ * own an installed game. Never follow an arbitrary user-supplied symlink. */
+private fun resolveGraphicsPrefix(context: Context, prefix: File?, gameId: String?): File? =
+    GraphicsInventory.resolvePrefix(prefix,gameId) {
+        try {
+            listOf("arm64","x86_64").flatMap { arch ->
+                val libraries = com.droiddeck.launcher.frontend.Library.steamLibraries(context,arch).map { it.first }
+                com.droiddeck.launcher.frontend.Library.compatdataDirs(context,libraries)
+            }
+        } catch (cancelled: CancellationException) {
+            throw cancelled
+        } catch (_: Exception) {
+            // Incomplete storage enumeration is not authorization to choose
+            // a different profile. Retain the installation-only scan.
+            emptyList()
+        }
+    }
+
 /** Common analysis and approved game-file changes. A saved setting is not a benchmark. */
 @Composable
 internal fun UniversalGraphicsAnalysis(context: Context, root: File, prefix: File?, gameId: String?,
                                        modelReady: Boolean, sessionRunning: Boolean,
                                        graphicsIo: kotlinx.coroutines.CoroutineDispatcher = Dispatchers.IO,
                                        localAnalysis: ((String,String) -> String)? = null) {
+    var resolvedPrefix by remember(root,prefix,gameId) { mutableStateOf<File?>(null) }
     var evidence by remember(root,prefix,gameId) { mutableStateOf<GraphicsRunEvidence?>(null) }
     var report by remember(root,prefix,gameId) { mutableStateOf<GraphicsInventory.Report?>(null) }
     var runtime by remember(root,prefix,gameId) { mutableStateOf<List<GraphicsOptimizationCoordinator.RuntimeOption>>(emptyList()) }
@@ -61,6 +81,7 @@ internal fun UniversalGraphicsAnalysis(context: Context, root: File, prefix: Fil
         status = "게임 설정 파일 분석 중"
         report = null
         runtime = emptyList()
+        resolvedPrefix = null
         backupUnknown = true
         recommendations = null
         try {
@@ -68,13 +89,15 @@ internal fun UniversalGraphicsAnalysis(context: Context, root: File, prefix: Fil
             val (data, settings, existing) = withContext(graphicsIo) {
                 AiGameGate.work {
                     val selected = UnitySetup.resolve(root,context.filesDir)
-                    val inventory = GraphicsInventory.inspect(selected,prefix,gameId) { task.ensureActive(); AiGameGate.check() }
-                    Triple(inventory, GraphicsOptimizationCoordinator.options(context,gameId,inventory.fields.size+1) to
+                    val discovered = resolveGraphicsPrefix(context,prefix,gameId)
+                    val inventory = GraphicsInventory.inspect(selected,discovered,gameId) { task.ensureActive(); AiGameGate.check() }
+                    Triple(inventory to discovered, GraphicsOptimizationCoordinator.options(context,gameId,inventory.fields.size+1) to
                         RuntimeReview.evidence(context,gameId),
-                        runCatching { GraphicsOptimizationCoordinator.hasBackup(context,selected,prefix,gameId) }.getOrNull())
+                        runCatching { GraphicsOptimizationCoordinator.hasBackup(context,selected,discovered,gameId) }.getOrNull())
                 }
             }
-            report = data
+            report = data.first
+            resolvedPrefix = data.second
             runtime = settings.first
             evidence = settings.second
             backup = existing == true
@@ -102,13 +125,15 @@ internal fun UniversalGraphicsAnalysis(context: Context, root: File, prefix: Fil
                 val task = coroutineContext
                 recommendations = withContext(graphicsIo) {
                     AiGameGate.work {
-                        val fresh = GraphicsInventory.inspect(UnitySetup.resolve(root,context.filesDir),prefix,gameId) { task.ensureActive(); AiGameGate.check() }
+                        val discovered = resolveGraphicsPrefix(context,prefix,gameId)
+                        if (discovered != resolvedPrefix) throw AppEventLog.ModelFailure(Hint.GRAPHICS_STALE)
+                        val fresh = GraphicsInventory.inspect(UnitySetup.resolve(root,context.filesDir),discovered,gameId) { task.ensureActive(); AiGameGate.check() }
                         val profile = RuntimeReview.evidence(context,gameId)
                         if (profile != evidence || fresh != source || runtime != GraphicsOptimizationCoordinator.options(context,gameId,fresh.fields.size+1))
                             throw AppEventLog.ModelFailure(Hint.GRAPHICS_STALE)
                         val originals = runtime.map { it.field } + fresh.fields
                         val offeredReport = fresh.copy(fields = GraphicsInventory.choicesForGoal(originals,goal))
-                        val (excerpt,offered) = GraphicsInventory.actionableExcerpt(offeredReport,RuntimeReview.inspect(context,gameId,GraphicsInventory.verifiedPrefix(prefix,gameId),profile))
+                        val (excerpt,offered) = GraphicsInventory.actionableExcerpt(offeredReport,RuntimeReview.inspect(context,gameId,GraphicsInventory.verifiedPrefix(discovered,gameId),profile))
                             ?: return@work emptyList()
                         val query = "${goal.title} 게임 그래픽 최적화"
                         val output = localAnalysis?.invoke(query,excerpt)
@@ -143,8 +168,10 @@ internal fun UniversalGraphicsAnalysis(context: Context, root: File, prefix: Fil
                 val task = coroutineContext
                 withContext(graphicsIo) {
                     val game = UnitySetup.resolve(root,context.filesDir)
-                    if (restore) GraphicsOptimizationCoordinator.restore(context,game,prefix,gameId)
-                    else GraphicsOptimizationCoordinator.apply(context,game,prefix,gameId,
+                    val discovered = resolveGraphicsPrefix(context,prefix,gameId)
+                    if (discovered != resolvedPrefix) throw AppEventLog.ModelFailure(Hint.GRAPHICS_STALE)
+                    if (restore) GraphicsOptimizationCoordinator.restore(context,game,discovered,gameId)
+                    else GraphicsOptimizationCoordinator.apply(context,game,discovered,gameId,
                         requireNotNull(source),runtime,requireNotNull(selected), reviewedProfile = requireNotNull(evidence)) { task.ensureActive(); AiGameGate.check() }
                 }
                 backup = !restore
@@ -164,7 +191,7 @@ internal fun UniversalGraphicsAnalysis(context: Context, root: File, prefix: Fil
                     GraphicsDiagnostics.fail(context,if (restore) Step.GRAPHICS_RESTORE else Step.GRAPHICS_APPLY,e)
                 val existing = withContext(graphicsIo) {
                     runCatching { GraphicsOptimizationCoordinator.hasBackup(context,
-                        UnitySetup.resolve(root,context.filesDir),prefix,gameId) }.getOrNull()
+                        UnitySetup.resolve(root,context.filesDir),resolvedPrefix,gameId) }.getOrNull()
                 }
                 backup = existing == true
                 backupUnknown = existing == null
@@ -177,7 +204,7 @@ internal fun UniversalGraphicsAnalysis(context: Context, root: File, prefix: Fil
         report?.let { data ->
             Text("확인한 설정 파일 ${data.examined}개 · 그래픽 항목 ${data.fields.size}개" +
                 if (data.partial) " · 일부 검사" else "", modifier = Modifier.testTag("generic_graphics_inventory"))
-            Text(if (data.prefixVerified) "게임 전용 Proton 설정 경로 확인" else "게임 전용 Proton 경로 미확인 · 설치 폴더만 분석")
+            Text(if (data.prefixVerified) "게임 전용 Proton 설정 경로 확인" else "게임 전용 Proton 경로 미확인 · 설치 폴더만 분석 (다른 프로필은 사용하지 않아요)")
             val settingsNames = data.fields.mapNotNull(GraphicsInventory::userSettingsName).distinct()
             if (settingsNames.isNotEmpty()) {
                 Text("설정 후보 · ${settingsNames.joinToString()}\n게임이 실제로 사용하는 파일은 미확인입니다. 적용 전 추천안의 파일명을 확인하세요.")

@@ -145,7 +145,7 @@ internal class ChatGptPlanAi(private val context: Context) {
         CALLBACK_TIMEOUT("브라우저 인증 응답을 받지 못했어요. 다시 연결하세요."),
         INVALID_GRANT("일회용 인증 코드가 만료됐어요. 다시 연결하세요."),
         AUTH("ChatGPT가 인증 또는 계정 권한을 거부했어요."),
-        DNS("인증 서버 주소를 찾지 못했어요. 네트워크와 DNS 설정을 확인하세요."),
+        DNS("인증 서버 주소를 찾지 못했어요. DNS가 자동이어도 네트워크에서 조회가 실패할 수 있어요. Wi-Fi 또는 모바일 데이터를 바꿔 다시 연결하세요."),
         TLS("보안 연결을 확인하지 못했어요. 기기 시간과 보안 네트워크 설정을 확인하세요."),
         CONNECT("인증 서버에 연결할 수 없어요. 네트워크 연결을 확인하세요."),
         TIMEOUT("인증 서버와 통신 중 시간이 초과됐어요."),
@@ -256,15 +256,32 @@ internal class ChatGptPlanAi(private val context: Context) {
 
     internal fun exchangeCode(callback: Callback, verifier: String, redirect: String,
                               open: () -> HttpURLConnection = { connect(TOKEN) }): JSONObject {
-        var step = TokenStep.OPEN
-        try {
-            val connection = open()
-            require(connection.url.toExternalForm() == TOKEN)
-            return sendForm(connection, mapOf("grant_type" to "authorization_code", "client_id" to callback.client,
-                "code" to callback.code, "code_verifier" to verifier, "redirect_uri" to redirect,
-                "resource" to RESOURCE), true) { step = it }
-        } catch (cancelled: kotlinx.coroutines.CancellationException) { throw cancelled }
-          catch (error: Exception) { throw loginFailure(LoginStage.TOKEN, error, step) }
+        for (attempt in 0..1) {
+            var step = TokenStep.OPEN
+            try {
+                val connection = open()
+                require(connection.url.toExternalForm() == TOKEN)
+                return sendForm(connection, mapOf("grant_type" to "authorization_code", "client_id" to callback.client,
+                    "code" to callback.code, "code_verifier" to verifier, "redirect_uri" to redirect,
+                    "resource" to RESOURCE), true) { step = it }
+            } catch (cancelled: kotlinx.coroutines.CancellationException) {
+                throw cancelled
+            } catch (error: Exception) {
+                val failure = loginFailure(LoginStage.TOKEN, error, step)
+                // Only retry DNS at OPEN: sendForm marks SEND before writing
+                // the first authorization-code byte. Never replay a submitted
+                // or possibly submitted one-time code, nor override DNS/TLS.
+                if (attempt != 0 || step != TokenStep.OPEN || failure.reason != LoginReason.DNS)
+                    throw failure
+                AiGameGate.check()
+                try { Thread.sleep(300L) } catch (_: InterruptedException) {
+                    Thread.currentThread().interrupt()
+                    throw kotlinx.coroutines.CancellationException("인증 연결 확인 중단")
+                }
+                AiGameGate.check()
+            }
+        }
+        error("Unreachable exchange state")
     }
 
     private fun validateIdentity(idToken: String, client: String, nonce: String): JSONObject {

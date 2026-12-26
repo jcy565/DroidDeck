@@ -102,7 +102,8 @@ class ChatGptTokenFlowTest {
             val error = assertThrows(ChatGptPlanAi.LoginFailure::class.java) {
                 login.exchangeCode(callback,"PRIVATE",redirect) { calls++; http }
             }
-            assertEquals(1,calls)
+            assertEquals(if (step == "OPEN") 2 else 1,calls)
+            if (step == "OPEN") assertEquals(0,http.sent.size())
             assertTrue(http.closed)
             assertEquals("DD-GPT-LOGIN-TOKEN-$reason-$step",error.message)
             assertFalse(error.label.contains("PRIVATE"))
@@ -170,5 +171,21 @@ class ChatGptTokenFlowTest {
         val failed = login.loginFailure(ChatGptPlanAi.LoginStage.SAVE, IOException("PRIVATE"))
         assertEquals(ChatGptPlanAi.LoginReason.LOCAL,failed.reason)
         assertFalse(failed.label.contains("PRIVATE"))
+    }
+
+    @Test fun transientDnsBeforeAnyCodeByteUsesOneFreshConnectionOnly() {
+        val first=FakeHttp(failAt="OPEN")
+        val second=FakeHttp(body="""{"scope":"openid"}""")
+        var calls=0
+        val result=login.exchangeCode(callback,"verifier",redirect) {
+            calls++
+            if(calls==1) first else second
+        }
+        assertEquals(2,calls)
+        assertEquals(0,first.sent.size())
+        assertTrue(first.closed)
+        assertEquals("openid",result.getString("scope"))
+        assertTrue(second.closed)
+        assertTrue(second.sent.toString("UTF-8").contains("code=fixture%2Bcode%3D"))
     }
 }
