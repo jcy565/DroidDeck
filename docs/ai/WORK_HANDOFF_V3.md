@@ -1790,6 +1790,11 @@ unit_attempt=2
 
 - B03/B08/I04 소스 확인: GameAiPanel.kt 게임 상세 GameAgent.run/ModStudio.generate/RuntimeReview.preview 흐름은 아직 scope.launch와 onDispose chatJob.cancel() 소유. Codex 차기 작업 inProgress 확인, 별도 브랜치 codex-after95-game-chat-background, manual 한패 clean a5b531d2 기반. Foreground service, 재진입·게임 격리, 미적용 제안의 안전한 복원과 명시적 승인/현재 원본 재검증, 취소·게임 시작/중복/실제 로그 유지 요청. 원격과 Android 결과 미확인. 공개95 유지.
 
+## 2026-12-27 06:18 KST · 게임 상세 AI 백그라운드 구현, 통합 Android 검사
+
+- Codex remote clean bc5553120f2fb07eae65513a7b9535a7420b0916 (codex-after95-game-chat-background), parent a5b531d2 ahead1 behind0, 8개 source/test 파일(ChatJobs, ConversationStore, GameAiPanel, GameChat, ModStudio, WorkLog, ChatJobsTest, GeneralAiChatFlowTest)만 변경. 실제 GameAgent/ModStudio/RuntimeReview service 소유, 검토안/답변 복귀, 격리·취소·stale fingerprint/FPS 재검증, 명시 승인 보존. Codex host JUnit 219 통과 보고, 화면 발췌 compile, Android SDK location 실패로 전체 UI 미검증. 실제 모델·Galaxy 미확인.
+- **통합 Android preregistration** dot-after95-game-chat-background-check 1989d133622cb2cc444ed24b1be66e320f2596f3 push run52010030038 in_progress, relay dot-after95-game-chat-background-ready → PR4 github-actions[bot] exact DROIDDECK_CI_COMPLETE_V1 commit=1989d133622cb2cc444ed24b1be66e320f2596f3, unit_tests=52010030038:<conclusion>. 수동 한패의 별도 52008836396 아직 진행. 둘 다 실제 XML 확인; 통합 성공 후 clean96 묶음 검토. 공개95/60 open.
+
 ## 최신 인계 · 2026-12-20 KST
 
 - **최우선 · 정식 49 900204728cacba8a37f22508f3646b7d707f9ea6 실기 채팅·한패 실패 제보**. 원인 미확정. 신규 포맷·최적화 보류. 아래는 소스 추적이며 실제 모델·폰 검증 아님. Preview 50 격리 2007342513fea4f614d62896cfe33a1c1f439bf8 runs 여전히 0, 승격 금지.
