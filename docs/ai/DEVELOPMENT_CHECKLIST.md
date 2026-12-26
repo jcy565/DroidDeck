@@ -12,6 +12,9 @@
 
 ## 현재 체크포인트 (사실, 완료 아님)
 
+- 2026-12-27 08:41 KST: 아스트로 XUnity `DD-XUNITY-ONLINE` (EpicOnlineServicesConfig.json): 공식 SDK 설정 경로·형식만 엄격히 식별, 보호/온라인 차단과 오프라인 승인 유지. 위쳐 백업 읽기 재확인·구체 오류 진단과 모델 삭제 포함 [97 통합 회귀 검사](https://github.com/jcy565/DroidDeck/actions/runs/52026314896) 진행 중. 대화창 자체 미표시 재보고, Q4 모델 검증 완료 상태에도 발생; 별개 ChatGPT `DD-GPT-LOGIN-TOKEN-DNS-OPEN` 확인. 대화 UI 진입 경로 우선 Codex 수정 시작, 실기 성공 아님.
+
+
 - 2026-12-27 08:32 KST: [96 최종검증](https://github.com/jcy565/DroidDeck/actions/runs/52025298128) 성공, public catalog96 raw 일치 및 [ZIP 전달](https://nightly.link/jcy565/DroidDeck/suites/140639234430/artifacts/17942470061), 6832 Android pass/1 skip/0 fail. [XUnity 로더·온라인 통합 Android](https://github.com/jcy565/DroidDeck/actions/runs/52023478066) 6835 pass/1 skip, 사용자 파일 원인 미확인. 위쳐3 실기 352초 후 720p/RTAO/SSR 3개 추천 성공, 이전 백업 경로 확인 불가로 적용·복원 보류(F07/F08/I04), 실제 적용 미확인. 미사용 모델 통합 검사 대기, 60 open.
 
 - 2026-12-27 08:26 KST: 실제 Witcher3 Q6_K 540초 GRAPHICS_PLAN failure, 파일 변경 없음. 모델 3.72GB file/peak3.32GB/가용2.48GB, RAM 압박 가능성; Q4 권장, 실패 원인 분리 필요. B06 미사용 모델 개별 삭제 사용자 요구 추가, clean25622b0e foreground/selected/승인 보호, [통합 Android 검사](https://github.com/jcy565/DroidDeck/actions/runs/52024753165) 진행. 96 별도, 공개95/60 open/실기 미검증.
