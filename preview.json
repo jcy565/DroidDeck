@@ -2,19 +2,19 @@
   "schema": 1,
   "repository": "jcy565/DroidDeck",
   "branch": "ai-quality-apk-check",
-  "commit": "52ff7dfb1ef288f813be5bae1917050307ad09ef",
-  "versionCode": 92,
-  "run": 51951223098,
-  "suite": 140435464377,
-  "artifact": 17914271849,
-  "size": 125660306,
-  "sha256": "67f23c59fc34eff16a5053c76625959031257f533881bc684bbb4a34ea112a29",
+  "commit": "090ae67c18121a4963e888c55bde88a36018e09e",
+  "versionCode": 93,
+  "run": 51976695624,
+  "suite": 140508973710,
+  "artifact": 17925297374,
+  "size": 125656210,
+  "sha256": "1b7fad2b955490d907ac8479617dbaf6476ca863579b989eb9a86220446c685c",
   "ciSignerSha256": "a40da80a59d170caa950cf15c18c454d47a39b26989d8b640ecd745ba71bf5dc",
-  "expiresAt": 1800883502,
+  "expiresAt": 1800897866,
   "checks": {
-    "unit": 51951223196,
-    "native": 51951223066,
-    "model": 51951223049,
-    "apkVerify": 51954384046
+    "unit": 51976695507,
+    "native": 51976695589,
+    "model": 51976695719,
+    "apkVerify": 51982491895
   }
 }
