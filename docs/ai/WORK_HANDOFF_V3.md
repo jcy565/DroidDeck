@@ -1721,6 +1721,11 @@ unit_attempt=2
 
 - PR4 bot receipt8099537624 exact, verifier 0248272896f9720efe381e121146468245747e21 push51985757921 attempt1/job160732329060 success. 실제 Kotlin direct api.github.com → productionresultssa14.blob.core.windows.net, exact suite140526392520 ZIP482659dd321922d445d6af8c5247d55733103b1abc4a9b9a811a1b7b146dc8d3 APK b1cc28a4505cb5402160430c5fd2ad8463c83ffd976f2546245ee773e69ae626, guest exact, manifest v94 ARM64, v1/v2/v3 true, single CI signer a40da80a59d170caa950cf15c18c454d47a39b26989d8b640ecd745ba71bf5dc, anonymous full exact. Receipt 처리 완료. Canonical bab6b972d79d6230fc7bbc6c9a0f0bcfee6e4017, catalog commit d6baf5f0572647bdec0f9ccc55a24b02a566f074 blob d76a8e75a9d643731c11a64385cccdc33d9fa070; public raw 정확한 schema1 v94 run51982700526 artifact17926850332 size125664402 expiry1800899082 확인. [94 ZIP](https://nightly.link/jcy565/DroidDeck/suites/140526392520/artifacts/17926850332). User notified 02:56 KST, Android 6812 pass, AI 대화 background/graphics 실제 진행 기반 180초 연장, S23+ 미확인. 60 requirements open; no physical completion assumed.
 
+## 2026-12-27 02:57 KST · 다음 B08/D01–D05/I04 Codex 작업
+
+- 공개94 유지. 실제 GameAiPanel.kt makeKorean() 191–348에서 수동 원문 선택, review-only scan, draftFromScan이 Compose scope.launch에 남아 있고 onDispose에서 chatJob 취소; 자동 startHanpa는 이미 HanpaJobs. 기존 common service-owned HanpaJobs로 이 작업들을 이전하고 게임별 결과/진척/원문 fingerprint/승인/복원/취소/메모리/중복방지/안전한 초안 복구 유지. 코드 검사에 근거해 다음 단일 범위 배정. 기존 60개 유지.
+- 사용자 승인된 기존 Codex thread 6b2f543f-369c-83e8-8b78-55eb632f0089 turn 01a2b37f-b91a-779f-8d97-71b0a3cc40de 실제 admission started 및 inProgress 확인. 기준 exact bab6b972d79d6230fc7bbc6c9a0f0bcfee6e4017, 별도 branch, workflow/version/서명/main/release/디바이스 변경 금지. Activity 7960368fd9641d05e2420281eccd2341d6cc7ff7a8025798c651a09fd45bfcb7~TaskItem_4249b8a1df34819780439c65d62a29a5. 중복 task 금지. 결과 도착 시 원격 commit 실제 확인 및 독립 테스트; 실기 미검증. 유료 API/크레딧 없음.
+
 ## 최신 인계 · 2026-12-20 KST
 
 - **최우선 · 정식 49 900204728cacba8a37f22508f3646b7d707f9ea6 실기 채팅·한패 실패 제보**. 원인 미확정. 신규 포맷·최적화 보류. 아래는 소스 추적이며 실제 모델·폰 검증 아님. Preview 50 격리 2007342513fea4f614d62896cfe33a1c1f439bf8 runs 여전히 0, 승격 금지.
