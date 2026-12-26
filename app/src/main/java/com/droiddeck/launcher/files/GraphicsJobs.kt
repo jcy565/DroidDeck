@@ -70,7 +70,11 @@ internal object GraphicsJobs {
     }
 
     fun start(context: Context, key: GraphicsTarget, visible: Boolean, previous: GraphicsSnapshot?,
-              goal: GraphicsGoal?, localAnalysis: ((String,String) -> String)?, fastProfile: Boolean = false): String? {
+              goal: GraphicsGoal?, localAnalysis: ((String,String) -> String)?): String? =
+        start(context,key,visible,previous,goal,localAnalysis,false)
+
+    fun start(context: Context, key: GraphicsTarget, visible: Boolean, previous: GraphicsSnapshot?,
+              goal: GraphicsGoal?, localAnalysis: ((String,String) -> String)?, fastProfile: Boolean): String? {
         val app = context.applicationContext
         val epoch = AiGameGate.epoch()
         val idle = !SessionState.running && SessionState.phase in setOf(SessionPhase.IDLE, SessionPhase.FAILED)
