@@ -1814,6 +1814,12 @@ unit_attempt=2
 
 - PR4 bot receipt8103750367 exact processed. Older isolated 1989d133622cb2cc444ed24b1be66e320f2596f3 run52010030038 attempt1 job160809998141 failure. Actual XML ZIP17935659337 8206724 B SHA256 fc503dda5f86d48849a314728bd282487a35ea6807c37e488ff858d7e0a1eb98 CRC 정상, 843 suites 6830 total/6809 pass/20 fail/1 skip/0 errors. 이전 수동 한패와 동일한 19 failure, 추가 PhysicalShortcutsDialogTest removalRestoresDefaultAndPreservesOtherAssignmentsAndControllerSettings Robolectric ActivityController.windowFocusChanged NPE (원인 미확정). 신규 ChatJobs 및 GeneralAiChatFlow에서는 failure 없음. 이 baseline에는 fixture fix/로컬 모드 추가 없음; 이미 진행 중인 통합 retest52011319121 우선, 이 결과로 별도 중복 수정/배포 금지. 공개95 유지.
 
+## 2026-12-27 06:38 KST · 통합 검사 컴파일 오류 해결, 재검사
+
+- PR4 github-actions[bot] receipt8103863620 exact processed, ca85f3cd3bd624caa66db7d92fc610124b6ed485 run52011319121 attempt1 job160814157800 failure. 실제 Gradle log compileReleaseUnitTestKotlin: LibraryVisibilityTest.kt:357:82 No value passed for parameter 'key'. 생산 compile 완료, unit test 미실행. Artifact17937575300 218243 B는 compile failure log이며 통과 XML로 취급 금지.
+- Dot test-only clean 00c7fd871eb656bee1b074c6d1d8165aba439c0b (dot-after95-regression-library-fixture), parent ff43d429. installedGameDetailsOpenAiTabWithoutLoadingAModel에서 새 HanpaServiceFixture를 생성하고 실제 임시 game directory의 pending request를 dispatch, finally 소유 service close 후 directory 삭제. 실제 선택 대상·원본/세이브/승인 UI 검증 그대로, 생산 변경 없음.
+- **통합 Android 재검사 preregistration** dot-after95-library-fixture-check a5e050d42baba679f39fc77b9dec95c5508077d7 push run52012381009 queued, relay dot-after95-library-fixture-ready → PR4 github-actions[bot] exact DROIDDECK_CI_COMPLETE_V1 commit=a5e050d42baba679f39fc77b9dec95c5508077d7, unit_tests=52012381009:<conclusion>. 실제 XML 성공 후 96 묶음 준비, failure 실제 원인 수정. 공개95/60 open/실기 미검증.
+
 ## 최신 인계 · 2026-12-20 KST
 
 - **최우선 · 정식 49 900204728cacba8a37f22508f3646b7d707f9ea6 실기 채팅·한패 실패 제보**. 원인 미확정. 신규 포맷·최적화 보류. 아래는 소스 추적이며 실제 모델·폰 검증 아님. Preview 50 격리 2007342513fea4f614d62896cfe33a1c1f439bf8 runs 여전히 0, 승격 금지.
