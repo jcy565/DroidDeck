@@ -12,6 +12,8 @@
 
 ## 현재 체크포인트 (사실, 완료 아님)
 
+- 2026-12-27 04:52 KST: [95 최종검증](https://github.com/jcy565/DroidDeck/actions/runs/51999798156) 성공, public catalog95 raw 일치 및 [95 ZIP](https://nightly.link/jcy565/DroidDeck/suites/140564536928/artifacts/17932370726) 전달. 6815 Android pass/1 skip/0 fail/error, host Q4/Q6, stage logs/RAM 진단/Hanpa wake lock. 60개 open 및 실제 기기 완료 미검증. 다음 Codex 수동 한패 서비스화(B08/D01–D05/I04)는 clean95 기준.
+
 - 2026-12-27 04:50 KST: Preview95 정식 4종 성공, Android 실제 XML 6815 pass/1 skip/0 failure, host Q4/Q6 성공. [최종 APK 검증](https://github.com/jcy565/DroidDeck/actions/runs/51999798156) 진행. 공개94/60 open/휴대폰 미검증.
 
 - 2026-12-27 04:19 KST: [95 격리 APK 검증](https://github.com/jcy565/DroidDeck/actions/runs/51995865477) 직접·익명 ZIP, 서명, ARM64, guest asset 모두 통과. clean95 a8f0a7f7 FF, [정식 95 빌드](https://github.com/jcy565/DroidDeck/actions/runs/51995993322) 4종 진행. 공개94/60 open/실기 미검증.
