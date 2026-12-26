@@ -1634,6 +1634,10 @@ unit_attempt=2
 - PR4 bot8094786693 exact SHA67007b2963471b926096a369f932448de01c4ba0, unit51954769270 attempt2 job160639005656 success. Actual ZIP17914684956 SHA256 63dceda5353cb747c35ae7a184e2106ade84e7e1a552e9b7519518fba0341c8b CRC verified; 841 suites /6797 tests /6796 pass /1 skip /0 fail/errors. UniversalGraphicsFlow6/6 including commentedIniHasOneReviewBeforeWritingAndRestoresBytes which exercises actual UI button/Android clipboard and private path/key exclusion + existing apply/restore; WorkLog3/3. Exact one retry resolved upstream Maven limitation; receipt processed.
 - Clean30465fcd1480262f03b02fe5dfc734091380c8f9 retained as tested post92 bundle base, 92 release remains unchanged. Do not increment for one button; next coherent B08/E03/E05 XUnity background integration on clean30465fcd (or independently verified later base), no overlap/duplicate. No actual S23+ install or inference confirmation.
 
+## 2026-12-27 00:52 KST · XUnity 백그라운드 개발 재개
+
+- 공개92 canonical52ff7dfb1ef288f813be5bae1917050307ad09ef 및 다음 묶음 clean30465fcd1480262f03b02fe5dfc734091380c8f9 원격 확인 (ahead1 behind0, WorkLogView/UniversalGraphicsFlow test 두 파일만 변경). 기존 통합 UI 회귀 해결 및 배포 완료 상태에서 중복 작업 없이 B08/E03/E05의 XUnity 서비스 소유 장시간 작업 구현을 Codex에게 맡겼고 새 작업 시작 확인. 기존 로컬 작업 조정·알림·취소·게임별 재진입, 승인된 불변 대상 및 계획, 쓰기 안전·원복·온라인 별도 동의와 보호 검사 유지, 실제 UI/호스트 회귀 검사 요구. 독립 개발 브랜치, versionCode 변경 금지. 원격 구현·검사 증거 아직 없음. 공개92 유지 및 60개 요구사항 미완료.
+
 ## 최신 인계 · 2026-12-20 KST
 
 - **최우선 · 정식 49 900204728cacba8a37f22508f3646b7d707f9ea6 실기 채팅·한패 실패 제보**. 원인 미확정. 신규 포맷·최적화 보류. 아래는 소스 추적이며 실제 모델·폰 검증 아님. Preview 50 격리 2007342513fea4f614d62896cfe33a1c1f439bf8 runs 여전히 0, 승격 금지.
