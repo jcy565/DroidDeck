@@ -12,6 +12,8 @@
 
 ## 현재 체크포인트 (사실, 완료 아님)
 
+- 2026-12-27 06:19 KST: 게임 상세 AI 서비스 clean bc555312 원격 확인, Codex host 219개 보고. [통합 Android 검사](https://github.com/jcy565/DroidDeck/actions/runs/52010030038) 진행. 다음 B08/H01/I04 ModStudioDialog 로컬 AI 초안만 서비스 이전 Codex 진행, 기존 외부 전송 동의/원본 승인 보호 유지. 공개95/60 open/실기 미검증.
+
 - 2026-12-27 06:09 KST: 수동 한패 service a5b531d2 원격 확인, Codex host 198개 통과 보고, [격리 Android 검사](https://github.com/jcy565/DroidDeck/actions/runs/52008836396) 진행. 다음 B03/B08/I04 게임 상세 AI 질문/도구 계획의 화면 취소 경로 foreground service 이전 Codex 진행 중 (수동 한패 clean 기반). 공개95/60 open/실기 미검증.
 
 - 2026-12-27 05:57 KST: 공개95 clean 기준 B08/D01–D05/I04 수동 한패 선택 원본·검토·초안 서비스 이전 Codex 재개, inProgress 확인. 기존 승인 및 원본 보호·백그라운드 CPU 유지 보존, 원격 결과/실기 아직 미검증. 공개95/60 open.
