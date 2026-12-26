@@ -12,6 +12,8 @@
 
 ## 현재 체크포인트 (사실, 완료 아님)
 
+- 2026-12-27 02:25 KST: [94 Android 재검사](https://github.com/jcy565/DroidDeck/actions/runs/51980160723) 6812 pass/1 skip/0 failure, actual restore/clipboard 및 진척 기반 timeout 합성 검사 통과. [94 격리 APK 증거 검사](https://github.com/jcy565/DroidDeck/actions/runs/51982314299) 시작; 93 정식 재검사와 순차 배포, 공개92 유지. 60개 실기 미완료.
+
 - 2026-12-27 02:08 KST: 94 격리 build/native/Q4/Q6 success, [Android](https://github.com/jcy565/DroidDeck/actions/runs/51976885194) 6811 pass/1 failure/1 skip. 원복 버튼 자동 갱신 전 클릭 타이밍, 기존 승인·원복·파일/클립보드 검사 유지한 test-only cleanbab6b972, [전체 재검사](https://github.com/jcy565/DroidDeck/actions/runs/51980160723) 진행. 93 정식 build/model exact attempt2 재시험, 공개92 유지, 60개 미완료.
 
 - 2026-12-27 01:51 KST: 93 정식 [Android](https://github.com/jcy565/DroidDeck/actions/runs/51976695507) 6802 pass/1 skip/0 failure, native success. [빌드](https://github.com/jcy565/DroidDeck/actions/runs/51976695624) ECR pinned Debian data limit 5회, 컴파일 미실행. 모델 검사는 94 격리 전역 concurrency 경합으로 취소. 94 결과 후 정확한 93 재시험 1회만 검토, 공개92/60개 유지.
