@@ -12,6 +12,8 @@
 
 ## 현재 체크포인트 (사실, 완료 아님)
 
+- 2026-12-27 08:32 KST: [96 최종검증](https://github.com/jcy565/DroidDeck/actions/runs/52025298128) 성공, public catalog96 raw 일치 및 [ZIP 전달](https://nightly.link/jcy565/DroidDeck/suites/140639234430/artifacts/17942470061), 6832 Android pass/1 skip/0 fail. [XUnity 로더·온라인 통합 Android](https://github.com/jcy565/DroidDeck/actions/runs/52023478066) 6835 pass/1 skip, 사용자 파일 원인 미확인. 위쳐3 실기 352초 후 720p/RTAO/SSR 3개 추천 성공, 이전 백업 경로 확인 불가로 적용·복원 보류(F07/F08/I04), 실제 적용 미확인. 미사용 모델 통합 검사 대기, 60 open.
+
 - 2026-12-27 08:26 KST: 실제 Witcher3 Q6_K 540초 GRAPHICS_PLAN failure, 파일 변경 없음. 모델 3.72GB file/peak3.32GB/가용2.48GB, RAM 압박 가능성; Q4 권장, 실패 원인 분리 필요. B06 미사용 모델 개별 삭제 사용자 요구 추가, clean25622b0e foreground/selected/승인 보호, [통합 Android 검사](https://github.com/jcy565/DroidDeck/actions/runs/52024753165) 진행. 96 별도, 공개95/60 open/실기 미검증.
 
 - 2026-12-27 08:23 KST: Witcher3 실제 S23+ 추천 474초 진행, 75토큰/95초 단계, RAM2179MiB·후보6. 이전 180초 초과 진행 관측, 완료 미확인. B05/F04/I04 속도 원인 조사: 모델 Q4/Q6 및 완료 후 전체 로그 요청. 시간 연장만으로 최적화 완료/속도 개선 주장 금지.
