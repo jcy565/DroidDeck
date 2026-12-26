@@ -12,6 +12,21 @@ class UnityLaunchStatusTest {
     private val load = "[Info   :   BepInEx] Loading [XUnity Auto Translator 5.6.4]"
     private val ready = "[Message:   BepInEx] Chainloader startup complete"
 
+    @Test fun exactPluginInitializationIsDistinctFromAttemptAndNeverProofOfTranslation() {
+        val init="[Info   :XUnity.AutoTranslator] Loaded XUnity.AutoTranslator into Unity [2021.3.33f1] game."
+        val result=UnityLaunchStatus.classify("$start\n$load\n$init\n$ready")
+        assertEquals(UnityLaunchStatus.Result.INITIALIZED_LOG,result)
+        assertTrue(result.label.contains("실제 한국어 표시"))
+        assertEquals(UnityLaunchStatus.Result.INITIALIZED_LOG,UnityLaunchStatus.classify(init))
+        assertEquals(UnityLaunchStatus.Result.TRANSLATOR_ERROR,UnityLaunchStatus.classify("$init\n[Error :XUnity.AutoTranslator] secret"))
+        assertEquals(UnityLaunchStatus.Result.LOADER_ONLY,UnityLaunchStatus.classify("$init\n$start"))
+        for (falseMarker in listOf(
+            "prefix $init",init.replace("XUnity.AutoTranslator]","Other]"),
+            init.replace("2021.3.33f1","secret/path"),"$init payload")) {
+            assertEquals(UnityLaunchStatus.Result.LOAD_ATTEMPT,UnityLaunchStatus.classify("$load\n$falseMarker"))
+        }
+    }
+
     @Test fun loadAttemptIsNotProofOfTranslationAndErrorTakesPriority() {
         assertEquals(UnityLaunchStatus.Result.LOAD_ATTEMPT, UnityLaunchStatus.classify("$start\n$load\n$ready"))
         val leaking = "/private/example-account"

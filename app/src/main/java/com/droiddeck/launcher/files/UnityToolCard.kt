@@ -92,6 +92,7 @@ internal fun HanpaToolCard(root: File, title: String, guide: UnityToolGuide, epi
                         action("복구할 파일의 변경을 확인했어요. 기존 파일은 보존했어요.") {
                             withContext(Dispatchers.IO) { UnitySetup.recoverOnline(root,ctx.filesDir) }
                             online=withContext(Dispatchers.IO) { UnitySetup.onlineStatus(root,ctx.filesDir) }
+                            launchStatus=null
                             message="중단된 온라인 번역 설정을 원래대로 복구했어요."
                         }
                     }) { Text("중단된 온라인 번역 설정 복구") }
@@ -106,6 +107,7 @@ internal fun HanpaToolCard(root: File, title: String, guide: UnityToolGuide, epi
                                 UnityLoaderProfile.apply(ctx, root, loaderScope, restoring)
                             }
                             loaderOwned = !restoring
+                            launchStatus = null
                             message = if (restoring) "이 게임의 로더 설정을 복원했어요."
                                 else "이 게임의 Proton 로더 설정 적용 완료 · 실제 실행 기록을 확인하세요."
                         }

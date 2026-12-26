@@ -42,8 +42,19 @@ class UnityOnlineConfigTest {
             .put("before",java.util.Base64.getEncoder().encodeToString(offline.toByteArray()))
             .put("record","en0L").put("createdDir",false).toString()) }
         val intended=UnityOnlineConfig.changed(offline.toByteArray(),source,true)
+        val log=game.resolve("BepInEx/LogOutput.log").apply {
+            parentFile!!.mkdirs()
+            writeText("[Info :XUnity.AutoTranslator] Loaded XUnity.AutoTranslator into Unity [2021.3.33f1] game.")
+        }
+        val old=1735000000000L
+        assertTrue(record.setLastModified(old))
+        assertTrue(log.setLastModified(old+5000))
+        assertEquals(UnityLaunchStatus.Result.INITIALIZED_LOG,UnitySetup.inspectLaunch(game,files))
         config.writeBytes(intended);journal()
+        assertNull(UnitySetup.launchRecordNotBefore(game,files))
         UnitySetup.recoverOnline(game,files)
+        assertTrue(record.lastModified()>old+5000)
+        assertEquals(UnityLaunchStatus.Result.OLD_LOG,UnitySetup.inspectLaunch(game,files))
         assertArrayEquals(offline.toByteArray(),config.readBytes())
         assertEquals("en0L",record.readText())
         assertFalse(pending.exists())

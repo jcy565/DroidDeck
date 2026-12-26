@@ -89,7 +89,7 @@ internal object UnitySetup {
 
     fun launchRecordNotBefore(root: File, files: File): Long? {
         val plan = installed(root, files) ?: return null
-        if (plan.recovering) return null
+        if (plan.recovering || onlinePending(files,root).exists() || Files.isSymbolicLink(onlinePending(files,root).toPath())) return null
         return Files.getLastModifiedTime(receipt(files, root).toPath(), NOFOLLOW_LINKS)
             .toMillis().takeIf { it > 0 }
     }
@@ -193,10 +193,11 @@ internal object UnitySetup {
                 ContentTransactions.atomic(config,proposed) {
                     require(checked(root,CONFIG)==config && ContentTransactions.read(config,65536).contentEquals(original))
                 }
-                if(nextRecord!=reviewed.recordValue)
-                    ContentTransactions.atomic(record,nextRecord.toByteArray()) {
-                        require(ContentTransactions.read(record,4).decodeToString()==reviewed.recordValue)
-                    }
+                // Refresh the private receipt even when the plugin was already present.
+                // A previous run must not count as evidence for the newly selected endpoint.
+                ContentTransactions.atomic(record,nextRecord.toByteArray()) {
+                    require(ContentTransactions.read(record,4).decodeToString()==reviewed.recordValue)
+                }
                 require(ContentTransactions.read(config,65536).contentEquals(proposed))
                 Files.delete(pending.toPath())
             } catch(failure: Exception) {
@@ -235,8 +236,8 @@ internal object UnitySetup {
         if(!current.contentEquals(before)) ContentTransactions.atomic(config,before) {
             require(ContentTransactions.read(checked(root,CONFIG),65536).contentEquals(after))
         }
-        if(currentRecord!=previous) ContentTransactions.atomic(record,previous.toByteArray()) {
-            require(ContentTransactions.read(record,4).decodeToString()==nextRecord)
+        ContentTransactions.atomic(record,previous.toByteArray()) {
+            require(ContentTransactions.read(record,4).decodeToString()==currentRecord)
         }
         if(added&&dll.exists()) {
             require(matches(checked(root,UnityPins.GOOGLE),UnityPins.plugin.getValue(UnityPins.GOOGLE)))
