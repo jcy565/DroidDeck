@@ -11,6 +11,7 @@
 - Codex는 큰 구현·통합, Dot은 가능한 작은 수정에 사용. 종료·한도·권한 문제를 정확히 기록하고 다음에 이어서 한다. 불필요한 승인 요구, 반복 체크·중간 보고, 작업 분산 금지. 검증을 생략하거나 약화하지 않는다.
 
 ## 현재 체크포인트 (사실, 완료 아님)
+- 2026-12-26 15:51 KST: [84 격리 APK 직접·익명 전송 및 서명](https://github.com/jcy565/DroidDeck/actions/runs/51911477184) 성공. 원본 검증된 클린84로 안전 FF 후 [84 정식 빌드](https://github.com/jcy565/DroidDeck/actions/runs/51911599958)·Android·native·실제 모델 4종 시작. 공개78 유지, 정식 APK·다운로드 검증 전 배포 금지. 85–88 별도 기능 검사, 60개 항목 유지.
 - 2026-12-26 15:49 KST: [84 격리 통합 빌드](https://github.com/jcy565/DroidDeck/actions/runs/51907997234)·Android 6,755 통과/1 스킵·native·실제 Q4/Q6 추천 모두 성공. [정확한 APK·직접 다운로드·익명 ZIP 검증](https://github.com/jcy565/DroidDeck/actions/runs/51911477184) 시작. 정식 빌드 및 검증 전 공개78 유지. 85–88 별도 후속 검사 및 실기 미완료, 전체 60개 유지.
 - 2026-12-26 15:45 KST: [86 Android](https://github.com/jcy565/DroidDeck/actions/runs/51909331237) 실제 XML 6,767 통과·6 실패·1 스킵. XUnityOnlineConfig5/5·UnityRecoveryFlow2/2·UnitySetupDiagnosis7/7 전부 통과; 85와 동일한 UniversalGraphicsFlow 초기 화면 6개 타임아웃만 실패. 88 전체 재검사 진행, 실기 미확인. 60개 미완료 유지.
 - 2026-12-26 15:39 KST: [85 Android](https://github.com/jcy565/DroidDeck/actions/runs/51908428695) 실제 XML 6,762 통과·6 실패·1 스킵. GPT Token14/14·Panel7/7·GraphicsJob4/4·Coordinator3/3 통과, UniversalGraphicsFlow6/6 초기 화면 분석 표시 타임아웃으로 실패. 실제 원인은 추가 진단 필요; 초기 화면이 STARTED 되기 전 시도하는 경로를 보완하고 정식 가드 유지한 [88 Android 전체 재검사](https://github.com/jcy565/DroidDeck/actions/runs/51910394018) 시작. 실제 성능·기기 검증 없음. 미완료 60개 유지, 85 이후 배포 보류.
