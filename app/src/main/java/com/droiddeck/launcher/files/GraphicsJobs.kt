@@ -1,0 +1,148 @@
+package com.droiddeck.launcher.files
+
+import android.content.Context
+import android.content.Intent
+import android.os.Handler
+import android.os.Looper
+import com.droiddeck.launcher.session.AppEventLog
+import com.droiddeck.launcher.session.SessionState
+import com.droiddeck.launcher.session.SessionPhase
+import java.io.File
+import java.util.concurrent.CancellationException
+
+internal data class GraphicsTarget(val root: File, val prefix: File?, val gameId: String?)
+internal data class GraphicsSnapshot(
+    val resolution: GraphicsInventory.PrefixResolution,
+    val report: GraphicsInventory.Report,
+    val runtime: List<GraphicsOptimizationCoordinator.RuntimeOption>,
+    val evidence: GraphicsRunEvidence,
+    val backup: Boolean?
+)
+internal data class GraphicsReview(val snapshot: GraphicsSnapshot, val changes: List<GraphicsInventory.Recommendation>?)
+internal typealias GraphicsTask = LocalJobCoordinator<GraphicsTarget, GraphicsReview>.Task
+
+internal object GraphicsJobs {
+    val jobs = LocalJobCoordinator<GraphicsTarget, GraphicsReview> { thread ->
+        AiGameGate.cancelWorker(thread)
+        AiWorkerClient.cancelOwnedBy(thread)
+    }
+    const val CANCELLED = "분석을 중단했어요. 설정은 변경하지 않았어요."
+    const val MEMORY = "여유 RAM이 부족해 분석을 중단했어요. 설정은 변경하지 않았어요."
+    const val START_FAILED = "백그라운드 분석을 시작하지 못했어요. 앱을 열고 다시 시도하세요."
+    private const val SCAN = "게임 설정 파일 분석 중"
+    private const val MODEL = "내장 AI가 설정을 분석하고 있어요."
+
+    internal fun stopReason(running: Boolean, lowMemory: Boolean, available: Long, threshold: Long,
+                            elapsedMs: Long): String? = when {
+        running -> CANCELLED
+        lowMemory || available <= threshold -> MEMORY
+        elapsedMs >= 5 * 60_000L -> "분석 시간 초과 · 설정 변경 없음"
+        else -> null
+    }
+
+    private fun prefs(context: Context) = context.getSharedPreferences("graphics-work-v1", Context.MODE_PRIVATE)
+    private fun marker(key: GraphicsTarget) =
+        KoreanProperties.digest(listOf(key.root.absolutePath,key.prefix?.absolutePath,key.gameId).joinToString("\u0000"))
+
+    fun interrupted(context: Context, key: GraphicsTarget) =
+        jobs.states.value[key] == null && runCatching {
+            prefs(context).getString("running", null) == marker(key)
+        }.getOrDefault(true)
+
+    private fun clearMarker(context: Context) {
+        runCatching { prefs(context).edit().remove("running").apply() }
+    }
+
+    fun start(context: Context, key: GraphicsTarget, visible: Boolean, previous: GraphicsSnapshot?,
+              goal: GraphicsGoal?, localAnalysis: ((String,String) -> String)?): String? {
+        val app = context.applicationContext
+        val epoch = AiGameGate.epoch()
+        val idle = !SessionState.running && SessionState.phase in setOf(SessionPhase.IDLE, SessionPhase.FAILED)
+        val task = jobs.reserve(key, visible, idle, SCAN) { task ->
+            AiGameGate.work {
+                fun check() { task.checkActive(); AiGameGate.check(epoch) }
+                check()
+                val selected = UnitySetup.resolve(key.root, app.filesDir)
+                val resolution = resolveGraphicsPrefix(app, selected, key.prefix, key.gameId)
+                val discovered = resolution.path
+                val fresh = GraphicsInventory.inspect(selected,discovered,key.gameId,::check)
+                check()
+                val runtime = GraphicsOptimizationCoordinator.options(app,key.gameId,fresh.fields.size+1)
+                val profile = RuntimeReview.evidence(app,key.gameId)
+                val existing = runCatching {
+                    GraphicsOptimizationCoordinator.hasBackup(app,selected,discovered,key.gameId)
+                }.getOrNull()
+                val snapshot = GraphicsSnapshot(resolution,fresh,runtime,profile,existing)
+                check()
+                if (goal != null) task.progress("추천 대상 설정 재확인 중")
+                if (goal == null) return@work GraphicsReview(snapshot,null)
+                if (snapshot != previous || existing != false)
+                    throw AppEventLog.ModelFailure(AppEventLog.Hint.GRAPHICS_STALE)
+                val originals = runtime.map { it.field } + fresh.fields
+                val directed = fresh.copy(fields = GraphicsInventory.choicesForGoal(originals,goal))
+                val (excerpt,offered) = GraphicsInventory.actionableExcerpt(directed,
+                    RuntimeReview.inspect(app,key.gameId,GraphicsInventory.verifiedPrefix(discovered,key.gameId),profile))
+                    ?: return@work GraphicsReview(snapshot,emptyList())
+                task.progress(MODEL)
+                check()
+                val query = "${goal.title} 게임 그래픽 최적화"
+                val output = localAnalysis?.invoke(query,excerpt)
+                    ?: OfflineAi.analyze(app, query, excerpt, graphicsOptimization = true)
+                check()
+                task.progress("추천값과 변경 범위 확인 중")
+                val changes = AppEventLog.modelCheck(AppEventLog.Hint.GRAPHICS_PLAN) {
+                    GraphicsInventory.parseProposal(output,offered,strictChoices=true).map { change ->
+                        change.copy(field = originals.single { it.id == change.field.id })
+                    }
+                }
+                check()
+                GraphicsReview(snapshot, changes)
+            }
+        } ?: return if (!visible || !idle) START_FAILED else "다른 분석이 진행 중이에요. 완료 후 다시 시도하세요."
+        if (localAnalysis != null) {
+            execute(app, task) {}
+            return null
+        }
+        try {
+            prefs(app).edit().putString("running",marker(key)).apply()
+            app.startForegroundService(Intent(app,GraphicsAnalysisService::class.java).setAction(task.id))
+            Handler(Looper.getMainLooper()).postDelayed({
+                if (jobs.pending(task.id) === task) failStart(app,task)
+            }, 15_000)
+        } catch (_: Exception) { failStart(app, task) }
+        return null
+    }
+
+    fun failStart(context: Context, task: GraphicsTask) {
+        clearMarker(context)
+        jobs.finish(task,null,START_FAILED)
+    }
+
+    fun execute(context: Context, task: GraphicsTask, finished: () -> Unit) {
+        val thread = Thread({
+            var review: GraphicsReview? = null
+            val message = try {
+                val value = task.work(task)
+                task.checkActive()
+                review = value
+                when {
+                    value.changes == null -> ""
+                    value.changes.isEmpty() -> "확실한 변경안을 찾지 못했어요."
+                    else -> "추천안 생성 완료 · 아직 변경하지 않았어요."
+                }
+            } catch (_: CancellationException) { CANCELLED }
+            catch (_: OutOfMemoryError) { MEMORY }
+            catch (error: Exception) {
+                val step = if (jobs.states.value[task.key]?.message == SCAN) AppEventLog.Step.GRAPHICS_SCAN
+                    else AppEventLog.Step.GRAPHICS_RECOMMEND
+                "분석 실패 · 설정 변경 없음. " + runCatching {
+                    GraphicsDiagnostics.fail(context,step,error)
+                }.getOrDefault("다시 분석하세요.")
+            }
+            clearMarker(context)
+            jobs.finish(task,review,message)
+            finished()
+        }, "graphics-analysis")
+        if (jobs.attach(task, thread)) thread.start()
+    }
+}
