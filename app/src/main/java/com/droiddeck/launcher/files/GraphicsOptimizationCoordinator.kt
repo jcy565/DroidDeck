@@ -115,7 +115,8 @@ internal object GraphicsOptimizationCoordinator {
     }
 
     fun apply(context: Context, root: File, prefix: File?, id: String?, report: GraphicsInventory.Report,
-              runtime: List<RuntimeOption>, selected: List<GraphicsInventory.Recommendation>, check: ()->Unit = {}) =
+              runtime: List<RuntimeOption>, selected: List<GraphicsInventory.Recommendation>,
+              reviewedProfile: GraphicsRunEvidence? = null, check: ()->Unit = {}) =
         synchronized(SessionState.startLock) {
             idle()
             require(!hasBackup(context,root,prefix,id)) { "먼저 이전 최적화 설정을 원복하세요." }
@@ -137,6 +138,9 @@ internal object GraphicsOptimizationCoordinator {
                 }
             }
             check()
+            if (reviewedProfile != null) require(reviewedProfile == RuntimeReview.evidence(context,id)) {
+                "실행 설정이 변경됐어요. 다시 분석하세요."
+            }
             val plan=RuntimePlan(resolution,fps)
             if (resolution!=null || fps!=null) save(context,root,requireNotNull(id),plan)
             try {

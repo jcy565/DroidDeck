@@ -105,6 +105,14 @@ internal fun GameAiPanel(title: String, root: File, sessionRunning: Boolean, ide
     var command by rememberSaveable(identity) { mutableStateOf("") }
     var chatError by rememberSaveable(identity) { mutableStateOf("") }
     var chatErrorCode by rememberSaveable(identity) { mutableStateOf("") }
+    fun showChatFailure(error: Exception): AppEventLog.Hint {
+        val hint = GeneralAiChat.failureHint(error) { localChat != null || OfflineAi.available(context) }
+        AppEventLog.record(context, AppEventLog.Work.CHAT, AppEventLog.Step.REPLY, AppEventLog.Result.FAILED, hint)
+        chatErrorCode = AppEventLog.errorCode(AppEventLog.Work.CHAT, AppEventLog.Step.REPLY,
+            AppEventLog.Result.FAILED, hint).orEmpty()
+        chatError = hint.title + " 질문은 그대로 남아 있어요."
+        return hint
+    }
     var routed by remember(root) { mutableStateOf<GameCommandRouter.Route?>(null) }
     var prefill by remember(root) { mutableStateOf("") }
     var lastResolution by remember(root, steamId) { mutableStateOf<GameRenderReview.Plan?>(null) }
@@ -798,7 +806,7 @@ internal fun GameAiPanel(title: String, root: File, sessionRunning: Boolean, ide
             style = MaterialTheme.typography.bodySmall,
             modifier = Modifier.semantics { liveRegion = LiveRegionMode.Polite })
         if (showModel) AiModelPanel(sessionRunning || busy) { modelReady = it }
-        } else if (!modelReady && localKorean == null) {
+        } else if (!chatReady && localKorean == null) {
             Text(if (transfer.busy) "AI 모델 준비 중 · AI 설정에서 진행 상황을 확인하세요."
                  else "내장 모델이 필요해요. AI 설정에서 설치하세요.",
                  style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
@@ -824,7 +832,7 @@ internal fun GameAiPanel(title: String, root: File, sessionRunning: Boolean, ide
             }
         }
         }
-        if (general && chatError.isNotBlank()) {
+        if (chatError.isNotBlank()) {
             Text(chatError, color = MaterialTheme.colorScheme.error,
                 modifier = Modifier.semantics { liveRegion = LiveRegionMode.Polite })
             if (chatErrorCode.isNotBlank()) {
@@ -835,12 +843,12 @@ internal fun GameAiPanel(title: String, root: File, sessionRunning: Boolean, ide
                 }) { Text("오류 코드 복사") }
             }
         }
-        OutlinedTextField(command, { command = it.take(1000); routed = null },
+        OutlinedTextField(command, { command = it.take(1000); routed = null; chatError = ""; chatErrorCode = "" },
             label = { Text(if (general) "DroidDeck AI에게 질문" else "AI에게 원하는 작업을 말하세요") },
             placeholder = { Text(if (general) "예: 이 게임 초반에 뭘 하면 좋아?"
                 else "예: 30 FPS 최적화, 한글 패치 만들기") },
             enabled = !sessionRunning && !busy, maxLines = 4,
-            modifier = Modifier.fillMaxWidth().then(if (general) Modifier.testTag("general_chat_input") else Modifier))
+            modifier = Modifier.fillMaxWidth().testTag(if (general) "general_chat_input" else "game_chat_input"))
         val sendEnabled = if (general) GeneralAiChat.canSend(command, chatReady, transfer.busy, sessionRunning, busy)
             else !sessionRunning && !busy && command.isNotBlank()
         Button(enabled = sendEnabled, onClick = {
@@ -872,28 +880,26 @@ internal fun GameAiPanel(title: String, root: File, sessionRunning: Boolean, ide
                         chatError = "대화가 중지됐어요. 입력한 질문은 그대로 남아 있어요."
                         throw e
                     } catch (e: Exception) {
-                        val cause = AppEventLog.hint(e)
-                        val hint = if (cause == AppEventLog.Hint.UNKNOWN && localChat == null &&
-                            !OfflineAi.available(context)) AppEventLog.Hint.NO_MODEL else cause
-                        AppEventLog.record(context, AppEventLog.Work.CHAT, AppEventLog.Step.REPLY, AppEventLog.Result.FAILED, hint)
-                        chatErrorCode = AppEventLog.errorCode(AppEventLog.Work.CHAT, AppEventLog.Step.REPLY,
-                            AppEventLog.Result.FAILED, hint).orEmpty()
-                        chatError = hint.title + " 질문은 그대로 남아 있어요."
+                        showChatFailure(e)
                     } finally { busy = false }
                 }
                 return@Button
             }
-            val transaction = history.lastOrNull { it.first.startsWith("적용 완료 ") || it.first.startsWith("복원 완료 ") }
-            val previous = history.filterNot { it.first.startsWith("작업 ") }.takeLast(8).joinToString("\n") { (role, body) -> role + ": " + body.take(350) }.takeLast(1000) +
-                (transaction?.let { "\n최근 검증 결과 ${it.first}: ${it.second.take(300)}" } ?: "")
-            command = ""
-            record("나", question)
+            val previous = GameAgent.previousContext(history)
+            chatError = ""
+            chatErrorCode = ""
+            fun acceptQuestion() {
+                record("나", question)
+                command = ""
+            }
             if (!general && AgentFollowUp.pending(question) && (draft!=null || limit!=null)) {
+                acceptQuestion()
                 record("승인 대기 $taskId","이전 제안을 유지했습니다. 변경 내용을 확인한 뒤 아래 승인 버튼을 눌러주세요.")
                 return@Button
             }
             undoTarget=null
             if (!general) AgentFollowUp.undo(question,history)?.let { undo ->
+                acceptQuestion()
                 when (undo.type) {
                     AgentFollowUp.Type.MOD -> {
                         undoTarget=undo
@@ -923,9 +929,14 @@ internal fun GameAiPanel(title: String, root: File, sessionRunning: Boolean, ide
             limit = null
             planRequest=question
             projects = emptyList()
-            if (!general) StudioTool.route(question)?.let { resources = it to question; return@Button }
+            if (!general) StudioTool.route(question)?.let { acceptQuestion(); resources = it to question; return@Button }
             if (!general && KoreanBuild.requested(question)) {
+                acceptQuestion()
                 makeKorean(question)
+                return@Button
+            }
+            if (transfer.busy) {
+                chatError = GeneralAiChat.Availability.PREPARING.message
                 return@Button
             }
             busy = true
@@ -946,7 +957,7 @@ internal fun GameAiPanel(title: String, root: File, sessionRunning: Boolean, ide
                                 { job.ensureActive(); AiGameGate.check() },
                                 { line -> journal.write(task,TaskState.PLANNING); scope.launch { progress = if (general) line else "답변을 준비하고 있어요."; record("도구 $task", line) } },
                                 if (general) null else ({ RuntimeReview.inspect(context, launchId, prefix) }),
-                                { data -> OfflineAi.analyze(context, question, data, chat = true, answerOnly = true, brief = brief) },
+                                { data -> localChat?.invoke(question,data) ?: OfflineAi.analyze(context, question, data, chat = true, answerOnly = true, brief = brief) },
                                 { data -> OfflineAi.analyze(context, question, data, chat = true) })
                             job.ensureActive()
                             val plan = if (result.review in setOf("propose_data_mod", "propose_config_patch")) {
@@ -960,11 +971,12 @@ internal fun GameAiPanel(title: String, root: File, sessionRunning: Boolean, ide
                             Triple(result,plan,fps)
                         }
                     }
+                    journal.write(task, if (answer.review == null) TaskState.SUCCEEDED else TaskState.WAITING_APPROVAL, proposal)
+                    acceptQuestion()
                     record(if (answer.review == null) "DroidDeck AI · 답변" else "AI 제안 · 미적용", answer.text)
                     if (proposal != null) record("승인 대기 $task", proposal.path + " · " +
                         proposal.preview.changes.joinToString { "${it.key} ${it.before} → ${it.after}" }.take(400))
                     if (cap != null) record("승인 대기 $task", "FPS ${cap.before} → ${cap.after}")
-                    journal.write(task, if (answer.review == null) TaskState.SUCCEEDED else TaskState.WAITING_APPROVAL, proposal)
                     draft = proposal
                     limit = cap
                     when (answer.review) {
@@ -977,19 +989,18 @@ internal fun GameAiPanel(title: String, root: File, sessionRunning: Boolean, ide
                         "restore_transaction" -> recovery = listOf(requireNotNull(answer.path))
                     }
                 } catch (e: CancellationException) {
+                    chatError = "대화가 중지됐어요. 입력한 질문은 그대로 남아 있어요."
                     journal.write(task,TaskState.CANCELED)
                     record("중지 $task", "AI 작업이 중지되었습니다.")
                     throw e
                 } catch (e: Exception) {
                     journal.write(task,TaskState.FAILED)
-                    val hint = if (!modelReady) AppEventLog.Hint.NO_MODEL else AppEventLog.hint(e)
-                    AppEventLog.record(context, AppEventLog.Work.CHAT, AppEventLog.Step.REPLY, AppEventLog.Result.FAILED, hint)
+                    val hint = showChatFailure(e)
                     record("오류 $task", hint.title + " 설정의 앱 로그에서 확인할 수 있어요.")
-                    if (general) showAdvanced = true
                 } finally { busy = false }
             }
         }) { Text("AI에게 보내기") }
-        if (!general && !busy) history.lastOrNull()?.let { (role, body) ->
+        if (!general && !busy && chatError.isBlank()) history.lastOrNull()?.let { (role, body) ->
             if (role.startsWith("오류") || role.endsWith("보류") || role.startsWith("중지") || role.startsWith("적용 완료") || role.startsWith("복원 완료"))
                 Text(when {
                     role.startsWith("적용 완료") -> "변경을 적용했어요."

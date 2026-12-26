@@ -29,6 +29,8 @@ jobs:
         with:
           distribution: temurin
           java-version: '17'
+      - name: Check shared verification fixtures before downloading
+        run: python3 tools/offline-ai/test_verification_smoke.py
       - name: Verify and download exact model declared in app
         shell: bash
         run: |
@@ -67,6 +69,10 @@ jobs:
           target_compile_features(ai_smoke PRIVATE cxx_std_17)
           target_include_directories(ai_smoke PRIVATE ${JNI_INCLUDE_DIRS})
           target_link_libraries(ai_smoke PRIVATE llama)
+          add_executable(ai_verify verification.cpp)
+          target_compile_features(ai_verify PRIVATE cxx_std_17)
+          target_include_directories(ai_verify PRIVATE ${JNI_INCLUDE_DIRS})
+          target_link_libraries(ai_verify PRIVATE llama)
           CMAKE
           cat > "$RUNNER_TEMP/ai-host/smoke.cpp" <<'CPP'
           #include "offline_ai.cpp"
@@ -93,8 +99,13 @@ jobs:
           }
           CPP
           cp app/src/main/cpp/offline-ai/offline_ai.cpp "$RUNNER_TEMP/ai-host/"
+          cp tools/offline-ai/verification.cpp "$RUNNER_TEMP/ai-host/"
+          python3 tools/offline-ai/verification_smoke.py --prepare "$RUNNER_TEMP/ai-host"
           cmake -S "$RUNNER_TEMP/ai-host" -B "$RUNNER_TEMP/ai-host-build" -DCMAKE_BUILD_TYPE=Release
-          cmake --build "$RUNNER_TEMP/ai-host-build" --target ai_smoke --parallel 2
+          cmake --build "$RUNNER_TEMP/ai-host-build" --target ai_smoke ai_verify --parallel 2
+      - name: Verify shared NAME COUNT EDIT session on the same pinned model
+        run: |
+          python3 tools/offline-ai/verification_smoke.py "$RUNNER_TEMP/ai-host-build/ai_verify" "$AI_MODEL_PATH"
       - name: Run real inference and assert translation and RSS
         shell: bash
         run: |

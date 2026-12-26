@@ -29,6 +29,7 @@ import kotlin.coroutines.coroutineContext
 /** Official Sign in with ChatGPT public-client flow. No developer API key or paid API fallback. */
 internal class ChatGptPlanAi(private val context: Context) {
     companion object {
+        internal const val USAGE_URL = "https://chatgpt.com/settings/usage"
         private const val ISSUER = "https://auth.openai.com"
         private const val RESOURCE = "https://api.openai.com/v1"
         private const val AUTHORIZE = "$ISSUER/api/accounts/authorize"
@@ -53,7 +54,13 @@ internal class ChatGptPlanAi(private val context: Context) {
 
     private val store = AiCredentials(context, "droiddeck_siwc_v1", "droiddeck_siwc_v1")
     private val prefs = context.getSharedPreferences("droiddeck_siwc_host_v1", Context.MODE_PRIVATE)
-    data class Account(val email: String, val connected: Boolean, val paused: Boolean, val signedIn: Boolean = connected)
+    data class Account(val email: String, val connected: Boolean, val paused: Boolean, val signedIn: Boolean = connected) {
+        val signInLabel get() = when {
+            connected -> "로그인 및 구독 권한 확인 · 실제 응답은 AI 설정에서 별도로 시험하세요."
+            signedIn -> "로그인 완료 · 구독 사용 권한 없음. 계정·워크스페이스 정책과 권한 승인을 확인하세요."
+            else -> "ChatGPT 미연결"
+        }
+    }
 
     internal enum class ConnectionTest(val label: String) {
         SUCCESS("ChatGPT 실제 응답 확인 완료"),
@@ -130,36 +137,67 @@ internal class ChatGptPlanAi(private val context: Context) {
     }
 
     internal enum class LoginStage { PREPARE, CALLBACK, TOKEN, IDENTITY, SAVE }
+    internal enum class TokenStep(val text: String) {
+        OPEN("교환 연결 열기"), SEND("인증 코드 전송"), STATUS("HTTP 상태 확인"), BODY("토큰 응답 읽기")
+    }
     internal enum class LoginReason(val text: String) {
         DECLINED("브라우저에서 권한 승인이 취소됐어요."),
         CALLBACK_TIMEOUT("브라우저 인증 응답을 받지 못했어요. 다시 연결하세요."),
         INVALID_GRANT("일회용 인증 코드가 만료됐어요. 다시 연결하세요."),
         AUTH("ChatGPT가 인증 또는 계정 권한을 거부했어요."),
-        NETWORK("서버에 연결하지 못했어요."),
+        DNS("인증 서버 주소를 찾지 못했어요. 네트워크와 DNS 설정을 확인하세요."),
+        TLS("보안 연결을 확인하지 못했어요. 기기 시간과 보안 네트워크 설정을 확인하세요."),
+        CONNECT("인증 서버에 연결할 수 없어요. 네트워크 연결을 확인하세요."),
+        TIMEOUT("인증 서버와 통신 중 시간이 초과됐어요."),
+        INTERRUPTED("인증 서버와 통신이 중단됐어요."),
+        PROTOCOL("올바른 HTTP 응답을 받지 못했어요."),
+        REDIRECT("인증 서버가 다른 주소로 안내해 보안을 위해 요청을 중단했어요."),
+        LIMIT("인증 요청 한도에 도달했어요. 잠시 후 다시 시도하세요."),
+        SERVICE("인증 서버에서 요청을 처리하지 못했어요. 잠시 후 다시 시도하세요."),
+        NETWORK("인증 과정에서 입출력 오류가 발생했어요."),
         RESPONSE("서버 응답 또는 계정 정보를 검증하지 못했어요."),
         LOCAL("기기에 연결 정보를 저장하거나 읽지 못했어요.")
     }
-    internal class LoginFailure(val stage: LoginStage, val reason: LoginReason, val status: Int? = null) :
-        IllegalStateException("DD-GPT-LOGIN-${stage.name}-${reason.name}" + (status?.let { "-$it" } ?: "")) {
-        val label get() = "ChatGPT 연결 실패 · ${reason.text} [$message]"
+    internal class LoginFailure(val stage: LoginStage, val reason: LoginReason, val status: Int? = null,
+                                val step: TokenStep? = null) :
+        IllegalStateException("DD-GPT-LOGIN-${stage.name}-${reason.name}" +
+            (step?.let { "-${it.name}" } ?: "") + (status?.let { "-$it" } ?: "")) {
+        val label get() = "ChatGPT 연결 실패 · " + (step?.let { "${it.text} · " } ?: "") + "${reason.text} [$message]"
     }
     internal fun httpLoginFailure(stage: LoginStage, status: Int, code: String): LoginFailure {
         val reason = when {
             stage == LoginStage.TOKEN && code == "invalid_grant" -> LoginReason.INVALID_GRANT
-            status in 400..403 -> LoginReason.AUTH
+            status in 300..399 -> LoginReason.REDIRECT
+            status == 429 -> LoginReason.LIMIT
+            status in 500..599 -> LoginReason.SERVICE
+            status in setOf(400,401,403) -> LoginReason.AUTH
             else -> LoginReason.RESPONSE
         }
         return LoginFailure(stage, reason, status)
     }
-    internal fun loginFailure(stage: LoginStage, error: Exception): LoginFailure {
+    internal fun loginFailure(stage: LoginStage, error: Exception, step: TokenStep? = null): LoginFailure {
         if (error is LoginFailure) return error
         if (error is HttpFailure) return httpLoginFailure(stage, error.status, error.code)
-        return LoginFailure(stage, when {
-            error is java.io.IOException -> LoginReason.NETWORK
-            stage == LoginStage.PREPARE || stage == LoginStage.SAVE -> LoginReason.LOCAL
+        val causes = generateSequence<Throwable>(error) { it.cause }.take(6).toList()
+        causes.filterIsInstance<java.net.HttpRetryException>().firstOrNull()?.let {
+            return httpLoginFailure(stage,it.responseCode(),"")
+        }
+        val reason = when {
+            stage == LoginStage.SAVE -> LoginReason.LOCAL
+            causes.any { it is java.net.UnknownHostException } -> LoginReason.DNS
+            causes.any { it is SocketTimeoutException } -> LoginReason.TIMEOUT
+            causes.any { it is javax.net.ssl.SSLException || it is java.security.cert.CertificateException } -> LoginReason.TLS
+            causes.any { it is java.net.ConnectException || it is java.net.NoRouteToHostException } -> LoginReason.CONNECT
+            causes.any { it is java.net.ProtocolException } -> LoginReason.PROTOCOL
+            causes.any { it is java.io.EOFException || it is java.net.SocketException || it is java.io.InterruptedIOException } ->
+                LoginReason.INTERRUPTED
+            causes.any { it is java.io.IOException } -> LoginReason.NETWORK
+            stage == LoginStage.PREPARE -> LoginReason.LOCAL
             else -> LoginReason.RESPONSE
-        })
+        }
+        return LoginFailure(stage, reason, step = step)
     }
+
     private fun bounded(input: InputStream, max: Int): ByteArray {
         val out = java.io.ByteArrayOutputStream()
         val buffer = ByteArray(4096)
@@ -174,6 +212,7 @@ internal class ChatGptPlanAi(private val context: Context) {
 
     private fun checkStatus(c: HttpURLConnection) {
         val status = c.responseCode
+        if (status !in 100..599) throw java.net.ProtocolException()
         if (status !in 200..299) {
             val code = runCatching {
                 c.errorStream?.use {
@@ -193,16 +232,39 @@ internal class ChatGptPlanAi(private val context: Context) {
         } finally { try { c.disconnect() } finally { AiGameGate.release(c) } }
     }
 
-    private fun postForm(url: String, values: Map<String, String>, expectJson: Boolean = true): JSONObject {
-        val c = connect(url)
+    private fun postForm(url: String, values: Map<String, String>, expectJson: Boolean = true): JSONObject =
+        sendForm(connect(url), values, expectJson) {}
+
+    private fun sendForm(c: HttpURLConnection, values: Map<String,String>, expectJson: Boolean,
+                         step: (TokenStep) -> Unit): JSONObject {
         try {
+            c.instanceFollowRedirects = false
             c.requestMethod = "POST"
             c.doOutput = true
             c.setRequestProperty("Content-Type", "application/x-www-form-urlencoded")
-            c.outputStream.use { it.write(form(values).toByteArray(Charsets.UTF_8)) }
+            val bytes = form(values).toByteArray(Charsets.UTF_8)
+            c.outputStream.use {
+                step(TokenStep.SEND)
+                it.write(bytes)
+            }
+            step(TokenStep.STATUS)
             checkStatus(c)
+            step(TokenStep.BODY)
             return if (expectJson) c.inputStream.use { json(bounded(it, 262144)) } else JSONObject()
         } finally { try { c.disconnect() } finally { AiGameGate.release(c) } }
+    }
+
+    internal fun exchangeCode(callback: Callback, verifier: String, redirect: String,
+                              open: () -> HttpURLConnection = { connect(TOKEN) }): JSONObject {
+        var step = TokenStep.OPEN
+        try {
+            val connection = open()
+            require(connection.url.toExternalForm() == TOKEN)
+            return sendForm(connection, mapOf("grant_type" to "authorization_code", "client_id" to callback.client,
+                "code" to callback.code, "code_verifier" to verifier, "redirect_uri" to redirect,
+                "resource" to RESOURCE), true) { step = it }
+        } catch (cancelled: kotlinx.coroutines.CancellationException) { throw cancelled }
+          catch (error: Exception) { throw loginFailure(LoginStage.TOKEN, error, step) }
     }
 
     private fun validateIdentity(idToken: String, client: String, nonce: String): JSONObject {
@@ -254,7 +316,27 @@ internal class ChatGptPlanAi(private val context: Context) {
         }
     }
 
-    private data class Callback(val code: String, val client: String)
+    internal class Callback(val code: String, val client: String)
+
+    internal class CallbackResult(val accepted: Callback? = null, val failure: LoginReason? = null)
+
+    internal fun parseCallback(target: String, state: String, existingClient: String): CallbackResult {
+        if (!target.startsWith("$CALLBACK?") || '#' in target || state.isBlank()) return CallbackResult()
+        val uri = Uri.parse("http://127.0.0.1$target")
+        if (uri.path != CALLBACK || uri.getQueryParameters("state").singleOrNull() != state) return CallbackResult()
+        val errors = uri.getQueryParameters("error")
+        if (errors.isNotEmpty()) return CallbackResult(failure = when (errors.singleOrNull()) {
+            "access_denied" -> LoginReason.DECLINED
+            "server_error", "temporarily_unavailable" -> LoginReason.SERVICE
+            else -> LoginReason.RESPONSE
+        })
+        val code = uri.getQueryParameters("code").singleOrNull().orEmpty()
+        val returned = uri.getQueryParameters("client_id")
+        val client = if (existingClient.isBlank()) returned.singleOrNull().orEmpty()
+            else if (returned.isEmpty() || returned.singleOrNull() == existingClient) existingClient else ""
+        if (code.isBlank() || !client.startsWith("oaiapp_")) return CallbackResult(failure = LoginReason.RESPONSE)
+        return CallbackResult(Callback(code,client))
+    }
 
     private suspend fun receive(server: ServerSocket, state: String, existingClient: String): Callback {
         val end = android.os.SystemClock.elapsedRealtime() + 180000
@@ -265,27 +347,22 @@ internal class ChatGptPlanAi(private val context: Context) {
             socket.use {
                 it.soTimeout = 2000
                 var accepted: Callback? = null
-                var denied = false
+                var failure: LoginReason? = null
                 try {
                     val request = line(it.getInputStream(), 16384).orEmpty().split(" ")
                     if (request.size == 3 && request[0] == "GET" && request[1].startsWith("$CALLBACK?")) {
-                        val uri = Uri.parse("http://127.0.0.1" + request[1])
-                        if (uri.path == CALLBACK && uri.getQueryParameters("state").singleOrNull() == state) {
-                            denied = uri.getQueryParameter("error") != null
-                            val code = uri.getQueryParameters("code").singleOrNull().orEmpty()
-                            val returned = uri.getQueryParameters("client_id")
-                            val client = if (existingClient.isBlank()) returned.singleOrNull().orEmpty()
-                                else if (returned.isEmpty() || returned.singleOrNull() == existingClient) existingClient else ""
-                            if (!denied && code.isNotBlank() && client.startsWith("oaiapp_")) accepted = Callback(code, client)
-                        }
+                        val response = parseCallback(request[1],state,existingClient)
+                        failure = response.failure
+                        accepted = response.accepted
                     }
                 } catch (_: Exception) { /* Reject malformed requests, never echo their content. */ }
                 val body = when {
-                    denied -> "ChatGPT 권한 승인이 취소됐습니다. DroidDeck AI로 돌아가세요."
+                    failure == LoginReason.DECLINED -> "ChatGPT 권한 승인이 취소됐습니다. DroidDeck AI로 돌아가세요."
+                    failure != null -> "인증을 완료하지 못했습니다. DroidDeck AI에서 확인하세요."
                     accepted != null -> "인증 응답을 받았습니다. DroidDeck AI로 돌아가 연결 결과를 확인하세요."
                     else -> "유효하지 않은 인증 응답입니다. DroidDeck AI에서 다시 시도하세요."
                 }
-                val status = if (accepted != null || denied) "200 OK" else "400 Bad Request"
+                val status = if (accepted != null || failure != null) "200 OK" else "400 Bad Request"
                 runCatching {
                     it.getOutputStream().apply {
                         write(("HTTP/1.1 $status\r\nContent-Type: text/plain; charset=utf-8\r\n" +
@@ -294,22 +371,25 @@ internal class ChatGptPlanAi(private val context: Context) {
                         flush()
                     }
                 }
-                if (denied) throw LoginFailure(LoginStage.CALLBACK, LoginReason.DECLINED)
+                failure?.let { reason -> throw LoginFailure(LoginStage.CALLBACK, reason) }
                 if (accepted != null) return accepted
             }
         }
         throw LoginFailure(LoginStage.CALLBACK, LoginReason.CALLBACK_TIMEOUT)
     }
 
-    private fun updateTokens(record: JSONObject, tokens: JSONObject, initial: Boolean): JSONObject {
-        val scope = if (initial) tokens.getString("scope") else tokens.optString("scope", record.optString("scope"))
+    internal fun updateTokens(record: JSONObject, tokens: JSONObject, initial: Boolean): JSONObject {
+        val scope = if (initial || tokens.has("scope")) tokens.get("scope") as String else record.getString("scope")
         require(tokens.getString("token_type").equals("Bearer", ignoreCase = true))
         val expiry = tokens.getLong("expires_in")
         require(expiry in 1..86400L)
-        val access = tokens.getString("access_token")
+        val access = tokens.get("access_token") as String
         require(access.isNotBlank() && access.none { it.isWhitespace() })
-        val refresh = tokens.optString("refresh_token", record.optString("refresh"))
-        require(refresh.isNotBlank())
+        val refresh = (tokens.opt("refresh_token") as? String).orEmpty()
+        // Identity-only consent may omit offline_access. Never enable inference
+        // from that identity or reuse an old refresh token after rotation.
+        if (!initial || planGranted(scope) || "offline_access" in scope.split(Regex("\\s+")))
+            require(refresh.isNotBlank())
         return record.put("scope", scope).put("access", access).put("refresh", refresh)
             .put("expires", System.currentTimeMillis() + expiry * 1000)
     }
@@ -360,8 +440,9 @@ internal class ChatGptPlanAi(private val context: Context) {
             save(retainIssuedRegistration(current, returned.client))
         }
         stage = LoginStage.TOKEN
-        val tokens = postForm(TOKEN, mapOf("grant_type" to "authorization_code", "client_id" to returned.client,
-            "code" to returned.code, "code_verifier" to verifier, "redirect_uri" to redirect, "resource" to RESOURCE))
+        coroutineContext.ensureActive()
+        val tokens = exchangeCode(returned, verifier, redirect)
+        coroutineContext.ensureActive()
         stage = LoginStage.IDENTITY
         val identity = validateIdentity(tokens.getString("id_token"), returned.client, nonce)
         val sub = identity.getString("sub")
@@ -372,6 +453,7 @@ internal class ChatGptPlanAi(private val context: Context) {
             .put("paused", false)
         stage = LoginStage.TOKEN
         val updated = updateTokens(record, tokens, true)
+        coroutineContext.ensureActive()
         stage = LoginStage.SAVE
         synchronized(lock) {
             val current = load()
@@ -393,7 +475,7 @@ internal class ChatGptPlanAi(private val context: Context) {
     fun signOut(): Boolean = synchronized(lock) {
         val r = load()
         val refresh = r.optString("refresh")
-        val revoked = refresh.isBlank() || runCatching {
+        val revoked = refresh.isNotBlank() && runCatching {
             val endpoint = getJson("$ISSUER/.well-known/openid-configuration").getString("revocation_endpoint")
             require(endpoint.startsWith("$ISSUER/"))
             postForm(endpoint, mapOf("token" to refresh, "token_type_hint" to "refresh_token",
@@ -419,7 +501,7 @@ internal class ChatGptPlanAi(private val context: Context) {
             // Retain the previously verified ID token and identity. Never replace them from an unverified refresh response.
             save(updateTokens(r, refreshed, false))
         }
-        check(planGranted(r.optString("scope")))
+        if (!planGranted(r.optString("scope"))) throw HttpFailure(403)
         return r.getString("access")
     }
 
@@ -453,6 +535,42 @@ internal class ChatGptPlanAi(private val context: Context) {
             ?: error("No compatible ChatGPT model")
     }
 
+    internal fun readCompletedResponse(stream: InputStream): String {
+        val output = StringBuilder()
+        var complete = false
+        stream.buffered().use { input ->
+            val eventData = StringBuilder()
+            val deadline = android.os.SystemClock.elapsedRealtime() + 180000
+            while (!complete && android.os.SystemClock.elapsedRealtime() < deadline) {
+                AiGameGate.check()
+                val next = line(input, 262144) ?: break
+                if (next.startsWith("data:")) {
+                    if (eventData.isNotEmpty()) eventData.append('\n')
+                    eventData.append(next.removePrefix("data:").trimStart())
+                    check(eventData.length <= 262144)
+                } else if (next.isEmpty() && eventData.isNotEmpty()) {
+                    val event = JSONObject(eventData.toString())
+                    eventData.setLength(0)
+                    when (event.optString("type")) {
+                        "response.output_text.delta" -> {
+                            output.append(event.get("delta") as String)
+                            check(output.length <= 100000)
+                        }
+                        "response.completed" -> complete = true
+                        "response.failed", "response.incomplete", "error" -> {
+                            val code = event.optJSONObject("response")?.optJSONObject("error")?.optString("code")
+                                ?: event.optString("code")
+                            streamFailureStatus(code)?.let { throw HttpFailure(it, code) }
+                            error("ChatGPT response not completed")
+                        }
+                    }
+                }
+            }
+        }
+        check(complete && output.isNotBlank()) { "Incomplete ChatGPT response" }
+        return output.toString()
+    }
+
     fun analyze(question: String, excerpt: String, translation: Boolean = false, mod: Boolean = false): String = AiGameGate.work { synchronized(lock) {
         AiGameGate.check()
         require(question.isNotBlank() && question.length <= 2000 && excerpt.length <= 24000)
@@ -471,39 +589,7 @@ internal class ChatGptPlanAi(private val context: Context) {
                 c.setRequestProperty("Accept", "text/event-stream")
                 c.outputStream.use { it.write(request.toString().toByteArray(Charsets.UTF_8)) }
                 checkStatus(c)
-                val output = StringBuilder()
-                var complete = false
-                c.inputStream.buffered().use { input ->
-                    val eventData = StringBuilder()
-                    val deadline = android.os.SystemClock.elapsedRealtime() + 180000
-                    while (!complete && android.os.SystemClock.elapsedRealtime() < deadline) {
-                        AiGameGate.check()
-                        val next = line(input, 262144) ?: break
-                        if (next.startsWith("data:")) {
-                            if (eventData.isNotEmpty()) eventData.append('\n')
-                            eventData.append(next.removePrefix("data:").trimStart())
-                            check(eventData.length <= 262144)
-                        } else if (next.isEmpty() && eventData.isNotEmpty()) {
-                            val event = JSONObject(eventData.toString())
-                            eventData.setLength(0)
-                            when (event.optString("type")) {
-                                "response.output_text.delta" -> {
-                                    output.append(event.optString("delta"))
-                                    check(output.length <= 100000)
-                                }
-                                "response.completed" -> complete = true
-                                "response.failed", "response.incomplete", "error" -> {
-                                    val code = event.optJSONObject("response")?.optJSONObject("error")?.optString("code")
-                                        ?: event.optString("code")
-                                    streamFailureStatus(code)?.let { throw HttpFailure(it, code) }
-                                    error("ChatGPT response not completed")
-                                }
-                            }
-                        }
-                    }
-                }
-                check(complete && output.isNotBlank()) { "Incomplete ChatGPT response" }
-                output.toString()
+                readCompletedResponse(c.inputStream)
             } finally { try { c.disconnect() } finally { AiGameGate.release(c) } }
         } catch (e: HttpFailure) {
             if (e.status == 429) save(load().put("paused", true))

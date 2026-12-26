@@ -54,10 +54,11 @@ internal object ContentTransactions {
         } finally { Files.deleteIfExists(tmp) }
     }
 
-    private fun replace(root: File, path: String, from: String, bytes: ByteArray) {
+    private fun replace(root: File, path: String, from: String, bytes: ByteArray, beforeWrite: () -> Unit = {}) {
         val f = target(root,path)
         atomic(f,bytes) {
             check(target(root,path) == f && hash(read(f)) == from) { "파일 변경 감지 · 다시 검토하세요." }
+            beforeWrite()
         }
         check(read(target(root,path)).contentEquals(bytes)) { "저장 검증 실패" }
     }
@@ -70,6 +71,7 @@ internal object ContentTransactions {
     @Synchronized fun install(storage: File, root: File, edits: List<Edit>, title: String): File {
         require(edits.size in 1..12 && edits.distinctBy { it.path.lowercase() }.size == edits.size)
         require(edits.sumOf { it.original.size.toLong()+it.next.size } <= 2L*maxSize)
+        edits.forEach { UnityBundle.checkIfBundle(root,it.path,it.original) }
         val history = history(storage,root)
         require((history.isDirectory || history.mkdirs()) && !Files.isSymbolicLink(history.toPath()))
         check(history.usableSpace > edits.sumOf { it.original.size.toLong()+it.next.size }+16777216)
@@ -88,7 +90,11 @@ internal object ContentTransactions {
             atomic(File(folder,"record"),record.toString().toByteArray())
         } catch (e: Exception) { folder.deleteRecursively(); throw e }
         try {
-            edits.forEach { replace(root,it.path,hash(it.original),it.next) }
+            edits.forEach { edit ->
+                replace(root,edit.path,hash(edit.original),edit.next) {
+                    UnityBundle.checkIfBundle(root,edit.path,edit.original)
+                }
+            }
         } catch (e: Exception) {
             if (runCatching { restore(storage,root,folder) }.isFailure)
                 throw IllegalStateException("적용 중 파일이 바뀌었습니다. 백업 보존 · 변경 기록 확인 필요",e)

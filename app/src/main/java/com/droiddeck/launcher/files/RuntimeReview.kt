@@ -1,6 +1,8 @@
 package com.droiddeck.launcher.files
 
 import android.content.Context
+import com.droiddeck.launcher.gpu.VulkanInfo
+import com.droiddeck.launcher.session.GameEnvironmentStore
 import com.droiddeck.launcher.session.SessionPrefs
 import com.droiddeck.launcher.session.SessionService
 import com.droiddeck.launcher.session.SessionState
@@ -41,12 +43,21 @@ internal object RuntimeReview {
             "Vulkan advertised=$vulkan, GPU renderer unknown, thermal status ${thermal ?: "unknown"} (not degrees)."
     }
 
-    fun inspect(context: Context, gameId: String?, prefix: File?): String {
+    fun evidence(context: Context, gameId: String?): GraphicsRunEvidence {
         val screen = context.resources.displayMetrics
         val panel = maxOf(screen.widthPixels, screen.heightPixels) to minOf(screen.widthPixels, screen.heightPixels)
         val mode = SessionService.MODE_RUN
         val key = SessionPrefs.fpsLimitKey(mode, gameId)
         val fps = key?.let { SessionPrefs.savedFpsLimit(context, it) }
+        val config = runCatching { GameEnvironmentStore.inspect(context) }.getOrNull()
+        val vk = runCatching { VulkanInfo.query() }.getOrDefault(emptyMap())
+        return GraphicsRunEvidence.from(gameId,config,fps,vk,SessionPrefs.gpuDriverMode(context),
+            SessionPrefs.androidDriver(context),SessionPrefs.linuxDriver(context),
+            SessionPrefs.resolutionChoice(context,mode,panel))
+    }
+
+    fun inspect(context: Context, gameId: String?, prefix: File?,
+                profile: GraphicsRunEvidence = evidence(context,gameId)): String {
         val hints = mutableSetOf<String>()
         if (prefix != null && Files.isDirectory(prefix.toPath(), NOFOLLOW_LINKS)) {
             for (dir in listOf("drive_c/windows/system32", "pfx/drive_c/windows/system32")) {
@@ -57,11 +68,8 @@ internal object RuntimeReview {
                 }
             }
         }
-        return deviceObservations(context) + " " +
-            "SessionPrefs global RUN: GPU=${SessionPrefs.gpuDriverMode(context)}, " +
-            "Android driver=${SessionPrefs.androidDriver(context).take(48)}, Linux=${SessionPrefs.linuxDriver(context).take(48)}, " +
-            "resolution=${SessionPrefs.resolutionChoice(context,mode,panel)}, bridgeProtonDxvk=${SessionPrefs.bridgeProtonDxvk(context)}, " +
-            "game FPS limit=${fps ?: "unavailable"} (0=off, not measured). Prefix DLL names only: $hints"
+        return profile.prompt() + deviceObservations(context) +
+            " bridgeProtonDxvk=${SessionPrefs.bridgeProtonDxvk(context)}, Prefix DLL names only: $hints"
     }
 
     fun preview(context: Context, id: String?, target: Int?): Limit {

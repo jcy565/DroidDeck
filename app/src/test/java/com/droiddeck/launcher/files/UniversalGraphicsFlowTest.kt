@@ -56,6 +56,9 @@ class UniversalGraphicsFlowTest {
             }
         }
         assertEquals(0,previous)
+        awaitText("게임별 저장값")
+        compose.onNodeWithTag("generic_graphics_profile")
+            .assertTextContains("실제 게임 렌더러·드라이버·출력 해상도·FPS 미확인", substring = true)
         awaitText("그래픽 항목 1개")
         val recommend = compose.onNodeWithTag("generic_graphics_performance")
         recommend.performScrollTo().assertIsEnabled().performClick()
@@ -78,7 +81,51 @@ class UniversalGraphicsFlowTest {
         recommend.performScrollTo().assertIsEnabled().performClick()
         awaitText("추천안 생성 완료")
         assertEquals(2,prompts.size)
+        assertTrue(prompts.all { "Saved game direct=" in it && "Android Vulkan GPU=" in it &&
+            "Global RUN only:" in it && "game FPS limit=0" in it })
         assertTrue(prompts.all { "ShadowQuality=4" in it })
         assertEquals(original,target.readText())
+    }
+
+    @Test fun verifiedUserSettingsCanBeReviewedAppliedAndRestoredWithoutRuntimeChanges() =
+        reviewUserSettings("user.settings")
+
+    @Test fun dx12SettingsAreReviewedAsAnUnconfirmedCandidate() =
+        reviewUserSettings("dx12user.settings")
+
+    private fun reviewUserSettings(filename: String) {
+        val context = org.robolectric.RuntimeEnvironment.getApplication()
+        val root = temp.newFolder("installation").canonicalFile
+        val prefix = temp.newFolder("compatdata","456","pfx").canonicalFile
+        val original = "[Rendering]\r\nBloom=true\r\n[Audio]\r\nVolume=4\r\n"
+        val target = prefix.resolve("drive_c/users/steamuser/Documents/Example/$filename").apply {
+            parentFile!!.mkdirs()
+            writeText(original)
+        }
+        compose.setContent {
+            DroidDeckTheme {
+                Column(Modifier.verticalScroll(rememberScrollState())) {
+                    UniversalGraphicsAnalysis(context,root,prefix,"456",true,false,Dispatchers.Unconfined,
+                        localAnalysis = { _, observation ->
+                            require("file=$filename (active unknown)" in observation)
+                            val id = requireNotNull(Regex("(?m)^(\\d+): Rendering/Bloom=true ").find(observation)).groupValues[1]
+                            """{"changes":[{"id":$id,"value":"false","reason":"블룸 효과 부하 감소 예상"}]}"""
+                        })
+                }
+            }
+        }
+        awaitText("그래픽 항목 1개")
+        awaitText("게임이 실제로 사용하는 파일은 미확인")
+        compose.onNodeWithTag("generic_graphics_performance").performScrollTo().assertIsEnabled().performClick()
+        awaitText("true → false")
+        awaitText("Example/$filename · Rendering/Bloom")
+        assertEquals(original,target.readText())
+        compose.onNodeWithTag("generic_graphics_apply").performScrollTo().assertIsEnabled().performClick()
+        awaitText("게임/실행 설정 저장 검증 완료")
+        assertEquals(original.replace("Bloom=true","Bloom=false"),target.readText())
+        awaitText("이전 AI 설정을 먼저 원복")
+        compose.onNodeWithTag("generic_graphics_restore").performScrollTo().assertIsEnabled().performClick()
+        awaitText("게임 설정 및 실행 설정 원복 완료")
+        assertArrayEquals(original.toByteArray(),target.readBytes())
     }
 }

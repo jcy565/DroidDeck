@@ -42,6 +42,14 @@ internal object GameAgent {
         require(!sensitive.containsMatchIn(text)) { "민감한 내용이 감지되어 읽기를 중단했습니다." }
     }
 
+    fun previousContext(history: List<Pair<String,String>>): String {
+        val transaction = history.lastOrNull { it.first.startsWith("적용 완료 ") || it.first.startsWith("복원 완료 ") }
+        return history.filterNot { (role, _) ->
+            role.startsWith("작업 ") || role.startsWith("오류 ") || role.startsWith("중지 ") || role.startsWith("도구 ")
+        }.takeLast(8).joinToString("\n") { (role, body) -> role + ": " + body.take(350) }.takeLast(1000) +
+            (transaction?.let { "\n최근 검증 결과 ${it.first}: ${it.second.take(300)}" } ?: "")
+    }
+
     fun run(root: File?, context: String, checkActive: () -> Unit, trace: (String) -> Unit,
             runtime: (() -> String)? = null, answerOnly: ((String) -> String)? = null, infer: (String) -> String): Result {
         val started = System.nanoTime()
@@ -102,7 +110,7 @@ internal object GameAgent {
             checkpoint()
             val answer = answerOnly?.invoke("$status\n${context.take(1600)}")?.trim().orEmpty()
             checkpoint()
-            val prose = answer.takeIf { it.isNotBlank() && !it.contains("\"tool\"") && !it.startsWith("{") }
+            val prose = if (answerOnly == null) null else GeneralAiChat.validatedAnswer(answer)
             return Result(listOfNotNull(reason.ifBlank { null }, prose).joinToString("\n").ifBlank {
                 "일반 답변을 만들지 못했습니다. 변경된 파일은 없습니다."
             })
@@ -116,7 +124,7 @@ internal object GameAgent {
             val raw = infer("${context.take(120)}\n$status\n$evidence\n${inventory().take(800)}\n${context.takeLast(440)}").trim()
             checkpoint()
             if (!raw.startsWith("{") && !raw.startsWith("```") && !raw.contains("\"tool\""))
-                return Result(raw.ifBlank { "빈 응답입니다. 다시 시도하세요." })
+                return Result(GeneralAiChat.validatedAnswer(raw))
             val call = runCatching { parse(raw, listed.size) }.getOrNull()
             if (call == null) {
                 if (bad) return reply("도구 형식 오류로 실행하지 않았습니다. $status")

@@ -280,7 +280,14 @@ class GraphicsInventoryTest {
         assertTrue(runCatching { GraphicsInventory.parseProposal(proposal.replace("\"value\":\"30\"","\"value\":\"31\""),offered) }.isFailure)
         val key=requireNotNull(com.droiddeck.launcher.session.SessionPrefs.fpsLimitKey(com.droiddeck.launcher.session.SessionService.MODE_RUN,gameId))
         val oldCap=com.droiddeck.launcher.session.SessionPrefs.savedFpsLimit(context,key)
-        GraphicsOptimizationCoordinator.apply(context,root,null,gameId,report,runtime,review)
+        val profile = RuntimeReview.evidence(context,gameId)
+        assertTrue(runCatching {
+            GraphicsOptimizationCoordinator.apply(context,root,null,gameId,report,runtime,review,
+                reviewedProfile = profile.copy(mode = "stale-" + profile.mode))
+        }.isFailure)
+        assertArrayEquals(original,file.readBytes())
+        assertFalse(GraphicsOptimizationCoordinator.hasBackup(context,root,null,gameId))
+        GraphicsOptimizationCoordinator.apply(context,root,null,gameId,report,runtime,review,profile)
         assertEquals("ShadowQuality=2\nTextureQuality=3\n",file.readText())
         assertEquals(30,com.droiddeck.launcher.session.SessionPrefs.savedFpsLimit(context,key))
         assertTrue(GraphicsOptimizationCoordinator.hasBackup(context,root,null,gameId))
@@ -333,4 +340,33 @@ class GraphicsInventoryTest {
         }.isFailure)
     }
 
+    @Test fun genericUserSettingsRequireOwnedDocumentsGraphicsSectionAndBooleanEvidence() {
+        val root = temp.newFolder("install").canonicalFile
+        val backups = temp.newFolder("history").canonicalFile
+        val prefix = temp.newFolder("compatdata","123","pfx").canonicalFile
+        val source = "\uFEFF[Rendering]\r\nBloom=true\r\nShadowQuality=3\r\nVSync=1\r\n[Input]\r\nMotionBlur=true\r\n"
+        val documents = "drive_c/users/steamuser/Documents"
+        val target = put(prefix,"$documents/Example/user.settings",source)
+        val excluded = listOf(put(root,"Example/user.settings",source),
+            put(prefix,"$documents/user.settings",source), put(prefix,"$documents/Saves/user.settings",source),
+            put(prefix,"$documents/Example2/user.settings","[Audio]\nBloom=true"))
+        val originals = excluded.map { it.readBytes() }
+        assertTrue(GraphicsInventory.inspect(root,prefix,"124").fields.isEmpty())
+        val report = GraphicsInventory.inspect(root,prefix,"123")
+        val field = report.fields.single()
+        assertEquals("Rendering/Bloom",field.key)
+        val eligible = GraphicsInventory.choicesForGoal(report.fields,GraphicsGoal.PERFORMANCE)
+        val (prompt, offered) = requireNotNull(GraphicsInventory.actionableExcerpt(report.copy(fields = eligible),"GPU unknown"))
+        assertTrue(prompt.contains("Rendering/Bloom=true") && prompt.contains("allowed=false"))
+        assertFalse(prompt.contains("Input"))
+        val reply = """{"changes":[{"id":${field.id},"value":"false","reason":"블룸 효과 부하 감소 예상"}]}"""
+        val changes = GraphicsInventory.parseProposal(reply,offered,strictChoices = true).map { it.copy(field = field) }
+        assertArrayEquals(source.toByteArray(),target.readBytes())
+        UniversalGraphicsChanges.apply(backups,root,prefix,"123",report,changes)
+        assertEquals(source.replace("Bloom=true","Bloom=false"),target.readText())
+        assertTrue(runCatching { UniversalGraphicsChanges.restore(backups,root,prefix,"124") }.isFailure)
+        UniversalGraphicsChanges.restore(backups,root,prefix,"123")
+        assertArrayEquals(source.toByteArray(),target.readBytes())
+        excluded.forEachIndexed { i, file -> assertArrayEquals(originals[i],file.readBytes()) }
+    }
 }
