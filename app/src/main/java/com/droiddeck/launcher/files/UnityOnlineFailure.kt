@@ -22,5 +22,6 @@ internal enum class OnlineStage(val detail: String) {
     catch (_: Exception) { fail() }
 }
 
-internal class OnlineFailure(val stage: OnlineStage) :
-    IllegalStateException("${stage.detail} [DD-XUNITY-ON-${stage.name}]")
+internal class OnlineFailure(val stage: OnlineStage, val evidence: String? = null) :
+    IllegalStateException("${stage.detail} [DD-XUNITY-ON-${stage.name}]" +
+        (evidence?.let { "\n확인한 항목: " + it } ?: ""))

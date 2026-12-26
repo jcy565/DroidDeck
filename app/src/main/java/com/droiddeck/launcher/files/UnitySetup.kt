@@ -114,16 +114,38 @@ internal object UnitySetup {
                             val configHash: String, val needsPlugin: Boolean, val recordValue: String)
     private fun onlinePending(files: File, root: File) = File(receipt(files,root).path+".online-pending")
     private fun recordValue(plan: Plan) = plan.source.name+(if(plan.google) "1" else "0")+(if(plan.clean) "L" else "")
+    // Only pinned, code-owned relative paths are included in diagnostics;
+    // do not log actual device paths, settings contents or hashes.
+    private class ManagedPinFailure(val evidence: String) : IllegalArgumentException(evidence)
+    private fun verifyManagedPin(root: File, path: String, digest: String) {
+        val file = try { checked(root,path) }
+            catch (_: Exception) { throw ManagedPinFailure("$path · 경로 확인 실패") }
+        try {
+            if (Files.notExists(file.toPath(),NOFOLLOW_LINKS)) throw ManagedPinFailure("$path · 파일 누락")
+            if (!Files.isRegularFile(file.toPath(),NOFOLLOW_LINKS)) throw ManagedPinFailure("$path · 일반 파일 아님")
+            if (!matches(file,digest)) throw ManagedPinFailure("$path · 공식 파일과 불일치")
+        } catch (e: ManagedPinFailure) { throw e }
+          catch (_: Exception) { throw ManagedPinFailure("$path · 파일 읽기 실패") }
+    }
+
     private fun onlineRecord(root: File, files: File): Plan {
-        require(!onlinePending(files,root).exists() && !Files.isSymbolicLink(onlinePending(files,root).toPath()))
-        val plan=requireNotNull(installed(root,files))
-        require(!plan.recovering)
-        // The plugin may append settings, logs and translation files after
-        // launch. We never delete them or require their original digest for a
-        // narrowly scoped endpoint edit, but all managed binaries stay pinned.
-        for ((path,digest) in plan.hashes) if(path!=CONFIG)
-            require(matches(checked(root,path),digest))
-        if(!plan.google) require(!checked(root,UnityPins.GOOGLE).exists())
+        val pending = onlinePending(files,root)
+        if (pending.exists() || Files.isSymbolicLink(pending.toPath()))
+            throw OnlineFailure(OnlineStage.PLUGIN,"중단된 온라인 번역 변경 기록")
+        val plan = try { installed(root,files) }
+            catch (_: Exception) { throw OnlineFailure(OnlineStage.PLUGIN,"설치 기록 형식 또는 읽기 오류") }
+            ?: throw OnlineFailure(OnlineStage.PLUGIN,"설치 기록 없음")
+        if (plan.recovering) throw OnlineFailure(OnlineStage.PLUGIN,"중단된 설치 기록 · 복구 필요")
+        // Generated configuration and translation caches are preserved.
+        for ((path,digest) in plan.hashes) if(path!=CONFIG) {
+            try { verifyManagedPin(root,path,digest) }
+            catch (e: ManagedPinFailure) { throw OnlineFailure(OnlineStage.PLUGIN,e.evidence) }
+        }
+        if (!plan.google) {
+            val plugin = try { checked(root,UnityPins.GOOGLE) }
+                catch (_: Exception) { throw OnlineFailure(OnlineStage.PLUGIN,"${UnityPins.GOOGLE} · 경로 확인 실패") }
+            if (plugin.exists()) throw OnlineFailure(OnlineStage.PLUGIN,"${UnityPins.GOOGLE} · 설치 기록에 없는 파일")
+        }
         return plan
     }
     fun onlineStatus(selected: File, files: File): OnlineStatus =
@@ -338,7 +360,8 @@ internal object UnitySetup {
             requireNotNull(installed(root,files)).also { require(it.removing && it.clean && !it.recovering) }
         }
         for ((path,hash) in plan.hashes) if (path != CONFIG) {
-            loaderGuard(LoaderIssue.BINARY,path) { require(matches(checked(root,path),hash)) }
+            try { verifyManagedPin(root,path,hash) }
+            catch (e: ManagedPinFailure) { throw LoaderFailure(LoaderIssue.BINARY,e.evidence) }
         }
         loaderConfig(plan)
         verifyInstalledDirectories(plan,loader=true)

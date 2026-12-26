@@ -147,4 +147,28 @@ class UnityOnlineConfigTest {
         assertTrue(game.list()!!.isEmpty())
     }
 
+    @Test fun onlineReadDistinguishesMissingRecordAndMissingOrModifiedManagedBinary() {
+        val game=temp.newFolder("online-diagnostic-game").canonicalFile
+        val files=temp.newFolder("online-diagnostic-records").canonicalFile
+        val record=File(files,"xunity-564-"+UnityRelease.sha(game.canonicalPath.toByteArray()))
+        fun failure() = assertThrows(OnlineFailure::class.java) { UnitySetup.inspectOnline(game,files) }
+        val noRecord=failure()
+        assertEquals(OnlineStage.PLUGIN,noRecord.stage)
+        assertEquals("설치 기록 없음",noRecord.evidence)
+        record.writeText("invalid")
+        assertEquals("설치 기록 형식 또는 읽기 오류",failure().evidence)
+        record.writeText("en0L")
+        val missing=failure()
+        assertEquals(OnlineStage.PLUGIN,missing.stage)
+        val path=requireNotNull(missing.evidence).substringBefore(" · ")
+        assertTrue(missing.evidence!!.endsWith("파일 누락"))
+        val plan=UnitySetup.Plan(game,source,true,false,clean=true)
+        assertTrue(path in plan.hashes && path != UnitySetup.CONFIG)
+        val binary=game.resolve(path).apply { parentFile!!.mkdirs(); writeText("synthetic changed binary") }
+        assertEquals("$path · 공식 파일과 불일치",failure().evidence)
+        assertEquals("synthetic changed binary",binary.readText())
+        assertEquals("en0L",record.readText())
+        assertFalse(game.resolve(UnitySetup.CONFIG).exists())
+    }
+
 }
