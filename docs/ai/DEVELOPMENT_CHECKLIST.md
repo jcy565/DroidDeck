@@ -12,6 +12,9 @@
 
 ## 현재 체크포인트 (사실, 완료 아님)
 
+- 2026-12-27 08:58 KST: 52026314896 실제 XML UnitySetupDiagnosisTest 8/8, 전체 6836 pass/4 fail/1 skip (동일한 기존 stale 진단 기대값 오류). [EOS 정정 재검사](https://github.com/jcy565/DroidDeck/actions/runs/52027773447) 진행 중. 점수 추천 52027333998은 기존 콜백 API 컴파일 불일치로 테스트 실행 전에 실패, 호환 overload 복구 후 [통합 재검사](https://github.com/jcy565/DroidDeck/actions/runs/52028188165). 실기 적용 아직 미확인.
+
+
 - 2026-12-27 08:55 KST: 백업 진단 Android run 52025863909 실제 XML 6835 pass/4 fail/1 skip, 네 건 모두 그래픽 stale 진단 타입이 ModelFailure로 구체화되어 기존 기대 예외 타입 불일치. 기존 안전 차단 유지, 정확한 hint/cause/원본 검증으로 테스트 정정 후 [재검사](https://github.com/jcy565/DroidDeck/actions/runs/52027773447). 실제 위쳐 적용 미확인.
 
 
