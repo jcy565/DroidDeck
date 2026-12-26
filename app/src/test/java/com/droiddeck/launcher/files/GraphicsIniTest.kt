@@ -31,7 +31,9 @@ class GraphicsIniTest {
         assertArrayEquals(source.toByteArray(), file.readBytes())
         fun applyPlan() = UniversalGraphicsChanges.apply(storage, game, null, null, report, changes)
         file.appendText("; changed")
-        assertThrows(IllegalArgumentException::class.java) { applyPlan() }
+        val stale = assertThrows(com.droiddeck.launcher.session.AppEventLog.ModelFailure::class.java) { applyPlan() }
+        assertEquals(com.droiddeck.launcher.session.AppEventLog.Hint.GRAPHICS_STALE,com.droiddeck.launcher.session.AppEventLog.hint(stale))
+        assertTrue(stale.cause is IllegalArgumentException)
         assertEquals(source + "; changed", file.readText())
         file.writeText(source)
         val running = SessionState.running
@@ -69,9 +71,13 @@ class GraphicsIniTest {
         }
         val row = GraphicsInventory.parseProposal(output, offered, strictChoices = true).single()
         val changes = listOf(row.copy(field = report.fields.single()))
-        assertThrows(IllegalArgumentException::class.java) {
+        val stale = assertThrows(com.droiddeck.launcher.session.AppEventLog.ModelFailure::class.java) {
             UniversalGraphicsChanges.apply(storage, game, profiles.resolve("22/pfx"), "7654321", report, changes)
         }
+        assertEquals(com.droiddeck.launcher.session.AppEventLog.Hint.GRAPHICS_STALE,com.droiddeck.launcher.session.AppEventLog.hint(stale))
+        assertTrue(stale.cause is IllegalArgumentException)
+        assertEquals(source,target.readText())
+        assertEquals(source,other.readText())
         UniversalGraphicsChanges.apply(storage, game, prefix, "7654321", report, changes)
         assertEquals(source.replace("Quality=4", "Quality=2"), target.readText())
         assertEquals(source, other.readText())
