@@ -51,6 +51,18 @@ class UniversalGraphicsFlowTest {
         compose.onNodeWithTag("work_log_toggle").performScrollTo().performClick()
         compose.onNodeWithTag("work_log").assertTextContains("게임 설정 읽기",substring=true)
             .assertTextContains("추천값 검증",substring=true).assertTextContains("적용 승인 대기",substring=true)
+        compose.onNodeWithTag("work_log_copy").performScrollTo().assertIsEnabled().performClick()
+        compose.runOnIdle {
+            val clipboard = requireNotNull(context.getSystemService(android.content.ClipboardManager::class.java))
+            val copied = requireNotNull(clipboard.primaryClip).getItemAt(0).text.toString()
+            assertTrue(copied.contains("게임 설정 읽기"))
+            assertTrue(copied.contains("적용 승인 대기"))
+            assertFalse(copied.contains("PRIVATE"))
+            assertFalse(copied.contains(root.path))
+            assertFalse(copied.contains("RayTracing"))
+            assertFalse(copied.contains("Bloom"))
+            clipboard.clearPrimaryClip()
+        }
         assertArrayEquals(original.toByteArray(),target.readBytes())
         compose.onNodeWithTag("generic_graphics_apply").performScrollTo().assertIsEnabled().performClick()
         awaitText("게임/실행 설정 저장 검증 완료")
