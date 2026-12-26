@@ -1918,6 +1918,11 @@ unit_attempt=2
 - 사용자 확정: 현재 휴대폰 성능 평가 → 각 설정의 점수 → 최적 조합. Clean `25e7c9ed633ddd32d6caed54a0e4cec7be3160df` branch `dot-after96-graphics-profile-scoring`, base EOS clean e1757e0e. 기존 안전 탐색에서 찾은 모든 설정과 검증된 실행 옵션을 로컬 목표 적합도 규칙으로 평가, RAM/CPU 수/화면/발열의 압박 신호에 맞춰 선택, 추정 점수·유지/보류 사유 표시. 알려진 선택지 외 쓰기 금지, 해상도 축 동시 처리, 배율 이중 감소 방지, FPS 상한/업스케일러/동기화의 미확인 조건 보존. 기존 AI 상세 검토는 별도 모드로 유지(현재 상세 검토 경로 단일 배치 제한은 추가 작업), 빠른 전체 추천 기본. 6개를 넘는 로컬 통합 계획만 기존 파일 적용 파서의 제한 32개 범위에서 일괄 검증/원복; 개별 AI 응답 6개 제한 유지. 합성 테스트는 12개 관측, 6개 초과 추천/원복, 기기 압박별 차이, AI 단일 응답 한계 검증. 실제 FPS/화질 측정 없이 최적 성능을 보장하지 않는다. 전체는 발견된 지원 범위이며 파일 탐색 한계 명시. 추가 작업: 실측 FPS 기반 캘리브레이션, 더 넓은 공통 설정 파서/미지원 발견 표시, AI 상세 검토 전수 배치·교차 설정 영향과 실제 적합도 보정.
 - **사전등록** Android unit push run **52027333998**, branch `dot-after96-graphics-profile-scoring-check`, SHA **29e9186b80f637179a74a0fd7eb855c0dc16bab7** attempt 1. 정확한 PR #4 봇 영수증 `DROIDDECK_CI_COMPLETE_V1\ncommit=29e9186b80f637179a74a0fd7eb855c0dc16bab7\nunit_tests=52027333998:<conclusion>`. 97 통합 후보를 대체하기 전 Android 결과·실물 XML 검증 필수; 모든 기기 실측, 화면 실제 적용 미확인. 기존 52026314896 EOS 회귀와 독립 확인. 실패 시 안전하게 격리하고 97 기존 검증 후보 배포 지연 금지.
 
+## 2026-12-27 08:55 KST · 그래픽 백업 회귀의 오류 타입 검증 수정
+
+- 사전등록 PR #4 봇 영수증 **8106802761**, `ccce4b22fc25a4c3e8f0ab3a19ea39a52b97806b`, branch dot-after96-graphics-backup-check, push unit 52025863909 attempt 1 **failure** 독립 확인. 실제 XML artifact **17942508254**, 8,134,932 B, SHA256 `0f7daf242c92f6f4dad5ad2930232c5f37284bc40228df197159ff63be1f872a` 일치, CRC 정상, 843 suites/6840 total/6835 pass/4 fail/1 skip/0 error. 4건 모두 GraphicsIniTest 2건, GraphicsJobTest 1건, RendererUserSettingsTest 1건: 기존 assertThrows(IllegalArgumentException) 대신 정확한 GRAPHICS_STALE ModelFailure가 발생하고 cause는 IllegalArgumentException. 다른 실패 없음. 안전 차단/원본 보존 동작을 약화하거나 테스트 제거하지 않고 정확한 hint/cause 및 변경되지 않은 파일 검증으로 회귀 fixture만 수정.
+- Clean EOS 기반 **96b5b3284201eff1bd40be8eda62ec485214681f** (`dot-after96-eos-stale-fixtures`), 빠른 전체 점수 기반 **a454c222884b825129477c6ab02b0f78cb892a66** (`dot-after96-profile-stale-fixtures`), 각각 동일 3개 테스트 파일 변경. EOS 수정 통합 검사를 시작, 기존 scoring 검사 후 추가 실패가 있는지 검토해 최신 후보 재시험. Android·실기 성공은 미확인.
+
 ## 최신 인계 · 2026-12-20 KST
 
 - **최우선 · 정식 49 900204728cacba8a37f22508f3646b7d707f9ea6 실기 채팅·한패 실패 제보**. 원인 미확정. 신규 포맷·최적화 보류. 아래는 소스 추적이며 실제 모델·폰 검증 아님. Preview 50 격리 2007342513fea4f614d62896cfe33a1c1f439bf8 runs 여전히 0, 승격 금지.
