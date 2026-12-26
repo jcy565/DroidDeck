@@ -54,4 +54,20 @@ class PreviewOverviewTest {
         check.performClick()
         compose.onNodeWithText("Preview 확인 중").assertIsNotEnabled()
     }
+
+    @Test fun localZipButtonIsAvailableEvenWithoutPreviewLookup() {
+        val run = androidx.compose.runtime.mutableStateOf<Long?>(null)
+        val enabled = androidx.compose.runtime.mutableStateOf(true)
+        var choices = 0
+        compose.setContent {
+            DroidDeckTheme {
+                PreviewLocalImportButton(enabled.value, run.value) { choices++ }
+            }
+        }
+        compose.onNodeWithText("직접 받은 ZIP 선택").assertIsDisplayed().assertIsEnabled().performClick()
+        compose.runOnIdle { assertEquals(1, choices); run.value = 42L }
+        compose.onNodeWithText("직접 받은 ZIP 선택 · 빌드 42").assertIsDisplayed().assertIsEnabled()
+        compose.runOnIdle { enabled.value = false }
+        compose.onNodeWithText("직접 받은 ZIP 선택 · 빌드 42").assertIsNotEnabled()
+    }
 }

@@ -143,8 +143,30 @@ internal fun DeviceUpdatePanel(u: UpdatesState, actions: UpdatesActions, running
         }
     }
     val zipPicker = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
-        val offer = candidate
-        if (uri != null && offer != null) actions.onLocalPreview(offer.artifact,uri)
+        if (uri != null && !busy && !running && u.stage == null && registered) {
+            busy = true
+            checking = true
+            message = "선택한 ZIP을 확인할 검증 정보를 찾고 있어요."
+            scope.launch {
+                try {
+                    val offer = withContext(Dispatchers.IO) { PreviewSource.forLocalSelection(context) }
+                    candidate = offer
+                    if (offer == null) {
+                        message = "설치된 버전보다 높은 검증된 Preview가 없어요."
+                    } else {
+                        message = ""
+                        actions.onLocalPreview(offer.artifact, uri)
+                    }
+                } catch (cancelled: kotlinx.coroutines.CancellationException) {
+                    throw cancelled
+                } catch (_: Exception) {
+                    message = "ZIP을 선택했지만 신뢰할 수 있는 업데이트 목록을 확인하지 못했어요. 검증 없이 설치하지 않아요. 네트워크를 확인하고 다시 선택하세요."
+                } finally {
+                    checking = false
+                    busy = false
+                }
+            }
+        }
     }
     val enabled = !running && !busy && u.stage == null
     ReadablePanel {
@@ -160,10 +182,10 @@ internal fun DeviceUpdatePanel(u: UpdatesState, actions: UpdatesActions, running
                 Text("Preview ${offer.code} · ${offer.size / 1048576} MiB · ${offer.sha.take(10)}")
                 Text("검증된 Preview · GitHub 로그인은 선택 사항이에요. 다운로드가 끝나면 기기 인증과 서명을 시작하세요.")
                 PreviewDownloadButton(enabled, offer.artifact, actions)
-                TextButton(enabled=enabled,onClick={ zipPicker.launch(arrayOf("*/*")) }) {
-                    Text("직접 받은 ZIP 선택 · 빌드 ${offer.run}")
-                }
             }
+            PreviewLocalImportButton(enabled, candidate?.run) { zipPicker.launch(arrayOf("*/*")) }
+            if (candidate == null) Text("ZIP 선택 후 공개 검증 정보를 확인합니다. 검증 정보가 없으면 설치하지 않아요.",
+                style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
             TextButton(enabled = enabled, onClick = { manageKey = !manageKey }) {
                 Text(if (manageKey) "서명 설정 접기" else "서명 설정")
             }
@@ -196,5 +218,12 @@ internal fun DeviceUpdatePanel(u: UpdatesState, actions: UpdatesActions, running
 internal fun PreviewDownloadButton(enabled: Boolean, artifact: Long, actions: UpdatesActions) {
     Button(enabled = enabled, onClick = { actions.onLocalPreview(artifact, null) }) {
         Text("백그라운드 다운로드")
+    }
+}
+
+@Composable
+internal fun PreviewLocalImportButton(enabled: Boolean, run: Long?, choose: () -> Unit) {
+    TextButton(enabled = enabled, onClick = choose) {
+        Text(if (run == null) "직접 받은 ZIP 선택" else "직접 받은 ZIP 선택 · 빌드 $run")
     }
 }

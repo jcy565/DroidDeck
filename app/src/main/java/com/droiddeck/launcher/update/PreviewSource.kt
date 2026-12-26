@@ -100,6 +100,15 @@ internal object PreviewSource {
         }
     }
 
+    // Choosing a file is independent from a successful UI lookup. It does not
+    // authorize metadata from the file: only an exact trusted cache/catalog offer
+    // can reach prepare(), which still checks all ZIP and APK bindings.
+    internal fun selectLocalOffer(recent: Offer?, refresh: () -> Offer?): Offer? =
+        recent ?: refresh()
+
+    @Synchronized fun forLocalSelection(context: Context): Offer? =
+        selectLocalOffer(recentVerified(context)) { latest(context, fresh = true) }
+
     @Synchronized fun forTransfer(context: Context, artifact: Long): Offer =
         selectTransfer(artifact, recentVerified(context)) { latest(context, fresh = true) }
 

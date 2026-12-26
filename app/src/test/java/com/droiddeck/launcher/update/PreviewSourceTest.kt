@@ -111,4 +111,14 @@ class PreviewSourceTest {
             "https://nightly.link:444","https://evil@nightly.link","https://127.0.0.1"))
             assertFalse(PreviewSource.allowed(URL(source)))
     }
+
+    @Test fun localFileSelectionRequiresTrustedOfferBeforeStartingTransfer() {
+        val trusted = PreviewSource.Offer(sha, 12, 10, 45, 26, 99, "1".repeat(64))
+        var checks = 0
+        assertEquals(trusted, PreviewSource.selectLocalOffer(trusted) { error("cache must be reused") })
+        assertEquals(trusted, PreviewSource.selectLocalOffer(null) { checks++; trusted })
+        assertNull(PreviewSource.selectLocalOffer(null) { checks++; null })
+        assertTrue(runCatching { PreviewSource.selectLocalOffer(null) { checks++; error("lookup failed") } }.isFailure)
+        assertEquals(3, checks)
+    }
 }
