@@ -1897,6 +1897,13 @@ unit_attempt=2
 - Source 확인: UniversalGraphicsAnalysis.applyOrRestore catch가 모든 오류에 backupUncertain=true 설정해, 실제 preflight/값 변경/쓰기 실패와 이전 백업 경로 확인 오류를 혼동하고 적용·원복 잠금. 정확한 사용자 기기 원인은 미확정. Dot clean d8ffa975607fab0454eb7929d4d110cc16d135ea (dot-after96-graphics-backup-recheck), parent model delete25622b0e. 실제 선택 게임/prefix 일치 조건에 한정하여 실패 후 read-only backup 재확인(있음/없음/불명확); 불명확 시 기존 보호 유지, stale plan 일괄 적용 금지 및 재분석. AppEventLog 고정 stage GRAPHICS_BACKUP/BACKUP_EXISTS/SOURCE/WRITE/ROLLBACK 및 STALE/PLAN 구분, 기존 backup/rollback/preflight/승인 보호 유지, 실제 기기 파일 무변경. Synthetic exact 3개 user.settings 추천→stale 거부→동일 내용 검증 후 apply/restore, 실제 UI stale/backup 없음 표시 검사 추가.
 - **Integrated Android preregistration** dot-after96-graphics-backup-check ccce4b22fc25a4c3e8f0ab3a19ea39a52b97806b push run52025863909 in_progress, relay dot-after96-graphics-backup-ready → PR4 github-actions[bot] exact DROIDDECK_CI_COMPLETE_V1 commit=ccce4b22fc25a4c3e8f0ab3a19ea39a52b97806b, unit_tests=52025863909:<conclusion>. 97 XUnity+model deletion+graphics backup stage 후보, previous52024753165 pending. 공개96/60 open/실기 미검증.
 
+## 2026-12-27 08:39 KST · EOS SDK 설정 진단 + 97 통합 Android 회귀 검사
+
+- 아스트로 게임 실기 화면에서 `DD-XUNITY-ONLINE`, `EpicOnlineServicesConfig.json` 탐지로 0초 실패. SDK 설정만으로 보호 기능을 단정할 수 없다. 실제 게임 경로·JSON 형식은 아직 실기 미확인. 사용자 파일 내용 공유/삭제는 요청하지 않는다.
+- Clean `e1757e0eeefae92e1e9777bcf6d732cdec49dac4` (`dot-after96-eos-config`): 공식 Unity EOS SDK 경로 및 제한된 문서화 스키마만 SDK 후보로 분류; 오프라인 단일 플레이 승인, 보호/온라인 마커 차단, 기존 파일 보존 및 해시 검증은 유지. 기존 설정 수정/외부 전송 없음. 신규 회귀 테스트 포함.
+- 사전등록 Android unit push run **52026314896** / `dot-after96-eos-config-check` / **f1c465141260b848dab8a702cbb6b794a3b88b14** / attempt 1. PR #4 기존 봇 영수증 정확히 `DROIDDECK_CI_COMPLETE_V1\ncommit=f1c465141260b848dab8a702cbb6b794a3b88b14\nunit_tests=52026314896:<conclusion>`. 성공과 실제 XML 확인 전 배포 금지. 이전 XUnity, 모델 삭제, 백업 재확인 통합 검사이며 실기 성공은 아님. 
+- 08:39 새 사용자 보고: 대화 기능 여전히 실패. 내장 AI / ChatGPT 연결 / 창 자체 미표시 구분 및 작업 기록 요청. 기기 대화 성공은 완료로 처리하지 않는다. 97 배포 전 회귀 증거 기록 및 다음 우선 작업 반영.
+
 ## 최신 인계 · 2026-12-20 KST
 
 - **최우선 · 정식 49 900204728cacba8a37f22508f3646b7d707f9ea6 실기 채팅·한패 실패 제보**. 원인 미확정. 신규 포맷·최적화 보류. 아래는 소스 추적이며 실제 모델·폰 검증 아님. Preview 50 격리 2007342513fea4f614d62896cfe33a1c1f439bf8 runs 여전히 0, 승격 금지.
