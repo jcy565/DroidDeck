@@ -12,6 +12,8 @@
 
 ## 현재 체크포인트 (사실, 완료 아님)
 
+- 2026-12-27 01:39 KST: [93 격리 APK](https://github.com/jcy565/DroidDeck/actions/runs/51976536450) 실제 Kotlin 직접·익명 다운로드/ARM64/guest/CI signer 성공. 정식 clean090ae67c FF, [정식 빌드](https://github.com/jcy565/DroidDeck/actions/runs/51976695624) 및 4종 검사 시작. 공개92 유지, 60개 미완료.
+
 - 2026-12-27 01:38 KST: 93 격리 4종 성공; [Android](https://github.com/jcy565/DroidDeck/actions/runs/51972792290) 실제 XML 6802 pass/1 skip/0 failure, Q4/Q6 실제 host success, [APK 직접/익명 전송·서명 독립검사](https://github.com/jcy565/DroidDeck/actions/runs/51976536450) 시작. 공개92 및 60개 미완료 유지.
 
 - 2026-12-27 01:35 KST: [일반 대화 백그라운드 Android](https://github.com/jcy565/DroidDeck/actions/runs/51973882160) 실제 XML 6,809 통과/1 skip/0 failure, ChatJobs6/6·GeneralAiChatFlow7/7·XUnity/한패/그래픽/모델 회귀 통과. clean66ded8f8 다음 묶음 보존; 미배포·실기/실제 모델 답변 미확인. 공개92와 60개 미완료 유지.
