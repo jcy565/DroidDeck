@@ -1131,6 +1131,11 @@ unit_attempt=2
 - PR #4 bot 8079628762 등록 일치. isolated 3fa17e9f1e5cfc0442e57f9beff6db1cdbcff811 unit 51866126278 job160352182264 success. 실제 XML ZIP17879832867 SHA256 0296c87f291f4f1363466ec2498fd14817968663fd1447ac7783635beaf09ccd CRC 확인. 총 6696 통과·1 스킵·0 실패/오류. GraphicsInventoryTest 12/12, GraphicsRunEvidenceTest 3/3, UniversalGraphicsFlowTest 2/2, UnityBundleTest 4/4, UnityHanpaTest 12/12, GameChatRecoveryTest 5/5, GeneralAiChatFlowTest 6/6. 실제 새 게임 대화 저메모리 오류·입력 보존·수동 재전송 UI 회귀와 설정 후보/검토/적용·복원 UI 회귀, 내장표 재패킹 검사 통과. 앱 실제 모델/실기 확인 아님. 51866126278 처리 완료.
 - 584cd3a 무결성 및 ee351d5 DX12/11 이름 후속 수정은 기존 통합에 미포함이고 별도 Android 51867489631 진행 중. 성공 후에만 실제 70 패키지 이후 통합 대상. 정식 69 유지, 70 패키징 제한 재시도 별도. 실기 TOKEN-NETWORK investigation Codex 진행 중. 58 기능 항목 미완료 판정 없음.
 
+## 2026-12-26 09:07 KST · 실기 Q6 COUNT 시간 초과 + ChatGPT 토큰 심화 진단 후보
+- 사용자 실제 앱 로그 version69 09:04:42 내장 모델 설치→기기 검증 실패 [DD-MODEL-VERIFY-COUNT-ENGINE_DEADLINE], 단계180초. 사용자가 확인한 대상은 '기존 Q6_K로 돌아가기' 저장 파일 검증. 기존 Q4_K_M은 앞선 화면에서 검증 완료; Q6 전환 실패 원인으로 Q4 삭제·재다운로드 금지. 실제 병목(프롬프트 평가/토큰 생성/열·메모리 압력 등)은 미확정이며 ENGINE_DEADLINE은 WORKER_LOW_MEMORY와 별개. 기존 일반 번역 지시 추가로 COUNT 전용 marker의 prompt도 길어진 소스 확인. 
+- Codex ChatGPT turn 01a2afa4-36a0-71b0-ac6f-7d9f198bbf36 완료, dev/chatgpt-connection-review 9770d606313ba742e065db70c6b9f283171b9bfd canonical69 부모 1 ahead/0 behind; 6 code/test + docs/ai/CHATGPT_TOKEN_NETWORK_REVIEW.md diff 검토. 실제 TOKEN-NETWORK IOException 원인을 DNS/TLS/CONNECT/TIMEOUT/INTERRUPTED/PROTOCOL 등 및 OPEN/SEND/STATUS/BODY 단계 구분, HTTP redirect 거부, one-time code 자동 재전송 없음, 권한 분리/실응답 완료 확인/공식 사용량 링크. 자식 보고 모의 OAuth/HTTP 호스트23/23, 실제 기기/계정/TLS/토큰 복구 미확인. Android 검사 대기(다음 통합 후보, 현재 70/ee351d5 검사와 중복 안 함).
+- same Codex thread 6b2efb50-1838-83ec-82af-17dec24ca082 next turn 01a2afab-b8ef-723b-9d65-0b9ddb96154e started; 사용자 Q6 저장 모델 대상 확인 후 steer 성공. COUNT 검증 시간을 줄일 수 있는 안전한 전용 prompt/생성 경로 개선 및 실제 Q4/Q6 모델 regressions (Root CI 담당). 원래 한국어·%d·의미/NAME/EDIT/모델 무결성·4 GB RSS·실행 중 취소·180초 엔진 제한 보존. 실기 문제 해결 보장 금지. 70/renderer 검사와 별개.
+
 ## 최신 인계 · 2026-12-20 KST
 
 - **최우선 · 정식 49 900204728cacba8a37f22508f3646b7d707f9ea6 실기 채팅·한패 실패 제보**. 원인 미확정. 신규 포맷·최적화 보류. 아래는 소스 추적이며 실제 모델·폰 검증 아님. Preview 50 격리 2007342513fea4f614d62896cfe33a1c1f439bf8 runs 여전히 0, 승격 금지.
