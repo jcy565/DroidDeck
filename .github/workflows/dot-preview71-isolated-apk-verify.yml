@@ -1,0 +1,109 @@
+name: Preview 71 isolated direct GitHub verification
+on:
+  push:
+    branches: [dot-preview71-isolated-apk-verify]
+permissions:
+  contents: read
+  actions: read
+jobs:
+  verify:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: 'd6a008b6810406656c1a63d19a23651c5a84c477'
+          persist-credentials: false
+          sparse-checkout: |
+            app/src/main/java/com/droiddeck/launcher/update/PreviewDownload.kt
+            tools/linuxfs/overlay/usr/local/bin/droiddeck-game-env
+          sparse-checkout-cone-mode: false
+      - name: Verify isolated package through the app transport
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          test "$(gh api repos/jcy565/DroidDeck/branches/dot-preview71-ai-integration-check --jq .commit.sha)" = 'd6a008b6810406656c1a63d19a23651c5a84c477'
+          SUITE=$(gh api repos/jcy565/DroidDeck/actions/runs/51869644153 | jq -er '. | select(.head_sha=="d6a008b6810406656c1a63d19a23651c5a84c477" and .head_branch=="dot-preview71-ai-integration-check" and .event=="push" and .path==".github/workflows/build.yml" and .run_attempt==1 and .conclusion=="success") | .check_suite_id')
+          test "$SUITE" = 140201761766
+          export SUITE
+          gh api repos/jcy565/DroidDeck/actions/artifacts/17882064774 | jq -e '.id==17882064774 and .name=="droiddeck-apk" and .expired==false and .size_in_bytes==125525138 and .digest=="sha256:6cb24725ace51f87bb6ca1524db0c2d7f13acc1abc4dd567bb37d117d45c4d9c" and .workflow_run.id==51869644153 and .workflow_run.head_sha=="d6a008b6810406656c1a63d19a23651c5a84c477"'
+          cat > /tmp/PreviewDownloadLive.kt <<'KOTLIN'
+          package com.droiddeck.launcher.update
+          import java.net.HttpURLConnection
+          import java.security.MessageDigest
+          fun main() {
+              val token = requireNotNull(System.getenv("GH_TOKEN"))
+              val hosts = mutableListOf<String>()
+              val digest = PreviewDownload.read(
+                  17882064774L, requireNotNull(System.getenv("SUITE")).toLong(), token,
+                  connect = { url -> check(url.host != "nightly.link"); hosts.add(url.host); url.openConnection() as HttpURLConnection },
+                  release = {}, checkActive = {},
+              ) { source ->
+                  val md = MessageDigest.getInstance("SHA-256")
+                  val buf = ByteArray(65536)
+                  var size = 0L
+                  java.io.File("github-artifact.zip").outputStream().use { output ->
+                  while (true) {
+                      val count = source.read(buf)
+                      if (count < 0) break
+                      size += count
+                      check(size <= 125525138L)
+                      md.update(buf, 0, count)
+                      output.write(buf, 0, count)
+                  }
+                  }
+                  check(size == 125525138L)
+                  md.digest().joinToString("") { "%02x".format(it.toInt() and 255) }
+              }
+              check(hosts.first() == "api.github.com" && hosts.size >= 2 && "nightly.link" !in hosts)
+              check(digest == "6cb24725ace51f87bb6ca1524db0c2d7f13acc1abc4dd567bb37d117d45c4d9c")
+              println("PreviewDownload used GitHub directly and verified the isolated ZIP; redirect hosts: " + hosts.joinToString())
+          }
+          KOTLIN
+          kotlinc app/src/main/java/com/droiddeck/launcher/update/PreviewDownload.kt /tmp/PreviewDownloadLive.kt -include-runtime -d /tmp/preview71-verified.jar
+          java -jar /tmp/preview71-verified.jar
+          python3 - <<'PY'
+          import hashlib, json, zipfile, shutil, os
+          print('Verified suite', int(os.environ['SUITE']))
+          with open('github-artifact.zip','rb') as f:
+              data = f.read(125525139)
+          digest = hashlib.sha256(data).hexdigest()
+          assert len(data) == 125525138 and digest == '6cb24725ace51f87bb6ca1524db0c2d7f13acc1abc4dd567bb37d117d45c4d9c'
+          print('Verified artifact ZIP', digest)
+          import io
+          with zipfile.ZipFile(io.BytesIO(data)) as z:
+              assert 2 <= len(z.namelist()) <= 32 and z.testzip() is None
+              m = json.loads(z.read('build-info.json'))
+              assert m['commit'] == 'd6a008b6810406656c1a63d19a23651c5a84c477' and str(m['run']) == '51869644153'
+              assert m['versionCode'] == 71 and m['package'] == 'com.droiddeck.launcher.ai' and m['status'] == 'awaiting-local-signature'
+              assert 'lib/arm64-v8a/libdroiddeck_offline_ai.so' in zipfile.ZipFile(io.BytesIO(z.read('app-release.apk'))).namelist()
+              assert zipfile.ZipFile(io.BytesIO(z.read('app-release.apk'))).read('assets/linuxfs/usr/local/bin/droiddeck-game-env') == open('tools/linuxfs/overlay/usr/local/bin/droiddeck-game-env','rb').read()
+              print('Verified XUnity guest script asset')
+              with z.open('app-release.apk') as f, open('app.apk','wb') as output:
+                  shutil.copyfileobj(f,output)
+              with open('app.apk','rb') as f:
+                  actual = hashlib.file_digest(f,'sha256').hexdigest()
+              assert actual == m['sha256'] == z.read('apk.sha256').decode().split()[0]
+              print('Verified APK', actual, m['status'])
+          PY
+          TOOLS=$(find "$ANDROID_HOME/build-tools" -name apksigner | sort -V | tail -1 | xargs dirname)
+          "$TOOLS/aapt" dump badging app.apk > manifest.txt
+          grep -q "^package: name='com.droiddeck.launcher.ai' versionCode='71'" manifest.txt
+          grep -q "^native-code:.*arm64-v8a" manifest.txt
+          grep -E "^package: name='com\.droiddeck\.launcher\.ai' versionCode='71'|^native-code:" manifest.txt
+          "$TOOLS/apksigner" verify --min-sdk-version 21 --verbose --print-certs app.apk > signature.txt
+          grep 'Verified using' signature.txt
+          grep -q 'Verified using v2 scheme .*: true' signature.txt
+          grep -q 'Verified using v3 scheme .*: true' signature.txt
+          grep -Ei 'certificate SHA-256 digest:|Number of signers:' signature.txt
+          python3 - <<'PYVERIFY'
+          import re
+          report = open("signature.txt").read()
+          digest = "a40da80a59d170caa950cf15c18c454d47a39b26989d8b640ecd745ba71bf5dc"
+          certs = [line for line in report.splitlines() if "certificate SHA-256 digest:" in line]
+          assert certs == ["V3.0 Signer: certificate SHA-256 digest: " + digest]
+          assert [line for line in report.splitlines() if line.startswith("Number of signers:")] == ["Number of signers: 1"]
+          print("Verified ARM64 offline AI library and CI signer")
+          PYVERIFY
