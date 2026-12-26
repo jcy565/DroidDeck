@@ -1904,6 +1904,10 @@ unit_attempt=2
 - 사전등록 Android unit push run **52026314896** / `dot-after96-eos-config-check` / **f1c465141260b848dab8a702cbb6b794a3b88b14** / attempt 1. PR #4 기존 봇 영수증 정확히 `DROIDDECK_CI_COMPLETE_V1\ncommit=f1c465141260b848dab8a702cbb6b794a3b88b14\nunit_tests=52026314896:<conclusion>`. 성공과 실제 XML 확인 전 배포 금지. 이전 XUnity, 모델 삭제, 백업 재확인 통합 검사이며 실기 성공은 아님. 
 - 08:40 사용자 답변: **대화창 자체가 안 열림**. 사진에서 Q4_K_M 2.79GB 검증 완료, 여유 2.27GB, 이전 실기 AI 피크 2.53GB; 별개 ChatGPT 연결 `DD-GPT-LOGIN-TOKEN-DNS-OPEN` 인증 서버 DNS 실패 확인. 메모리/ChatGPT 미연결과 UI 진입을 구별한다. 08:41 기존 Codex에 clean EOS 후보에서 대화 진입 재현 및 수정 작업을 시작: `codex-after96-chat-entry-repair` 예정. 97 통합 검사와 별개, 기기 대화 성공은 아직 미확인. 최신 원격 커밋 확인 후 별도 회귀 검증.
 
+## 2026-12-27 08:42 KST · 97 모델 삭제 Android 검사 통과
+
+- 사전등록 PR #4 봇 영수증 **8106606444**, SHA `3079ecccd3f2ced12b4e47b091f31558ff872ecc`, branch `dot-after96-model-delete-check`, unit push run **52024753165** attempt 1 success 독립 확인. 실제 artifact **17941518758**, 8,184,673 B, SHA256 `387ec9b2db2ea55468e6c658c2a141a3d5576709c8b314503ab48062dbc6ce06` 일치, ZIP CRC 정상, 843 suites/6838 total/6837 passed/1 skip/0 fail/error. AiModelRetentionTest 2/2, ModelForegroundFlowTest 3/3, UnitySetupDiagnosisTest 7/7. 사용자 모델 파일 변경·삭제하지 않았고 실기 확인 전 B06 미완료 유지. 다음 통합 EOS+그래픽 검사 52026314896 진행 중이며 대화창 수정 Codex 별도 시작.
+
 ## 최신 인계 · 2026-12-20 KST
 
 - **최우선 · 정식 49 900204728cacba8a37f22508f3646b7d707f9ea6 실기 채팅·한패 실패 제보**. 원인 미확정. 신규 포맷·최적화 보류. 아래는 소스 추적이며 실제 모델·폰 검증 아님. Preview 50 격리 2007342513fea4f614d62896cfe33a1c1f439bf8 runs 여전히 0, 승격 금지.
