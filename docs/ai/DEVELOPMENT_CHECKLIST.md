@@ -12,6 +12,8 @@
 
 ## 현재 체크포인트 (사실, 완료 아님)
 
+- 2026-12-27 07:33 KST: [모드 clock 재검사](https://github.com/jcy565/DroidDeck/actions/runs/52016723430) 6836 pass/2 fail/1 skip, 동일 모드 dialog idle 남아 신규 모드 코드 별도 보존 및 출시 보류. 한패/게임 상세 AI만 포함 clean96 23f3b330에 엄격한 fixture 검사 이관. [96 격리 전체 패키지](https://github.com/jcy565/DroidDeck/actions/runs/52018758306) 4종 시작. 공개95/60 open/실기 미검증.
+
 - 2026-12-27 07:16 KST: 모드 dialog 실제 버튼/창/활성/닫힘을 명시 프레임으로 검증하는 test-only clean9e888336, host148 보고. [통합 Android 재검사](https://github.com/jcy565/DroidDeck/actions/runs/52016723430). 반복 실패 시 모드 변경 보류하고 수동 한패/게임 상세 AI 별도 검증 후보 검토. 공개95/60 open/실기 미검증.
 
 - 2026-12-27 07:12 KST: [Android 재검사](https://github.com/jcy565/DroidDeck/actions/runs/52014365790) 6836 pass/2 fail/1 skip. 모드 첫 화면 생성은 해결, 실제 dialog 열기 후 idle 2건 잔존. Codex 최소 수정 진행, 검증 약화 금지. 공개95/60 open/실기 미확인.
