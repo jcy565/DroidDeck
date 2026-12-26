@@ -42,7 +42,11 @@ class RendererUserSettingsTest {
         val untouched = sibling.readBytes()
         fun apply() = UniversalGraphicsChanges.apply(storage,root,prefix,"123",report,changes)
         target.appendText("\r\n")
-        assertThrows(IllegalArgumentException::class.java) { apply() }
+        val stale = assertThrows(com.droiddeck.launcher.session.AppEventLog.ModelFailure::class.java) { apply() }
+        assertEquals(com.droiddeck.launcher.session.AppEventLog.Hint.GRAPHICS_STALE,com.droiddeck.launcher.session.AppEventLog.hint(stale))
+        assertTrue(stale.cause is IllegalArgumentException)
+        assertEquals(original + "\r\n",target.readText())
+        assertArrayEquals(untouched,sibling.readBytes())
         target.writeText(original)
         apply()
         assertArrayEquals(original.replaceFirst("Bloom=true","Bloom=false").toByteArray(),target.readBytes())

@@ -121,7 +121,10 @@ class GraphicsJobTest {
         fun applyReview() = GraphicsOptimizationCoordinator.apply(app,key.root,null,null,before.report,
             before.runtime,changes,before.evidence)
         file.appendText("; unrelated edit")
-        assertThrows(IllegalArgumentException::class.java) { applyReview() }
+        val stale = assertThrows(com.droiddeck.launcher.session.AppEventLog.ModelFailure::class.java) { applyReview() }
+        assertEquals(com.droiddeck.launcher.session.AppEventLog.Hint.GRAPHICS_STALE,com.droiddeck.launcher.session.AppEventLog.hint(stale))
+        assertTrue(stale.cause is IllegalArgumentException)
+        assertArrayEquals(original + "; unrelated edit".toByteArray(),file.readBytes())
         file.writeBytes(original)
         applyReview()
         assertEquals("ShadowQuality=2 ; shadow\r\n",file.readText())
