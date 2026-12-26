@@ -1412,6 +1412,9 @@ unit_attempt=2
 - XUnity 온라인 번역 OFF에서 전송 동의 후 ON 변경 실패 화면 제보. 현재 화면의 오류는 UnityToolCard의 changeOnline action의 일반 오류이며, 다운로드/ZIP·게임 실행 잠금·재검토/파일 변경·설정 쓰기·복구 실패 중 무엇인지 특정할 수 없음. E05 추가. 기존 파일·캐시 보존; 다음 구현에서 비민감 단계별 진단 및 정확한 복구 검토, 정상 생성 설정 허용 범위만 검증하고 기존 무결성·전송 동의를 약화하지 말 것. 실제 게임 실행/한국어 번역 미확인.
 - 미완료 60개 유지. 최신 82/83/84 Android 검사 결과 및 Codex 산출물 검토 후 다음 통합 패키지에 반영. 공개 78 유지.
 
+## 2026-12-26 15:08 KST — 82 Android 검증
+- PR4 bot receipt 8086221838 matches preregistered isolated fd6e717a6ef7a26dbf631ed4085dafe733088e85 push run51905390949 terminal success; actual artifact17896311205 ZIP integrity + SHA256 74ed55ca625859e2bf9e46d80ddf4e62d584232534c7feec9df852c85df69dee verified. 831 XML suites, 6,745 total/6,744 pass/1 skip/0 failure/error. UnityBundle6/6 (marked UTF16 review/apply/restore and malformed/unmarked rejection), UnityHanpa13/13 (UTF16 draft resume), KoreanPatchFlow47/47 (UTF16 without loose language review/restore). Synthetic Android unit/Compose test evidence only; real game Korean display remains unverified. Receipt processed; subsequent 83/84 tests and Codex GPT/background work already started, avoid duplicate. Public78 unchanged.
+
 ## 최신 인계 · 2026-12-20 KST
 
 - **최우선 · 정식 49 900204728cacba8a37f22508f3646b7d707f9ea6 실기 채팅·한패 실패 제보**. 원인 미확정. 신규 포맷·최적화 보류. 아래는 소스 추적이며 실제 모델·폰 검증 아님. Preview 50 격리 2007342513fea4f614d62896cfe33a1c1f439bf8 runs 여전히 0, 승격 금지.
