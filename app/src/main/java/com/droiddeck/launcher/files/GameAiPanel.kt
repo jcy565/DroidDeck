@@ -7,7 +7,6 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.platform.LocalContext
 import kotlinx.coroutines.launch
-import kotlinx.coroutines.Job
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import kotlinx.coroutines.CancellationException
@@ -65,22 +64,26 @@ internal fun GameAiPanel(title: String, root: File, sessionRunning: Boolean, ide
         if (history.size > 60) history.removeAt(0)
         store.append(role, body)
     }
-    var chatJob by remember(root) { mutableStateOf<Job?>(null) }
-    var panelBusy by remember(root) { mutableStateOf(false) }
+    var panelBusy by remember(store) { mutableStateOf(false) }
     val lifecycle = androidx.compose.ui.platform.LocalLifecycleOwner.current.lifecycle
     val hanpaKey = remember(root,identity) { HanpaTarget(root,identity) }
     val hanpaStates by HanpaJobs.jobs.states.collectAsState()
     val hanpa = if (general) null else hanpaStates[hanpaKey]
     val chatStates by ChatJobs.jobs.states.collectAsState()
-    val turnState = if (general) chatStates[store.key] else null
+    val turnState = chatStates[store.key]
+    val witcher = steamId == WitcherCalibration.APP
+    val launchId = gameId?.takeIf { (!witcher && steamId != 2200) || it == steamId.toString() }
+    val target = GameQuestion(root,identity,title,launchId,prefix)
+    val gameReview = turnState?.result?.game?.answer?.review
+    var checking by remember(store) { mutableStateOf(false) }
     val busy by remember(hanpaKey,general,store) {
-        derivedStateOf { panelBusy || (general && chatStates[store.key]?.id != null) || (!general && hanpaStates[hanpaKey]?.id != null) }
+        derivedStateOf { panelBusy || checking || chatStates[store.key]?.id != null || (!general && hanpaStates[hanpaKey]?.id != null) }
     }
-    var scan by remember { mutableIntStateOf(1) }
-    var report by remember { mutableStateOf<FolderUsage.Report?>(null) }
-    var message by remember { mutableStateOf("") }
-    var local by remember { mutableStateOf<String?>(null) }
-    var cloud by remember { mutableStateOf<String?>(null) }
+    var scan by remember(store) { mutableIntStateOf(1) }
+    var report by remember(store) { mutableStateOf<FolderUsage.Report?>(null) }
+    var message by remember(store) { mutableStateOf("") }
+    var local by remember(store) { mutableStateOf<String?>(null) }
+    var cloud by remember(store) { mutableStateOf<String?>(null) }
     var projects by remember(store) { mutableStateOf<List<KoreanBuild.Table>>(emptyList()) }
     var resources by remember(store) { mutableStateOf<Pair<StudioTool,String>?>(null) }
     var hasResourceBackup by remember(store) { mutableStateOf(false) }
@@ -107,16 +110,67 @@ internal fun GameAiPanel(title: String, root: File, sessionRunning: Boolean, ide
             if (summary.ready > 0) AppEventLog.Result.PARTIAL else AppEventLog.Result.FAILED, hint)
     }
     var studio by remember(store) { mutableStateOf<String?>(null) }
-    var modStudio by remember { mutableStateOf<String?>(null) }
+    var modStudio by remember(store) { mutableStateOf<String?>(null) }
     var undoTarget by remember(store) { mutableStateOf<AgentFollowUp.Target?>(null) }
     var planRequest by remember(store) { mutableStateOf("") }
-    var recovery by remember(root) { mutableStateOf<List<String>?>(null) }
+    var recovery by remember(store) { mutableStateOf<List<String>?>(null) }
     var command by rememberSaveable(store.key,general) { mutableStateOf("") }
     var chatError by rememberSaveable(store.key,general) { mutableStateOf("") }
     var chatErrorCode by rememberSaveable(store.key,general) { mutableStateOf("") }
-    LaunchedEffect(store,general,turnState?.id,turnState?.log?.id) {
-        if (!general) return@LaunchedEffect
+    fun dismissGameReview() {
+        if (!general && turnState?.result?.game?.answer?.review != null) {
+            ChatJobs.dismiss(store.key,turnState.result)
+        }
+    }
+    LaunchedEffect(store,general,turnState?.id,turnState?.log?.id,target,sessionRunning && !general) {
+        if (sessionRunning && !general) return@LaunchedEffect
         val turn = turnState?.result
+        if (!general && turn?.game != null) {
+            val reply = turn.game
+            if (turn.saved) {
+                history.clear()
+                history.addAll(store.load())
+            } else if (history.takeLast(2) != listOf("나" to turn.question.trim(),reply.role to reply.answer.text)) {
+                history.add("나" to turn.question.trim())
+                history.add(reply.role to reply.answer.text)
+                while (history.size > 60) history.removeAt(0)
+            }
+            command = ""
+            chatError = ""
+            chatErrorCode = ""
+            if (reply.answer.review == null) return@LaunchedEffect
+            checking = true
+            try {
+                val valid = withContext(Dispatchers.IO) { reply.current(context,target) }
+                if (ChatJobs.jobs.states.value[store.key]?.result !== turn) return@LaunchedEffect
+                if (!valid) {
+                    draft = null
+                    limit = null
+                    chatError = "게임이나 원본이 변경되어 제안을 보류했어요. 다시 질문하세요."
+                    dismissGameReview()
+                    return@LaunchedEffect
+                }
+                taskId = requireNotNull(turnState.log).id.take(8)
+                planRequest = turn.question.trim()
+                draft = reply.draft
+                limit = reply.limit
+                try {
+                    journal.write(taskId,TaskState.WAITING_APPROVAL,reply.draft)
+                } catch (_: Exception) {
+                    chatError = "검토 기록 저장에 실패했어요. 앱 종료 후 다시 질문해야 할 수 있어요."
+                }
+                when (reply.answer.review) {
+                    "propose_translation" -> {
+                        val path = requireNotNull(reply.answer.path)
+                        val ext = path.substringAfterLast('.').lowercase()
+                        val type = listOf(StudioTool.IMAGE,StudioTool.PACK).firstOrNull { ext in it.extensions }
+                        if (type == null) studio = path else resources = type to path
+                    }
+                    "restore_transaction" -> recovery = listOf(requireNotNull(reply.answer.path))
+                }
+            } finally { checking = false }
+            return@LaunchedEffect
+        }
         when {
             turn == null -> if (store.pending) chatError = "이전 대화가 중단됐어요. 자동 전송하지 않아요."
             turnState.id != null -> command = turn.question
@@ -142,14 +196,6 @@ internal fun GameAiPanel(title: String, root: File, sessionRunning: Boolean, ide
             }
         }
     }
-    fun showChatFailure(error: Exception): AppEventLog.Hint {
-        val hint = GeneralAiChat.failureHint(error) { localChat != null || OfflineAi.available(context) }
-        AppEventLog.record(context, AppEventLog.Work.CHAT, AppEventLog.Step.REPLY, AppEventLog.Result.FAILED, hint)
-        chatErrorCode = AppEventLog.errorCode(AppEventLog.Work.CHAT, AppEventLog.Step.REPLY,
-            AppEventLog.Result.FAILED, hint).orEmpty()
-        chatError = hint.title + " 질문은 그대로 남아 있어요."
-        return hint
-    }
     var routed by remember(root) { mutableStateOf<GameCommandRouter.Route?>(null) }
     var prefill by remember(root) { mutableStateOf("") }
     var lastResolution by remember(root, steamId) { mutableStateOf<GameRenderReview.Plan?>(null) }
@@ -164,7 +210,7 @@ internal fun GameAiPanel(title: String, root: File, sessionRunning: Boolean, ide
     var selectedTask by remember(root) { mutableStateOf<GameCommandRouter.Task?>(null) }
     var chooseTask by remember(root) { mutableStateOf(false) }
     LaunchedEffect(store) {
-        if (!sessionRunning && !general) {
+        if (!sessionRunning && !general && turnState == null) {
             try {
                 val pending = withContext(Dispatchers.IO) { journal.resume(root) }
                 if (pending != null && taskId.isEmpty() && !busy) {
@@ -291,8 +337,8 @@ internal fun GameAiPanel(title: String, root: File, sessionRunning: Boolean, ide
         studio = order.first()
     }
     var presented by remember(store) { mutableStateOf<String?>(null) }
-    LaunchedEffect(store, hanpa, sessionRunning, panelBusy) {
-        if (general || sessionRunning || panelBusy || hanpa?.id != null) return@LaunchedEffect
+    LaunchedEffect(store, hanpa, sessionRunning, panelBusy, gameReview) {
+        if (general || sessionRunning || panelBusy || gameReview != null || hanpa?.id != null) return@LaunchedEffect
         val result = hanpa?.result ?: return@LaunchedEffect
         if (presented != result.id && HanpaJobs.jobs.states.value[hanpaKey]?.result === result) {
             presented = result.id
@@ -300,7 +346,7 @@ internal fun GameAiPanel(title: String, root: File, sessionRunning: Boolean, ide
         }
     }
     fun startHanpa(request: HanpaRequest = HanpaRequest.Automatic) {
-        if (busy || general || sessionRunning) return
+        if (busy || general || sessionRunning || gameReview != null || draft != null || limit != null) return
         val visible = lifecycle.currentState.isAtLeast(androidx.lifecycle.Lifecycle.State.STARTED)
         val error = HanpaJobs.start(context,hanpaKey,visible,
             translateKorean.takeIf { modelReady || localKorean != null },request)
@@ -320,25 +366,17 @@ internal fun GameAiPanel(title: String, root: File, sessionRunning: Boolean, ide
         projects = emptyList()
         hanpa?.result?.let { HanpaJobs.dismiss(context,hanpaKey,it) }
     }
-    DisposableEffect(store) {
-        onDispose {
-            if (chatJob?.isActive == true) {
-                chatJob?.cancel()
-                AiWorkerClient.cancelInteractive()
-            }
-        }
-    }
     LaunchedEffect(sessionRunning) {
         if (sessionRunning) {
             ChatJobs.jobs.cancel(turnState?.id,"게임 실행으로 대화를 중단했어요.")
             presented = null
             HanpaJobs.jobs.cancel(hanpa?.id,HanpaJobs.CANCELLED)
-            chatJob?.cancel(); limit = null; draft = null; projects = emptyList(); reviewQueue = emptyList()
+            limit = null; draft = null; projects = emptyList(); reviewQueue = emptyList()
             local = null; cloud = null; undoTarget = null; discovered = emptyList(); resources = null; studio = null; modStudio = null; recovery = null
             routed = null; chooseTask = false; optimize = false; scan = 0
         }
     }
-    LaunchedEffect(root, scan, sessionRunning) {
+    LaunchedEffect(store, scan, sessionRunning) {
         if (sessionRunning) return@LaunchedEffect
         if (general || scan == 0) return@LaunchedEffect
         report = null
@@ -366,6 +404,7 @@ internal fun GameAiPanel(title: String, root: File, sessionRunning: Boolean, ide
                     projects = projects.map { if (it.path == path) it.copy(applied = applied) else it }
                     record(if (applied) "적용 완료 $taskId" else "복원 완료 $taskId", "$path · 파일 대조 완료 · 게임 내 표시는 미확인")
             }) {
+                dismissGameReview()
                 opened = opened + path
                 reviewQueue = reviewQueue - path
                 review?.opened = opened
@@ -397,10 +436,8 @@ internal fun GameAiPanel(title: String, root: File, sessionRunning: Boolean, ide
             Text("DroidDeck AI", Modifier.weight(1f), style = MaterialTheme.typography.titleMedium)
             SecondaryButton(text = "AI 설정", compact = true, onClick = { showAdvanced = true })
         }
-        val witcher = steamId == WitcherCalibration.APP
-        val launchId = gameId?.takeIf { (!witcher && steamId != 2200) || it == steamId.toString() }
         val fpsKey = SessionPrefs.fpsLimitKey(SessionService.MODE_RUN, launchId)
-        val canStart = !busy && !sessionRunning && draft == null && limit == null
+        val canStart = !busy && !sessionRunning && gameReview == null && draft == null && limit == null
         if (!general) {
             Spacer(Modifier.height(8.dp))
             Actions {
@@ -807,6 +844,7 @@ internal fun GameAiPanel(title: String, root: File, sessionRunning: Boolean, ide
             PrimaryButton(text = if (plan.restoring) "이전 제한 복원 승인" else "제한 변경 승인", enabled = !sessionRunning && !busy, onClick = {
                 panelBusy = true
                 progress = "게임 설정 확인 중"
+                dismissGameReview()
                 record("적용 중 $taskId","FPS 제한 변경")
                 scope.launch {
                     try {
@@ -818,7 +856,7 @@ internal fun GameAiPanel(title: String, root: File, sessionRunning: Boolean, ide
                     finally { limit = null; panelBusy = false }
                 }
             })
-            SecondaryButton(text = "취소", enabled = !busy, onClick = { journal.write(taskId,TaskState.CANCELED); record("취소 $taskId","FPS 제한"); limit = null })
+            SecondaryButton(text = "취소", enabled = !busy, onClick = { dismissGameReview(); journal.write(taskId,TaskState.CANCELED); record("취소 $taskId","FPS 제한"); limit = null })
             }
         }
         val chatReady = modelReady || localChat != null
@@ -875,7 +913,7 @@ internal fun GameAiPanel(title: String, root: File, sessionRunning: Boolean, ide
             }) { Text("대화 중지") }
         }
         OutlinedTextField(command, {
-            if (general) {
+            if (general || gameReview == null) {
                 ChatJobs.jobs.forget(store.key)
                 if (store.pending) store.pending = false
             }
@@ -911,6 +949,10 @@ internal fun GameAiPanel(title: String, root: File, sessionRunning: Boolean, ide
                 record("승인 대기 $taskId","이전 제안을 유지했습니다. 변경 내용을 확인한 뒤 아래 승인 버튼을 눌러주세요.")
                 return@Button
             }
+            if (draft != null || limit != null || gameReview != null) {
+                chatError = "기존 제안을 승인하거나 취소한 뒤 다시 보내세요."
+                return@Button
+            }
             undoTarget=null
             if (!general) AgentFollowUp.undo(question,history)?.let { undo ->
                 acceptQuestion()
@@ -939,8 +981,6 @@ internal fun GameAiPanel(title: String, root: File, sessionRunning: Boolean, ide
                 record("복원 검토 ${undo.id}","대상 · ${undo.path.ifBlank { undo.copy }} · 승인 전까지 변경하지 않습니다.")
                 return@Button
             }
-            draft = null
-            limit = null
             planRequest=question
             projects = emptyList()
             if (!general) StudioTool.route(question)?.let { acceptQuestion(); resources = it to question; return@Button }
@@ -953,66 +993,9 @@ internal fun GameAiPanel(title: String, root: File, sessionRunning: Boolean, ide
                 chatError = GeneralAiChat.Availability.PREPARING.message
                 return@Button
             }
-            panelBusy = true
-            progress = "게임 환경 확인 중"
-            val task = java.util.UUID.randomUUID().toString().take(8)
-            taskId = task
-            journal.write(task,TaskState.QUEUED)
-            record("작업 $task", "대기 중")
-            chatJob = scope.launch {
-                try {
-                    journal.write(task,TaskState.SCANNING)
-                    record("작업 $task", "환경 확인")
-                    val job = coroutineContext[Job]!!
-                    val (answer, proposal, cap) = withContext(Dispatchers.IO) {
-                        AiGameGate.work {
-                            val device = "${android.os.Build.MODEL} · Android ${android.os.Build.VERSION.SDK_INT}"
-                            val result = GameAgent.run(if (general) null else root, "$identity $title $device\n$previous",
-                                { job.ensureActive(); AiGameGate.check() },
-                                { line -> journal.write(task,TaskState.PLANNING); scope.launch { progress = if (general) line else "답변을 준비하고 있어요."; record("도구 $task", line) } },
-                                if (general) null else ({ RuntimeReview.inspect(context, launchId, prefix) }),
-                                { data -> localChat?.invoke(question,data) ?: OfflineAi.analyze(context, question, data, chat = true, answerOnly = true, brief = brief) },
-                                { data -> OfflineAi.analyze(context, question, data, chat = true) })
-                            job.ensureActive()
-                            val plan = if (result.review in setOf("propose_data_mod", "propose_config_patch")) {
-                                val path = requireNotNull(result.path)
-                                val original = ModStudio.readSource(root, path)
-                                GameAgent.allowContent(original)
-                                ModStudio.generate(context, root, path, question, original)
-                            } else null
-                            val fps = if (result.review in setOf("propose_fps_limit","restore_fps_limit"))
-                                RuntimeReview.preview(context,launchId,result.fps) else null
-                            Triple(result,plan,fps)
-                        }
-                    }
-                    journal.write(task, if (answer.review == null) TaskState.SUCCEEDED else TaskState.WAITING_APPROVAL, proposal)
-                    acceptQuestion()
-                    record(if (answer.review == null) "DroidDeck AI · 답변" else "AI 제안 · 미적용", answer.text)
-                    if (proposal != null) record("승인 대기 $task", proposal.path + " · " +
-                        proposal.preview.changes.joinToString { "${it.key} ${it.before} → ${it.after}" }.take(400))
-                    if (cap != null) record("승인 대기 $task", "FPS ${cap.before} → ${cap.after}")
-                    draft = proposal
-                    limit = cap
-                    when (answer.review) {
-                        "propose_translation" -> {
-                            val path=requireNotNull(answer.path)
-                            val ext=path.substringAfterLast('.').lowercase()
-                            val type=listOf(StudioTool.IMAGE,StudioTool.PACK).firstOrNull { ext in it.extensions }
-                            if (type==null) studio=path else resources=type to path
-                        }
-                        "restore_transaction" -> recovery = listOf(requireNotNull(answer.path))
-                    }
-                } catch (e: CancellationException) {
-                    chatError = "대화가 중지됐어요. 입력한 질문은 그대로 남아 있어요."
-                    journal.write(task,TaskState.CANCELED)
-                    record("중지 $task", "AI 작업이 중지되었습니다.")
-                    throw e
-                } catch (e: Exception) {
-                    journal.write(task,TaskState.FAILED)
-                    val hint = showChatFailure(e)
-                    record("오류 $task", hint.title + " 설정의 앱 로그에서 확인할 수 있어요.")
-                } finally { panelBusy = false }
-            }
+            chatError = ChatJobs.start(context,store,
+                lifecycle.currentState.isAtLeast(androidx.lifecycle.Lifecycle.State.STARTED),
+                command,previous,brief,localChat,target).orEmpty()
         }) { Text("AI에게 보내기") }
         if (!general && !busy && chatError.isBlank()) history.lastOrNull()?.let { (role, body) ->
             if (role.startsWith("오류") || role.endsWith("보류") || role.startsWith("중지") || role.startsWith("적용 완료") || role.startsWith("복원 완료"))
@@ -1026,10 +1009,6 @@ internal fun GameAiPanel(title: String, root: File, sessionRunning: Boolean, ide
         if (panelBusy) {
             LinearProgressIndicator(Modifier.fillMaxWidth())
             Text(progress)
-            if (chatJob?.isActive == true) TextButton(onClick = {
-                chatJob?.cancel()
-                AiWorkerClient.cancelInteractive()
-            }) { Text("중지") }
         }
         if (!busy && !sessionRunning && projects.isEmpty()) examined?.takeIf { it.tables.size > 1 }?.let { overview ->
             Text(overview.coverage(opened))
@@ -1081,6 +1060,7 @@ internal fun GameAiPanel(title: String, root: File, sessionRunning: Boolean, ide
             Button(enabled = !busy && !sessionRunning, onClick = {
                 panelBusy = true
                 progress = "백업 및 변경 확인 중"
+                dismissGameReview()
                 record("적용 중 $taskId",plan.path)
                 scope.launch {
                     try {
@@ -1111,7 +1091,7 @@ internal fun GameAiPanel(title: String, root: File, sessionRunning: Boolean, ide
                     finally { panelBusy = false }
                 }
             }) { Text("모드 프로젝트로 저장") }
-            TextButton(enabled = !busy, onClick = { journal.write(taskId,TaskState.CANCELED); record("취소 $taskId",plan.path); draft = null }) { Text("제안 취소") }
+            TextButton(enabled = !busy, onClick = { dismissGameReview(); journal.write(taskId,TaskState.CANCELED); record("취소 $taskId",plan.path); draft = null }) { Text("제안 취소") }
         }
         if (general) TextButton(onClick = { showAdvanced = !showAdvanced }) { Text(if (showAdvanced) "고급 도구 접기" else "고급 도구") }
         @Composable fun settingsContent() {
@@ -1139,14 +1119,14 @@ internal fun GameAiPanel(title: String, root: File, sessionRunning: Boolean, ide
             Text("이미지·압축 한패 / 모드 / 창작마당 / 복원")
         }
         Row {
-            TextButton(enabled = !busy, onClick = { if (general) ChatJobs.jobs.forget(store.key); history.clear(); journal.clear(); store.clear(); limit = null; draft = null; command = ""; chatError = ""; chatErrorCode = "" }) { Text("새 대화 · 삭제") }
+            TextButton(enabled = !busy, onClick = { ChatJobs.jobs.forget(store.key); history.clear(); journal.clear(); store.clear(); limit = null; draft = null; command = ""; chatError = ""; chatErrorCode = "" }) { Text("새 대화 · 삭제") }
             TextButton(enabled = !busy && history.any { it.first == "나" }, onClick = {
-                if (general) ChatJobs.jobs.forget(store.key)
+                if (general || gameReview == null) ChatJobs.jobs.forget(store.key)
                 command = history.last { it.first == "나" }.second
             }) { Text("다시 질문") }
-            TextButton(enabled = !busy, onClick = {
+            TextButton(enabled = !busy && gameReview == null, onClick = {
                 days = when (days) { 7 -> 30; 30 -> 0; else -> 7 }
-                if (general) ChatJobs.jobs.forget(store.key)
+                ChatJobs.jobs.forget(store.key)
                 store.days = days
                 if (days == 0) journal.clear()
             }) { Text(if (days == 0) "저장 안 함" else "$days 일 보관") }
@@ -1233,14 +1213,14 @@ internal fun GameAiPanel(title: String, root: File, sessionRunning: Boolean, ide
     }
     recovery?.let { paths -> GameRecoveryDialog(root, paths, sessionRunning, undoTarget?.copy, { path ->
         undoTarget?.let { record("복원 완료 ${it.id}",path) }
-    }) { recovery = null; undoTarget=null } }
+    }) { dismissGameReview(); recovery = null; undoTarget=null } }
     local?.let { GamePatchDialog(root, it, initialCommand = prefill) { local = null } }
     cloud?.let { AiFileAdvisorDialog(File(root, it), root, initialQuestion = prefill.ifBlank { "오류 원인을 분석하고 안전한 해결 방법을 알려줘." }) { cloud = null } }
     resources?.let { (tool,q) -> key(store,tool) { ContentStudio(root,steamId,tool,q,undoTarget?.copy,{ message,folder,restored ->
         val id=if (restored) history.lastOrNull { it.first.startsWith("리소스 적용 ") && it.second.substringBefore('\n')==folder }?.first?.substringAfterLast(' ')
             else java.util.UUID.randomUUID().toString().take(8)
         record(if (restored) "복원 완료 ${id.orEmpty()}" else "리소스 적용 $id","$folder\n$message")
-    }, discovered, localKorean, resourceIo) { discovered=emptyList(); resources=null; undoTarget=null } } }
+    }, discovered, localKorean, resourceIo) { dismissGameReview(); discovered=emptyList(); resources=null; undoTarget=null } } }
     modStudio?.let { ModStudioDialog(root, it, initialRequest = prefill) { modStudio = null } }
 }
 

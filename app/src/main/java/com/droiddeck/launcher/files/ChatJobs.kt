@@ -11,7 +11,8 @@ import java.util.concurrent.CancellationException
 
 // The intent contains only the random job ID. A stopped process cannot replay a turn.
 internal class ChatTurn(val store: ConversationStore, val epoch: Long, val question: String,
-                        val answer: String? = null, val code: String = "", val saved: Boolean = false)
+                        val answer: String? = null, val code: String = "", val saved: Boolean = false,
+                        val game: GameReply? = null)
 internal typealias ChatTask = LocalJobCoordinator<String,ChatTurn>.Task
 
 internal object ChatJobs {
@@ -32,7 +33,7 @@ internal object ChatJobs {
     }
 
     fun start(context: Context, store: ConversationStore, visible: Boolean, input: String, previous: String,
-              brief: Boolean, local: ((String,String) -> String)?): String? {
+              brief: Boolean, local: ((String,String) -> String)?, game: GameQuestion? = null): String? {
         val app = context.applicationContext
         val turn = ChatTurn(store,AiGameGate.epoch(),input)
         val idle = !SessionState.running && SessionState.phase in setOf(SessionPhase.IDLE,SessionPhase.FAILED)
@@ -41,6 +42,10 @@ internal object ChatJobs {
             AiGameGate.work {
                 task.checkActive()
                 AiGameGate.check(turn.epoch)
+                if (game != null) {
+                    val reply = game.run(app,task,turn,previous,brief,local)
+                    return@work ChatTurn(store,turn.epoch,input,reply.answer.text,game = reply)
+                }
                 task.event(WorkStage.PREPARE)
                 val answer = GeneralAiChat.reply(input,previous) { question, history ->
                     val raw = local?.invoke(question,history) ?: OfflineAi.analyze(app,question,history,
@@ -70,6 +75,10 @@ internal object ChatJobs {
         return null
     }
 
+    fun dismiss(key: String, expected: ChatTurn?) = synchronized(jobs) {
+        if (jobs.states.value[key]?.result === expected) jobs.forget(key)
+    }
+
     fun fail(task: ChatTask) = synchronized(jobs) {
         if (jobs.pending(task.id) === task) {
             jobs.states.value[task.key]?.result?.store?.pending = false
@@ -87,11 +96,16 @@ internal object ChatJobs {
                     synchronized(jobs) {
                         task.checkActive()
                         AiGameGate.check(turn.epoch)
-                        val accepted = if (store.days == 0) result else {
+                        val review = result.game?.answer?.review != null
+                        val accepted = if (store.days == 0) result else if (result.game != null) {
+                            store.saveReply(turn.question.trim(),requireNotNull(result.answer),result.game.role)
+                            ChatTurn(store,turn.epoch,turn.question,saved = true,game = result.game)
+                        } else {
                             store.saveReply(turn.question.trim(),requireNotNull(result.answer))
                             ChatTurn(store,turn.epoch,"",saved = true)
                         }
-                        jobs.finish(task,accepted,"답변 완료")
+                        if (review) jobs.finish(task,accepted,"변경 전 검토 대기",WorkStage.REVIEW)
+                        else jobs.finish(task,accepted,"답변 완료")
                     }
                 }
             } catch (_: CancellationException) {

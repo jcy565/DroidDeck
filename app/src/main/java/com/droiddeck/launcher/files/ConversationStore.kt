@@ -38,8 +38,8 @@ internal class ConversationStore(context: Context, identity: String) {
 
     fun append(role: String, body: String) = appendRows(listOf(role to body))
 
-    fun saveReply(question: String, answer: String) =
-        appendRows(listOf("나" to question,"DroidDeck AI · 답변" to answer),complete = true)
+    fun saveReply(question: String, answer: String, role: String = "DroidDeck AI · 답변") =
+        appendRows(listOf("나" to question,role to answer),complete = true)
 
     private fun appendRows(rows: List<Pair<String,String>>, complete: Boolean = false) = synchronized(prefs) {
         if (days == 0) return

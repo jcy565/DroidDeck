@@ -232,6 +232,7 @@ class GeneralAiChatFlowTest {
         val send = compose.onNodeWithText("AI에게 보내기")
         input.performScrollTo().performTextReplacement(question)
         send.performScrollTo().assertIsEnabled().performClick()
+        compose.runOnIdle { dispatchChatService() }
         val code = "DD-CHAT-REPLY-WORKER_LOW_MEMORY"
         awaitText(code)
         input.assertTextContains(question)
@@ -242,6 +243,7 @@ class GeneralAiChatFlowTest {
         assertEquals(1,calls.size)
         input.assertTextContains(question)
         send.performScrollTo().assertIsEnabled().performClick()
+        compose.runOnIdle { dispatchChatService() }
         awaitText("다시 받은 답변")
         compose.onNodeWithText(code).assertDoesNotExist()
         assertEquals(2,calls.size)
@@ -249,5 +251,80 @@ class GeneralAiChatFlowTest {
         assertFalse(calls.last().second.contains(question))
         compose.onAllNodesWithText(question).assertCountEquals(1)
         assertTrue(root.listFiles().isNullOrEmpty())
+    }
+
+    @Test fun gameDetailFpsProposalReturnsOnlyToItsGameAndRejectsStaleSettings() {
+        val first = temp.newFolder("first")
+        val second = temp.newFolder("second")
+        val source = first.resolve("settings.ini").apply { writeText("fps=60\n") }
+        val screen = mutableStateOf(1)
+        val calls = CopyOnWriteArrayList<String>()
+        compose.setContent {
+            DroidDeckTheme {
+                Column(Modifier.verticalScroll(rememberScrollState())) {
+                    if (screen.value != 0) {
+                        val one = screen.value == 1
+                        GameAiPanel("Game",if (one) first else second,false,
+                            identity = if (one) "one" else "two",gameId = if (one) "123" else "456",
+                            localChat = { question,_ ->
+                                calls.add(question)
+                                """{"tool":"propose_fps_limit","id":30}"""
+                            })
+                    }
+                }
+            }
+        }
+        val question = "게임 환경을 확인해 줘"
+        compose.onNodeWithTag("game_chat_input").performScrollTo().performTextReplacement(question)
+        compose.onNodeWithText("AI에게 보내기").performScrollTo().performClick()
+        compose.runOnIdle { screen.value = 0 }
+        compose.onNodeWithTag("game_chat_input").assertDoesNotExist()
+        compose.runOnIdle { dispatchChatService() }
+        val app = org.robolectric.RuntimeEnvironment.getApplication()
+        val store = ConversationStore(app,"one|${first.absolutePath}")
+        compose.waitUntil(10_000) { ChatJobs.jobs.states.value[store.key]?.result?.game != null }
+        compose.runOnIdle { screen.value = 2 }
+        compose.onNodeWithText("제한 변경 승인").assertDoesNotExist()
+        compose.onNodeWithText(question).assertDoesNotExist()
+        compose.runOnIdle { screen.value = 1 }
+        awaitText("제한 변경 승인")
+        val plan = RuntimeReview.preview(app,"123",30)
+        assertEquals(0,plan.before)
+        compose.runOnIdle { screen.value = 0 }
+        compose.onNodeWithTag("game_chat_input").assertDoesNotExist()
+        app.getSharedPreferences("session",0).edit().putInt(plan.key,60).commit()
+        compose.runOnIdle { screen.value = 1 }
+        awaitText("원본이 변경되어",substring = true)
+        compose.onNodeWithText("제한 변경 승인").assertDoesNotExist()
+        assertEquals(60,RuntimeReview.preview(app,"123",30).before)
+        assertEquals("fps=60\n",source.readText())
+        assertEquals(listOf(question),calls.toList())
+    }
+
+    @Test fun gameDetailCanCancelAfterReopeningBeforeWorkerStarts() {
+        val root = temp.newFolder("cancel")
+        val open = mutableStateOf(true)
+        val calls = CopyOnWriteArrayList<String>()
+        compose.setContent {
+            DroidDeckTheme {
+                Column(Modifier.verticalScroll(rememberScrollState())) {
+                    if (open.value) GameAiPanel("Game",root,false,localChat = { q,_ ->
+                        calls.add(q)
+                        "늦은 답변"
+                    })
+                }
+            }
+        }
+        val input = compose.onNodeWithTag("game_chat_input")
+        input.performScrollTo().performTextReplacement("게임 환경 질문")
+        compose.onNodeWithText("AI에게 보내기").performScrollTo().performClick()
+        compose.runOnIdle { open.value = false }
+        input.assertDoesNotExist()
+        compose.runOnIdle { open.value = true }
+        compose.onNodeWithText("대화 중지").performScrollTo().performClick()
+        compose.runOnIdle { dispatchChatService() }
+        awaitText(ChatJobs.CANCELLED,substring = true)
+        input.assertTextContains("게임 환경 질문")
+        assertTrue(calls.isEmpty())
     }
 }

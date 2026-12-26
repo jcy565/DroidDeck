@@ -18,7 +18,7 @@ import org.robolectric.RuntimeEnvironment
 import org.robolectric.Shadows.shadowOf
 import org.robolectric.annotation.Config
 
-internal fun dispatchChatService(low: Boolean = false) {
+internal fun dispatchChatService(low: Boolean = false): GraphicsAnalysisService {
     val intent = requireNotNull(shadowOf(RuntimeEnvironment.getApplication()).nextStartedService)
     assertEquals(GraphicsAnalysisService::class.java.name,intent.component!!.className)
     assertNull(intent.extras)
@@ -32,6 +32,7 @@ internal fun dispatchChatService(low: Boolean = false) {
             lowMemory = low
         })
     service.onStartCommand(intent,0,1)
+    return service
 }
 
 @RunWith(RobolectricTestRunner::class)
@@ -142,5 +143,133 @@ class ChatJobsTest {
         assertEquals(0,calls)
         assertTrue(store.load().isEmpty())
         assertNotNull(ChatJobs.stopReason(false,false,10,1,ChatJobs.LIMIT))
+    }
+
+    @Test fun gameAgentRestoresReadOnlyReviewAndRejectsChangedSource() {
+        val root = app.cacheDir.resolve("game-review").apply { mkdirs() }
+        val file = root.resolve("settings.ini").apply { writeText("fps=60\n") }
+        val target = GameQuestion(root,"one","Game","123",null)
+        var calls = 0
+        assertNull(ChatJobs.start(app,store,true,"private-input","",true,{ _,data ->
+            if (calls++ == 0) """{"tool":"read_text","id":1}"""
+            else {
+                assertTrue(data.contains("fps=60"))
+                """{"tool":"restore_transaction","id":1}"""
+            }
+        },target))
+        assertNotNull(start { _,_ -> error("duplicate") })
+        dispatchChatService()
+        val state = done()
+        val reply = requireNotNull(state.result?.game)
+        assertEquals("restore_transaction",reply.answer.review)
+        assertEquals(WorkStage.REVIEW,state.log!!.entries.last().stage)
+        assertFalse(state.log.toString().contains(file.name))
+        assertFalse(state.log.toString().contains("private-input"))
+        assertEquals("fps=60\n",file.readText())
+        assertTrue(reply.current(app,target))
+        assertFalse(reply.current(app,target.copy(identity = "other")))
+        assertTrue(ConversationStore(app,"other").load().isEmpty())
+        file.writeText("fps=90\n")
+        assertFalse(reply.current(app,target))
+        assertEquals("fps=90\n",file.readText())
+        assertEquals(2,calls)
+    }
+
+    @Test fun gameFpsReviewIsBoundToLaunchAndNeverAppliesOnDelivery() {
+        val root = app.cacheDir.resolve("game-fps").apply { mkdirs() }
+        root.resolve("settings.ini").writeText("fps=60\n")
+        val target = GameQuestion(root,"one","Game","123",null)
+        assertNull(ChatJobs.start(app,store,true,"question","",true,{ _,_ ->
+            """{"tool":"propose_fps_limit","id":30}"""
+        },target))
+        dispatchChatService()
+        val reply = requireNotNull(done().result?.game)
+        val limit = requireNotNull(reply.limit)
+        assertEquals(30,limit.after)
+        val prefs = app.getSharedPreferences("session",0)
+        assertFalse(prefs.contains(limit.key))
+        assertFalse(reply.current(app,target.copy(launchId = "456")))
+        assertTrue(reply.current(app,target))
+        prefs.edit().putInt(limit.key,60).commit()
+        assertFalse(reply.current(app,target))
+        assertTrue(runCatching { RuntimeReview.apply(app,"123",limit) }.isFailure)
+        assertEquals(60,prefs.getInt(limit.key,0))
+    }
+
+    @Test fun gameQuestionStopsBeforeInferenceOnPressureEpochOrUserCancel() {
+        val target = GameQuestion(app.cacheDir,"one","Game","123",null)
+        var calls = 0
+        fun send() = assertNull(ChatJobs.start(app,store,true,"keep","",false,{ _,_ ->
+            calls++
+            "late reply"
+        },target))
+        send()
+        dispatchChatService(true)
+        assertEquals(ChatJobs.MEMORY,done().message)
+        send()
+        AiGameGate.cancelForGame()
+        dispatchChatService()
+        assertEquals(WorkStage.CANCELLED,done().log!!.entries.last().stage)
+        send()
+        ChatJobs.jobs.cancel(ChatJobs.jobs.states.value[store.key]?.id,ChatJobs.CANCELLED)
+        dispatchChatService()
+        assertEquals("keep",done().result?.question)
+        assertEquals(ChatJobs.CANCELLED,done().message)
+        assertEquals(0,calls)
+        assertTrue(store.load().isEmpty())
+    }
+
+    @Test fun gameModUsesValidatedLocalDraftAndBlocksStaleApproval() {
+        val root = app.cacheDir.resolve("game-mod").apply { mkdirs() }
+        val source = root.resolve("settings.ini").apply { writeText("fps=60\n") }
+        val target = GameQuestion(root,"one","Game","123",null)
+        var calls = 0
+        assertNull(ChatJobs.start(app,store,true,"question","",true,{ _,data ->
+            if (calls++ == 0) """{"tool":"propose_config_patch","id":1}"""
+            else {
+                assertEquals("fps=60\n",data)
+                """{"section":null,"updates":{"fps":"30"}}"""
+            }
+        },target))
+        dispatchChatService()
+        val state = done()
+        val reply = requireNotNull(state.result?.game)
+        val draft = requireNotNull(reply.draft)
+        assertTrue(state.log!!.entries.any { it.stage == WorkStage.MOD_PLAN })
+        assertEquals("fps=30\n",draft.preview.proposed)
+        assertEquals("fps=60\n",source.readText())
+        assertTrue(reply.current(app,target))
+        assertEquals(2,calls)
+        source.writeText("fps=90\n")
+        assertFalse(reply.current(app,target))
+        assertTrue(runCatching { ModStudio.install(app,root,draft) }.isFailure)
+        assertEquals("fps=90\n",source.readText())
+    }
+
+    @Test fun destroyedServiceCannotPublishLateGameReplyOrResubmit() {
+        val root = app.cacheDir.resolve("service-loss").apply { mkdirs() }
+        val target = GameQuestion(root,"one","Game","123",null)
+        val entered = CountDownLatch(1)
+        val release = CountDownLatch(1)
+        var calls = 0
+        assertNull(ChatJobs.start(app,store,true,"keep","",false,{ _,_ ->
+            calls++
+            entered.countDown()
+            release.await(10,TimeUnit.SECONDS)
+            "late answer"
+        },target))
+        val id = requireNotNull(ChatJobs.jobs.states.value[store.key]?.id)
+        val service = dispatchChatService()
+        try {
+            assertTrue(entered.await(5,TimeUnit.SECONDS))
+            service.onDestroy()
+        } finally { release.countDown() }
+        val state = done()
+        assertEquals(WorkStage.CANCELLED,state.log!!.entries.last().stage)
+        assertEquals("keep",state.result?.question)
+        assertNull(state.result?.game)
+        assertNull(ChatJobs.jobs.pending(id))
+        assertTrue(store.load().isEmpty())
+        assertEquals(1,calls)
     }
 }

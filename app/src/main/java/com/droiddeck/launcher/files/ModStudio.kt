@@ -74,13 +74,14 @@ internal object ModStudio {
     }
 
     fun generate(context: Context, root: File, path: String, request: String, original: String,
-                 plan: (() -> String)? = null, free: (() -> String)? = null): Draft {
+                 plan: (() -> String)? = null, free: (() -> String)? = null,
+                 localInference: (() -> String)? = null): Draft {
         require(request.isNotBlank() && request.length <= 1000 && supports(path))
         require(readSource(root, path) == original) { "파일이 바뀌었습니다. 다시 불러오세요." }
         require(original.length <= 24000)
         if (SessionState.running) throw CancellationException("게임 실행 중 AI 중지")
         return route(path, original,
-            local = if (original.length <= 2200) ({ OfflineAi.analyze(context, request, original, mod = true) }) else null,
+            local = if (original.length <= 2200) ({ localInference?.invoke() ?: OfflineAi.analyze(context, request, original, mod = true) }) else null,
             plan = plan, free = free)
     }
 
