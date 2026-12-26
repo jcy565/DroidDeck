@@ -1870,6 +1870,10 @@ unit_attempt=2
 - Dot clean7eb9fc52fc4d200c981741634fb30fdf22d8840b (dot-after96-xunity-online-diagnostics), parent cef27686. 공통 verifyManagedPin에 고정 관리 상대 파일명과 누락/일반 파일 아님/공식 hash 불일치/읽기 실패 구분, 로더/온라인 검증 둘 다 동일 pin 유지. OnlineFailure 기존 DD-XUNITY-ON-PLUGIN 유지 + 설치 기록 없음/형식 오류/중단 journal/기록에 없는 Google DLL 등 구체적 evidence; 사용자 경로·원문·계정·해시 로그 없음. 실제 파일/기록 쓰지 않음, XUnity 위험 파일 및 승인 guard 유지. 테스트 missing record, invalid record, missing pin/modified pin 및 원본 보존. 임의 삭제·덮어쓰기·자동 재설치 금지. 실제 파일명 확인 후 안전한 복구 검토.
 - **Integrated isolated Android preregistration** dot-after96-xunity-online-check 495ed4eb54e9b323da4b224faf7fcd35191a7944 push run52023478066 in_progress, relay dot-after96-xunity-online-ready → PR4 github-actions[bot] exact DROIDDECK_CI_COMPLETE_V1 commit=495ed4eb54e9b323da4b224faf7fcd35191a7944, unit_tests=52023478066:<conclusion>. 이전 loader-only run52023226708 별도 진행, 결과 받으면 기록하되 최신 통합 검사 우선. 96 canonical/public 독립 검증 완료 후 97 후보, 공개95 유지. 기존 mod draft branch 보존, 60 open.
 
+## 2026-12-27 08:23 KST · 위쳐3 실기 시간 지연 추가 제보
+
+- 사용자 화면: Witcher3 Remastered 그래픽 AI 추천, S23+ SM8550 Adreno740, RAM 2179/7072 MiB, 전역720p, 발열 상태2, 우선 후보6개, 경과474초, 08:20:48 출력 생성 75토큰·단계 경과95초, 최근 확인08:22:23(1초 전). 즉 이전180초 실패와 달리 실제 진척 기반 제한 연장·백그라운드 작업 기록 표시 관측, 완료/실측 성능은 아직 미확인. 생성 counters가 실제이므로 대략 단계 평균 75/95≈0.79token/s(입력·로딩 시간 별도 및 다른 모델/작업 중단 영향은 미확정); 메모리 압박 가능성은 가설. 현재 모델 Q4/Q6 및 완료/실패 후 전체 작업 기록 요청. 기존 94 adaptive deadline 자체가 실패를 피하는 보호이지 가속 기능 아님. B05/F04/I04 실제 속도 개선 후속, 60 open. 임의 시간 제한 증가/동의 없는 모델 교체/실제 성능 보장 금지.
+
 ## 최신 인계 · 2026-12-20 KST
 
 - **최우선 · 정식 49 900204728cacba8a37f22508f3646b7d707f9ea6 실기 채팅·한패 실패 제보**. 원인 미확정. 신규 포맷·최적화 보류. 아래는 소스 추적이며 실제 모델·폰 검증 아님. Preview 50 격리 2007342513fea4f614d62896cfe33a1c1f439bf8 runs 여전히 0, 승격 금지.
