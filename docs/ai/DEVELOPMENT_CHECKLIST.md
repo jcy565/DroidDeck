@@ -12,6 +12,8 @@
 
 ## 현재 체크포인트 (사실, 완료 아님)
 
+- 2026-12-27 02:57 KST: [Preview94 공개 검증](https://github.com/jcy565/DroidDeck/actions/runs/51985757921) 성공, 6812 Android pass/1 skip/0 failure, 실제 Q4/Q6 및 서명·ZIP 일치. [94 ZIP](https://nightly.link/jcy565/DroidDeck/suites/140526392520/artifacts/17926850332) 전달. B08/D01–D05/I04 수동 한패 제작·검토의 Compose scope 남은 작업을 서비스 소유로 이전하는 Codex turn 01a2b37f-b91a-779f-8d97-71b0a3cc40de 실제 inProgress 확인. 60개 미완료 및 실기 미검증 유지.
+
 - 2026-12-27 02:29 KST: [Preview93 최종 검증](https://github.com/jcy565/DroidDeck/actions/runs/51982491895) 성공, 공개 catalog93 및 [ZIP](https://nightly.link/jcy565/DroidDeck/suites/140508973710/artifacts/17925297374) 전달. 94 격리·재검사 성공 후 canonical bab6b972 FF 및 [94 정식 빌드](https://github.com/jcy565/DroidDeck/actions/runs/51982700526) 4종 검사 시작. 공개93 유지, 60개 미완료·실기 미검증.
 
 - 2026-12-27 02:27 KST: 93 정식 build/model attempt2 성공, [마지막 실제 APK 검증](https://github.com/jcy565/DroidDeck/actions/runs/51982491895) 시작. [94 격리 APK 검증](https://github.com/jcy565/DroidDeck/actions/runs/51982314299) 직접·익명 전송/서명/ARM64/guest 성공; 93 공개 후 순차 정식94 검증. 공개92 유지, 60개 미완료.
