@@ -197,4 +197,37 @@ class UnitySetupDiagnosisTest {
         }
         assertFalse(root.resolve("BepInEx").exists())
     }
+    @Test fun officialEosConfigLocationAndSchemaDoNotBypassActualProtectionMarkers() {
+        val files=temp.newFolder("eos-config-records").canonicalFile
+        val root=files.resolve("Example")
+        val epic=epicFixture(root)
+        val location="Crying Suns_Data/StreamingAssets/EOS/EpicOnlineServicesConfig.json"
+        val text="""{"productName":"Fixture","productID":"fake-product","sandboxID":"fake-sandbox","deploymentID":"fake-deployment","clientID":"fake-client","clientSecret":"fake-not-real-secret","isServer":false,"productVersion":"1.0"}"""
+        val config=root.resolve(location).apply { parentFile!!.mkdirs(); writeText(text) }
+        fun review() = UnitySetup.review(root,files,UnitySetup.Source.en,epic=epic)
+        fun rejected() = assertEquals(UnitySetup.BlockReason.ONLINE,assertThrows(UnitySetup.Blocked::class.java) { review() }.reason)
+        val plan=review()
+        assertTrue(plan.storeServicePresent)
+        assertFalse(plan.files.any { it.contains("EpicOnlineServicesConfig") })
+        assertEquals(text,config.readText())
+        assertThrows(IllegalArgumentException::class.java) {
+            UnitySetup.execute(root,files,plan,null,false,false,{}) { error("no download") }
+        }
+        for (marker in listOf("EasyAntiCheat","Multiplayer.dll","OnlineLobby.dll")) {
+            val other=root.resolve(marker).apply { writeText("synthetic marker") }
+            rejected()
+            assertTrue(other.delete())
+        }
+        for (bad in listOf("{}",text.replace("false","true"),text.dropLast(1)+",\"antiCheat\":true}",text+" garbage")) {
+            config.writeText(bad)
+            rejected()
+            assertEquals(bad,config.readText())
+        }
+        assertTrue(config.delete())
+        val wrong=root.resolve("EpicOnlineServicesConfig.json").apply { writeText(text) }
+        rejected()
+        assertEquals(text,wrong.readText())
+        assertFalse(root.resolve("BepInEx").exists())
+    }
+
 }

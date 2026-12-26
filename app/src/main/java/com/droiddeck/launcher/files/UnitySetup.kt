@@ -21,6 +21,34 @@ internal object UnitySetup {
             relative.getName(1).toString() == "Managed" &&
             validImage(path.toFile(), managed = true) && EosAssembly.matches(path.toFile())
     }
+    // EOS's own Unity SDK uses <Game>_Data/StreamingAssets/EOS/EpicOnlineServicesConfig.json.
+    // It can be present for storefront sign-in/overlay even without multiplayer.
+    // Only this documented location and recognized legacy EOSConfig schema count as
+    // SDK evidence. Never log the values (including client credentials), modify the
+    // config, or bypass any separate online/protection marker or offline approval.
+    private fun storeConfig(path: java.nio.file.Path, root: File): Boolean = runCatching {
+        val relative = root.toPath().relativize(path)
+        require(relative.nameCount == 4 && relative.getName(0).toString().endsWith("_Data") &&
+            relative.getName(1).toString() == "StreamingAssets" &&
+            relative.getName(2).toString() == "EOS" &&
+            relative.getName(3).toString() == "EpicOnlineServicesConfig.json")
+        val source = ContentTransactions.read(path.toFile(),65536).decodeToString(throwOnInvalidSequence = true)
+            .removePrefix("\uFEFF")
+        val reader = org.json.JSONTokener(source)
+        val config = reader.nextValue() as? org.json.JSONObject ?: return@runCatching false
+        require(reader.nextClean() == '\u0000')
+        val required = setOf("productID","sandboxID","deploymentID","clientID","clientSecret")
+        val allowed = required + setOf("productName","productVersion","sandboxDeploymentOverrides","isServer",
+            "encryptionKey","platformOptionsFlags","authScopeOptionsFlags","tickBudgetInMilliseconds",
+            "taskNetworkTimeoutSeconds","ThreadAffinity_networkWork","ThreadAffinity_storageIO",
+            "ThreadAffinity_webSocketIO","ThreadAffinity_P2PIO","ThreadAffinity_HTTPRequestIO","ThreadAffinity_RTCIO",
+            "alwaysSendInputToOverlay","initialButtonDelayForOverlay","repeatButtonDelayForOverlay","toggleFriendsButtonCombination")
+        require(config.keys().asSequence().toSet().all { it in allowed })
+        require(required.all { key -> (config.opt(key) as? String)?.let { it.isNotBlank() && it.length <= 512 } == true })
+        require(!config.has("isServer") || config.opt("isServer") == false)
+        true
+    }.getOrDefault(false)
+
     enum class BlockReason(val detail: String) {
         FOLDER("등록된 설치 폴더가 없어요. 저장소 연결과 게임 설치 위치를 확인한 뒤 다시 시도하세요."),
         ACCESS("설치 폴더를 읽을 수 없어요. 저장소 접근 권한을 확인하고 다시 시도하세요."),
@@ -485,7 +513,7 @@ internal object UnitySetup {
                 ensure(++count <= 20000, BlockReason.SCAN_LIMIT)
                 ensure(!Files.isSymbolicLink(path), BlockReason.LINK)
                 if (unsafe.containsMatchIn(path.fileName.toString())) {
-                    if (storeSdk(path, root)) storeServicePresent = true
+                    if (storeSdk(path, root) || storeConfig(path, root)) storeServicePresent = true
                     else throw Blocked(BlockReason.ONLINE, path.fileName.toString())
                 }
             }
