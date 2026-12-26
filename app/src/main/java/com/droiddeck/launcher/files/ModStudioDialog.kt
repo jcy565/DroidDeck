@@ -9,11 +9,23 @@ import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.testTag
 import kotlinx.coroutines.*
 import java.io.File
 
 @Composable
-internal fun ModStudioDialog(root: File, path: String, initialRequest: String = "", close: () -> Unit) {
+internal fun ModStudioDialog(root: File, path: String, initialRequest: String = "",
+                             identity: String = "", local: (() -> String)? = null, close: () -> Unit) {
+    val target = ModTarget(root,path,identity)
+    key(target) { ModEditor(target,initialRequest,local,close) }
+}
+
+@Composable
+private fun ModEditor(target: ModTarget, initialRequest: String, local: (() -> String)?, close: () -> Unit) {
+    val (root,path) = target
+    val lifecycle = androidx.compose.ui.platform.LocalLifecycleOwner.current.lifecycle
+    val states by ModDraftJobs.jobs.states.collectAsState()
+    val state = states[target]
     val ctx = LocalContext.current
     val scope = rememberCoroutineScope()
     val projects = remember { File(ctx.filesDir, "ai-mod-projects") }
@@ -29,20 +41,28 @@ internal fun ModStudioDialog(root: File, path: String, initialRequest: String = 
     var request by remember(root, path, initialRequest) { mutableStateOf(initialRequest) }
     var draft by remember { mutableStateOf<ModStudio.Draft?>(null) }
     var message by remember { mutableStateOf("") }
-    var busy by remember { mutableStateOf(false) }
+    var editing by remember { mutableStateOf(false) }
+    var loading by remember { mutableStateOf(true) }
+    var checking by remember { mutableStateOf(false) }
+    val busy by remember { derivedStateOf { editing || loading || checking || states[target]?.id != null } }
+    fun discard() {
+        ModDraftJobs.jobs.forget(target)
+        draft = null
+        consent = false
+        message = ""
+    }
     fun act(block: suspend () -> Unit) {
         if (busy) return
-        busy = true
+        editing = true
         scope.launch {
             try { block() }
             catch (e: CancellationException) { throw e }
             catch (e: ChatGptPlanAi.LoginFailure) { message = e.label }
             catch (e: Exception) { message = e.localizedMessage ?: "모드 제작 실패" }
-            finally { busy = false }
+            finally { editing = false }
         }
     }
     LaunchedEffect(root, path) {
-        busy = true
         try {
             original = withContext(Dispatchers.IO) { ModStudio.readSource(root, path) }.also {
                 require(it.length <= 24000) { "초기 모드 제작은 24,000자 이하 파일만 지원합니다." }
@@ -51,7 +71,22 @@ internal fun ModStudioDialog(root: File, path: String, initialRequest: String = 
             account = withContext(Dispatchers.IO) { runCatching { plan.account() }.getOrDefault(account) }
         } catch (e: CancellationException) { throw e }
         catch (e: Exception) { message = e.localizedMessage ?: "파일 불러오기 실패" }
-        finally { busy = false }
+        finally { loading = false }
+    }
+    LaunchedEffect(state?.id,state?.log?.id,loading) {
+        val turn = state?.result ?: return@LaunchedEffect
+        request = turn.request
+        consent = false
+        draft = null
+        if (state.id != null || loading) return@LaunchedEffect
+        checking = true
+        try {
+            val validated = withContext(Dispatchers.IO) { ModDraftJobs.review(target,turn) }
+            if (ModDraftJobs.jobs.states.value[target]?.result !== turn) return@LaunchedEffect
+            draft = validated
+            if (validated != null) original = validated.preview.original
+            message = if (turn.draft != null && validated == null) ModDraftJobs.STALE else state.message
+        } finally { checking = false }
     }
     val export = rememberLauncherForActivityResult(ActivityResultContracts.CreateDocument("application/zip")) { uri ->
         val snapshot = draft
@@ -62,16 +97,24 @@ internal fun ModStudioDialog(root: File, path: String, initialRequest: String = 
             message = "모드 ZIP을 내보냈습니다."
         }
     }
-    OutlinedAlertDialog(onDismissRequest = { if (!busy) close() }, title = { Text("AI 모드 제작") }, text = {
+    OutlinedAlertDialog(onDismissRequest = { if (!editing) close() }, title = { Text("AI 모드 제작") }, text = {
         Column(Modifier.verticalScroll(rememberScrollState())) {
             Text(path)
+            state?.log?.let { WorkLogView(it,state.id != null) }
+            if (state?.id != null) {
+                Text(state.message)
+                TextButton(enabled = !state.stopping, onClick = {
+                    ModDraftJobs.jobs.cancel(state.id,ModDraftJobs.CANCELLED)
+                }) { Text("초안 제작 중지") }
+            }
             TextButton(enabled = !busy, onClick = { act {
                 message = withContext(Dispatchers.IO) { ModLayers.summary(projects,root,path) }
             } }) { Text("설치된 모드 · 순서 및 대상 버전") }
             Text("초기 지원: 싱글플레이 게임 INI/CFG/JSON의 기존 숫자·참/거짓 값 변경. 실행 코드나 게임 바이너리는 변경하지 않습니다.")
-            OutlinedTextField(request, { request = it.take(1000); draft = null; consent = false }, enabled = !busy,
-                label = { Text("만들고 싶은 모드") })
-            Text("내장 AI 우선 · 유효한 초안을 만들지 못하면 허용된 외부 AI로 전환")
+            OutlinedTextField(request, { discard(); request = it.take(1000) }, enabled = !busy,
+                modifier = Modifier.testTag("mod_request"), label = { Text("만들고 싶은 모드") })
+            Text(if (usePlan || useFree) "외부 전송은 별도 동의 후 이 화면에서만 진행해요."
+                else "내장 AI 초안은 화면을 닫아도 계속 만들어요.")
             if (!account.connected) TextButton(enabled = !busy, onClick = { act {
                 account = plan.signIn()
                 message = account.signInLabel + " 추가 크레딧 사용은 ChatGPT 계정 설정에서 제한하세요."
@@ -89,30 +132,44 @@ internal fun ModStudioDialog(root: File, path: String, initialRequest: String = 
                     label = { Text("전송 내용 미리보기") })
                 Checkbox(consent, { consent = it }, enabled = !busy && original != null)
             }
-            TextButton(enabled = !busy && request.isNotBlank() && original != null, onClick = { act {
-                draft = null
-                val command = request
-                val data = requireNotNull(original)
-                val approvedPlan = consent && usePlan && account.connected && !account.paused
-                val approvedFree = consent && useFree && key.isNotBlank()
-                val freeKey = key.trim()
-                consent = false
-                draft = withContext(Dispatchers.IO) {
-                    ModStudio.generate(ctx.applicationContext, root, path, command, data,
-                        plan = if (approvedPlan) ({ plan.analyze(command, data, mod = true) }) else null,
-                        free = if (approvedFree) ({ requestAi(freeKey, HybridAi.FREE_MODEL, command, data, mod = true) }) else null)
+            TextButton(enabled = !busy && request.isNotBlank() && original != null, onClick = {
+                val external = consent && ((usePlan && account.connected && !account.paused) ||
+                    (useFree && key.isNotBlank()))
+                if (!external) {
+                    consent = false
+                    val error = ModDraftJobs.start(ctx,target,
+                        lifecycle.currentState.isAtLeast(androidx.lifecycle.Lifecycle.State.STARTED),
+                        request,requireNotNull(original),local)
+                    if (error == null) draft = null
+                    message = error.orEmpty()
+                } else act {
+                    ModDraftJobs.jobs.forget(target)
+                    draft = null
+                    val command = request
+                    val data = requireNotNull(original)
+                    val approvedPlan = consent && usePlan && account.connected && !account.paused
+                    val approvedFree = consent && useFree && key.isNotBlank()
+                    val freeKey = key.trim()
+                    consent = false
+                    draft = withContext(Dispatchers.IO) {
+                        ModStudio.generate(ctx.applicationContext, root, path, command, data,
+                            plan = if (approvedPlan) ({ plan.analyze(command, data, mod = true) }) else null,
+                            free = if (approvedFree) ({ requestAi(freeKey, HybridAi.FREE_MODEL, command, data, mod = true) }) else null)
+                    }
+                    account = withContext(Dispatchers.IO) { runCatching { plan.account() }.getOrDefault(account) }
+                    message = draft?.provider.orEmpty() + " 초안. 값의 실제 효과와 게임 호환성은 직접 확인하세요."
                 }
-                account = withContext(Dispatchers.IO) { runCatching { plan.account() }.getOrDefault(account) }
-                message = draft?.provider.orEmpty() + " 초안. 값의 실제 효과와 게임 호환성은 직접 확인하세요."
-            } }) { Text("AI 모드 초안 제작") }
+            }) { Text("AI 모드 초안 제작") }
             TextButton(enabled = !busy, onClick = { act {
-                draft = null; consent = false
+                discard()
+                original = null
                 original = withContext(Dispatchers.IO) { ModStudio.readSource(root, path) }.also {
                     require(it.length <= 24000)
                 }
             } }) { Text("원본 다시 불러오기") }
             TextButton(enabled = !busy && hasSaved, onClick = { act {
                 val saved = withContext(Dispatchers.IO) { ModProjectStore.load(projects, root, path) }
+                ModDraftJobs.jobs.forget(target)
                 request = saved.request; draft = saved.draft; consent = false
                 original = saved.draft.preview.original
                 message = "저장된 모드 초안을 불러왔습니다. 변경 사항을 확인하세요."
@@ -133,6 +190,7 @@ internal fun ModStudioDialog(root: File, path: String, initialRequest: String = 
                         ModStudio.install(ctx.applicationContext, root, d)
                     }
                     hasSaved = true
+                    ModDraftJobs.jobs.forget(target)
                     draft = null
                     message = "백업 후 적용했습니다. 기존 설정 변경·복원 메뉴에서 원본을 복원할 수 있습니다."
                 } }) { Text("확인 · 백업 후 적용") }
@@ -147,11 +205,12 @@ internal fun ModStudioDialog(root: File, path: String, initialRequest: String = 
                         ModStudio.readSource(root, path)
                     }
                 }
+                ModDraftJobs.jobs.forget(target)
                 original = restored; draft = null; consent = false
                 message = "최근 변경을 원본으로 복원했습니다."
             } }) { Text("최근 변경 복원") }
             if (busy) LinearProgressIndicator()
             Text(message)
         }
-    }, confirmButton = { TextButton(onClick = close, enabled = !busy) { Text("닫기") } })
+    }, confirmButton = { TextButton(onClick = close, enabled = !editing) { Text("닫기") } })
 }

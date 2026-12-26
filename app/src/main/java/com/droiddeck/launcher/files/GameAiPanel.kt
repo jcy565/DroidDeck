@@ -1221,7 +1221,7 @@ internal fun GameAiPanel(title: String, root: File, sessionRunning: Boolean, ide
             else java.util.UUID.randomUUID().toString().take(8)
         record(if (restored) "복원 완료 ${id.orEmpty()}" else "리소스 적용 $id","$folder\n$message")
     }, discovered, localKorean, resourceIo) { dismissGameReview(); discovered=emptyList(); resources=null; undoTarget=null } } }
-    modStudio?.let { ModStudioDialog(root, it, initialRequest = prefill) { modStudio = null } }
+    modStudio?.let { ModStudioDialog(root, it, initialRequest = prefill, identity = identity) { modStudio = null } }
 }
 
 @Composable

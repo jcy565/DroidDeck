@@ -17,6 +17,7 @@ class CancelGraphicsReceiver : BroadcastReceiver() {
         HanpaJobs.jobs.cancel(intent.action, HanpaJobs.CANCELLED)
         ModelDownloads.foreground.cancel(intent.action,null)
         UnityJobs.cancel(intent.action)
+        ModDraftJobs.jobs.cancel(intent.action,ModDraftJobs.CANCELLED)
         ChatJobs.jobs.cancel(intent.action,ChatJobs.CANCELLED)
     }
 }
@@ -25,7 +26,7 @@ class CancelGraphicsReceiver : BroadcastReceiver() {
 class GraphicsAnalysisService : Service() {
     private val main = Handler(Looper.getMainLooper())
     private val manager get() = requireNotNull(getSystemService(NotificationManager::class.java))
-    private enum class Kind { GRAPHICS, HANPA, MODEL, UNITY, CHAT }
+    private enum class Kind { GRAPHICS, HANPA, MODEL, UNITY, CHAT, MOD }
     private class Run(val id: String, val title: String, val kind: Kind,
                       val state: () -> LocalJobCoordinator.State<*>?,
                       val cancel: (String?) -> Unit,
@@ -33,6 +34,11 @@ class GraphicsAnalysisService : Service() {
 
     private fun pending(id: String?): Run? {
         val app = applicationContext
+        ModDraftJobs.jobs.pending(id)?.let { task ->
+            return Run(task.id, "내장 AI 모드 초안", Kind.MOD, { ModDraftJobs.jobs.states.value[task.key] },
+                { ModDraftJobs.jobs.cancel(task.id,it ?: ModDraftJobs.CANCELLED) },
+                { ModDraftJobs.execute(task,it) }, { ModDraftJobs.fail(task) })
+        }
         ChatJobs.jobs.pending(id)?.let { task ->
             return Run(task.id, "내장 AI 대화", Kind.CHAT, { ChatJobs.jobs.states.value[task.key] },
                 { ChatJobs.jobs.cancel(task.id,it ?: ChatJobs.CANCELLED) },
@@ -105,6 +111,12 @@ class GraphicsAnalysisService : Service() {
                     requireNotNull(getSystemService(ActivityManager::class.java)).getMemoryInfo(memory)
                     val elapsed = SystemClock.elapsedRealtime() - started
                     when (task.kind) {
+                        Kind.MOD -> when {
+                            SessionState.running -> ModDraftJobs.GAME
+                            memory.lowMemory || memory.availMem <= memory.threshold -> ModDraftJobs.MEMORY
+                            elapsed >= ChatJobs.LIMIT -> "모드 초안 제작 시간이 초과됐어요."
+                            else -> null
+                        }
                         Kind.CHAT -> ChatJobs.stopReason(SessionState.running,memory.lowMemory,memory.availMem,memory.threshold,elapsed)
                         Kind.UNITY -> when {
                             SessionState.running -> UnityJobs.CANCELLED
@@ -117,6 +129,7 @@ class GraphicsAnalysisService : Service() {
                         Kind.MODEL -> ModelForeground.stopReason(SessionState.running,memory.lowMemory,memory.availMem,memory.threshold,elapsed)
                     }
                 }.getOrDefault(when (task.kind) {
+                    Kind.MOD -> ModDraftJobs.MEMORY
                     Kind.CHAT -> ChatJobs.MEMORY
                     Kind.UNITY -> UnityJobs.MEMORY
                     Kind.HANPA -> HanpaJobs.MEMORY
@@ -154,7 +167,7 @@ class GraphicsAnalysisService : Service() {
             wake?.acquire(when (task.kind) {
                 Kind.GRAPHICS -> GraphicsJobs.SERVICE_LIMIT
                 Kind.HANPA -> HanpaJobs.LIMIT
-                Kind.CHAT -> ChatJobs.LIMIT
+                Kind.CHAT, Kind.MOD -> ChatJobs.LIMIT
                 Kind.UNITY -> UnityJobs.LIMIT
                 Kind.MODEL -> ModelForeground.LIMIT
             })
