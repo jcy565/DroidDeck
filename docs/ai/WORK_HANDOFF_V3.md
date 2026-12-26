@@ -1781,6 +1781,11 @@ unit_attempt=2
 
 - 이전 중단된 Codex 작업을 최신 검증된 공개95 a8f0a7f778a0975758c4eed081b59f92f9022e29로 재개, 실행 상태 inProgress 확인. B08/D01–D05/I04 수동 선택 원본/검토 전용 scan/draft의 화면 소유 scope를 기존 HanpaJobs foreground service로 이전. 기존 WakeLock·진행 로그·RAM 진단, fingerprint/명시 승인/원본 보존/원복, duplicate/cancel/reentry/stale source/game isolation 유지. 별도 clean branch 검증 요청, canonical/main/version/workflow/release/signing 변경 금지. 원격 결과 및 실제 테스트는 아직 미확인. 공개95 유지.
 
+## 2026-12-27 06:08 KST · 수동 한패 Codex 구현, Android 검사 시작
+
+- Codex 별도 clean branch codex-after95-manual-hanpa a5b531d2b314997ff85cef6357723cd485630d52 remote 확인, base clean95 a8f0a7f7 ahead1 behind0. 8개 관련 파일(GameAiPanel, HanpaJobs, KoreanBuild, KoreanPatchDialog, WorkLog, HanpaJobTest, KoreanPatchFlowTest, HANPA_BACKGROUND.md)만 변경. 선택 원문/검토 전용 scan/draft foreground service, 재진입·취소·중복/게임 격리/fingerprint/승인·원본 보존, 이전 CPU 보호·로그 유지. Codex 실제 host JUnit 198건 통과 및 Compose 발췌 compile 보고; 전체 Android SDK 검사 미실행, 실기 미확인.
+- **Isolated Android preregistration** dot-after95-manual-hanpa-check sha 0847f55b3dfc1a85f11b2c76a2b44498c5b4f9df push run52008836396 in_progress. Relay dot-after95-manual-hanpa-ready → PR4 github-actions[bot] exact DROIDDECK_CI_COMPLETE_V1 commit=0847f55b3dfc1a85f11b2c76a2b44498c5b4f9df, unit_tests=52008836396:<conclusion>. Actual XML 확인 후 failure 수정 또는 성공 시 다음 묶음 검토. 공개95 유지, 60 open.
+
 ## 최신 인계 · 2026-12-20 KST
 
 - **최우선 · 정식 49 900204728cacba8a37f22508f3646b7d707f9ea6 실기 채팅·한패 실패 제보**. 원인 미확정. 신규 포맷·최적화 보류. 아래는 소스 추적이며 실제 모델·폰 검증 아님. Preview 50 격리 2007342513fea4f614d62896cfe33a1c1f439bf8 runs 여전히 0, 승격 금지.
