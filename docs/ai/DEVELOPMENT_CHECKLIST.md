@@ -12,6 +12,8 @@
 
 ## 현재 체크포인트 (사실, 완료 아님)
 
+- 2026-12-26 22:00 KST: 92 재검사 6796 pass, 1 skip, 0 fail; 격리 실제 Kotlin ZIP 전송/서명/ARM64/guest/anonymous exact 검증 성공. canonical clean52ff7dfb FF 및 4종 gate 시작 (build51951223098/unit51951223196/native51951223066/model51951223049). 정식 APK 전송 검증 전, 공개91 유지; 60개 미완료, 실기 미검증.
+
 - 2026-12-26 21:43 KST: 92 격리 build/native/model 성공, 실제 Android 6795 pass/1 skip/1 fail (completion callback test timing), test-only 동기화 52ff7dfb 후 full retest 51949325153 진행. APK ZIP CRC/SHA 및 build-info 일치; 실제 서명/전송 검증과 정식 배포 전, 공개91 유지. 실기 미검증. 60개 미완료 유지.
 
 - 2026-12-26 21:07 KST: [통합 Android](https://github.com/jcy565/DroidDeck/actions/runs/51943444698) 실제 XML 6,796 통과·1 스킵·0 실패, 이전 30건 회복. 한패48/48 모델 화면2/2 그래픽 UI6/6 실시간 로그3/3. 실제 Q4/Q6 native/host 이미 같은 제품 source 통과. [92 격리 전체 패키징](https://github.com/jcy565/DroidDeck/actions/runs/51945397573) 시작, clean92 고정. 실제 Galaxy 기능 미검증, 정식91 및 60개 미완료 유지.
