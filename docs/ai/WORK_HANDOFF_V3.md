@@ -1730,6 +1730,11 @@ unit_attempt=2
 
 - 직전 Codex turn 실패 확인; 구현 결과·검증된 원격 커밋 없음. 공개94 유지, B08/D01–D05/I04 수동 한패 background 미완료. 별도 승인된 재개 시점에 기존 task를 한 번만 재개하고 최신 안전한 base 재검증. Dot은 겹치지 않는 작은 작업을 직접 수행. 60개 유지, 실기 미확인.
 
+## 2026-12-27 03:00 KST · I04 작업 기록 단계별 시간과 실제 생략 표시
+
+- 독립 소규모 Dot 변경, canonical94 bab6b972 기준 clean `7abaee2a430ef83daec928f25b6fd9ae8b0a6f16` branch dot-after94-stage-log-details, WorkLog.kt/WorkLogTest.kt 2 files. 현재 20 entries 상한이 과거 중간 기록을 조용히 버리던 것을 정확한 생략 수 표시, 각 단계 시작/다음 단계 또는 현재 monotonic 시간으로 경과 표시; 생략 구간의 첫 단계 시간 추측 금지, 실제 진척 카운터/개인정보 제외 그대로. 회귀 검사 추가. 공개94 유지, 한패 코드와 겹치지 않음.
+- **Isolated Android preregistration** dot-after94-stage-log-details-check commit `2d31653d565ee14e4e943a72041a6c84b714e4bd` push unit_tests=51986342674 in_progress, relay dot-after94-stage-log-details-ready commit `7c47b942df62d182643e7b63e2224c62b5869da1` → PR4 github-actions[bot] exact DROIDDECK_CI_COMPLETE_V1, commit=2d31653d565ee14e4e943a72041a6c84b714e4bd, unit_tests=51986342674:<conclusion>. 실제 XML 확인 후 다음 기능과 묶어서 배포 검토, 단독 버전 증가 없음. 60개 및 Galaxy 실기 미확인 유지.
+
 ## 최신 인계 · 2026-12-20 KST
 
 - **최우선 · 정식 49 900204728cacba8a37f22508f3646b7d707f9ea6 실기 채팅·한패 실패 제보**. 원인 미확정. 신규 포맷·최적화 보류. 아래는 소스 추적이며 실제 모델·폰 검증 아님. Preview 50 격리 2007342513fea4f614d62896cfe33a1c1f439bf8 runs 여전히 0, 승격 금지.
