@@ -3,7 +3,7 @@ package com.droiddeck.launcher.files
 /** Only closed stage codes and measured counters may cross into the in-memory history. */
 internal enum class WorkStage(val label: String, val unit: String = "") {
     QUEUED("작업 시작 요청"), READ("게임 설정 읽기"), FILES("설정 파일 확인", "개"),
-    RUNTIME("실행 환경 탐색"), PREPARE("AI 모델 준비"), LOAD("모델 로드"),
+    RUNTIME("실행 환경 탐색"), PREPARE("AI 모델 준비"), LOAD("모델 로드", "%"),
     INPUT("입력 처리"), CONTEXT("추론 환경 준비"), PROMPT("프롬프트 평가", "토큰"),
     GENERATE("출력 생성", "토큰"), VALIDATE("추천값 검증"), REVIEW("적용 승인 대기"),
     SCAN("번역할 파일 찾기"), DRAFT("검토 가능한 초안", "건"),
@@ -12,7 +12,7 @@ internal enum class WorkStage(val label: String, val unit: String = "") {
     SAVE("검증 결과 저장"),
     UNITY_CHECK("번역 도구 상태 확인"), UNITY_ZIP("공식 번역 도구 다운로드", "%"),
     UNITY_LOADER("공식 로더 다운로드", "%"), UNITY_WRITE("승인한 변경 저장 및 검증"),
-    STOPPING("중단 요청"), CANCELLED("중단됨"), FAILED("실패"), DONE("완료"), ENDED("작업 종료")
+    ANSWER("대화 답변 검증"), STOPPING("중단 요청"), CANCELLED("중단됨"), FAILED("실패"), DONE("완료"), ENDED("작업 종료")
 }
 
 internal data class WorkLog(val id: String, val entries: List<Entry> = emptyList()) {

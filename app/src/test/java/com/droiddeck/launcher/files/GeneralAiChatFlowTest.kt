@@ -52,6 +52,47 @@ class GeneralAiChatFlowTest {
         compose.onNodeWithTag("general_chat_open").assertExists()
     }
 
+    @Test fun libraryChatDeliversAfterDismissalAndCanCancelOnReturn() {
+        val open = mutableStateOf(false)
+        val calls = CopyOnWriteArrayList<String>()
+        compose.setContent {
+            DroidDeckTheme {
+                if (open.value) GeneralChatScreen(localChat = { question,_ ->
+                    calls.add(question)
+                    "돌아온 답변"
+                }) { open.value = false }
+                else GeneralChatButton { open.value = true }
+            }
+        }
+        fun openChat() = compose.onNodeWithTag("general_chat_open").performClick()
+        fun closeChat() = compose.onNodeWithTag("general_chat_close").performScrollTo().performClick()
+        fun send(question: String) {
+            compose.onNodeWithTag("general_chat_input").performScrollTo().performTextReplacement(question)
+            compose.onNodeWithText("AI에게 보내기").performScrollTo().assertIsEnabled().performClick()
+        }
+        openChat()
+        send("화면 밖 처리")
+        closeChat()
+        compose.onNodeWithTag("general_chat_screen").assertDoesNotExist()
+        compose.runOnIdle { dispatchChatService() }
+        openChat()
+        awaitText("돌아온 답변")
+        compose.onNodeWithTag("work_log").assertExists()
+        compose.onAllNodesWithText("화면 밖 처리").assertCountEquals(1)
+        send("중지할 질문")
+        closeChat()
+        openChat()
+        compose.onNodeWithTag("general_chat_input").assertTextContains("중지할 질문")
+        compose.onNodeWithText("대화 중지").performScrollTo().performClick()
+        compose.runOnIdle { dispatchChatService() }
+        awaitText("대화를 중단했어요.",substring = true)
+        closeChat()
+        openChat()
+        awaitText("대화를 중단했어요.",substring = true)
+        compose.onNodeWithTag("general_chat_input").assertTextContains("중지할 질문")
+        assertEquals(listOf("화면 밖 처리"),calls.toList())
+    }
+
     @Test fun runningGamePausesPreparedChatWithoutLosingDraft() {
         val root = temp.newFolder("session")
         val running = mutableStateOf(false)
@@ -117,6 +158,7 @@ class GeneralAiChatFlowTest {
         val send = compose.onNodeWithText("AI에게 보내기")
         input.performScrollTo().performTextReplacement(question)
         send.performScrollTo().assertIsEnabled().performClick()
+        compose.runOnIdle { dispatchChatService() }
         awaitText("DD-CHAT-REPLY-MODEL_OUTPUT")
         input.assertTextContains(question)
         compose.onNodeWithText("PRIVATE_MODEL_OUTPUT_FIXTURE", substring = true).assertDoesNotExist()
@@ -125,6 +167,7 @@ class GeneralAiChatFlowTest {
         assertTrue(log.contains("DD-CHAT-REPLY-MODEL_OUTPUT"))
         assertFalse(log.contains("PRIVATE_MODEL_OUTPUT_FIXTURE"))
         send.performScrollTo().assertIsEnabled().performClick()
+        compose.runOnIdle { dispatchChatService() }
         awaitText("반가워요.")
         compose.onNodeWithText("DD-CHAT-REPLY-MODEL_OUTPUT").assertDoesNotExist()
         assertEquals(listOf(question, question), calls.toList())
@@ -151,6 +194,7 @@ class GeneralAiChatFlowTest {
         val input = compose.onNodeWithTag("general_chat_input")
         input.performScrollTo().performTextReplacement(question)
         send.performScrollTo().assertIsEnabled().performClick()
+        compose.runOnIdle { dispatchChatService() }
         awaitText("질문은 그대로 남아 있어요.", substring = true)
         input.assertTextContains(question)
         val code = "DD-CHAT-REPLY-WORKER_LOW_MEMORY"
@@ -160,6 +204,7 @@ class GeneralAiChatFlowTest {
         val clipboard = ctx.getSystemService(android.content.ClipboardManager::class.java)
         assertEquals(code, clipboard?.primaryClip?.getItemAt(0)?.text?.toString())
         send.performScrollTo().assertIsEnabled().performClick()
+        compose.runOnIdle { dispatchChatService() }
         awaitText("반가워요.")
         compose.onNodeWithText(code).assertDoesNotExist()
         assertEquals(listOf(question to "", question to ""), calls.toList())

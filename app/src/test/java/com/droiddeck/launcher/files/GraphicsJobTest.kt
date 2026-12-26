@@ -11,6 +11,9 @@ import org.junit.Rule
 import org.junit.Test
 import org.junit.rules.TemporaryFolder
 import org.robolectric.RuntimeEnvironment
+import android.app.ActivityManager
+import org.robolectric.Robolectric
+import org.robolectric.Shadows.shadowOf
 
 @org.junit.runner.RunWith(org.robolectric.RobolectricTestRunner::class)
 @org.robolectric.annotation.Config(sdk = [34], application = android.app.Application::class)
@@ -23,12 +26,62 @@ class GraphicsJobTest {
         withTimeout(10_000) { GraphicsJobs.jobs.states.first { it[key]?.id == null && key in it }.getValue(key) }
     }
 
+    @Test fun onlyMeasuredProgressKeepsRecommendationAliveBeyondScanLimit() {
+        fun seconds(s: Long) = s * 1_000_000_000L
+        var log = WorkLog("job").record(WorkStage.PREPARE,now = 0)
+        fun stop(elapsed: Long, now: Long = elapsed) = GraphicsJobs.stopReason(
+            false,false,10,1,elapsed * 1000,log,seconds(now))
+        assertNotNull(stop(300))
+        log = log.record(WorkStage.LOAD,now = seconds(100))
+            .record(WorkStage.LOAD,35,now = seconds(190))
+            .record(WorkStage.PROMPT,32,now = seconds(300))
+        assertNull(stop(310))
+        log = log.record(WorkStage.PROMPT,32,now = seconds(400))
+            .record(WorkStage.PROMPT,16,now = seconds(450))
+        assertNull(stop(509))
+        assertTrue(requireNotNull(stop(510)).contains(WorkStage.PROMPT.label))
+        log = log.record(WorkStage.GENERATE,1,now = seconds(450))
+            .record(WorkStage.GENERATE,5,now = seconds(600))
+        assertNull(stop(729))
+        assertNotNull(stop(730))
+        assertNotNull(stop(930,601))
+        assertEquals(GraphicsJobs.CANCELLED,GraphicsJobs.stopReason(true,false,10,1,600000,log,seconds(601)))
+        assertEquals(GraphicsJobs.MEMORY,GraphicsJobs.stopReason(false,true,10,1,600000,log,seconds(601)))
+    }
+
     @Test fun foregroundMonitorRejectsPressureAndGameLaunchButAllowsHealthyBackgroundWork() {
         assertNull(GraphicsJobs.stopReason(false,false,2_000_000_000,500_000_000,299_999))
         assertEquals(GraphicsJobs.MEMORY,GraphicsJobs.stopReason(false,true,2_000_000_000,500_000_000,0))
         assertEquals(GraphicsJobs.MEMORY,GraphicsJobs.stopReason(false,false,500_000_000,500_000_000,0))
         assertEquals(GraphicsJobs.CANCELLED,GraphicsJobs.stopReason(true,false,2_000_000_000,500_000_000,0))
         assertNotNull(GraphicsJobs.stopReason(false,false,2_000_000_000,500_000_000,300_000))
+    }
+
+    @Test fun serviceStopsBeforeInferenceUnderMemoryPressureAndLeavesSettingsIntact() {
+        val key = GraphicsTarget(temp.newFolder().canonicalFile,null,null)
+        val file = key.root.resolve("graphics.ini").apply { writeText("ShadowQuality=4\r\n") }
+        val original = file.readBytes()
+        assertNull(GraphicsJobs.start(app,key,true,null,null) { _,_ -> error("scan only") })
+        val before = requireNotNull(finished(key).result).snapshot
+        assertNull(GraphicsJobs.start(app,key,true,before,GraphicsGoal.PERFORMANCE,null))
+        val intent = requireNotNull(shadowOf(app).nextStartedService)
+        assertEquals(GraphicsAnalysisService::class.java.name,intent.component!!.className)
+        assertEquals(GraphicsJobs.jobs.states.value.getValue(key).id,intent.action)
+        val controller = Robolectric.buildService(GraphicsAnalysisService::class.java).create()
+        val service = controller.get()
+        try {
+            shadowOf(requireNotNull(service.getSystemService(ActivityManager::class.java))).setMemoryInfo(
+                ActivityManager.MemoryInfo().apply { lowMemory = true })
+            service.onStartCommand(intent,0,1)
+            val stopped = finished(key)
+            assertEquals(GraphicsJobs.MEMORY,stopped.message)
+            assertEquals(WorkStage.CANCELLED,stopped.log!!.entries.last().stage)
+            assertFalse(stopped.log.entries.any { it.stage == WorkStage.LOAD })
+            assertArrayEquals(original,file.readBytes())
+        } finally {
+            controller.destroy()
+            GraphicsJobs.jobs.forget(key)
+        }
     }
 
     @Test fun detachedAnalysisReturnsAReviewOnlyAndApplyStillChecksDigest() {

@@ -44,12 +44,16 @@ internal class LocalJobCoordinator<K : Any, R : Any>(private val sharedAi: Boole
         entries.value = if (updated.size > 8) updated - updated.keys.first() else updated
     }
 
-    @Synchronized fun reserve(key: K, visible: Boolean, allowed: Boolean, message: String, work: (Task) -> R): Task? {
+    @Synchronized fun reserve(key: K, visible: Boolean, allowed: Boolean, message: String, work: (Task) -> R): Task? =
+        reserveWithInitial(key,visible,allowed,message,null,work)
+
+    @Synchronized fun reserveWithInitial(key: K, visible: Boolean, allowed: Boolean, message: String,
+                                         initial: R?, work: (Task) -> R): Task? {
         if (!visible || !allowed || current != null) return null
         return Task(key, work).also {
             if (sharedAi && !LocalAiSlot.reserve(it.id)) return null
             current = it
-            publish(key, State(it.id, message, if (retainPrevious) entries.value[key]?.result else null, log = it.log))
+            publish(key, State(it.id, message, if (retainPrevious) entries.value[key]?.result else initial, log = it.log))
         }
     }
 

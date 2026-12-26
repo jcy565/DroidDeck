@@ -32,12 +32,27 @@ internal object GraphicsJobs {
     private const val SCAN = "게임 설정 파일 분석 중"
     private const val MODEL = "내장 AI가 설정을 분석하고 있어요."
 
+    // Until the worker actually reports LOAD the original five-minute scan limit applies.
+    // Native limits are 180 s idle / 600 s total. Allow 30 s for IPC and teardown.
+    private const val BEFORE_LOAD = 300_000L
+    private const val IPC_IDLE = 210_000L
+    private const val IPC_TOTAL = 630_000L
+    const val SERVICE_LIMIT = BEFORE_LOAD + IPC_TOTAL
+
     internal fun stopReason(running: Boolean, lowMemory: Boolean, available: Long, threshold: Long,
-                            elapsedMs: Long): String? = when {
-        running -> CANCELLED
-        lowMemory || available <= threshold -> MEMORY
-        elapsedMs >= 5 * 60_000L -> "분석 시간 초과 · 설정 변경 없음"
-        else -> null
+                            elapsedMs: Long, log: WorkLog? = null, now: Long = System.nanoTime()): String? {
+        if (running) return CANCELLED
+        if (lowMemory || available <= threshold) return MEMORY
+        val timeout = "분석 시간 초과 · 설정 변경 없음"
+        if (elapsedMs >= SERVICE_LIMIT) return timeout
+        val load = log?.entries?.firstOrNull { it.stage == WorkStage.LOAD }
+            ?: return timeout.takeIf { elapsedMs >= BEFORE_LOAD }
+        // Log timestamps and now use nanoTime. The service cap also counts device sleep.
+        if (now - load.started >= IPC_TOTAL * 1_000_000L) return timeout
+        val last = log.entries.last()
+        return if (now - last.confirmed >= IPC_IDLE * 1_000_000L)
+            "${last.stage.label} · 210초 동안 새 진행을 확인하지 못했어요. 설정 변경 없음"
+        else null
     }
 
     private fun prefs(context: Context) = context.getSharedPreferences("graphics-work-v1", Context.MODE_PRIVATE)

@@ -46,6 +46,19 @@ class WorkLogTest {
         assertEquals(WorkStage.FAILED,history().entries.last().stage)
     }
 
+    @Test fun loaderPercentMustIncreaseAndCannotBeInventedForInputOrContext() {
+        val seen = mutableListOf<Pair<WorkStage,Long?>>()
+        val sender = InferenceProgress.sender(InferenceProgress { stage,value -> seen += stage to value })
+        sender.report(1,0)
+        for (value in listOf(5,5,4,101,100)) sender.report(1,value)
+        sender.report(2,1)
+        sender.report(3,1)
+        sender.report(2,0)
+        sender.report(1,90)
+        assertEquals(listOf(WorkStage.LOAD to null,WorkStage.LOAD to 5L,
+            WorkStage.LOAD to 100L,WorkStage.INPUT to null),seen)
+    }
+
     @Test fun gameGateCanStopTheWorkerBeforeNotificationCancellation() {
         val jobs = LocalJobCoordinator<Int,String> {}
         val task = requireNotNull(jobs.reserve(1,true,true,"start") { "" })
