@@ -12,6 +12,8 @@
 
 ## 현재 체크포인트 (사실, 완료 아님)
 
+- 2026-12-27 06:56 KST: clean 764dcb01 초기 모드 UI loading·검토 단계 문구 및 결정적 IO 테스트 보강, 실제 버튼/취소/재진입/승인 유지, host148 보고. [통합 Android 재검사](https://github.com/jcy565/DroidDeck/actions/runs/52014365790) 진행. 공개95/60 open/실기 미검증.
+
 - 2026-12-27 06:52 KST: [통합 Android](https://github.com/jcy565/DroidDeck/actions/runs/52012381009) 6836 pass/2 fail/1 skip, 이전 19건 회귀 및 PhysicalShortcuts 실패 해결. 신규 ModDraftFlowTest 최초 Compose idle 2건 원인 수정 Codex 진행, 실제 UI/원본/승인 검사 유지. 공개95/60 open/실기 미검증.
 
 - 2026-12-27 06:38 KST: 통합 Android compileReleaseUnitTestKotlin LibraryVisibilityTest fixture key 누락 1건, test-only clean00c7fd87로 실제 entry-point game directory 소유 dispatch/종료 수정. [통합 Android 재검사](https://github.com/jcy565/DroidDeck/actions/runs/52012381009) 시작. 공개95/60 open/실제 UI 및 휴대폰 미검증.
