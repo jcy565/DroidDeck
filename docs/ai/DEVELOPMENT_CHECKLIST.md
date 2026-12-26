@@ -12,6 +12,9 @@
 
 ## 현재 체크포인트 (사실, 완료 아님)
 
+- 2026-12-27 08:55 KST: 백업 진단 Android run 52025863909 실제 XML 6835 pass/4 fail/1 skip, 네 건 모두 그래픽 stale 진단 타입이 ModelFailure로 구체화되어 기존 기대 예외 타입 불일치. 기존 안전 차단 유지, 정확한 hint/cause/원본 검증으로 테스트 정정 후 [재검사](https://github.com/jcy565/DroidDeck/actions/runs/52027773447). 실제 위쳐 적용 미확인.
+
+
 - 2026-12-27 08:51 KST: 전체 확인 설정 점수 기반 빠른 추천 후보 [코드](https://github.com/jcy565/DroidDeck/commit/25e7c9ed633ddd32d6caed54a0e4cec7be3160df), [통합 Android 회귀](https://github.com/jcy565/DroidDeck/actions/runs/52027333998) 시작. 6개 초과 적용/원복 테스트 포함; 점수는 기기 압박 기반 추정. 기존 AI 상세 경로는 별도 모드이며 전수 검토·실측 보정·지원 범위 확장 미완료(F01–F10).
 
 - 2026-12-27 08:46 KST: 사용자 NVIDIA식 전체 그래픽 설정 검토 요청(F01–F10). 단일 6개 후보 제한 제거, 모든 발견 필드 처리/미지원 사유, 하드웨어·실측 기반 공통 빠른 추천, 불확실 설정만 AI 배치. 대화창 Codex 실행 실제 한도 오류, 재개 예정.
