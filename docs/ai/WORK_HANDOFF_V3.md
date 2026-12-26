@@ -1874,6 +1874,12 @@ unit_attempt=2
 
 - 사용자 화면: Witcher3 Remastered 그래픽 AI 추천, S23+ SM8550 Adreno740, RAM 2179/7072 MiB, 전역720p, 발열 상태2, 우선 후보6개, 경과474초, 08:20:48 출력 생성 75토큰·단계 경과95초, 최근 확인08:22:23(1초 전). 즉 이전180초 실패와 달리 실제 진척 기반 제한 연장·백그라운드 작업 기록 표시 관측, 완료/실측 성능은 아직 미확인. 생성 counters가 실제이므로 대략 단계 평균 75/95≈0.79token/s(입력·로딩 시간 별도 및 다른 모델/작업 중단 영향은 미확정); 메모리 압박 가능성은 가설. 현재 모델 Q4/Q6 및 완료/실패 후 전체 작업 기록 요청. 기존 94 adaptive deadline 자체가 실패를 피하는 보호이지 가속 기능 아님. B05/F04/I04 실제 속도 개선 후속, 60 open. 임의 시간 제한 증가/동의 없는 모델 교체/실제 성능 보장 금지.
 
+## 2026-12-27 08:26 KST · Q6_K 실제 추론 실패 및 미사용 모델 삭제 요청
+
+- 사용자 실제 위쳐3 추천 08:23:30 540초 완료 실패 [DD-GRAPHICS-GRAPHICS_RECOMMEND-GRAPHICS_PLAN] 유효한 설정 변경안 반환 실패, 파일 변경 없음. 이전 adaptive deadline로 180초 경과 후 모델 출력/검증까지 도달했으나 실제 추천 성공 아님. 모델 화면 Nanbeige4.3-3B Q6_K 3.72GB file, 검증 완료, 저장 여유37.96GB, RAM 가용2.48GB, Android total7.42GB, lowMemory threshold0.41GB, 이전 device verified peak3.32GB, 현재 부족0.85GB. Q6 무거움/메모리/CPU/발열 영향 가능, invalid plan 원인 확정 불가; Q4_K_M 전환 권장, 사용자 모델 선택 존중. B05/F04/I04 후속: 실제 모델 추천 출력 오류의 고정 단계 진단 및 더 짧은 안전한 선택 표현/출력 검증 검토, 원문·경로 로그 금지, 무조건 retry·더 긴 timeout으로 대체 금지.
+- 사용자 explicit 미사용 모델 삭제 기능(B06/J01) 요청. Dot clean25622b0e97ed5e94c707395e8331b2448b5ebc42 (dot-after96-model-delete) parent7eb9fc52 XUnity loader+online corrections. AI 설정에 app-owned offline-ai SHA 패턴 gguf/part/etag inventory, known model name/old SHA label, 저장 바이트, selected SHA 제외, 개별 삭제 재확인/취소. ModelAction.DELETE 기존 foreground shared LocalAiSlot 및 session lock, review snapshot 재검증, 실제 삭제 전 선택 모델 보호, symlink/nonregular/path traversal 거부, 대상 파일·관련 verification marker만 삭제. 삭제는 디스크 확보이며 RAM 증설 아님. 사용자 기기 파일 수정/삭제 없음. Android tests AiModelRetentionTest(예약/selected/타 파일 보존)과 ModelForegroundFlowTest(실제 UI 취소/명시승인/foreground service, mock files) 추가.
+- **Integrated Android preregistration** dot-after96-model-delete-check 3079ecccd3f2ced12b4e47b091f31558ff872ecc push run52024753165 in_progress, relay dot-after96-model-delete-ready → PR4 github-actions[bot] exact DROIDDECK_CI_COMPLETE_V1 commit=3079ecccd3f2ced12b4e47b091f31558ff872ecc, unit_tests=52024753165:<conclusion>. 최신 97 후보 XUnity loader+online diagnostics+사용자 요청 model deletion 묶음 검토. 이전 runs52023226708/52023478066 처리 후 최신 통합 우선; 96 정식 검사 별도, 현재 공개95/60 open/실기 미검증.
+
 ## 최신 인계 · 2026-12-20 KST
 
 - **최우선 · 정식 49 900204728cacba8a37f22508f3646b7d707f9ea6 실기 채팅·한패 실패 제보**. 원인 미확정. 신규 포맷·최적화 보류. 아래는 소스 추적이며 실제 모델·폰 검증 아님. Preview 50 격리 2007342513fea4f614d62896cfe33a1c1f439bf8 runs 여전히 0, 승격 금지.
