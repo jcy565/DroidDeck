@@ -1318,6 +1318,10 @@ unit_attempt=2
 
 - Exact PR4 bot receipt8084361595 matched prereg 42b3cba171b866ec5e1940a26e14fa1c93f698f0; Android51894257347 job160442594471 independently success. Actual XML ZIP17892080024 8048316 B SHA256 8122e9c7e1aeefe462ea72723ebc383e9c8eb0e6dadaa7434684298a224bdfed CRC good; **6730 pass** of6731 total, 1 skip, 0 failure/error. GraphicsInventory17/17, ChatGptTokenFlow9/9, RendererUserSettings2/2, UniversalGraphicsFlow3/3. New exact app storage alias/install sibling scope and no post-send retry tests passed. Mock Android, real handset path/network cause and effect not established. 76 receipt processed; 77/78 descendants incorporate these changes and are already running, no duplicate separate promotion. Public75 unchanged. Continue checking prereg 77 unit51894904431 and 78 unit51895443988/model51895443995 once exact receipts arrive.
 
+## 2026-12-26 13:26 KST · Preview77 XUnity 온라인 설정 관리 Android 검사 통과
+
+- Exact PR4 bot receipt8084479741 matches prereg 655bf6cdf8b22f0e8920a5ac9d18db7996065d56; Android51894904431 actual job160444676037 success. Actual XML ZIP17892305454 10170689 B SHA256 51258316c7e3f90ad847c528ad9aa848c392757b0b3c4ec1db4bd4e01da2fc5d CRC good; **6733 pass** of6734 total, 1 skip, zero failure/error. UnityOnlineConfig3/3 (exact generated-config roundtrip, rejects unknown/duplicate/other language, interrupted recovery and out-of-band edit protection), UnityLaunchStatus8/8, UnityLoaderProfile4/4, ChatGptTokenFlow9/9, GraphicsInventory17/17, RendererUserSettings2/2, UniversalGraphicsFlow3/3. Synthetic Android, no real Google transfer or actual user game translation proven. 77 receipt processed. 76 previously passed; integrated78 unit/model already running, no duplicate separate promotion. Public75 remains until fully verified consolidated future build.
+
 ## 최신 인계 · 2026-12-20 KST
 
 - **최우선 · 정식 49 900204728cacba8a37f22508f3646b7d707f9ea6 실기 채팅·한패 실패 제보**. 원인 미확정. 신규 포맷·최적화 보류. 아래는 소스 추적이며 실제 모델·폰 검증 아님. Preview 50 격리 2007342513fea4f614d62896cfe33a1c1f439bf8 runs 여전히 0, 승격 금지.
