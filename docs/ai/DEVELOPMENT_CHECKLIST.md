@@ -12,6 +12,8 @@
 
 ## 현재 체크포인트 (사실, 완료 아님)
 
+- 2026-12-27 01:41 KST: F04/B05/I04 원격824d749b 실제 진척 기반 그래픽 제한 코드 확인. 호스트 시간주입/실물 Q4/Q6 검사 보고 성공, 180초 이후는 합성만 확인. 일반 대화와 묶은 clean94 8db202db 및 [94 격리 4종](https://github.com/jcy565/DroidDeck/actions/runs/51976885274) 시작. 93 정식 검사가 먼저 진행 중, 공개92 유지, 실제 Galaxy 미검증/60개 미완료.
+
 - 2026-12-27 01:39 KST: [93 격리 APK](https://github.com/jcy565/DroidDeck/actions/runs/51976536450) 실제 Kotlin 직접·익명 다운로드/ARM64/guest/CI signer 성공. 정식 clean090ae67c FF, [정식 빌드](https://github.com/jcy565/DroidDeck/actions/runs/51976695624) 및 4종 검사 시작. 공개92 유지, 60개 미완료.
 
 - 2026-12-27 01:38 KST: 93 격리 4종 성공; [Android](https://github.com/jcy565/DroidDeck/actions/runs/51972792290) 실제 XML 6802 pass/1 skip/0 failure, Q4/Q6 실제 host success, [APK 직접/익명 전송·서명 독립검사](https://github.com/jcy565/DroidDeck/actions/runs/51976536450) 시작. 공개92 및 60개 미완료 유지.
