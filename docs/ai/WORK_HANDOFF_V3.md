@@ -1726,6 +1726,10 @@ unit_attempt=2
 - 공개94 유지. 실제 GameAiPanel.kt makeKorean() 191–348에서 수동 원문 선택, review-only scan, draftFromScan이 Compose scope.launch에 남아 있고 onDispose에서 chatJob 취소; 자동 startHanpa는 이미 HanpaJobs. 기존 common service-owned HanpaJobs로 이 작업들을 이전하고 게임별 결과/진척/원문 fingerprint/승인/복원/취소/메모리/중복방지/안전한 초안 복구 유지. 코드 검사에 근거해 다음 단일 범위 배정. 기존 60개 유지.
 - 사용자 승인된 기존 Codex thread 6b2f543f-369c-83e8-8b78-55eb632f0089 turn 01a2b37f-b91a-779f-8d97-71b0a3cc40de 실제 admission started 및 inProgress 확인. 기준 exact bab6b972d79d6230fc7bbc6c9a0f0bcfee6e4017, 별도 branch, workflow/version/서명/main/release/디바이스 변경 금지. Activity 7960368fd9641d05e2420281eccd2341d6cc7ff7a8025798c651a09fd45bfcb7~TaskItem_4249b8a1df34819780439c65d62a29a5. 중복 task 금지. 결과 도착 시 원격 commit 실제 확인 및 독립 테스트; 실기 미검증. 유료 API/크레딧 없음.
 
+## 2026-12-27 02:58 KST · 수동 한패 개발 중단
+
+- 직전 Codex turn 실패 확인; 구현 결과·검증된 원격 커밋 없음. 공개94 유지, B08/D01–D05/I04 수동 한패 background 미완료. 별도 승인된 재개 시점에 기존 task를 한 번만 재개하고 최신 안전한 base 재검증. Dot은 겹치지 않는 작은 작업을 직접 수행. 60개 유지, 실기 미확인.
+
 ## 최신 인계 · 2026-12-20 KST
 
 - **최우선 · 정식 49 900204728cacba8a37f22508f3646b7d707f9ea6 실기 채팅·한패 실패 제보**. 원인 미확정. 신규 포맷·최적화 보류. 아래는 소스 추적이며 실제 모델·폰 검증 아님. Preview 50 격리 2007342513fea4f614d62896cfe33a1c1f439bf8 runs 여전히 0, 승격 금지.
