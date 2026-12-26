@@ -1741,6 +1741,12 @@ unit_attempt=2
 - **다음 독립 Dot 변경** clean `d87c788e7458d7aafacbf047de40336c77dfa1b7` branch dot-after94-ram-diagnostic, parent 7abaee2a. ModelResourceSummary.kt/AiModelPanel.kt/ModelResourceSummaryTest.kt 3 files. 실제 ActivityManager.MemoryInfo.threshold를 저메모리 판단 기준으로 구별하여 표시(예약 RAM 아님), 현재 가용 RAM vs 지난 동일 모델 최대 관측 RSS 차이를 실제 값에서만 산출, 실제 요구량/성공 보장 아님, RAM Plus/시스템 예비공간을 앱에서 물리 RAM으로 변경 못함. 메모리 정책 및 model workflow unchanged. 테스트 추가. 공개94 유지, 수동 한패 작업과 분리.
 - **Isolated Android preregistration** dot-after94-ram-diagnostic-check sha `8e1aa686e00708d175a730b978c5a9aa25791918` run51988506328 in_progress, relay dot-after94-ram-diagnostic-ready commit `f1ab5bb02c16b502727eb909f44bf3a7483cd5b9` → PR4 github-actions[bot] exact DROIDDECK_CI_COMPLETE_V1, commit=8e1aa686e00708d175a730b978c5a9aa25791918, unit_tests=51988506328:<conclusion>. 실제 Android XML 확인 후 다음 배포 묶음 보존. Code only, real device unverified.
 
+## 2026-12-27 03:35 KST · RAM 진단 통과, 한패 화면 꺼짐 CPU 보호
+
+- PR4 bot receipt8100310867 exact, isolated 8e1aa686e00708d175a730b978c5a9aa25791918 run51988506328 success. Actual ZIP17928920544 size8136862 SHA256 f917ea4b693432b356fabedde31fec0d796000a4a4db79fec8ac00522a1a4882, CRC 정상, 843 suites/6815 total/6814 pass/1 skip/0 error/fail; ModelResourceSummary4/4 WorkLog5/5 KoreanPatchFlow48/48 ChatJobs6/6 ModelForeground5/5 UniversalGraphicsFlow6/6. 해당 receipt 처리 완료. clean d87c788e 보존. 공개94·60 open.
+- **B08 직접 Dot 소규모 개선** clean `633ec9caddd45cbf704c2d8f9d8cf2ed48414eb0` (dot-after94-hanpa-wake-lock), parent d87c788e. 실제 GraphicsAnalysisService foreground WakeLock 대상에 HANPA만 누락되어 화면 꺼짐 시 CPU 유지가 보장되지 않았음. 기존 HanpaJobs 30분 service timeout을 LIMIT 상수로 재사용해 기존 WAKE_LOCK 권한 내 bounded partial WakeLock, 모든 완료/중단/서비스 종료에서 기존 release 유지. 한패 처리·승인·저장·시간 정책 변경 없음. 테스트 실제 service entry point에서 held/released 및 원본 보존 검증 추가; Galaxy 화면 꺼짐은 미검증. 예정된 수동 한패 Codex 과제는 최신 clean을 고려해야 함.
+- **Isolated Android preregistration** dot-after94-hanpa-wake-lock-check sha `4442b83743177470bd64c1b949612afcc2bf667e` push run51990789840 in_progress, relay dot-after94-hanpa-wake-lock-ready commit `a2290f2dfb6100d002c24f6d7f7668bc882aa918` → PR4 github-actions[bot] exact DROIDDECK_CI_COMPLETE_V1, commit=4442b83743177470bd64c1b949612afcc2bf667e, unit_tests=51990789840:<conclusion>. 실제 XML 확인 후 함께 배포할 95 후보 검토, 공개94 유지.
+
 ## 최신 인계 · 2026-12-20 KST
 
 - **최우선 · 정식 49 900204728cacba8a37f22508f3646b7d707f9ea6 실기 채팅·한패 실패 제보**. 원인 미확정. 신규 포맷·최적화 보류. 아래는 소스 추적이며 실제 모델·폰 검증 아님. Preview 50 격리 2007342513fea4f614d62896cfe33a1c1f439bf8 runs 여전히 0, 승격 금지.
