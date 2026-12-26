@@ -67,6 +67,8 @@ class UniversalGraphicsFlowTest {
         compose.onNodeWithTag("generic_graphics_apply").performScrollTo().assertIsEnabled().performClick()
         awaitText("게임/실행 설정 저장 검증 완료")
         assertArrayEquals(original.replace("= True","= False").toByteArray(),target.readBytes())
+        // Save confirmation precedes the automatic re-scan; wait for the verified backup state.
+        awaitText("이전 AI 설정을 먼저 원복")
         compose.onNodeWithTag("generic_graphics_restore").performScrollTo().assertIsEnabled().performClick()
         awaitText("게임 설정 및 실행 설정 원복 완료")
         assertArrayEquals(original.toByteArray(),target.readBytes())
