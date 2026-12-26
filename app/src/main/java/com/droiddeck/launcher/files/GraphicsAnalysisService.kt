@@ -14,14 +14,34 @@ import com.droiddeck.launcher.session.SessionState
 class CancelGraphicsReceiver : BroadcastReceiver() {
     override fun onReceive(context: Context, intent: Intent) {
         GraphicsJobs.jobs.cancel(intent.action, GraphicsJobs.CANCELLED)
+        HanpaJobs.jobs.cancel(intent.action, HanpaJobs.CANCELLED)
     }
 }
 
-/** Processes local settings only. Application and restoration stay in the review UI. */
+/** Processes local files and private drafts only. Application and restoration stay in the review UI. */
 class GraphicsAnalysisService : Service() {
     private val main = Handler(Looper.getMainLooper())
     private val manager get() = requireNotNull(getSystemService(NotificationManager::class.java))
-    private var owner: GraphicsTask? = null
+    private class Run(val id: String, val title: String, val hanpa: Boolean,
+                      val state: () -> LocalJobCoordinator.State<*>?,
+                      val cancel: (String?) -> Unit,
+                      val execute: (() -> Unit) -> Unit, val fail: () -> Unit)
+
+    private fun pending(id: String?): Run? {
+        val app = applicationContext
+        HanpaJobs.jobs.pending(id)?.let { task ->
+            return Run(task.id, "오프라인 한패 제작", true, { HanpaJobs.jobs.states.value[task.key] },
+                { HanpaJobs.jobs.cancel(task.id,it ?: HanpaJobs.CANCELLED) },
+                { HanpaJobs.execute(app,task,it) }, { HanpaJobs.failStart(app,task) })
+        }
+        GraphicsJobs.jobs.pending(id)?.let { task ->
+            return Run(task.id, "게임 그래픽 분석", false, { GraphicsJobs.jobs.states.value[task.key] },
+                { GraphicsJobs.jobs.cancel(task.id,it ?: GraphicsJobs.CANCELLED) },
+                { GraphicsJobs.execute(app,task,it) }, { GraphicsJobs.failStart(app,task) })
+        }
+        return null
+    }
+    private var owner: Run? = null
     private var started = 0L
     private var last = ""
 
@@ -38,7 +58,7 @@ class GraphicsAnalysisService : Service() {
                 if (android.os.Build.VERSION.SDK_INT >= 31)
                     setForegroundServiceBehavior(Notification.FOREGROUND_SERVICE_IMMEDIATE)
             }
-            .setContentTitle("게임 그래픽 분석").setContentText(message)
+            .setContentTitle(owner?.title).setContentText(message)
             .setOnlyAlertOnce(true).setOngoing(true).setContentIntent(open)
             .setProgress(0,0,true)
             .addAction(Notification.Action.Builder(R.drawable.ic_stat_session,"취소",stop).build()).build()
@@ -47,15 +67,16 @@ class GraphicsAnalysisService : Service() {
     private val monitor = object : Runnable {
         override fun run() {
             val task = owner ?: return
-            val state = GraphicsJobs.jobs.states.value[task.key]?.takeIf { it.id == task.id } ?: return
+            val state = task.state()?.takeIf { it.id == task.id } ?: return
             if (!state.stopping) {
                 val memory = ActivityManager.MemoryInfo()
                 val reason = runCatching {
                     requireNotNull(getSystemService(ActivityManager::class.java)).getMemoryInfo(memory)
-                    GraphicsJobs.stopReason(SessionState.running, memory.lowMemory, memory.availMem,
-                        memory.threshold, SystemClock.elapsedRealtime() - started)
-                }.getOrDefault(GraphicsJobs.MEMORY)
-                if (reason != null) GraphicsJobs.jobs.cancel(task.id, reason)
+                    val elapsed = SystemClock.elapsedRealtime() - started
+                    if (task.hanpa) HanpaJobs.stopReason(SessionState.running,memory.lowMemory,memory.availMem,memory.threshold,elapsed)
+                    else GraphicsJobs.stopReason(SessionState.running,memory.lowMemory,memory.availMem,memory.threshold,elapsed)
+                }.getOrDefault(if (task.hanpa) HanpaJobs.MEMORY else GraphicsJobs.MEMORY)
+                if (reason != null) task.cancel(reason)
             }
             if (last != state.message) {
                 last = state.message
@@ -66,7 +87,7 @@ class GraphicsAnalysisService : Service() {
     }
 
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
-        val task = GraphicsJobs.jobs.pending(intent?.action)
+        val task = pending(intent?.action)
         if (task == null) {
             if (owner == null) stopSelf(startId)
             return START_NOT_STICKY
@@ -74,21 +95,21 @@ class GraphicsAnalysisService : Service() {
         owner = task
         main.removeCallbacks(monitor)
         try {
-            manager.createNotificationChannel(NotificationChannel(CHANNEL,"게임 그래픽 분석",
+            manager.createNotificationChannel(NotificationChannel(CHANNEL,"게임 분석 및 한패 제작",
                 NotificationManager.IMPORTANCE_LOW))
-            last = "게임 설정 파일 분석 중"
+            last = requireNotNull(task.state()).message
             startForeground(ID, notification(task.id,last))
             started = SystemClock.elapsedRealtime()
             monitor.run()
-            GraphicsJobs.execute(applicationContext,task) { main.post { close(task) } }
+            task.execute { main.post { close(task) } }
         } catch (_: Exception) {
-            GraphicsJobs.failStart(applicationContext,task)
+            task.fail()
             close(task)
         }
         return START_NOT_STICKY
     }
 
-    private fun close(task: GraphicsTask) {
+    private fun close(task: Run) {
         if (owner !== task) return
         owner = null
         main.removeCallbacks(monitor)
@@ -98,7 +119,7 @@ class GraphicsAnalysisService : Service() {
 
     override fun onDestroy() {
         main.removeCallbacks(monitor)
-        GraphicsJobs.jobs.cancel(owner?.id, GraphicsJobs.CANCELLED)
+        owner?.cancel?.invoke(null)
         owner = null
         super.onDestroy()
     }

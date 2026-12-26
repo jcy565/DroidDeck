@@ -6,7 +6,7 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.asStateFlow
 
 /** A service owns execution. Screens only observe and may detach without cancelling. */
-internal class LocalJobCoordinator<K : Any, R : Any>(private val stop: (Thread) -> Unit) {
+internal class LocalJobCoordinator<K : Any, R : Any>(private val sharedAi: Boolean = false, private val retainPrevious: Boolean = true, private val stop: (Thread) -> Unit) {
     data class State<R>(val id: String?, val message: String, val result: R?, val stopping: Boolean = false)
     private val entries = MutableStateFlow<Map<K, State<R>>>(emptyMap())
     val states = entries.asStateFlow()
@@ -37,8 +37,9 @@ internal class LocalJobCoordinator<K : Any, R : Any>(private val stop: (Thread) 
     @Synchronized fun reserve(key: K, visible: Boolean, allowed: Boolean, message: String, work: (Task) -> R): Task? {
         if (!visible || !allowed || current != null) return null
         return Task(key, work).also {
+            if (sharedAi && !LocalAiSlot.reserve(it.id)) return null
             current = it
-            publish(key, State(it.id, message, entries.value[key]?.result))
+            publish(key, State(it.id, message, if (retainPrevious) entries.value[key]?.result else null))
         }
     }
 
@@ -46,6 +47,7 @@ internal class LocalJobCoordinator<K : Any, R : Any>(private val stop: (Thread) 
 
     @Synchronized fun attach(task: Task, thread: Thread): Boolean {
         if (pending(task.id) !== task) return false
+        if (sharedAi) LocalAiSlot.attach(task.id, thread)
         task.worker = thread
         return true
     }
@@ -62,6 +64,7 @@ internal class LocalJobCoordinator<K : Any, R : Any>(private val stop: (Thread) 
 
     @Synchronized fun finish(task: Task, result: R?, message: String) {
         if (current !== task) return
+        if (sharedAi) LocalAiSlot.release(task.id)
         current = null
         val accepted = result?.takeIf { task.cancellation == null }
         publish(task.key, State(null, task.cancellation ?: message, accepted ?: entries.value[task.key]?.result))
@@ -69,5 +72,41 @@ internal class LocalJobCoordinator<K : Any, R : Any>(private val stop: (Thread) 
 
     @Synchronized fun forget(key: K) {
         if (current?.key != key) entries.value = entries.value - key
+    }
+}
+
+// Hold the slot for the whole scan/batch, including gaps between individual model calls.
+// Interactive inference can take it only when neither foreground job is reserved.
+internal object LocalAiSlot {
+    private var reservation: String? = null
+    private var owner: Thread? = null
+
+    @Synchronized fun reserve(id: String): Boolean {
+        if (reservation != null || owner != null) return false
+        reservation = id
+        return true
+    }
+    @Synchronized fun attach(id: String, thread: Thread) {
+        check(reservation == id && owner == null)
+        owner = thread
+    }
+    @Synchronized fun release(id: String) {
+        if (reservation == id) {
+            owner = null
+            reservation = null
+        }
+    }
+    @Synchronized fun background(thread: Thread) = reservation != null && owner === thread
+    fun <T> inference(busy: () -> Nothing, block: () -> T): T {
+        val thread = Thread.currentThread()
+        val interactive = synchronized(this) {
+            when {
+                background(thread) -> false
+                reservation != null || owner != null -> busy()
+                else -> { owner = thread; true }
+            }
+        }
+        try { return block() }
+        finally { if (interactive) synchronized(this) { owner = null } }
     }
 }

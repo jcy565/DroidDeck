@@ -1,0 +1,192 @@
+package com.droiddeck.launcher.files
+
+import com.droiddeck.launcher.session.AppEventLog
+import java.util.concurrent.CountDownLatch
+import java.util.concurrent.TimeUnit
+import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.runBlocking
+import kotlinx.coroutines.withTimeout
+import org.junit.Assert.*
+import org.junit.Rule
+import org.junit.Test
+import org.junit.rules.TemporaryFolder
+import org.robolectric.RuntimeEnvironment
+
+@org.junit.runner.RunWith(org.robolectric.RobolectricTestRunner::class)
+@org.robolectric.annotation.Config(sdk = [34], application = android.app.Application::class)
+class HanpaJobTest {
+    @get:Rule val temp = TemporaryFolder()
+    private val app get() = RuntimeEnvironment.getApplication()
+    private fun start(key: HanpaTarget, model: ((String) -> String)?) =
+        HanpaJobs.start(app,key,true,model) { context,task -> HanpaJobs.execute(context,task) {} }
+    private fun done(key: HanpaTarget) = runBlocking {
+        withTimeout(10_000) { HanpaJobs.jobs.states.first { key in it && it[key]?.id == null }.getValue(key) }
+    }
+    private fun target() = HanpaTarget(temp.newFolder().canonicalFile,"fixture")
+
+    @Test fun notificationCancellationRejectsLateJsonAndResumeUsesOnlyCurrentRows() {
+        val key = target()
+        val file = key.root.resolve("en.json")
+        val raw = """{"first":"Open door","second":"Collect {n}"}"""
+        file.writeText(raw)
+        val entered = CountDownLatch(1)
+        val release = CountDownLatch(1)
+        assertNull(start(key) {
+            if (it == "Open door") "문 열기" else {
+                entered.countDown()
+                check(release.await(10,TimeUnit.SECONDS))
+                "{n} 수집"
+            }
+        })
+        try {
+            assertTrue(entered.await(5,TimeUnit.SECONDS))
+            val state = HanpaJobs.jobs.states.value.getValue(key)
+            assertTrue(state.message.contains("1/2 · 실패 0"))
+            assertFalse(state.message.contains("Collect") || state.message.contains(file.name))
+            assertNotNull(start(key,null))
+            assertNotNull(GraphicsJobs.start(app,GraphicsTarget(key.root,null,null),true,null,null) { _,_ -> error("busy") })
+            assertThrows(IllegalStateException::class.java) {
+                LocalAiSlot.inference({ error("busy") }) { fail("interactive must not enter") }
+            }
+            val receiver = CancelGraphicsReceiver()
+            receiver.onReceive(app,android.content.Intent("stale"))
+            assertFalse(HanpaJobs.jobs.states.value.getValue(key).stopping)
+            receiver.onReceive(app,android.content.Intent(requireNotNull(state.id)))
+        } finally { release.countDown() }
+        val stopped = done(key)
+        assertNull(stopped.result)
+        assertEquals(HanpaJobs.CANCELLED,stopped.message)
+        assertEquals(raw,file.readText())
+        val project = KoreanBuild.projectFile(app.filesDir,key.root,file.name)
+        assertEquals(1,project.inputStream().use { KoreanProperties.decode(it,file.name) }.rows.size)
+        HanpaJobs.jobs.forget(key)
+        assertEquals(HanpaJobs.CANCELLED,HanpaJobs.previous(app,key))
+        val calls = mutableListOf<String>()
+        assertNull(start(key) { calls.add(it); "{n} 수집" })
+        assertEquals(2,done(key).result!!.summaries.single().ready)
+        assertEquals(listOf("Collect {n}"),calls)
+        file.writeText(raw.replace("Open door","Find {name}"))
+        calls.clear()
+        assertNull(start(key) { calls.add(it); "누락" })
+        val summary = done(key).result!!.summaries.single()
+        assertEquals(1,summary.ready)
+        assertEquals(1,summary.failed)
+        assertEquals(listOf("Find {name}"),calls)
+        assertEquals(raw.replace("Open door","Find {name}"),file.readText())
+        HanpaJobs.dismiss(app,key)
+    }
+
+    @Test fun detachedBatchHasExactCountsAndKeepsGameFilesUntouched() {
+        val key = target()
+        val dir = key.root.resolve("locales/en").apply { mkdirs() }
+        val first = dir.resolve("dialogue.properties").apply { writeText("a=Find {name}") }
+        val second = dir.resolve("menu.properties").apply { writeText("b=Collect {n}") }
+        assertNull(start(key) { source ->
+            LocalAiSlot.inference({ error("owner") }) { if ("{name}" in source) "{name} 찾기" else "변수 누락" }
+        })
+        val state = done(key)
+        assertEquals(2,state.result!!.summaries.size)
+        assertEquals("검토 가능 1/2 · 실패 1 · 게임 파일 변경 없음",state.message)
+        assertEquals("a=Find {name}",first.readText())
+        assertEquals("b=Collect {n}",second.readText())
+        assertSame(state.result,HanpaJobs.jobs.states.value.getValue(key).result)
+        HanpaJobs.dismiss(app,key)
+    }
+
+    @Test fun deniedStartPressureAndGameLaunchNeverRunUnapprovedWork() {
+        val key = target()
+        assertNotNull(HanpaJobs.start(app,key,false,null) { _,_ -> fail() })
+        LocalAiSlot.inference({ error("unexpected") }) { assertNotNull(start(key,null)) }
+        assertNull(HanpaJobs.start(app,key,true,null) { _,_ -> throw SecurityException("private") })
+        assertNull(done(key).result)
+        assertFalse(done(key).message.contains("private"))
+        assertNull(HanpaJobs.stopReason(false,false,100,10,0))
+        assertEquals(HanpaJobs.MEMORY,HanpaJobs.stopReason(false,false,10,10,0))
+        assertEquals(HanpaJobs.MEMORY,HanpaJobs.stopReason(false,true,100,10,0))
+        assertEquals(HanpaJobs.TIMEOUT,HanpaJobs.stopReason(false,false,100,10,1_800_000))
+        assertEquals(HanpaJobs.CANCELLED,HanpaJobs.stopReason(true,false,100,10,0))
+        assertNull(HanpaJobs.start(app,key,true,null) { context,task ->
+            AiGameGate.cancelForGame()
+            HanpaJobs.execute(context,task) {}
+        })
+        assertEquals(HanpaJobs.CANCELLED,done(key).message)
+        assertNull(done(key).result)
+        HanpaJobs.dismiss(app,key)
+    }
+
+    @Test fun detachedObserverCanRejoinAndReadCompletedReviewWithoutNewModelCall() {
+        val key = target()
+        val original = "a=Find {name}"
+        val file = key.root.resolve("en.properties").apply { writeText(original) }
+        val entered = CountDownLatch(1)
+        val release = CountDownLatch(1)
+        val calls = java.util.concurrent.atomic.AtomicInteger()
+        assertNull(start(key) {
+            calls.incrementAndGet()
+            entered.countDown()
+            check(release.await(10,TimeUnit.SECONDS))
+            "{name} 찾기"
+        })
+        fun reopen() = runBlocking { HanpaJobs.jobs.states.first().getValue(key) }
+        try {
+            assertTrue(entered.await(5,TimeUnit.SECONDS))
+            val first = requireNotNull(reopen().id)
+            assertEquals(first,reopen().id)
+            assertTrue(HanpaJobs.previous(app,key).contains("완료를 확인하지 못했어요"))
+            assertNotNull(start(key,null))
+        } finally { release.countDown() }
+        val completed = requireNotNull(done(key).result)
+        assertEquals(1,completed.summaries.single().ready)
+        assertSame(completed,reopen().result)
+        assertEquals(1,calls.get())
+        assertEquals(original,file.readText())
+        HanpaJobs.jobs.forget(key)
+        assertTrue(HanpaJobs.previous(app,key).contains("다시 확인"))
+        HanpaJobs.dismiss(app,key)
+        assertEquals("",HanpaJobs.previous(app,key))
+    }
+
+    @Test fun cancellationBeforeServiceDispatchReleasesReservationAndDoesNotReplayOldReview() {
+        val key = target()
+        key.root.resolve("en.properties").writeText("a=Find {name}")
+        assertNull(start(key) { "{name} 찾기" })
+        assertNotNull(done(key).result)
+        val project = KoreanBuild.projectFile(app.filesDir,key.root,"en.properties")
+        val original = project.readBytes()
+        assertNull(HanpaJobs.start(app,key,true,{ error("no inference") }) { context,task ->
+            assertNull(HanpaJobs.jobs.states.value.getValue(key).result)
+            HanpaJobs.jobs.cancel(task.id,HanpaJobs.CANCELLED)
+            HanpaJobs.execute(context,task) {}
+        })
+        val state = done(key)
+        assertNull(state.result)
+        assertEquals(HanpaJobs.CANCELLED,state.message)
+        assertArrayEquals(original,project.readBytes())
+        assertNull(start(key) { error("valid saved row must not be regenerated") })
+        assertEquals(1,done(key).result!!.summaries.single().ready)
+        assertArrayEquals(original,project.readBytes())
+        HanpaJobs.dismiss(app,key)
+    }
+
+    @Test fun modelPressureAndDeadlineStopRemainingRequestsAndPreserveCheckpoint() {
+        for (hint in listOf(AppEventLog.Hint.WORKER_LOW_MEMORY, AppEventLog.Hint.ENGINE_DEADLINE)) {
+            val key = target()
+            val original = "a=Open door\nb=Collect {n}\nc=Find {name}"
+            val source = key.root.resolve("en.properties").apply { writeText(original) }
+            val calls = mutableListOf<String>()
+            assertNull(start(key) {
+                calls.add(it)
+                if (it == "Open door") "문 열기" else throw AppEventLog.ModelFailure(hint)
+            })
+            val state = done(key)
+            assertNull(state.result)
+            assertTrue(state.message.endsWith("[DD-PATCH-TRANSLATE-${hint.name}]"))
+            assertEquals(listOf("Open door","Collect {n}"),calls)
+            val project = KoreanBuild.projectFile(app.filesDir,key.root,source.name)
+            val rows = project.inputStream().use { KoreanProperties.decode(it,source.name) }.rows
+            assertEquals(setOf("a"),rows.keys)
+            assertEquals(original,source.readText())
+            HanpaJobs.dismiss(app,key)
+        }
+    }
+}

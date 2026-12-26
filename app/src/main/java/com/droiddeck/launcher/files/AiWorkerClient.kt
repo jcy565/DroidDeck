@@ -93,6 +93,7 @@ internal object AiWorkerClient {
 
     @Volatile private var active: Worker? = null
 
+    fun cancelInteractive() { active?.takeUnless { LocalAiSlot.background(it.owner) }?.stopAsync() }
     fun cancel() { active?.stopAsync() }
     fun cancelOwnedBy(thread: Thread) { active?.takeIf { it.owner === thread }?.stopAsync() }
     fun awaitStopped(timeoutMs: Long): Boolean = active?.stopped(timeoutMs) ?: true
@@ -119,7 +120,12 @@ internal object AiWorkerClient {
         }
 
     @Synchronized
-    private fun <T> withWorker(context: Context, verificationCheck: (() -> Unit)?, block: (Request) -> T): T {
+    private fun <T> withWorker(context: Context, verificationCheck: (() -> Unit)?, block: (Request) -> T): T =
+        LocalAiSlot.inference({ throw ModelFailure(Hint.WORKER_START) }) {
+            runWorker(context, verificationCheck, block)
+        }
+
+    private fun <T> runWorker(context: Context, verificationCheck: (() -> Unit)?, block: (Request) -> T): T {
         check(Looper.myLooper() != Looper.getMainLooper()) { "AI inference must run off the main thread" }
         if (active?.stopped(0) == false) throw ModelFailure(Hint.WORKER_STOP)
         val app = context.applicationContext
