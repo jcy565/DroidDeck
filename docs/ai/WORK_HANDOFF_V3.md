@@ -1820,6 +1820,11 @@ unit_attempt=2
 - Dot test-only clean 00c7fd871eb656bee1b074c6d1d8165aba439c0b (dot-after95-regression-library-fixture), parent ff43d429. installedGameDetailsOpenAiTabWithoutLoadingAModel에서 새 HanpaServiceFixture를 생성하고 실제 임시 game directory의 pending request를 dispatch, finally 소유 service close 후 directory 삭제. 실제 선택 대상·원본/세이브/승인 UI 검증 그대로, 생산 변경 없음.
 - **통합 Android 재검사 preregistration** dot-after95-library-fixture-check a5e050d42baba679f39fc77b9dec95c5508077d7 push run52012381009 queued, relay dot-after95-library-fixture-ready → PR4 github-actions[bot] exact DROIDDECK_CI_COMPLETE_V1 commit=a5e050d42baba679f39fc77b9dec95c5508077d7, unit_tests=52012381009:<conclusion>. 실제 XML 성공 후 96 묶음 준비, failure 실제 원인 수정. 공개95/60 open/실기 미검증.
 
+## 2026-12-27 06:52 KST · 19개 회귀 해결, 모드 초안 UI 2건 수정 중
+
+- PR4 github-actions[bot] receipt8104139144 exact processed, a5e050d42baba679f39fc77b9dec95c5508077d7 run52012381009 attempt1 job160817539129 failure. Actual XML ZIP17937259579 8156949 B SHA256 5559869ce92103cfe2a64ba91d8569604f09d260d0577068c957da8c6e1287b2 CRC 정상, 845 suites/6839 total/6836 pass/2 failure/1 skip/0 error. 이전 한패/model/Unity/graphics 19개 회귀 및 PhysicalShortcuts NPE 없음. 남은 ModDraftFlowTest 2건: reopenAndCancelBeforeWorkerDispatchKeepsRequest line85, localButtonContinuesAfterCloseAndRevalidatesOnReopen line40, compose.setContent 시작에서 AppNotIdleException 60s. 원인 미확정, 실제 product/fixture loading IO·indeterminate 상태 검토.
+- Codex 재개 inProgress (codex-after95-mod-flow-idle-fix), clean00c7fd87 기반. 생산 IO 기본/서비스/승인 보호 및 실제 UI 검사 유지, 원인 입증하고 작은 correction, no skip/무한 timeout. 추가 기능 보류, 세 기능 96 후보 재검증 우선, 공개95/60 open/실기 미검증.
+
 ## 최신 인계 · 2026-12-20 KST
 
 - **최우선 · 정식 49 900204728cacba8a37f22508f3646b7d707f9ea6 실기 채팅·한패 실패 제보**. 원인 미확정. 신규 포맷·최적화 보류. 아래는 소스 추적이며 실제 모델·폰 검증 아님. Preview 50 격리 2007342513fea4f614d62896cfe33a1c1f439bf8 runs 여전히 0, 승격 금지.
