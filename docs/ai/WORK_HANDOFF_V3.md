@@ -1830,6 +1830,11 @@ unit_attempt=2
 - Codex remote clean 764dcb01299c0356f7b7682c5cd2a26998aa4f15 (codex-after95-mod-flow-idle-fix), parent00c7fd87 ahead1 behind0, 2개 관련 파일 ModStudioDialog.kt·ModDraftFlowTest.kt 수정. 상품 초기 읽기/재검증 dispatcher 기본 IO 유지, 초기 loading/checking 무한 애니메이션 대신 실제 단계 문구, 기존 foreground 작업 진행 표시 유지. 테스트 실제 버튼 열기·다른 게임 전환·재진입/취소 유지, 화면 초기 IO는 Unconfined로 격리. Host 148건 및 UI 발췌 컴파일 보고, Android SDK 미설정, 실제 두 테스트 통과 미확인.
 - **통합 Android preregistration** dot-after95-mod-flow-idle-check 044c85f915df52f977eadb4c9f97d394470e61b7 push run52014365790 in_progress, relay dot-after95-mod-flow-idle-ready → PR4 github-actions[bot] DROIDDECK_CI_COMPLETE_V1 exact commit=044c85f915df52f977eadb4c9f97d394470e61b7, unit_tests=52014365790:<conclusion>. 실제 XML 성공 후 세 기능 96 묶음 격리 build/native/model/unit 진행. 공개95/60 open/실기 미검증.
 
+## 2026-12-27 07:12 KST · 모드 UI 2건 초기 개선 후 재검사 결과
+
+- Exact PR4 bot receipt8104512411 processed. Isolated 044c85f915df52f977eadb4c9f97d394470e61b7 run52014365790 attempt1 job160823860319 failure. Actual XML ZIP17938367518 8130070 B SHA256 c1c29d8d71de3e93cdae79bbd41edb67f0778917ca2499c13d02b02e20975a7f CRC 정상, 845 suites/6839 total/6836 pass/2 fail/1 skip/0 error. 이전 setContent 자체 실패는 개선, 실제 모드 버튼 클릭 뒤 UI idle 실패: localButtonContinuesAfterCloseAndRevalidatesOnReopen line67–68 (input enabled), reopenAndCancelBeforeWorkerDispatchKeepsRequest line111 tap 첫 waitUntil. 다른 모든 suite 통과.
+- Codex 최소 수정 작업 inProgress (codex-after95-mod-dialog-idle-repair), clean764dcb01 기준, GlideAlertDialog/FocusGlideWindow 및 실제 Compose clock/native modal UI를 기존 통과한 테스트와 비교. 검증 삭제/timeout 증가 금지, 원인 확정은 근거 필요. 안전한 결과 없으면 모드 초안 기능 보류하고 이미 검증된 수동 한패/게임 상세 AI를 별도 96 묶음으로 검증하는 방안 검토. 공개95/60 open/실기 미검증.
+
 ## 최신 인계 · 2026-12-20 KST
 
 - **최우선 · 정식 49 900204728cacba8a37f22508f3646b7d707f9ea6 실기 채팅·한패 실패 제보**. 원인 미확정. 신규 포맷·최적화 보류. 아래는 소스 추적이며 실제 모델·폰 검증 아님. Preview 50 격리 2007342513fea4f614d62896cfe33a1c1f439bf8 runs 여전히 0, 승격 금지.
