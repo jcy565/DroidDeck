@@ -39,6 +39,9 @@ import kotlinx.coroutines.Dispatchers
 class KoreanPatchFlowTest {
     @get:Rule val compose = createRobolectricComposeRule()
     @get:Rule val temp = TemporaryFolder()
+    @org.junit.After fun finishFixtureScan() {
+        finishUndeliveredGraphicsScan(temp.root)
+    }
 
     private fun awaitText(text: String) {
         compose.waitUntil(10_000) {
