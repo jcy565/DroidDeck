@@ -12,6 +12,8 @@
 
 ## 현재 체크포인트 (사실, 완료 아님)
 
+- 2026-12-26 21:07 KST: [통합 Android](https://github.com/jcy565/DroidDeck/actions/runs/51943444698) 실제 XML 6,796 통과·1 스킵·0 실패, 이전 30건 회복. 한패48/48 모델 화면2/2 그래픽 UI6/6 실시간 로그3/3. 실제 Q4/Q6 native/host 이미 같은 제품 source 통과. [92 격리 전체 패키징](https://github.com/jcy565/DroidDeck/actions/runs/51945397573) 시작, clean92 고정. 실제 Galaxy 기능 미검증, 정식91 및 60개 미완료 유지.
+
 - 2026-12-26 20:51 KST: I04 실제 AI 작업로그 소스 구현, [실제 Q4/Q6](https://github.com/jcy565/DroidDeck/actions/runs/51942210643)·native 통과, Android Maven 429로 미실행. 이전 통합 Android 30건 실패(한패27/모델2/그래픽 compact assertion1); Steam fixture 소유 대상 정리 및 고·저RAM 두 입력 경로 테스트를 보강한 [전체 Android 재검사](https://github.com/jcy565/DroidDeck/actions/runs/51943444698) 진행. 60개 항목 유지, 정식91 불변.
 
 - 2026-12-26 20:27 KST: 사용자 I04/B05/B08 실시간 실제 작업 로그 요청. Codex 실제 단계/시간/카운터·백그라운드 복귀 작업 시작, fixed deadline 대체는 검증된 진척 기반 정지 감지일 때만. 그래픽 실제 Q4/Q6 host/native 통과, Android는 신규 검사 private 함수 접근 컴파일 실패 확인하고 1라인 internal 변경; [통합 Android 재검사](https://github.com/jcy565/DroidDeck/actions/runs/51940916042) 진행. 60개 유지, 공개91 불변.
