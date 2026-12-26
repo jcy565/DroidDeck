@@ -19,6 +19,7 @@ import com.droiddeck.launcher.update.DeviceKey
 import com.droiddeck.launcher.update.GitHubPreviewLogin
 import com.droiddeck.launcher.session.AppEventLog
 import com.droiddeck.launcher.update.PreviewSource
+import com.droiddeck.launcher.update.PreviewPublicCatalog
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
@@ -85,11 +86,18 @@ internal fun DeviceUpdatePanel(u: UpdatesState, actions: UpdatesActions, running
         if (busy) return
         busy = true
         checking = true
-        message = "GitHub의 Preview 검사 결과를 확인하고 있어요."
+        message = "공개 Preview 업데이트 목록을 확인하고 있어요."
         scope.launch {
             try {
                 candidate = withContext(Dispatchers.IO) { PreviewSource.latest(context) }
                 message = if (candidate == null) "더 높은 버전의 Preview가 없습니다." else ""
+            } catch (failure: PreviewPublicCatalog.Unavailable) {
+                candidate = withContext(Dispatchers.IO) { PreviewSource.recentVerified(context) }
+                message = "공개 업데이트 목록 확인 실패 [${failure.label}] · " +
+                    if (candidate != null) "최근 검증한 Preview는 다운로드할 수 있어요." else "잠시 후 다시 확인하세요."
+            } catch (_: PreviewPublicCatalog.NotPublished) {
+                candidate = withContext(Dispatchers.IO) { PreviewSource.recentVerified(context) }
+                message = "공개 업데이트 목록을 찾지 못했어요. 잠시 후 다시 확인하세요."
             } catch (_: PreviewSource.AuthorizationExpired) {
                 candidate = withContext(Dispatchers.IO) { PreviewSource.recentVerified(context) }
                 connectionStatusVersion++
@@ -150,7 +158,7 @@ internal fun DeviceUpdatePanel(u: UpdatesState, actions: UpdatesActions, running
         } else {
             candidate?.let { offer ->
                 Text("Preview ${offer.code} · ${offer.size / 1048576} MiB · ${offer.sha.take(10)}")
-                Text("네 검사 통과 · 연결된 GitHub에서 먼저 받습니다. 다운로드가 끝나면 직접 기기 인증과 서명을 시작하세요.")
+                Text("검증된 Preview · GitHub 로그인은 선택 사항이에요. 다운로드가 끝나면 기기 인증과 서명을 시작하세요.")
                 PreviewDownloadButton(enabled, offer.artifact, actions)
                 TextButton(enabled=enabled,onClick={ zipPicker.launch(arrayOf("*/*")) }) {
                     Text("직접 받은 ZIP 선택 · 빌드 ${offer.run}")

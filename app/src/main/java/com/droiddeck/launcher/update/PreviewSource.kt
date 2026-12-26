@@ -19,6 +19,7 @@ internal object PreviewSource {
     private const val limit = 536870912L
     private val retryAtElapsedMs = LongArray(2)
     private val checks = listOf(CheckCache<Offer>(), CheckCache<Offer>())
+    private val publicCatalog = CheckCache<Offer>()
 
     // Regular checks are coalesced; transfers may reuse exact recently verified provenance.
     internal class CheckCache<T>(
@@ -177,32 +178,52 @@ internal object PreviewSource {
 
     @Synchronized
     fun latest(context: Context, fresh: Boolean = false): Offer? = AiGameGate.work {
-        val token = GitHubPreviewLogin.token(context)
-        val auth = if (token == null) 0 else 1
         if (!fresh) recentVerified(context, DISPLAY_TTL_MS)?.let { return@work it }
-        // GitHub's public-IP backoff survives app restarts. Account login uses a separate limit.
-        if (token == null) persistedWait(System.currentTimeMillis(),
-            verifiedPrefs(context).getLong("anonymousRetryUntil", 0L))?.let { throw RateLimited(it) }
-        try {
-            checks[auth].get(fresh) {
-                lookup(token, auth).also { offer ->
-                    // Only the complete trusted GitHub lookup writes this record, never an imported ZIP.
-                    val editor = verifiedPrefs(context).edit()
-                    if (offer == null) editor.remove("offer")
-                    else editor.putString("offer", encodeVerified(offer, System.currentTimeMillis()))
-                    editor.apply()
-                }
+        val prefs = verifiedPrefs(context)
+        // A public catalog needs no account and no Actions REST lookup per check.
+        // After a catalog has been seen, a stale, malformed or missing manifest
+        // must not silently fall back to a different or unverified version.
+        PreviewPublicCatalog.preferPublished(prefs.getInt("catalogFloor", 0) > 0, catalog = {
+            publicCatalog.get(fresh) {
+                val entry = PreviewPublicCatalog.fetch()
+                val offer = PreviewPublicCatalog.select(entry, BuildConfig.VERSION_CODE,
+                    prefs.getInt("catalogFloor", 0), prefs.getString("catalogIdentity", null),
+                    System.currentTimeMillis() / 1000L)
+                val edit = prefs.edit().putInt("catalogFloor", entry.offer.code)
+                    .putString("catalogIdentity", entry.identity)
+                if (offer == null) edit.remove("offer")
+                else edit.putString("offer", encodeVerified(offer, System.currentTimeMillis()))
+                check(edit.commit()) { "공개 업데이트 목록을 저장하지 못했어요." }
+                offer
             }
-        } catch (limited: RateLimited) {
-            if (token == null) verifiedPrefs(context).edit()
-                .putLong("anonymousRetryUntil", System.currentTimeMillis() + limited.waitSeconds.coerceIn(1L, 86_400L) * 1000L)
-                .apply()
-            throw limited
-        } catch (expired: AuthorizationExpired) {
-            if (token != null) GitHubPreviewLogin.forgetRejected(context, token)
-            clearAuthorizationCache()
-            throw expired
-        }
+        }, legacy = {
+            // Legacy direct checks only before a catalog has ever been accepted.
+            val token = GitHubPreviewLogin.token(context)
+            val auth = if (token == null) 0 else 1
+            // GitHub's public-IP backoff survives app restarts. Account login uses a separate limit.
+            if (token == null) persistedWait(System.currentTimeMillis(),
+                verifiedPrefs(context).getLong("anonymousRetryUntil", 0L))?.let { throw RateLimited(it) }
+            try {
+                checks[auth].get(fresh) {
+                    lookup(token, auth).also { offer ->
+                        // Only the complete trusted GitHub lookup writes this record, never an imported ZIP.
+                        val editor = verifiedPrefs(context).edit()
+                        if (offer == null) editor.remove("offer")
+                        else editor.putString("offer", encodeVerified(offer, System.currentTimeMillis()))
+                        editor.apply()
+                    }
+                }
+            } catch (limited: RateLimited) {
+                if (token == null) verifiedPrefs(context).edit()
+                    .putLong("anonymousRetryUntil", System.currentTimeMillis() + limited.waitSeconds.coerceIn(1L, 86_400L) * 1000L)
+                    .apply()
+                throw limited
+            } catch (expired: AuthorizationExpired) {
+                if (token != null) GitHubPreviewLogin.forgetRejected(context, token)
+                clearAuthorizationCache()
+                throw expired
+            }
+        })
     }
 
     @Synchronized fun clearAuthorizationCache() {

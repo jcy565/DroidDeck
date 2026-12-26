@@ -226,25 +226,69 @@ internal object GitHubPreviewLogin {
         }
     }
 
-    @Synchronized fun token(context: Context): String? {
-        if (!available) return null
-        return runCatching {
-            val data = file(context).readFully()
-            require(data.size in 29..384)
+    enum class SavedState { CONNECTED, MISSING, UNAVAILABLE, EXPIRED, INVALID, REJECTED, DISABLED }
+    private class Saved(val state: SavedState, val credential: String? = null)
+
+    private fun rejectedPreference(context: Context) =
+        context.getSharedPreferences("preview-github-credential-v1", Context.MODE_PRIVATE)
+
+    private fun readSaved(context: Context): Saved {
+        if (!available) return Saved(SavedState.DISABLED)
+        val atomic = try { file(context) } catch (_: Exception) { return Saved(SavedState.UNAVAILABLE) }
+        val data = try {
+            atomic.readFully()
+        } catch (_: java.io.FileNotFoundException) {
+            // An interrupted AtomicFile write may have left a backup. Never
+            // treat an unreadable existing file as an intentional logout.
+            val base = atomic.baseFile
+            return Saved(if (base.exists() || File(base.path + ".bak").exists() ||
+                File(base.path + ".new").exists()) SavedState.UNAVAILABLE else SavedState.MISSING)
+        } catch (_: Exception) {
+            return Saved(SavedState.UNAVAILABLE)
+        }
+        if (data.size !in 29..384) return Saved(SavedState.INVALID)
+        return try {
             val cipher = Cipher.getInstance("AES/GCM/NoPadding")
             cipher.init(Cipher.DECRYPT_MODE, key(false), GCMParameterSpec(128, data.copyOfRange(0, 12)))
             cipher.updateAAD(clientId.toByteArray(Charsets.UTF_8))
             val plain = cipher.doFinal(data, 12, data.size - 12)
-            try { decoded(String(plain, Charsets.UTF_8), System.currentTimeMillis() / 1000L) }
-            finally { plain.fill(0) }
-        }.getOrNull()
+            try {
+                val value = String(plain, Charsets.UTF_8)
+                val now = System.currentTimeMillis() / 1000L
+                val state = payloadState(value, now)
+                Saved(state, if (state == SavedState.CONNECTED) decoded(value, now) else null)
+            } finally { plain.fill(0) }
+        } catch (_: Exception) {
+            // A key may be temporarily inaccessible during an upgrade/unlock.
+            // Do not delete or generate a new key merely because reading failed.
+            Saved(SavedState.UNAVAILABLE)
+        }
     }
 
-    internal fun decoded(value: String, nowSeconds: Long): String? {
+    internal fun payloadState(value: String, nowSeconds: Long): SavedState {
         val token = value.substringAfter("\n", "")
-        val expires = value.substringBefore("\n").toLongOrNull() ?: return null
-        return token.takeIf { expires > nowSeconds && it.matches(Regex("gho_[A-Za-z0-9]{20,255}")) }
+        val expires = value.substringBefore("\n").toLongOrNull() ?: return SavedState.INVALID
+        if (!token.matches(Regex("gho_[A-Za-z0-9]{20,255}"))) return SavedState.INVALID
+        return if (expires <= nowSeconds) SavedState.EXPIRED else SavedState.CONNECTED
     }
+
+    @Synchronized fun connectionStatus(context: Context): SavedState {
+        val saved = readSaved(context)
+        if (saved.state != SavedState.CONNECTED) return saved.state
+        return try {
+            if (rejectedPreference(context).getBoolean("rejected", false)) SavedState.REJECTED else SavedState.CONNECTED
+        } catch (_: Exception) { SavedState.UNAVAILABLE }
+    }
+
+    @Synchronized fun token(context: Context): String? {
+        if (!available) return null
+        return try {
+            if (rejectedPreference(context).getBoolean("rejected", false)) null else readSaved(context).credential
+        } catch (_: Exception) { null }
+    }
+
+    internal fun decoded(value: String, nowSeconds: Long): String? =
+        if (payloadState(value, nowSeconds) == SavedState.CONNECTED) value.substringAfter("\n") else null
 
     @Synchronized fun save(context: Context, credential: Credential) {
         check(available)
@@ -270,16 +314,20 @@ internal object GitHubPreviewLogin {
             }
             if (!file.readFully().contentEquals(data)) throw Failure(Stage.STORAGE, Reason.VERIFY)
         }
-        if (this.token(context) != token) throw Failure(Stage.KEYSTORE, Reason.VERIFY)
+        if (readSaved(context).credential != token) throw Failure(Stage.KEYSTORE, Reason.VERIFY)
+        if (!rejectedPreference(context).edit().remove("rejected").commit()) throw Failure(Stage.STORAGE, Reason.WRITE)
     }
 
     @Synchronized fun disconnect(context: Context) {
         file(context).delete()
         store().deleteEntry(alias)
+        rejectedPreference(context).edit().remove("rejected").commit()
     }
 
     @Synchronized fun forgetRejected(context: Context, rejected: String) {
-        if (token(context) == rejected) disconnect(context)
+        // A provider 401 disables use but must not erase the credential/key.
+        // Reconnection, if needed, replaces it only after a validated approval.
+        if (token(context) == rejected) rejectedPreference(context).edit().putBoolean("rejected", true).commit()
     }
 
     fun reviewAuthorization() = reviewUrl + clientId
