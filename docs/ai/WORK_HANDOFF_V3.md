@@ -1149,6 +1149,12 @@ unit_attempt=2
 - 독립 클라우드 Linux 호스트에서 exact head 확인 후 `python -m unittest tools.tests.test_memory_pressure tools.tests.test_client_zram_focus tools.tests.test_zram_preload tools.tests.test_zram_spill_preload` 실행: 107 tests, 81 pass, 26 skipped, 0 failures/errors, 33.033s. 호스트 측 회귀 증거지 Android 실제 RAM/성능 측정은 아님. 기존 기기 설정/세이브 및 RAM 정책 유지.
 - 09:26 71 actual model smoke job 160363486181(initial)와 160363486518(light) 양쪽 pinned model SHA 확인, shared NAME COUNT EDIT step success, 실제 일반 번역/대화·도구 추론 step success. 상세 로그 및 전체 model run·APK·Android unit 결론은 아직 필요하다.
 
+## 2026-12-26 09:38 KST · Preview 71 unit·native·실제 모델 성공, APK 대기
+
+- 등록 정확한 격리 `d6a008b6810406656c1a63d19a23651c5a84c477` push unit 51869644241 success, job160363486410. ZIP 17882180055 SHA256 `d46bb17d5223ab0e230fb0b698e0774e29ce8892b0b04da595de87074c7f8547` 실제 비교·CRC 정상. XML 6,714 total, **6,713 pass, 1 skip, 0 failures/errors**. ChatGptTokenFlow 7, CountProbeIsolation 6, GameChatRecovery 5, GeneralAiChatFlow 6, GraphicsInventory 12, GraphicsRunEvidence 3, RendererUserSettings 2, UnityChatIntegrity 2, UnityHanpa 12, UniversalGraphicsFlow 3, AddedGamesSteamEdits 11 전부 통과. 이전 Android JSON 테스트 실패 2개 독립 재검증 성공.
+- native 51869644124 success; model 51869644224 success. actual initial Q6_K job160363486181, light Q4_K_M job160363486518 로그 확인. SHA/크기 검증된 GGUF, 동일한 1024 context 공유 session, Q6 NAME 15.80s COUNT 8.84s EDIT 13.18s, peak 3,865,411,584 bytes; Q4 NAME 17.71s COUNT 9.96s EDIT 11.49s, peak 2,955,444,224 bytes. Q6 COUNT '저장이 실패했습니다. %d초 후 다시 시도하세요.', Q4 '저장 실패했습니다. %d초 후 다시 시도하세요.' 모두 %d 정확히 1회·의미 정상, EOG. NAME '{name}' 보존, EDIT price만 200 JSON object 완결. 실제 local chat, 도구 요청, 관측된 그래픽 필드 추천과 low-input no actionable 검사 성공. 전체 graphics peak Q6 3,888,181,248 bytes, Q4 2,959,101,952 bytes; <4GB. 호스트 결과만 해당, Galaxy S23+ RAM·속도·실기 Q6 전환 미확인.
+- 71 build 51869644153 job160366700291 Compile APK 단계 진행 중. Canonical 69 유지, 70 build retry 대기. 71 전체 receipt 아직 미발행, batch 미처리 상태이며 build terminal/독립 APK 검증 및 안전한 승격이 남음. 사용자에게 테스트 완료 및 APK 진행 사실 전달.
+
 ## 최신 인계 · 2026-12-20 KST
 
 - **최우선 · 정식 49 900204728cacba8a37f22508f3646b7d707f9ea6 실기 채팅·한패 실패 제보**. 원인 미확정. 신규 포맷·최적화 보류. 아래는 소스 추적이며 실제 모델·폰 검증 아님. Preview 50 격리 2007342513fea4f614d62896cfe33a1c1f439bf8 runs 여전히 0, 승격 금지.
