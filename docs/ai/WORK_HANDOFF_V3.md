@@ -1852,6 +1852,12 @@ unit_attempt=2
 - Actual isolated APK ZIP17940248596 suite140629557819 125664402 B SHA256 7d77ae1827271b1315aafe289fdcf5ce3b7c7b20d8f927db44d2962bd6b38e0e CRC 정상, APK 0f418d9ba90806863cc7bfe0f36b138e1b5ee6073ddf840f182725ac6a2f6c89, build-info exact ISO/run/version96. CI 서명/직접·익명 transfer 독립 검사 대기.
 - **Preview96 isolated APK verifier preregistration** dot-preview96-isolated-apk-verify 5ba700be925797b872ef38d4fc48f129d15e5c96 push run52021960371 in_progress, relay dot-preview96-isolated-verifier-ready → PR4 github-actions[bot] exact DROIDDECK_CI_COMPLETE_V1 commit=5ba700be925797b872ef38d4fc48f129d15e5c96, apk_verify=52021960371:<conclusion>. 실제 증거 통과 후 clean23f3b330 expected canonical95 a8f0a7f7 non-force FF, canonical 4종+APK verifier 재검증 후 public96. 신규 모드 직접 초안 미검증 branch9e888336 보존; 96에는 기존 모드 기능. 공개95/60 open/실기 미검증.
 
+## 2026-12-27 08:04 KST · 96 격리 APK 검증 완료, canonical 재검사
+
+- PR4 bot receipt8105727638 exact processed, isolated APK verifier 5ba700be925797b872ef38d4fc48f129d15e5c96 run52021960371 attempt1 job160848152153 success. Kotlin PreviewDownload→api.github.com, productionresultssa5.blob.core.windows.net, full anonymous ZIP byte match, ZIP 7d77ae1827271b1315aafe289fdcf5ce3b7c7b20d8f927db44d2962bd6b38e0e APK 0f418d9ba90806863cc7bfe0f36b138e1b5ee6073ddf840f182725ac6a2f6c89, guest script exact, package com.droiddeck.launcher.ai version96 ARM64, v1/v2/v3 true 단일 CI signer a40da80a59d170caa950cf15c18c454d47a39b26989d8b640ecd745ba71bf5dc. 개인 서명/실기 미확인.
+- Expected canonical95 a8f0a7f778a0975758c4eed081b59f92f9022e29 compare ahead4 behind0, 17 source/test/doc/version paths only, FF with no force → clean96 23f3b330517385d00dab38254db2e9b4002e7d62 성공. Public catalog95 그대로.
+- **Canonical96 4종 preregistration** ai-quality-apk-check clean23f3b330517385d00dab38254db2e9b4002e7d62 push build52022143159, unit_tests52022143071, native52022143047, model52022143060 in_progress. Relay dot-preview96-canonical-ready → PR4 github-actions[bot] exact DROIDDECK_CI_COMPLETE_V1 commit=23f3b330517385d00dab38254db2e9b4002e7d62, build=52022143159:<conclusion>, unit_tests=52022143071:<conclusion>, native=52022143047:<conclusion>, model=52022143060:<conclusion>. 실제 artifact/log 및 canonical APK verifier 성공 후 공개 catalog update. 96 출시 범위 수동 한패·게임 상세 AI background, 신규 직접 모드 초안 별도 보존. 공개95/60 open/실기 미검증.
+
 ## 최신 인계 · 2026-12-20 KST
 
 - **최우선 · 정식 49 900204728cacba8a37f22508f3646b7d707f9ea6 실기 채팅·한패 실패 제보**. 원인 미확정. 신규 포맷·최적화 보류. 아래는 소스 추적이며 실제 모델·폰 검증 아님. Preview 50 격리 2007342513fea4f614d62896cfe33a1c1f439bf8 runs 여전히 0, 승격 금지.
