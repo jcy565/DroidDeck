@@ -1735,6 +1735,12 @@ unit_attempt=2
 - 독립 소규모 Dot 변경, canonical94 bab6b972 기준 clean `7abaee2a430ef83daec928f25b6fd9ae8b0a6f16` branch dot-after94-stage-log-details, WorkLog.kt/WorkLogTest.kt 2 files. 현재 20 entries 상한이 과거 중간 기록을 조용히 버리던 것을 정확한 생략 수 표시, 각 단계 시작/다음 단계 또는 현재 monotonic 시간으로 경과 표시; 생략 구간의 첫 단계 시간 추측 금지, 실제 진척 카운터/개인정보 제외 그대로. 회귀 검사 추가. 공개94 유지, 한패 코드와 겹치지 않음.
 - **Isolated Android preregistration** dot-after94-stage-log-details-check commit `2d31653d565ee14e4e943a72041a6c84b714e4bd` push unit_tests=51986342674 in_progress, relay dot-after94-stage-log-details-ready commit `7c47b942df62d182643e7b63e2224c62b5869da1` → PR4 github-actions[bot] exact DROIDDECK_CI_COMPLETE_V1, commit=2d31653d565ee14e4e943a72041a6c84b714e4bd, unit_tests=51986342674:<conclusion>. 실제 XML 확인 후 다음 기능과 묶어서 배포 검토, 단독 버전 증가 없음. 60개 및 Galaxy 실기 미확인 유지.
 
+## 2026-12-27 03:16 KST · 단계 작업 로그 통과 및 RAM 설명 개선
+
+- PR4 bot receipt8099952978 exact; isolated `2d31653d565ee14e4e943a72041a6c84b714e4bd` Android51986342674 job160734208751 success. Actual ZIP17927577994 size8149062 SHA256 35c62ada1a6a41a1b8d87d318a66ffae683ef20e7709b3040444780619b5e166 CRC 정상; 843 suites, 6814 total/6813 pass/1 skip/0 fail/error, WorkLog5/5, ChatJobs6/6, UniversalGraphicsFlow6/6, KoreanPatchFlow48/48, ModelForeground5/5. receipt 처리 완료. clean7abaee2a 유지, 공개94·60 open; 실기 미확인.
+- **다음 독립 Dot 변경** clean `d87c788e7458d7aafacbf047de40336c77dfa1b7` branch dot-after94-ram-diagnostic, parent 7abaee2a. ModelResourceSummary.kt/AiModelPanel.kt/ModelResourceSummaryTest.kt 3 files. 실제 ActivityManager.MemoryInfo.threshold를 저메모리 판단 기준으로 구별하여 표시(예약 RAM 아님), 현재 가용 RAM vs 지난 동일 모델 최대 관측 RSS 차이를 실제 값에서만 산출, 실제 요구량/성공 보장 아님, RAM Plus/시스템 예비공간을 앱에서 물리 RAM으로 변경 못함. 메모리 정책 및 model workflow unchanged. 테스트 추가. 공개94 유지, 수동 한패 작업과 분리.
+- **Isolated Android preregistration** dot-after94-ram-diagnostic-check sha `8e1aa686e00708d175a730b978c5a9aa25791918` run51988506328 in_progress, relay dot-after94-ram-diagnostic-ready commit `f1ab5bb02c16b502727eb909f44bf3a7483cd5b9` → PR4 github-actions[bot] exact DROIDDECK_CI_COMPLETE_V1, commit=8e1aa686e00708d175a730b978c5a9aa25791918, unit_tests=51988506328:<conclusion>. 실제 Android XML 확인 후 다음 배포 묶음 보존. Code only, real device unverified.
+
 ## 최신 인계 · 2026-12-20 KST
 
 - **최우선 · 정식 49 900204728cacba8a37f22508f3646b7d707f9ea6 실기 채팅·한패 실패 제보**. 원인 미확정. 신규 포맷·최적화 보류. 아래는 소스 추적이며 실제 모델·폰 검증 아님. Preview 50 격리 2007342513fea4f614d62896cfe33a1c1f439bf8 runs 여전히 0, 승격 금지.
