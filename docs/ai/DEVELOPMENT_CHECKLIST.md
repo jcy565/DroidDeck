@@ -12,6 +12,8 @@
 
 ## 현재 체크포인트 (사실, 완료 아님)
 
+- 2026-12-27 03:52 KST: [한패 CPU 보호 Android 검사](https://github.com/jcy565/DroidDeck/actions/runs/51990789840) 6815 pass/1 skip/0 error/fail, 실제 foreground service WakeLock held/released 및 원본 보존 검사 통과. 세 개선 묶음 clean95 a8f0a7f7, [격리 95 패키지](https://github.com/jcy565/DroidDeck/actions/runs/51992861862) 4종 진행. 공개94/60 open/실기 미검증.
+
 - 2026-12-27 03:35 KST: [RAM 진단 Android 검사](https://github.com/jcy565/DroidDeck/actions/runs/51988506328) 6814 pass/1 skip/0 failure. B08 한패 서비스에 누락된 화면 꺼짐 CPU 유지(기존 30분 제한 내) clean633ec9ca, [Android 서비스 검사](https://github.com/jcy565/DroidDeck/actions/runs/51990789840) 진행 중. 공개94 유지, 60개 및 실기 미검증.
 
 - 2026-12-27 03:16 KST: [작업 단계 시간 Android 검사](https://github.com/jcy565/DroidDeck/actions/runs/51986342674) 6813 pass/1 skip/0 failure, clean7abaee2a 보존. 실제 Android RAM 저메모리 기준 및 이전 관측치 차이 표시 clean d87c788e, [Android 검사](https://github.com/jcy565/DroidDeck/actions/runs/51988506328) 진행. 공개94/60개 미완료/실기 미검증.
