@@ -1415,6 +1415,9 @@ unit_attempt=2
 ## 2026-12-26 15:08 KST — 82 Android 검증
 - PR4 bot receipt 8086221838 matches preregistered isolated fd6e717a6ef7a26dbf631ed4085dafe733088e85 push run51905390949 terminal success; actual artifact17896311205 ZIP integrity + SHA256 74ed55ca625859e2bf9e46d80ddf4e62d584232534c7feec9df852c85df69dee verified. 831 XML suites, 6,745 total/6,744 pass/1 skip/0 failure/error. UnityBundle6/6 (marked UTF16 review/apply/restore and malformed/unmarked rejection), UnityHanpa13/13 (UTF16 draft resume), KoreanPatchFlow47/47 (UTF16 without loose language review/restore). Synthetic Android unit/Compose test evidence only; real game Korean display remains unverified. Receipt processed; subsequent 83/84 tests and Codex GPT/background work already started, avoid duplicate. Public78 unchanged.
 
+## 2026-12-26 15:13 KST — 83 Android verified
+- PR4 bot receipt 8086305794 validated against preregistered isolated SHA 69b697a320c1de458b5de0096cfce63f713e462c and exact push run51905920135 terminal success. Artifact17895338749 independently downloaded; verified ZIP CRC and SHA256 240d1b3405e12df6f7042dd2a91fc1d479c95ae92c7d6ceaa9bef1ff3e43a7b2. 832 XML suites, 6752 total/6751 pass/1 skip/0 fail/error. InferenceRecovery7/7 (single compact retry with fresh RAM, no chain/unchanged retry, preserves question, game-start cancellation), GeneralAiChatFlow6/6, ModelVerification6/6, KoreanPatchFlow47/47, UnityBundle6/6. Synthetic Android tests, physical handset recovery unconfirmed. Process receipt; 84 run and active Codex task were already started; do not duplicate. Public 78 unchanged.
+
 ## 최신 인계 · 2026-12-20 KST
 
 - **최우선 · 정식 49 900204728cacba8a37f22508f3646b7d707f9ea6 실기 채팅·한패 실패 제보**. 원인 미확정. 신규 포맷·최적화 보류. 아래는 소스 추적이며 실제 모델·폰 검증 아님. Preview 50 격리 2007342513fea4f614d62896cfe33a1c1f439bf8 runs 여전히 0, 승격 금지.
