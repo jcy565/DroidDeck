@@ -99,6 +99,22 @@ class OpenTtdReviewTest {
         assertArrayEquals(original.toByteArray(),file.readBytes())
         assertEquals(originalProfile,GameEnvironmentStore.inspect(context))
         assertEquals("keep",save.readText())
+        // The generic foreground scan also ran when this dedicated OpenTTD
+        // review opened. Robolectric records service starts without dispatching
+        // onStartCommand, so exercise the production watchdog before leaving.
+        val targets = GraphicsJobs.jobs.states.value.keys.filter { it.root == root }
+        for (target in targets) {
+            val state = requireNotNull(GraphicsJobs.jobs.states.value[target])
+            if (state.id != null) {
+                assertNotNull(GraphicsJobs.jobs.pending(state.id))
+                org.robolectric.Shadows.shadowOf(android.os.Looper.getMainLooper())
+                    .idleFor(16, java.util.concurrent.TimeUnit.SECONDS)
+                compose.waitUntil(10_000) { GraphicsJobs.jobs.states.value[target]?.id == null }
+                assertEquals(GraphicsJobs.START_FAILED, GraphicsJobs.jobs.states.value[target]?.message)
+            }
+            GraphicsJobs.jobs.forget(target)
+        }
+        assertTrue(GraphicsJobs.jobs.states.value.none { (key,state) -> key.root == root && state.id != null })
     }
 
     @Test fun wrongIdentityOverridesStaleOrRunningDoNotWrite() {
