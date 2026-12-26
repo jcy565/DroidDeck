@@ -98,6 +98,7 @@ class OfflineAiPromptTest {
     }
     @Test fun graphicsDeadlineStagesAreExactAndLegacyDeadlineStillWorks() {
         assertEquals(Hint.ENGINE_DEADLINE,OfflineAi.engineHint("Offline inference deadline elapsed"))
+        assertEquals(Hint.GRAPHICS_TOTAL_LIMIT,OfflineAi.engineHint("Graphics inference total limit"))
         assertEquals(Hint.GRAPHICS_DEADLINE_LOAD,OfflineAi.engineHint("Graphics inference deadline: model load"))
         assertEquals(Hint.GRAPHICS_DEADLINE_INPUT,OfflineAi.engineHint("Graphics inference deadline: input preparation"))
         assertEquals(Hint.GRAPHICS_DEADLINE_CONTEXT,OfflineAi.engineHint("Graphics inference deadline: context initialization"))

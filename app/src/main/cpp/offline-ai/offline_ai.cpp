@@ -167,6 +167,47 @@ struct VerificationModel {
     int uses = 0;
 };
 
+// Single writer (inference thread); the llama abort callback may read concurrently.
+// Use elapsed monotonic time. An overdue call cannot revive itself with late output.
+struct InferenceBudget {
+    using Clock = std::chrono::steady_clock;
+    static int64_t now() {
+        return std::chrono::duration_cast<std::chrono::milliseconds>(
+            Clock::now().time_since_epoch()).count();
+    }
+    static constexpr int64_t idle_ms = 180000;
+    static constexpr int64_t graphics_max_ms = 600000;
+    const bool graphics;
+    const int64_t start;
+    std::atomic<int64_t> last;
+    int stage = 1;
+    int count = 0;
+
+    explicit InferenceBudget(bool review, int64_t at = now()) :
+        graphics(review), start(at), last(at) {}
+
+    bool capped(int64_t at) const { return graphics && at - start >= graphics_max_ms; }
+    bool expired(int64_t at = now()) const {
+        return capped(at) || at - last.load() >= idle_ms;
+    }
+    bool stop(bool cancelled, bool memory_failed, int64_t at = now()) const {
+        return cancelled || memory_failed || expired(at);
+    }
+    bool observe(int step, int measured, int64_t at = now()) {
+        if (!graphics || expired(at) || step < stage || step > 5 || measured < 0 ||
+            (step == stage && measured <= count) ||
+            (step == 1 && measured > 100) || ((step == 2 || step == 3) && measured != 0) ||
+            (step == 4 && measured > 4096) || (step == 5 && measured > 224)) return false;
+        stage = step;
+        count = measured;
+        last.store(at);
+        return true;
+    }
+    bool loaded(float fraction, int64_t at = now()) {
+        return fraction >= 0 && fraction <= 1 && observe(1, static_cast<int>(fraction * 100), at);
+    }
+};
+
 // Called only on the JNI inference thread. No strings, sampled IDs or logits
 // leave the worker. Publish phase changes and final counts even on fast runs.
 struct Progress {
@@ -181,7 +222,7 @@ struct Progress {
     void emit(int step, int count = 0, bool final = false) {
         const auto now = Clock::now();
         if (step == phase && (count <= sent || (!final &&
-            (now - last < std::chrono::seconds(1) || count - sent < 4)))) return;
+            (now - last < std::chrono::seconds(1) || (count - sent < 4 && now - last < std::chrono::seconds(5)))))) return;
         phase = step;
         sent = count;
         last = now;
@@ -194,9 +235,8 @@ std::string infer(const std::string& path, const std::string& prompt, int contex
                   VerificationModel* shared = nullptr, Progress* progress = nullptr) {
     std::lock_guard<std::mutex> lock(inference_mutex);
     std::call_once(backend_once, [] { llama_backend_init(); });
-    using Clock = std::chrono::steady_clock;
-    auto deadline = Clock::now() + std::chrono::seconds(180);
-    const bool graphics_review = prompt.rfind("<|im_start|>system\nDROIDDECK_GRAPHICS_REVIEW\n", 0) == 0;
+    const bool graphics_review = !shared && prompt.rfind("<|im_start|>system\nDROIDDECK_GRAPHICS_REVIEW\n", 0) == 0;
+    InferenceBudget budget(graphics_review);
     const char* graphics_deadline = "Graphics inference deadline: model load";
     if (cancelled.load()) throw std::runtime_error("Inference cancelled");
     auto owned = shared ? nullptr : std::make_unique<VerificationModel>();
@@ -207,8 +247,19 @@ std::string infer(const std::string& path, const std::string& prompt, int contex
     const auto check_running = [&] {
         memory.check();
         if (cancelled.load()) throw std::runtime_error("Inference cancelled");
-        if (Clock::now() >= deadline) throw std::runtime_error(graphics_review ? graphics_deadline : "Offline inference deadline elapsed");
+        const auto at = InferenceBudget::now();
+        if (budget.capped(at)) throw std::runtime_error("Graphics inference total limit");
+        if (budget.expired(at)) throw std::runtime_error(graphics_review ? graphics_deadline : "Offline inference deadline elapsed");
     };
+    const auto advance = [&](int step, const char* label) {
+        check_running();
+        budget.observe(step, 0);
+        check_running();
+        graphics_deadline = label;
+        if (progress) progress->emit(step);
+    };
+    struct AbortState { InferenceBudget* budget; MemoryGuard* memory; Progress* progress; };
+    AbortState abort_state{&budget, &memory, progress};
     check_running();
     if (!model) {
         session.path = path;
@@ -218,10 +269,25 @@ std::string infer(const std::string& path, const std::string& prompt, int contex
         // The 4 GB worker budget applies to every supported profile. Avoid additional
         // repacked weight buffers; keep the SHA-verified original model memory-mapped.
         mp.use_extra_bufts = false;
-        mp.progress_callback = [](float, void* data) -> bool {
-            return !cancelled.load() && !static_cast<MemoryGuard*>(data)->failed();
-        };
-        mp.progress_callback_user_data = &memory;
+        if (graphics_review) {
+            // The pinned loader invokes this synchronously while mapping tensors.
+            mp.progress_callback = [](float fraction, void* data) -> bool {
+                auto& state = *static_cast<AbortState*>(data);
+                if (state.budget->stop(cancelled.load(), state.memory->failed())) return false;
+                if (state.budget->loaded(fraction) && state.progress) {
+                    try { state.progress->emit(1, state.budget->count, state.budget->count == 100); }
+                    catch (...) { return false; } // Never propagate a JNI error through a C callback.
+                }
+                return true;
+            };
+            mp.progress_callback_user_data = &abort_state;
+        } else {
+            // Verification reuses this model across calls; its guard outlives this stack frame.
+            mp.progress_callback = [](float, void* data) -> bool {
+                return !cancelled.load() && !static_cast<MemoryGuard*>(data)->failed();
+            };
+            mp.progress_callback_user_data = &memory;
+        }
         if (progress) progress->emit(1);
         model.reset(llama_model_load_from_file(path.c_str(), mp));
         check_running();
@@ -229,8 +295,7 @@ std::string infer(const std::string& path, const std::string& prompt, int contex
     } else if (session.path != path) {
         throw std::runtime_error("Verification model changed");
     }
-    graphics_deadline = "Graphics inference deadline: input preparation";
-    if (progress) progress->emit(2);
+    advance(2, "Graphics inference deadline: input preparation");
     const auto* vocab = llama_model_get_vocab(model.get());
 
     if (context_size != 4096 && context_size != 2048 && context_size != 1024)
@@ -248,14 +313,11 @@ std::string infer(const std::string& path, const std::string& prompt, int contex
     if (n <= 0 || n > max_prompt) throw std::runtime_error("Input too long; shorten the excerpt");
     const int actual_context = fitted_context(context_size, n, max_output);
     const int batch_size = actual_context >= 4096 ? 64 : 32;
-    struct AbortState { Clock::time_point deadline; MemoryGuard* memory; };
-    AbortState abort_state{deadline, &memory};
     using ContextPtr = std::unique_ptr<llama_context, decltype(&llama_free)>;
     ContextPtr ctx(nullptr, llama_free);
     bool initialized = false;
     const auto load_prompt = [&](bool quantized) -> bool {
-        graphics_deadline = "Graphics inference deadline: context initialization";
-        if (progress) progress->emit(3);
+        advance(3, "Graphics inference deadline: context initialization");
         check_running();
         auto cp = llama_context_default_params();
         cp.n_ctx = actual_context;
@@ -277,16 +339,19 @@ std::string infer(const std::string& path, const std::string& prompt, int contex
         if (!ctx) return false;
         llama_set_abort_callback(ctx.get(), [](void* data) -> bool {
             const auto& state = *static_cast<AbortState*>(data);
-            return cancelled.load() || state.memory->failed() || Clock::now() >= state.deadline;
+            return state.budget->stop(cancelled.load(), state.memory->failed());
         }, &abort_state);
-        graphics_deadline = "Graphics inference deadline: prompt evaluation";
-        if (progress) progress->emit(4);
+        advance(4, "Graphics inference deadline: prompt evaluation");
         for (int offset = 0; offset < n; offset += batch_size) {
             check_running();
             const int count = std::min(batch_size, n - offset);
             if (llama_decode(ctx.get(), llama_batch_get_one(tokens.data() + offset, count)) != 0) {
                 check_running();
                 return false;
+            }
+            if (graphics_review) {
+                budget.observe(4, offset + count);
+                check_running();
             }
             if (progress) progress->emit(4, offset + count, offset + count == n);
         }
@@ -299,8 +364,7 @@ std::string infer(const std::string& path, const std::string& prompt, int contex
         if (initialized || !nanbeige_cache || actual_context != 1024 || !load_prompt(false))
             throw std::runtime_error(initialized ? "Prompt evaluation failed" : "Cannot initialize inference context");
     }
-    graphics_deadline = "Graphics inference deadline: generation";
-    if (progress) progress->emit(5);
+    advance(5, "Graphics inference deadline: generation");
     std::unique_ptr<llama_sampler, decltype(&llama_sampler_free)> sampler(
         llama_sampler_chain_init(llama_sampler_chain_default_params()), llama_sampler_free);
     if (!sampler) throw std::runtime_error("Cannot initialize sampler");
@@ -334,6 +398,10 @@ std::string infer(const std::string& path, const std::string& prompt, int contex
             result.append(large.data(), len);
         }
         generated = i + 1;
+        if (graphics_review) {
+            budget.observe(5, generated);
+            check_running();
+        }
         if (progress) progress->emit(5, generated);
         if ((edit_probe || graphics_review) && complete_probe_object(result)) break;
         if (brief) {

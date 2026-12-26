@@ -113,7 +113,7 @@ class GraphicsAnalysisService : Service() {
                             else -> null
                         }
                         Kind.HANPA -> HanpaJobs.stopReason(SessionState.running,memory.lowMemory,memory.availMem,memory.threshold,elapsed)
-                        Kind.GRAPHICS -> GraphicsJobs.stopReason(SessionState.running,memory.lowMemory,memory.availMem,memory.threshold,elapsed)
+                        Kind.GRAPHICS -> GraphicsJobs.stopReason(SessionState.running,memory.lowMemory,memory.availMem,memory.threshold,elapsed,state.log)
                         Kind.MODEL -> ModelForeground.stopReason(SessionState.running,memory.lowMemory,memory.availMem,memory.threshold,elapsed)
                     }
                 }.getOrDefault(when (task.kind) {
@@ -147,10 +147,11 @@ class GraphicsAnalysisService : Service() {
                 NotificationManager.IMPORTANCE_LOW))
             last = requireNotNull(task.state()).message
             startForeground(ID, notification(task.id,last))
-            if (task.kind == Kind.CHAT || task.kind == Kind.MODEL || task.kind == Kind.UNITY) {
+            if (task.kind == Kind.GRAPHICS || task.kind == Kind.CHAT || task.kind == Kind.MODEL || task.kind == Kind.UNITY) {
                 val power = requireNotNull(getSystemService(android.os.PowerManager::class.java))
                 wake = power.newWakeLock(android.os.PowerManager.PARTIAL_WAKE_LOCK,"DroidDeck:LocalTransfer")
                 wake?.acquire(when (task.kind) {
+                    Kind.GRAPHICS -> GraphicsJobs.SERVICE_LIMIT
                     Kind.CHAT -> ChatJobs.LIMIT
                     Kind.UNITY -> UnityJobs.LIMIT
                     else -> ModelForeground.LIMIT

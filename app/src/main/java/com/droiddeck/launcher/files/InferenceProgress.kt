@@ -25,11 +25,12 @@ internal class InferenceProgress(private val event: (WorkStage,Long?) -> Unit) :
             5 -> WorkStage.GENERATE
             else -> return false
         }
-        if (step < phase || count !in 0..4096 || (step < 4 && count != 0)) return false
+        if (step < phase || count !in 0..4096 || (step == 1 && count > 100) ||
+            (step in 2..3 && count != 0)) return false
         if (step != phase || count > measured) {
             phase = step
             measured = count
-            event(stage,count.toLong().takeIf { step >= 4 })
+            event(stage,count.toLong().takeIf { step >= 4 || (step == 1 && count > 0) })
         }
         reply?.writeNoException()
         return true
