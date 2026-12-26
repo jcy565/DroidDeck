@@ -1765,6 +1765,12 @@ unit_attempt=2
 - Exact expected canonical bab6b972d79d6230fc7bbc6c9a0f0bcfee6e4017 compare ahead4 behind0, 10 관련 source/test/version files only, non-force FF 성공 → clean a8f0a7f778a0975758c4eed081b59f92f9022e29. 공개 catalog94 변경 없음.
 - **Canonical95 4종 사전등록** ai-quality-apk-check a8f0a7f778a0975758c4eed081b59f92f9022e29 push build51995993322, unit_tests51995993293, native51995993332, model51995993342 in_progress. Relay dot-preview95-canonical-ready → PR4 github-actions[bot] exact DROIDDECK_CI_COMPLETE_V1 commit=a8f0a7f778a0975758c4eed081b59f92f9022e29, build=51995993322:<conclusion>, unit_tests=51995993293:<conclusion>, native=51995993332:<conclusion>, model=51995993342:<conclusion>. 4종 실제 artifact/log 체크와 canonical APK verifier 성공 후에만 public catalog95/사용자 링크. 60개 open, 실기 미검증.
 
+## 2026-12-27 04:50 KST · 95 정식 4종 성공, 마지막 APK 검증
+
+- Exact PR4 bot receipt8101795772 processed. Canonical a8f0a7f778a0975758c4eed081b59f92f9022e29 all push attempt1 success: build51995993322 compile160768709531 aggregate160776290678 native/Python160765392800, unit51995993293 job160764869063, native51995993332 job160764868061, model51995993342 Q4 job160764868710 Q6 job160764868800. Actual XML ZIP17930797730 8015557 B SHA256 2b9e01432a71411c524a107d74dd55009ba9ec1725074e8d34a5326f86453b81 CRC 정상 843 suites/6816 total/6815 pass/1 skip/0 failure/error. Host Q4 peak2958987264 B graphics max45.8s, Q6 peak3888144384 B graphics max107.5s actual chat/translation/recommendation success. 휴대폰 속도 보장 아님.
+- Actual ZIP17932370726 suite140564536928 125664402 B SHA256 757d97813362c6ebff925402ab074962b64c96939255a221b5cf81f822350d12 CRC 정상, exact build-info canonical/run/version95, APK digest 0718660aa992fb69fc1ff275c3d23e876fc2f01debb4572807d02415cd38e392 matches. Artifact expiry 2027-01-25T19:47:48Z.
+- **Canonical95 APK verifier preregistration** dot-preview95-canonical-apk-verify commit 2a86c269ac079d878f3763cdca969ea87008c56e push run51999798156 in_progress, relay dot-preview95-canonical-verifier-ready → PR4 github-actions[bot] exact DROIDDECK_CI_COMPLETE_V1 commit=2a86c269ac079d878f3763cdca969ea87008c56e, apk_verify=51999798156:<conclusion>. 실제 verifier 로그 direct Kotlin, APK manifest/guest/hash, CI signer, anonymous byte equality 통과 확인 후 exact preview.json blob expected public94 update to95; raw catalog 확인 후 사용자 알림. 현재 공개94 유지, 60개 실기 미완료.
+
 ## 최신 인계 · 2026-12-20 KST
 
 - **최우선 · 정식 49 900204728cacba8a37f22508f3646b7d707f9ea6 실기 채팅·한패 실패 제보**. 원인 미확정. 신규 포맷·최적화 보류. 아래는 소스 추적이며 실제 모델·폰 검증 아님. Preview 50 격리 2007342513fea4f614d62896cfe33a1c1f439bf8 runs 여전히 0, 승격 금지.
