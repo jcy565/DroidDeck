@@ -24,6 +24,23 @@ class HanpaJobTest {
     }
     private fun target() = HanpaTarget(temp.newFolder().canonicalFile,"fixture")
 
+    @Test fun undeliveredGraphicsStartBlocksHanpaOnlyUntilWatchdogReleasesReservation() {
+        val key = target()
+        val file = key.root.resolve("en.properties").apply { writeText("a=Open door") }
+        val original = file.readBytes()
+        val graphics = GraphicsTarget(key.root,null,null)
+        assertNull(GraphicsJobs.start(app,graphics,true,null,null,null))
+        assertNotNull(HanpaJobs.start(app,key,true,null))
+        assertFalse(key in HanpaJobs.jobs.states.value)
+        finishUndeliveredGraphicsScan(temp.root)
+
+        assertNull(HanpaJobs.start(app,key,true,{ "문 열기" }))
+        dispatchHanpaService()
+        assertEquals(1,done(key).result!!.summaries.single().ready)
+        assertArrayEquals(original,file.readBytes())
+        HanpaJobs.dismiss(app,key)
+    }
+
     @Test fun notificationCancellationRejectsLateJsonAndResumeUsesOnlyCurrentRows() {
         val key = target()
         val file = key.root.resolve("en.json")
