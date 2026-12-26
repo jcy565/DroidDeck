@@ -1656,6 +1656,10 @@ unit_attempt=2
 
 - F04/B05/I04 Codex 작업 시작 확인. 일반 대화 source66ded8f8932515bf26803aa7ec7cfc8aca0714c2에서 독립 브랜치. 91에서 사용자 반복 180초 오류, 92 로그는 실제 폰 미확인. 그래픽 추천에 한해 native180초·IPC210초·서비스 제한을 실제 단조 진척으로 제한적으로 연장하고 정지/전체 상한/4GB/게임 실행/취소 보호 유지, 대화·한패·검증 고정 정책 보존, fake clock·native·Kotlin·실제 Q4/Q6 검사 요구. 구현과 테스트 증거 없음. 93 격리·일반 대화 검사 후보 건드리지 않고 이후 묶음 검토. 공개92·60개 미완료 유지.
 
+## 2026-12-27 01:35 KST · 일반 AI 대화 백그라운드 Android 검사 성공
+
+- PR4 bot receipt8097888968 exact SHA cc3f2422859126de49f67b2a54229c732815dcd4, push unit51973882160 attempt1 job160694725346 success. 실제 ZIP17922857665 8617068B SHA256 7a058c3555a64c74f4c02395cdbf031da193b7e5bdf1c3c1276a04bb41a737d8 CRC/hash verified; 843 suites /6810 total /6809 pass /1 skip /0 failure/error. ChatJobs6/6, GeneralAiChatFlow7/7 including libraryChatDeliversAfterDismissalAndCanCancelOnReturn, UnityJobs5/5, UnityRecoveryFlow3/3, KoreanPatchFlow48/48, UniversalGraphicsFlow6/6, ModelForeground5/5, LocalJobCoordinator3/3. Actual missing-model OfflineAi and synthetic response; real on-device model inference, Galaxy display off/notification/flip and actual translation still unverified. Receipt processed. Preserve clean66ded8f8932515bf26803aa7ec7cfc8aca0714c2 for post93 bundle, independent 93 isolated four gates and graphics progress work continuing. No public/version change, 60 requirements open.
+
 ## 최신 인계 · 2026-12-20 KST
 
 - **최우선 · 정식 49 900204728cacba8a37f22508f3646b7d707f9ea6 실기 채팅·한패 실패 제보**. 원인 미확정. 신규 포맷·최적화 보류. 아래는 소스 추적이며 실제 모델·폰 검증 아님. Preview 50 격리 2007342513fea4f614d62896cfe33a1c1f439bf8 runs 여전히 0, 승격 금지.
