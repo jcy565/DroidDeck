@@ -17,6 +17,7 @@ class CancelGraphicsReceiver : BroadcastReceiver() {
         HanpaJobs.jobs.cancel(intent.action, HanpaJobs.CANCELLED)
         ModelDownloads.foreground.cancel(intent.action,null)
         UnityJobs.cancel(intent.action)
+        ChatJobs.jobs.cancel(intent.action,ChatJobs.CANCELLED)
     }
 }
 
@@ -24,7 +25,7 @@ class CancelGraphicsReceiver : BroadcastReceiver() {
 class GraphicsAnalysisService : Service() {
     private val main = Handler(Looper.getMainLooper())
     private val manager get() = requireNotNull(getSystemService(NotificationManager::class.java))
-    private enum class Kind { GRAPHICS, HANPA, MODEL, UNITY }
+    private enum class Kind { GRAPHICS, HANPA, MODEL, UNITY, CHAT }
     private class Run(val id: String, val title: String, val kind: Kind,
                       val state: () -> LocalJobCoordinator.State<*>?,
                       val cancel: (String?) -> Unit,
@@ -32,6 +33,11 @@ class GraphicsAnalysisService : Service() {
 
     private fun pending(id: String?): Run? {
         val app = applicationContext
+        ChatJobs.jobs.pending(id)?.let { task ->
+            return Run(task.id, "내장 AI 대화", Kind.CHAT, { ChatJobs.jobs.states.value[task.key] },
+                { ChatJobs.jobs.cancel(task.id,it ?: ChatJobs.CANCELLED) },
+                { ChatJobs.execute(app,task,it) }, { ChatJobs.fail(task) })
+        }
         UnityJobs.pending(id)?.let { task ->
             return Run(task.id, "Unity 번역 도구", Kind.UNITY, { UnityJobs.states.value[task.key] },
                 { UnityJobs.cancel(task.id,it ?: UnityJobs.CANCELLED) },
@@ -99,6 +105,7 @@ class GraphicsAnalysisService : Service() {
                     requireNotNull(getSystemService(ActivityManager::class.java)).getMemoryInfo(memory)
                     val elapsed = SystemClock.elapsedRealtime() - started
                     when (task.kind) {
+                        Kind.CHAT -> ChatJobs.stopReason(SessionState.running,memory.lowMemory,memory.availMem,memory.threshold,elapsed)
                         Kind.UNITY -> when {
                             SessionState.running -> UnityJobs.CANCELLED
                             memory.lowMemory || memory.availMem <= memory.threshold -> UnityJobs.MEMORY
@@ -110,6 +117,7 @@ class GraphicsAnalysisService : Service() {
                         Kind.MODEL -> ModelForeground.stopReason(SessionState.running,memory.lowMemory,memory.availMem,memory.threshold,elapsed)
                     }
                 }.getOrDefault(when (task.kind) {
+                    Kind.CHAT -> ChatJobs.MEMORY
                     Kind.UNITY -> UnityJobs.MEMORY
                     Kind.HANPA -> HanpaJobs.MEMORY
                     Kind.GRAPHICS -> GraphicsJobs.MEMORY
@@ -139,10 +147,14 @@ class GraphicsAnalysisService : Service() {
                 NotificationManager.IMPORTANCE_LOW))
             last = requireNotNull(task.state()).message
             startForeground(ID, notification(task.id,last))
-            if (task.kind == Kind.MODEL || task.kind == Kind.UNITY) {
+            if (task.kind == Kind.CHAT || task.kind == Kind.MODEL || task.kind == Kind.UNITY) {
                 val power = requireNotNull(getSystemService(android.os.PowerManager::class.java))
                 wake = power.newWakeLock(android.os.PowerManager.PARTIAL_WAKE_LOCK,"DroidDeck:LocalTransfer")
-                wake?.acquire(if (task.kind == Kind.UNITY) UnityJobs.LIMIT else ModelForeground.LIMIT)
+                wake?.acquire(when (task.kind) {
+                    Kind.CHAT -> ChatJobs.LIMIT
+                    Kind.UNITY -> UnityJobs.LIMIT
+                    else -> ModelForeground.LIMIT
+                })
             }
             started = SystemClock.elapsedRealtime()
             monitor.run()

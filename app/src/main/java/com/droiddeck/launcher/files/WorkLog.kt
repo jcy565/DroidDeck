@@ -12,7 +12,7 @@ internal enum class WorkStage(val label: String, val unit: String = "") {
     SAVE("검증 결과 저장"),
     UNITY_CHECK("번역 도구 상태 확인"), UNITY_ZIP("공식 번역 도구 다운로드", "%"),
     UNITY_LOADER("공식 로더 다운로드", "%"), UNITY_WRITE("승인한 변경 저장 및 검증"),
-    STOPPING("중단 요청"), CANCELLED("중단됨"), FAILED("실패"), DONE("완료"), ENDED("작업 종료")
+    ANSWER("대화 답변 검증"), STOPPING("중단 요청"), CANCELLED("중단됨"), FAILED("실패"), DONE("완료"), ENDED("작업 종료")
 }
 
 internal data class WorkLog(val id: String, val entries: List<Entry> = emptyList()) {

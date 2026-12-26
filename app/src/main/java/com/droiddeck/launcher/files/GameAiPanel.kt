@@ -71,8 +71,10 @@ internal fun GameAiPanel(title: String, root: File, sessionRunning: Boolean, ide
     val hanpaKey = remember(root,identity) { HanpaTarget(root,identity) }
     val hanpaStates by HanpaJobs.jobs.states.collectAsState()
     val hanpa = if (general) null else hanpaStates[hanpaKey]
-    val busy by remember(hanpaKey,general) {
-        derivedStateOf { panelBusy || (!general && hanpaStates[hanpaKey]?.id != null) }
+    val chatStates by ChatJobs.jobs.states.collectAsState()
+    val turnState = if (general) chatStates[store.key] else null
+    val busy by remember(hanpaKey,general,store) {
+        derivedStateOf { panelBusy || (general && chatStates[store.key]?.id != null) || (!general && hanpaStates[hanpaKey]?.id != null) }
     }
     var scan by remember { mutableIntStateOf(1) }
     var report by remember { mutableStateOf<FolderUsage.Report?>(null) }
@@ -109,9 +111,37 @@ internal fun GameAiPanel(title: String, root: File, sessionRunning: Boolean, ide
     var undoTarget by remember(store) { mutableStateOf<AgentFollowUp.Target?>(null) }
     var planRequest by remember(store) { mutableStateOf("") }
     var recovery by remember(root) { mutableStateOf<List<String>?>(null) }
-    var command by rememberSaveable(identity) { mutableStateOf("") }
-    var chatError by rememberSaveable(identity) { mutableStateOf("") }
-    var chatErrorCode by rememberSaveable(identity) { mutableStateOf("") }
+    var command by rememberSaveable(store.key,general) { mutableStateOf("") }
+    var chatError by rememberSaveable(store.key,general) { mutableStateOf("") }
+    var chatErrorCode by rememberSaveable(store.key,general) { mutableStateOf("") }
+    LaunchedEffect(store,general,turnState?.id,turnState?.log?.id) {
+        if (!general) return@LaunchedEffect
+        val turn = turnState?.result
+        when {
+            turn == null -> if (store.pending) chatError = "이전 대화가 중단됐어요. 자동 전송하지 않아요."
+            turnState.id != null -> command = turn.question
+            turn.saved -> {
+                history.clear()
+                history.addAll(store.load())
+                command = ""
+                chatError = ""
+                chatErrorCode = ""
+            }
+            turn.answer != null -> {
+                history.add("나" to turn.question.trim())
+                history.add("DroidDeck AI · 답변" to turn.answer)
+                while (history.size > 60) history.removeAt(0)
+                command = ""
+                chatError = ""
+                chatErrorCode = ""
+            }
+            else -> {
+                command = turn.question
+                chatError = turnState.message + " 질문은 그대로 남아 있어요."
+                chatErrorCode = turn.code
+            }
+        }
+    }
     fun showChatFailure(error: Exception): AppEventLog.Hint {
         val hint = GeneralAiChat.failureHint(error) { localChat != null || OfflineAi.available(context) }
         AppEventLog.record(context, AppEventLog.Work.CHAT, AppEventLog.Step.REPLY, AppEventLog.Result.FAILED, hint)
@@ -350,6 +380,7 @@ internal fun GameAiPanel(title: String, root: File, sessionRunning: Boolean, ide
     }
     LaunchedEffect(sessionRunning) {
         if (sessionRunning) {
+            ChatJobs.jobs.cancel(turnState?.id,"게임 실행으로 대화를 중단했어요.")
             HanpaJobs.jobs.cancel(hanpa?.id,HanpaJobs.CANCELLED)
             chatJob?.cancel(); limit = null; draft = null; projects = emptyList(); reviewQueue = emptyList()
             local = null; cloud = null; undoTarget = null; discovered = emptyList(); resources = null; studio = null; modStudio = null; recovery = null
@@ -874,7 +905,18 @@ internal fun GameAiPanel(title: String, root: File, sessionRunning: Boolean, ide
                 }) { Text("오류 코드 복사") }
             }
         }
-        OutlinedTextField(command, { command = it.take(1000); routed = null; chatError = ""; chatErrorCode = "" },
+        turnState?.let { state ->
+            state.log?.let { WorkLogView(it,state.id != null) }
+            if (state.id != null) TextButton(enabled = !state.stopping, onClick = {
+                ChatJobs.jobs.cancel(state.id,ChatJobs.CANCELLED)
+            }) { Text("대화 중지") }
+        }
+        OutlinedTextField(command, {
+            if (general) {
+                ChatJobs.jobs.forget(store.key)
+                if (store.pending) store.pending = false
+            }
+            command = it.take(1000); routed = null; chatError = ""; chatErrorCode = "" },
             label = { Text(if (general) "DroidDeck AI에게 질문" else "AI에게 원하는 작업을 말하세요") },
             placeholder = { Text(if (general) "예: 이 게임 초반에 뭘 하면 좋아?"
                 else "예: 30 FPS 최적화, 한글 패치 만들기") },
@@ -888,34 +930,10 @@ internal fun GameAiPanel(title: String, root: File, sessionRunning: Boolean, ide
             val question = command.trim()
             if (general) {
                 if (!GeneralAiChat.canSend(question, chatReady, transfer.busy, sessionRunning, busy)) return@Button
-                val previous = GeneralAiChat.context(history)
-                panelBusy = true
-                chatError = ""
                 chatErrorCode = ""
-                progress = "기기에서 답변을 만들고 있어요."
-                chatJob = scope.launch {
-                    try {
-                        val job = coroutineContext[Job]!!
-                        val answer = withContext(Dispatchers.IO) {
-                            AiGameGate.work {
-                                job.ensureActive()
-                                GeneralAiChat.reply(question, previous) { request, contextText ->
-                                    if (localChat != null) localChat(request, contextText)
-                                    else OfflineAi.analyze(context, request, contextText,
-                                        chat = true, answerOnly = true, brief = brief, generalConversation = true)
-                                }.also { job.ensureActive() }
-                            }
-                        }
-                        record("나", question)
-                        record("DroidDeck AI · 답변", answer)
-                        command = ""
-                    } catch (e: CancellationException) {
-                        chatError = "대화가 중지됐어요. 입력한 질문은 그대로 남아 있어요."
-                        throw e
-                    } catch (e: Exception) {
-                        showChatFailure(e)
-                    } finally { panelBusy = false }
-                }
+                chatError = ChatJobs.start(context,store,
+                    lifecycle.currentState.isAtLeast(androidx.lifecycle.Lifecycle.State.STARTED),
+                    command,GeneralAiChat.context(history),brief,localChat).orEmpty()
                 return@Button
             }
             val previous = GameAgent.previousContext(history)
@@ -1153,12 +1171,14 @@ internal fun GameAiPanel(title: String, root: File, sessionRunning: Boolean, ide
             Text("이미지·압축 한패 / 모드 / 창작마당 / 복원")
         }
         Row {
-            TextButton(enabled = !busy, onClick = { history.clear(); journal.clear(); store.clear(); limit = null; draft = null; command = ""; chatError = ""; chatErrorCode = "" }) { Text("새 대화 · 삭제") }
+            TextButton(enabled = !busy, onClick = { if (general) ChatJobs.jobs.forget(store.key); history.clear(); journal.clear(); store.clear(); limit = null; draft = null; command = ""; chatError = ""; chatErrorCode = "" }) { Text("새 대화 · 삭제") }
             TextButton(enabled = !busy && history.any { it.first == "나" }, onClick = {
+                if (general) ChatJobs.jobs.forget(store.key)
                 command = history.last { it.first == "나" }.second
             }) { Text("다시 질문") }
             TextButton(enabled = !busy, onClick = {
                 days = when (days) { 7 -> 30; 30 -> 0; else -> 7 }
+                if (general) ChatJobs.jobs.forget(store.key)
                 store.days = days
                 if (days == 0) journal.clear()
             }) { Text(if (days == 0) "저장 안 함" else "$days 일 보관") }
@@ -1262,7 +1282,7 @@ internal fun GeneralChatButton(onOpen: () -> Unit) {
 }
 
 @Composable
-internal fun GeneralChatScreen(modifier: Modifier = Modifier, onDismiss: () -> Unit) {
+internal fun GeneralChatScreen(modifier: Modifier = Modifier, localChat: ((String,String) -> String)? = null, onDismiss: () -> Unit) {
     androidx.activity.compose.BackHandler(onBack = onDismiss)
     Surface(
         modifier = modifier.fillMaxSize().testTag("general_chat_screen"),
@@ -1271,7 +1291,7 @@ internal fun GeneralChatScreen(modifier: Modifier = Modifier, onDismiss: () -> U
         Column(Modifier.imePadding().verticalScroll(rememberScrollState()).padding(16.dp)) {
             TextButton(onClick = onDismiss, modifier = Modifier.testTag("general_chat_close")) { Text("닫기") }
             GameAiPanel("DroidDeck AI", File(LocalContext.current.noBackupFilesDir, "general-chat"),
-                SessionState.running, "general", general = true)
+                SessionState.running, "general", general = true, localChat = localChat)
         }
     }
 }
