@@ -73,6 +73,7 @@ internal fun KoreanPatchDialog(root: File, path: String, localKorean: (String) -
         scope.launch(Dispatchers.Main.immediate) {
             try { block() }
             catch (e: CancellationException) { throw e }
+            catch (e: ChatGptPlanAi.LoginFailure) { message = e.label }
             catch (e: Exception) { message = e.localizedMessage ?: "작업에 실패했습니다." }
             finally { busy = false; batching = false }
         }
@@ -352,7 +353,7 @@ internal fun KoreanPatchDialog(root: File, path: String, localKorean: (String) -
                 Text(if (account.connected && !account.paused) "ChatGPT 구독 연결됨" else "ChatGPT 구독 미연결 또는 사용 중지")
                 if (!account.connected) TextButton(enabled = !busy, onClick = { act {
                     account = plan.signIn()
-                    message = if (account.connected) "구독 연결 성공. 추가 크레딧 사용은 ChatGPT 설정에서 제한하세요." else "구독 사용 권한이 없습니다."
+                    message = account.signInLabel + " 추가 크레딧 사용은 ChatGPT 설정에서 제한하세요."
                 } }) { Text("Continue with ChatGPT") }
                 Text("ChatGPT 도움 허용 (추가 크레딧 사용은 계정에서 제한)")
                 Switch(usePlan, { usePlan = it; consent = false }, enabled = !busy && account.connected && !account.paused)

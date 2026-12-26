@@ -74,14 +74,13 @@ internal fun ChatGptConnectionPanel(sessionRunning: Boolean) {
                 creditOffConfirmed = false
                 act {
                     val signed = connection.signIn()
-                    status = if (signed.connected) "구독 사용 권한 확인 · 실제 응답 시험 필요"
-                    else "로그인 완료 · 구독 사용 권한 없음"
+                    status = signed.signInLabel
                 }
             }) { Text("ChatGPT 연결하기") }
         }
         TextButton(enabled = !busy, modifier = Modifier.testTag("gpt_settings_usage"), onClick = {
             runCatching {
-                ctx.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse("https://chatgpt.com/#settings/Usage"))
+                ctx.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(ChatGptPlanAi.USAGE_URL))
                     .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
             }.onFailure { status = "사용량 설정을 열지 못했습니다." }
         }) { Text("ChatGPT 사용량 설정 · 크레딧 사용 제한") }

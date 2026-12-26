@@ -162,7 +162,7 @@ internal fun AiFileAdvisorDialog(file: File, root: File? = null, initialQuestion
                 if (allowHelp) {
                 Text("ChatGPT 구독 연결 (별도 API 결제 없음)")
                 if (account.connected) {
-                    Text("연결된 계정: " + account.email)
+                    Text("ChatGPT 로그인 및 구독 사용 권한 확인")
                     if (account.paused) Text("구독 사용 한도에 도달했습니다. ChatGPT 설정에서 한도를 확인하세요.")
                     if (account.paused) TextButton(enabled = !busy, onClick = {
                         busy = true
@@ -195,8 +195,9 @@ internal fun AiFileAdvisorDialog(file: File, root: File? = null, initialQuestion
                         scope.launch {
                             try {
                                 account = chatGpt.signIn()
-                                result = if (account.connected) "ChatGPT 구독 연결 성공" else "로그인했으나 구독 사용 권한이 없습니다."
+                                result = account.signInLabel
                             } catch (e: CancellationException) { throw e }
+                            catch (e: ChatGptPlanAi.LoginFailure) { result = e.label }
                             catch (_: Exception) { result = "ChatGPT 로그인 실패 또는 취소. 권한 및 브라우저를 확인하세요." }
                             finally { busy = false }
                         }
@@ -205,7 +206,7 @@ internal fun AiFileAdvisorDialog(file: File, root: File? = null, initialQuestion
                 Text("추가 결제를 원하지 않으면 ChatGPT 사용량 설정에서 이 앱의 크레딧 사용을 허용하지 마세요.")
                 TextButton(onClick = {
                     context.startActivity(android.content.Intent(android.content.Intent.ACTION_VIEW,
-                        android.net.Uri.parse("https://chatgpt.com/#settings/Usage")).addFlags(android.content.Intent.FLAG_ACTIVITY_NEW_TASK))
+                        android.net.Uri.parse(ChatGptPlanAi.USAGE_URL)).addFlags(android.content.Intent.FLAG_ACTIVITY_NEW_TASK))
                 }, enabled = !busy) { Text("ChatGPT 사용량 설정 열기") }
                 Text("ChatGPT 사용 불가 시 OpenRouter 무료 AI로 전환")
                 Switch(checked = allowFree, onCheckedChange = { allowFree = it; consent = false }, enabled = !busy)

@@ -36,6 +36,7 @@ internal fun ModStudioDialog(root: File, path: String, initialRequest: String = 
         scope.launch {
             try { block() }
             catch (e: CancellationException) { throw e }
+            catch (e: ChatGptPlanAi.LoginFailure) { message = e.label }
             catch (e: Exception) { message = e.localizedMessage ?: "모드 제작 실패" }
             finally { busy = false }
         }
@@ -73,7 +74,7 @@ internal fun ModStudioDialog(root: File, path: String, initialRequest: String = 
             Text("내장 AI 우선 · 유효한 초안을 만들지 못하면 허용된 외부 AI로 전환")
             if (!account.connected) TextButton(enabled = !busy, onClick = { act {
                 account = plan.signIn()
-                message = "추가 크레딧 사용은 ChatGPT 계정 설정에서 제한하세요."
+                message = account.signInLabel + " 추가 크레딧 사용은 ChatGPT 계정 설정에서 제한하세요."
             } }) { Text("Continue with ChatGPT") }
             Text("ChatGPT 구독 사용 허용")
             Switch(usePlan, { usePlan = it; consent = false }, enabled = !busy && account.connected && !account.paused)
