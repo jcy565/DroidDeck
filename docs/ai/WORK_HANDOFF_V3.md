@@ -1795,6 +1795,10 @@ unit_attempt=2
 - Codex remote clean bc5553120f2fb07eae65513a7b9535a7420b0916 (codex-after95-game-chat-background), parent a5b531d2 ahead1 behind0, 8개 source/test 파일(ChatJobs, ConversationStore, GameAiPanel, GameChat, ModStudio, WorkLog, ChatJobsTest, GeneralAiChatFlowTest)만 변경. 실제 GameAgent/ModStudio/RuntimeReview service 소유, 검토안/답변 복귀, 격리·취소·stale fingerprint/FPS 재검증, 명시 승인 보존. Codex host JUnit 219 통과 보고, 화면 발췌 compile, Android SDK location 실패로 전체 UI 미검증. 실제 모델·Galaxy 미확인.
 - **통합 Android preregistration** dot-after95-game-chat-background-check 1989d133622cb2cc444ed24b1be66e320f2596f3 push run52010030038 in_progress, relay dot-after95-game-chat-background-ready → PR4 github-actions[bot] exact DROIDDECK_CI_COMPLETE_V1 commit=1989d133622cb2cc444ed24b1be66e320f2596f3, unit_tests=52010030038:<conclusion>. 수동 한패의 별도 52008836396 아직 진행. 둘 다 실제 XML 확인; 통합 성공 후 clean96 묶음 검토. 공개95/60 open.
 
+## 2026-12-27 06:19 KST · 로컬 모드 초안 백그라운드 작업
+
+- B08/H01/H03/I04 실제 ModStudioDialog.kt AI 모드 초안 제작 act/rememberCoroutineScope 경로 확인. Codex next task inProgress, clean bc555312 기반 codex-after95-mod-draft-background. 로컬 AI 초안만 service-owned, 재진입·동일 게임/경로 결과 검증·취소·중복·fingerprint·원본 적용 승인·복원 및 민감 로그 보호 유지. 기존 외부 AI 명시 동의/미리보기 경로는 확대 또는 자동 전송 금지, 외부 호출/크레딧 사용 금지. 별도 clean 원격 및 검사 대기. 공개95 유지.
+
 ## 최신 인계 · 2026-12-20 KST
 
 - **최우선 · 정식 49 900204728cacba8a37f22508f3646b7d707f9ea6 실기 채팅·한패 실패 제보**. 원인 미확정. 신규 포맷·최적화 보류. 아래는 소스 추적이며 실제 모델·폰 검증 아님. Preview 50 격리 2007342513fea4f614d62896cfe33a1c1f439bf8 runs 여전히 0, 승격 금지.
