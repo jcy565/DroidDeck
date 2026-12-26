@@ -1799,6 +1799,12 @@ unit_attempt=2
 
 - B08/H01/H03/I04 실제 ModStudioDialog.kt AI 모드 초안 제작 act/rememberCoroutineScope 경로 확인. Codex next task inProgress, clean bc555312 기반 codex-after95-mod-draft-background. 로컬 AI 초안만 service-owned, 재진입·동일 게임/경로 결과 검증·취소·중복·fingerprint·원본 적용 승인·복원 및 민감 로그 보호 유지. 기존 외부 AI 명시 동의/미리보기 경로는 확대 또는 자동 전송 금지, 외부 호출/크레딧 사용 금지. 별도 clean 원격 및 검사 대기. 공개95 유지.
 
+## 2026-12-27 06:24 KST · 로컬 모드 초안 구현, Android 회귀 해결 우선
+
+- Codex remote clean 86e7d0014ee29b6c9394fc46ebff15046a2795c7 (codex-after95-mod-draft-background) parent bc555312 ahead1 behind0, 관련 6개 파일(GameAiPanel, GraphicsAnalysisService, ModDraftJobs, ModStudioDialog, ModDraftFlowTest, ModDraftJobsTest). 호스트 JUnit 223건 통과 보고(신규 service4 포함), UI 발췌 compile, Android SDK 미설정으로 전체 검사 미확인. 로컬 초안 service 소유, 동일 게임·파일 재진입, stale 원본·취소/격리, 기존 외부 전송 동의·원복/ZIP 흐름 유지. 실기 미확인.
+- PR4 bot receipt8103594010 exact, manual Hanpa 0847f55b run52008836396 failure job160806166651. Actual XML ZIP17936471636 8195226 B sha256 5093fbd54baf0393978ad5708d09c496512efc605a4f511817c64038a1c52ada CRC 정상, 843 suites 6823 total/6803 pass/19 failure/1 skip/0 error. KoreanPatchFlow 8, ModelForegroundFlow 2, UnityRecoveryFlow 3, UniversalGraphicsFlow 6. 첫 manualSelectionCompletesWhileClosedAndReopensOnlyTheChosenDraft에서 HanpaServiceFixture.kt:15 pending(intent.action) null; 후속 intent null/다른 분석 진행 중 cascade, 원인은 조사 중. 해당 receipt 처리 완료, 승격 금지. 통합 game chat run52010030038 대기.
+- **Codex 회귀 수리 inProgress** 최신 86e7d001 clean의 세 기능을 보존하고 별도 codex-after95-android-regression-fix에서 service pending/fixture 누수 진단 및 수정 지시. 검증 삭제/가드 약화/무조건 reset 금지, 실제 회귀 증거 및 추가 검사 후 전체 Android 재검사. 추가 기능 코드보다 실패 해결 우선. 공개95/60 open, 실기 미검증.
+
 ## 최신 인계 · 2026-12-20 KST
 
 - **최우선 · 정식 49 900204728cacba8a37f22508f3646b7d707f9ea6 실기 채팅·한패 실패 제보**. 원인 미확정. 신규 포맷·최적화 보류. 아래는 소스 추적이며 실제 모델·폰 검증 아님. Preview 50 격리 2007342513fea4f614d62896cfe33a1c1f439bf8 runs 여전히 0, 승격 금지.
