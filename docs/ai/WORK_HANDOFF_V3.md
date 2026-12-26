@@ -1376,7 +1376,7 @@ unit_attempt=2
  
 ## 2026-12-26 14:44 KST · Codex 클라우드 재개
 
-- Owner opted for a new Codex task if old connection unavailable. Verified usage Plus 5h100%, weekly84%, no extra credits; old task send unavailable. Default cloud environment admission succeeded and actual task inProgress independently read; separate task assigned D01–D06/G01/G02/G05 general offline Unity resource extraction/translation review/apply/restore from clean81 df987eb7b67081463e974e472ba24e680355f78b, new distinct development branch only. No overlapping 78 canonical or 81 isolated package, no private file uploads, no payment or protected ref changes. Exact task tracking remains private. Await actual result and independently verify code/test evidence before integration. Owner informed actual task started.
+- Owner opted for a new Codex task if old connection unavailable. Account allowance was available; old task send unavailable. Default cloud environment admission succeeded and actual task inProgress independently read; separate task assigned D01–D06/G01/G02/G05 general offline Unity resource extraction/translation review/apply/restore from clean81 df987eb7b67081463e974e472ba24e680355f78b, new distinct development branch only. No overlapping 78 canonical or 81 isolated package, no private file uploads, no payment or protected ref changes. Exact task tracking remains private. Await actual result and independently verify code/test evidence before integration. Owner informed actual task started.
 - 81 full isolated relay commit 07ae67494acf78b4bff4018fa36726bbb6539332. Continue verified 78/81 CI gates.
  
 ## 최신 인계 · 2026-12-20 KST
