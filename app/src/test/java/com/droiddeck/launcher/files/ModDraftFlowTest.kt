@@ -28,13 +28,37 @@ class ModDraftFlowTest {
     @get:Rule val compose = createRobolectricComposeRule()
     @get:Rule val folder = TemporaryFolder()
 
-    private fun tap(label: String) {
+    // Drive the actual dialog window in bounded frames, as in FocusGlideRenderingTest.
+    // A visible, interactive window need not have finished every animation.
+    @org.junit.Before fun useExplicitFrames() {
+        compose.mainClock.autoAdvance = false
+    }
+
+    private fun awaitUi(condition: () -> Boolean) {
         compose.waitUntil(10_000) {
+            compose.mainClock.advanceTimeByFrame()
+            condition()
+        }
+    }
+
+    private fun openEditor(label: String) {
+        compose.mainClock.advanceTimeBy(320)
+        compose.onNodeWithText(label).assertIsDisplayed().performClick()
+        compose.mainClock.advanceTimeBy(320)
+        awaitUi { compose.onAllNodes(isDialog()).fetchSemanticsNodes().size == 1 }
+        compose.onNodeWithText("AI 모드 제작").assertIsDisplayed().assert(hasAnyAncestor(isDialog()))
+    }
+
+    private fun tap(label: String) {
+        awaitUi {
             compose.onAllNodes(hasText(label) and isEnabled()).fetchSemanticsNodes().isNotEmpty()
         }
         val button = compose.onNodeWithText(label)
         if (label != "닫기") button.performScrollTo()
-        button.assertIsDisplayed().performClick()
+        compose.mainClock.advanceTimeBy(320)
+        button.assertIsDisplayed().assertIsEnabled().performClick()
+        compose.mainClock.advanceTimeBy(320)
+        if (label == "닫기") compose.onNode(isDialog()).assertDoesNotExist()
     }
 
     @Test fun localButtonContinuesAfterCloseAndRevalidatesOnReopen() {
@@ -62,30 +86,32 @@ class ModDraftFlowTest {
                 }
             }
         }
-        compose.onNodeWithText("첫 게임 모드").performClick()
+        openEditor("첫 게임 모드")
         val input = compose.onNodeWithTag("mod_request")
-        compose.waitUntil(10_000) {
+        awaitUi {
             compose.onAllNodes(hasTestTag("mod_request") and isEnabled()).fetchSemanticsNodes().isNotEmpty()
         }
-        input.performScrollTo().performTextReplacement("프레임 제한 변경")
+        input.performScrollTo()
+        compose.mainClock.advanceTimeBy(320)
+        input.assertIsDisplayed().assertIsEnabled().performTextReplacement("프레임 제한 변경")
         tap("AI 모드 초안 제작")
         tap("닫기")
         input.assertDoesNotExist()
         compose.runOnIdle { dispatchModDraft() }
         compose.waitUntil(10_000) { ModDraftJobs.jobs.states.value[target]?.result?.draft != null }
-        compose.onNodeWithText("다른 게임 모드").performClick()
+        openEditor("다른 게임 모드")
         assertEquals("",input.fetchSemanticsNode().config[androidx.compose.ui.semantics.SemanticsProperties.EditableText].text)
         compose.onNodeWithText("확인 · 백업 후 적용").assertDoesNotExist()
         tap("닫기")
-        compose.onNodeWithText("첫 게임 모드").performClick()
-        compose.waitUntil(10_000) { compose.onAllNodesWithText("fps: 60 → 30").fetchSemanticsNodes().isNotEmpty() }
+        openEditor("첫 게임 모드")
+        awaitUi { compose.onAllNodesWithText("fps: 60 → 30").fetchSemanticsNodes().isNotEmpty() }
         input.assertTextContains("프레임 제한 변경")
         compose.onNodeWithText("확인 · 백업 후 적용").assertExists()
         assertEquals("fps=60\n",file.readText())
         tap("닫기")
         file.writeText("fps=90\n")
-        compose.onNodeWithText("첫 게임 모드").performClick()
-        compose.waitUntil(10_000) { compose.onAllNodesWithText(ModDraftJobs.STALE).fetchSemanticsNodes().isNotEmpty() }
+        openEditor("첫 게임 모드")
+        awaitUi { compose.onAllNodesWithText(ModDraftJobs.STALE).fetchSemanticsNodes().isNotEmpty() }
         compose.onNodeWithText("확인 · 백업 후 적용").assertDoesNotExist()
         assertEquals("fps=90\n",file.readText())
         assertEquals(1,requests.size)
@@ -107,14 +133,14 @@ class ModDraftFlowTest {
                 }) { open.value = false }
             }
         }
-        compose.onNodeWithText("모드 열기").performClick()
+        openEditor("모드 열기")
         tap("AI 모드 초안 제작")
         tap("닫기")
         compose.onNodeWithTag("mod_request").assertDoesNotExist()
-        compose.onNodeWithText("모드 열기").performClick()
+        openEditor("모드 열기")
         tap("초안 제작 중지")
         compose.runOnIdle { dispatchModDraft() }
-        compose.waitUntil(10_000) { compose.onAllNodesWithText(ModDraftJobs.CANCELLED).fetchSemanticsNodes().isNotEmpty() }
+        awaitUi { compose.onAllNodesWithText(ModDraftJobs.CANCELLED).fetchSemanticsNodes().isNotEmpty() }
         compose.onNodeWithTag("mod_request").assertTextContains("제한 변경")
         compose.onNodeWithText("확인 · 백업 후 적용").assertDoesNotExist()
         assertTrue(calls.isEmpty())
