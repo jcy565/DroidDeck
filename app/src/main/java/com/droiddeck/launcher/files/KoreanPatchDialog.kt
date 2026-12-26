@@ -25,6 +25,7 @@ internal fun KoreanPatchDialog(root: File, path: String, localKorean: (String) -
                                localReady: () -> Boolean = { true },
                                coverage: String? = null,
                                inspection: String? = null,
+                               expectedScan: KoreanBuild.Scan? = null,
                                onVerified: (Boolean) -> Unit = {}, close: () -> Unit) {
     val ctx = LocalContext.current
     val scope = rememberCoroutineScope()
@@ -119,7 +120,10 @@ internal fun KoreanPatchDialog(root: File, path: String, localKorean: (String) -
                 }
                 key = withContext(Dispatchers.IO) { runCatching { store.load() }.getOrDefault("") }
                 account = withContext(Dispatchers.IO) { runCatching { plan.account() }.getOrDefault(ChatGptPlanAi.Account("", false, false)) }
-                refresh()
+                val reviewed = expectedScan?.let { scan ->
+                    withContext(Dispatchers.IO) { KoreanBuild.reviewedText(root,scan,path) }
+                }
+                refresh(reviewed)
             } catch (e: CancellationException) { throw e }
             catch (e: Exception) { message = e.localizedMessage ?: "프로젝트를 열 수 없습니다." }
             finally { busy = false }

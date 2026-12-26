@@ -196,6 +196,21 @@ internal object KoreanBuild {
             candidateFiles = candidates.size, selectedFiles = files.size, attemptedFiles = minOf(files.size,64), namedOnly = named)
     }
 
+    const val STALE = "원문 후보가 변경됐어요. 목록을 다시 확인하세요."
+
+    // A retained result is not authority to review a replacement file at the same path.
+    fun reviewedText(root: File, scan: Scan, path: String): String {
+        require(scan.installation == root.canonicalPath) { STALE }
+        val table = requireNotNull(scan.tables.singleOrNull { it.path == path }) { STALE }
+        fun read(name: String): String {
+            val text = LocalGameAdvisor.decode(GamePatchStore.readTarget(GamePatchStore.source(root,name)))
+            require(scan.fingerprints[name] == KoreanProperties.digest(text)) { STALE }
+            return text
+        }
+        table.reference?.let { read(it) }
+        return read(path)
+    }
+
     // A bounded group of English tables from the same locale directory. Never merge projects.
     fun automaticSources(scan: Scan): List<Table> {
         if (scan.requiresSelection || scan.incomplete || scan.rejected > 0 ||

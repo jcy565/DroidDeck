@@ -24,6 +24,166 @@ class HanpaJobTest {
     }
     private fun target() = HanpaTarget(temp.newFolder().canonicalFile,"fixture")
 
+    private fun review(key: HanpaTarget): HanpaReview {
+        assertNull(HanpaJobs.start(app,key,true,{ error("review cannot translate") },HanpaRequest.ReviewOnly))
+        val service = dispatchHanpaService()
+        return try {
+            val state = done(key)
+            assertEquals(listOf(WorkStage.QUEUED,WorkStage.SCAN,WorkStage.DONE),state.log!!.entries.map { it.stage })
+            requireNotNull(state.result).also {
+                assertEquals(HanpaMode.REVIEW,it.mode)
+                assertTrue(it.summaries.isEmpty())
+            }
+        } finally { service.onDestroy() }
+    }
+
+    @Test fun reviewOnlyThenExactSelectionIsIsolatedAndNeverReplayed() {
+        val key = target()
+        val second = HanpaTarget(key.root,"different-profile")
+        val files = listOf("a","b").map {
+            key.root.resolve("$it/en.properties").apply { parentFile!!.mkdirs(); writeText("x=Find {name}") }
+        }
+        val previous = review(key)
+        assertEquals(2,previous.scan.tables.size)
+        fun draft(path: String) = KoreanBuild.projectFile(app.filesDir,key.root,path)
+        assertTrue(previous.scan.tables.none { draft(it.path).exists() })
+        val table = previous.scan.tables.single { it.path == "b/en.properties" }
+        val choice = HanpaRequest.Selected(previous,table)
+        assertEquals(HanpaJobs.STALE,HanpaJobs.start(app,second,true,null,choice))
+        val calls = java.util.concurrent.atomic.AtomicInteger()
+        assertNull(HanpaJobs.start(app,key,true,{ calls.incrementAndGet(); "{name} 찾기" },choice))
+        assertNotNull(HanpaJobs.start(app,key,true,null,choice))
+        assertNotNull(HanpaJobs.start(app,second,true,null,HanpaRequest.ReviewOnly))
+        val service = dispatchHanpaService()
+        try {
+            val completed = done(key)
+            val result = requireNotNull(completed.result)
+            assertEquals(HanpaMode.SELECTED,result.mode)
+            assertEquals(table.path,result.summaries.single().path)
+            assertEquals(1,result.summaries.single().ready)
+            assertSame(result,HanpaJobs.jobs.states.value[key]?.result)
+            assertNull(HanpaJobs.jobs.states.value[second])
+            assertTrue(draft(table.path).isFile)
+            assertFalse(draft("a/en.properties").exists())
+            assertEquals(1,calls.get())
+            assertTrue(files.all { it.readText() == "x=Find {name}" })
+            assertFalse(completed.log.toString().contains(table.path))
+            HanpaJobs.dismiss(app,key,previous)
+            assertSame(result,HanpaJobs.jobs.states.value[key]?.result)
+            assertEquals(HanpaJobs.STALE,HanpaJobs.start(app,key,true,null,choice))
+            files.last().writeText("x=Replace {name}")
+            assertThrows(IllegalArgumentException::class.java) { KoreanBuild.reviewedText(key.root,result.scan,table.path) }
+        } finally { service.onDestroy(); HanpaJobs.dismiss(app,key) }
+    }
+
+    @Test fun changedSourceOrKoreanSiblingRejectsManualSelectionBeforeDraft() {
+        for (sibling in listOf(false,true)) {
+            val key = target()
+            val source = key.root.resolve("localizedText_en.json").apply {
+                writeText("""{"items":[{"key":"a","value":"Open"},{"key":"b","value":"Wait %d"}]}""")
+            }
+            val ko = key.root.resolve("localizedText_ko.json").apply {
+                writeText("""{"items":[{"key":"a","value":"열기"},{"key":"b","value":"대기 %s"}]}""")
+            }
+            val previous = review(key)
+            val table = previous.scan.tables.single()
+            assertEquals(ko.name,table.reference)
+            assertNull(HanpaJobs.start(app,key,true,{ error("stale") },HanpaRequest.Selected(previous,table)))
+            if (sibling) ko.writeText(ko.readText().replace("열기","열어"))
+            else source.writeText(source.readText().replace("Wait","Stop"))
+            val service = dispatchHanpaService()
+            try {
+                val result = requireNotNull(done(key).result)
+                assertEquals(HanpaMode.STALE,result.mode)
+                assertTrue(result.summaries.isEmpty())
+                assertFalse(KoreanBuild.projectFile(app.filesDir,key.root,table.path).exists())
+            } finally { service.onDestroy(); HanpaJobs.dismiss(app,key) }
+        }
+    }
+
+    @Test fun manualCancelPreservesCheckpointAndResumeOnlyTranslatesMissingRows() {
+        val key = target()
+        val original = "a=Open door\nb=Collect {n}"
+        val source = key.root.resolve("strings.properties").apply { writeText(original) }
+        fun select(): HanpaRequest.Selected {
+            val prior = review(key)
+            return HanpaRequest.Selected(prior,prior.scan.tables.single())
+        }
+        val entered = CountDownLatch(1)
+        val release = CountDownLatch(1)
+        assertNull(HanpaJobs.start(app,key,true,{
+            if (it == "Open door") "문 열기" else {
+                entered.countDown()
+                check(release.await(10,TimeUnit.SECONDS))
+                "{n} 수집"
+            }
+        },select()))
+        val service = dispatchHanpaService()
+        try {
+            assertTrue(entered.await(5,TimeUnit.SECONDS))
+            val active = HanpaJobs.jobs.states.value.getValue(key)
+            assertEquals(1L,active.log!!.entries.last().count)
+            CancelGraphicsReceiver().onReceive(app,android.content.Intent(active.id))
+        } finally { release.countDown() }
+        assertNull(done(key).result)
+        service.onDestroy()
+        val file = KoreanBuild.projectFile(app.filesDir,key.root,source.name)
+        assertEquals(setOf("a"),file.inputStream().use { KoreanProperties.decode(it,source.name) }.rows.keys)
+        val calls = mutableListOf<String>()
+        assertNull(HanpaJobs.start(app,key,true,{ calls.add(it); "{n} 수집" },select()))
+        val resumed = dispatchHanpaService()
+        try {
+            assertEquals(2,done(key).result!!.summaries.single().ready)
+            assertEquals(listOf("Collect {n}"),calls)
+            assertEquals(original,source.readText())
+        } finally { resumed.onDestroy(); HanpaJobs.dismiss(app,key) }
+    }
+
+    @Test fun lostReviewRequiresNewSelectionAndValidatesPriorDraftWithoutResubmission() {
+        val key = target()
+        val path = "en.properties"
+        key.root.resolve(path).writeText("x=Find {name}")
+        val prior = review(key)
+        val choice = HanpaRequest.Selected(prior,prior.scan.tables.single())
+        assertNull(HanpaJobs.start(app,key,true,{ "{name} 찾기" },choice) { context,task ->
+            assertTrue(HanpaJobs.previous(app,key).contains("원문을 다시 선택"))
+            HanpaJobs.execute(context,task) {}
+        })
+        assertEquals(1,done(key).result!!.summaries.single().ready)
+        val draft = KoreanBuild.projectFile(app.filesDir,key.root,path)
+        val bytes = draft.readBytes()
+        HanpaJobs.jobs.forget(key)
+        assertTrue(HanpaJobs.previous(app,key).contains("기존 한패 검토"))
+        assertEquals(HanpaJobs.STALE,HanpaJobs.start(app,key,true,null,choice))
+        val next = review(key)
+        assertNull(HanpaJobs.start(app,key,true,{ error("already saved") },
+            HanpaRequest.Selected(next,next.scan.tables.single())))
+        val service = dispatchHanpaService()
+        try {
+            assertEquals(1,done(key).result!!.summaries.single().ready)
+            assertArrayEquals(bytes,draft.readBytes())
+        } finally { service.onDestroy(); HanpaJobs.dismiss(app,key) }
+    }
+
+    @Test fun namedQuestionRestrictsTheScanAndNeverGuessesBetweenDuplicateNames() {
+        val key = target()
+        for (path in listOf("one/en.json","two/en.json","other.json")) {
+            key.root.resolve(path).apply { parentFile!!.mkdirs(); writeText("""{"a":"Find {name}"}""") }
+        }
+        fun ask(text: String): HanpaReview {
+            assertNull(HanpaJobs.start(app,key,true,{ "{name} 찾기" },HanpaRequest.Question(text)))
+            val service = dispatchHanpaService()
+            return try { requireNotNull(done(key).result) } finally { service.onDestroy() }
+        }
+        val options = ask("en.json 한패 만들어줘")
+        assertTrue(options.scan.requiresSelection)
+        assertTrue(options.summaries.isEmpty())
+        val result = ask("two/en.json 한패 만들어줘")
+        assertEquals("two/en.json",result.summaries.single().path)
+        assertEquals(1,result.summaries.single().ready)
+        HanpaJobs.dismiss(app,key)
+    }
+
     @Test fun undeliveredGraphicsStartBlocksHanpaOnlyUntilWatchdogReleasesReservation() {
         val key = target()
         val file = key.root.resolve("en.properties").apply { writeText("a=Open door") }

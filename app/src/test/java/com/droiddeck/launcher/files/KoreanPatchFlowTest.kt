@@ -61,8 +61,98 @@ class KoreanPatchFlowTest {
         }
         compose.onNodeWithText(text).performScrollTo()
         compose.onNodeWithText(text).assertIsDisplayed().assertIsEnabled().performClick()
-        if (text == "한패 만들기") compose.runOnIdle { dispatchHanpaService() }
+        if (text in setOf("한패 만들기","기존 한패 검토 · 가져오기","검색한 언어 파일 모두 보기","제작·이어하기"))
+            compose.runOnIdle { dispatchHanpaService() }
         if (text == "이 게임에 번역 도구 설치") compose.runOnIdle { dispatchUnityService() }
+    }
+
+    @Test fun manualSelectionCompletesWhileClosedAndReopensOnlyTheChosenDraft() {
+        val root = temp.newFolder("manual").canonicalFile
+        val chosen = root.resolve("en.properties").apply { writeText("x=Find {name}") }
+        val other = root.resolve("other.properties").apply { writeText("y=Open door") }
+        val visible = mutableStateOf(true)
+        val entered = java.util.concurrent.CountDownLatch(1)
+        val release = java.util.concurrent.CountDownLatch(1)
+        val calls = java.util.concurrent.CopyOnWriteArrayList<String>()
+        compose.setContent {
+            DroidDeckTheme {
+                if (visible.value) Column(Modifier.verticalScroll(rememberScrollState())) {
+                    GameAiPanel("Manual",root,false,localKorean = {
+                        calls.add(it)
+                        entered.countDown()
+                        check(release.await(15,java.util.concurrent.TimeUnit.SECONDS))
+                        "{name} 찾기"
+                    })
+                }
+            }
+        }
+        val key = HanpaTarget(root,"Manual")
+        tap("AI 설정")
+        tap("기존 한패 검토 · 가져오기")
+        awaitText("한글 패치 검토")
+        assertTrue(calls.isEmpty())
+        val prior = requireNotNull(HanpaJobs.jobs.states.value[key]?.result)
+        assertEquals(HanpaMode.REVIEW,prior.mode)
+        val index = prior.scan.tables.indexOfFirst { it.path == chosen.name }
+        compose.onAllNodesWithText("제작·이어하기")[index].performScrollTo().performClick()
+        compose.runOnIdle { dispatchHanpaService() }
+        try {
+            compose.waitUntil(10000) { entered.count == 0L }
+            awaitText("한패 제작 중지")
+            compose.runOnIdle { visible.value = false }
+            compose.waitForIdle()
+        } finally { release.countDown() }
+        compose.waitUntil(10000) { HanpaJobs.jobs.states.value[key]?.result?.mode == HanpaMode.SELECTED }
+        compose.runOnIdle { visible.value = true }
+        awaitText("현재 버전에 맞는 번역 1 / 1 · 현재 1번째")
+        assertEquals(listOf("Find {name}"),calls.toList())
+        compose.onNodeWithText("백업 후 설치").assertDoesNotExist()
+        assertEquals("x=Find {name}",chosen.readText())
+        assertEquals("y=Open door",other.readText())
+        compose.runOnIdle { visible.value = false }
+        compose.waitForIdle()
+        chosen.writeText("x=Changed {name}")
+        compose.runOnIdle { visible.value = true }
+        awaitText(HanpaJobs.STALE)
+        compose.onNodeWithText("설치 미리보기").assertDoesNotExist()
+        assertEquals(1,calls.size)
+        assertEquals("x=Changed {name}",chosen.readText())
+    }
+
+    @Test fun cancelManualChoiceFromReopenedPanelRejectsLateTranslation() {
+        val root = temp.newFolder("cancel-manual").canonicalFile
+        val source = root.resolve("en.properties").apply { writeText("x=Find {name}") }
+        root.resolve("dialogue.json").writeText("{broken")
+        val visible = mutableStateOf(true)
+        val entered = java.util.concurrent.CountDownLatch(1)
+        val release = java.util.concurrent.CountDownLatch(1)
+        compose.setContent {
+            DroidDeckTheme {
+                if (visible.value) Column(Modifier.verticalScroll(rememberScrollState())) {
+                    GameAiPanel("Cancel",root,false,localKorean = {
+                        entered.countDown()
+                        check(release.await(15,java.util.concurrent.TimeUnit.SECONDS))
+                        "{name} 찾기"
+                    })
+                }
+            }
+        }
+        tap("한패 만들기")
+        tap("제작·이어하기")
+        try {
+            compose.waitUntil(10000) { entered.count == 0L }
+            compose.runOnIdle { visible.value = false }
+            compose.waitForIdle()
+            compose.runOnIdle { visible.value = true }
+            tap("한패 제작 중지")
+        } finally { release.countDown() }
+        val key = HanpaTarget(root,"Cancel")
+        compose.waitUntil(10000) { HanpaJobs.jobs.states.value[key]?.id == null }
+        awaitText(HanpaJobs.CANCELLED)
+        assertNull(HanpaJobs.jobs.states.value[key]?.result)
+        assertEquals("x=Find {name}",source.readText())
+        assertFalse(KoreanBuild.projectFile(org.robolectric.RuntimeEnvironment.getApplication().filesDir,
+            root,source.name).exists())
     }
 
     @Test fun leaveAndReopenOneTapBatchBeforeReviewWithoutRestarting() {
@@ -955,6 +1045,7 @@ class KoreanPatchFlowTest {
         }
         compose.onNode(hasSetTextAction()).performTextReplacement("한글 패치 만들어줘")
         tap("AI에게 보내기")
+        compose.runOnIdle { dispatchHanpaService() }
         assertMissingChoice()
         val sources = LanguageTable.parse(raw.path, ferryTable(1).decodeToString()).map { it.source }
         assertEquals(sources, calls)
@@ -1228,6 +1319,7 @@ class KoreanPatchFlowTest {
         }
         compose.onNode(hasSetTextAction()).performTextReplacement("한글 패치 만들어줘")
         tap("AI에게 보내기")
+        compose.runOnIdle { dispatchHanpaService() }
         awaitText("현재 버전에 맞는 번역 2 / 2 · 현재 1번째")
         tap("설치 미리보기")
         awaitText("− Hello, {name}!")

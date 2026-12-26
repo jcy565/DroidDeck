@@ -11,13 +11,29 @@ import java.io.File
 import java.util.concurrent.CancellationException
 
 internal data class HanpaTarget(val root: File, val identity: String)
+internal sealed class HanpaRequest {
+    object Automatic : HanpaRequest()
+    object ReviewOnly : HanpaRequest()
+    class Selected(val previous: HanpaReview, val table: KoreanBuild.Table) : HanpaRequest()
+    class Question(val text: String) : HanpaRequest()
+}
+
+internal enum class HanpaMode { AUTOMATIC, REVIEW, SELECTED, QUESTION, STALE }
+
 internal data class HanpaReview(
     val id: String,
     val scan: KoreanBuild.Scan,
     val alreadyKorean: Boolean,
     val needsModel: Boolean,
-    val summaries: List<KoreanBuild.Summary>
-)
+    val summaries: List<KoreanBuild.Summary>,
+    val mode: HanpaMode
+) {
+    // Main-thread presentation state only. No prompt or approval is persisted.
+    var reported = false
+    var reviewing: String? = null
+    var remaining = emptyList<String>()
+    var opened = emptySet<String>()
+}
 internal typealias HanpaTask = LocalJobCoordinator<HanpaTarget, HanpaReview>.Task
 
 /** Only private draft rows are written. The existing review dialog owns every game edit. */
@@ -49,51 +65,96 @@ internal object HanpaJobs {
         runCatching { prefs(app).edit().putString(marker(key), status).apply() }
     }
     fun previous(app: Context, key: HanpaTarget): String = when (prefs(app).getString(marker(key), null)) {
+        "manual" -> "이전 작업 완료를 확인하지 못했어요. AI 설정의 기존 한패 검토 · 가져오기에서 원문을 다시 선택하세요."
+        "manual-review" -> "AI 설정의 기존 한패 검토 · 가져오기에서 원문과 저장된 초안을 다시 확인하세요."
         "running" -> "이전 한패 제작 완료를 확인하지 못했어요. 한패 만들기로 원문과 저장된 초안을 다시 확인하세요."
         "review" -> "이전 검사를 마쳤어요. 한패 만들기로 원문과 저장된 초안을 다시 확인하세요."
         "stopped" -> CANCELLED
         else -> ""
     }
-    fun dismiss(app: Context, key: HanpaTarget) {
-        if (jobs.states.value[key]?.id == null) {
+    fun dismiss(app: Context, key: HanpaTarget, expected: HanpaReview? = null) = synchronized(jobs) {
+        val state = jobs.states.value[key]
+        if (state?.id == null && (expected == null || state?.result === expected)) {
             jobs.forget(key)
             mark(app,key,null)
         }
     }
 
     fun start(context: Context, key: HanpaTarget, visible: Boolean, translate: ((String) -> String)?,
+              request: HanpaRequest = HanpaRequest.Automatic,
               launch: (Context, HanpaTask) -> Unit = ::foreground): String? {
         val app = context.applicationContext
         val epoch = AiGameGate.epoch()
         val idle = !SessionState.running && SessionState.phase in setOf(SessionPhase.IDLE,SessionPhase.FAILED)
-        val task = jobs.reserve(key,visible,idle,SCAN) { task ->
+        val work: (HanpaTask) -> HanpaReview = { task ->
             AiGameGate.work {
                 fun check() { task.checkActive(); AiGameGate.check(epoch) }
                 check()
                 val root = key.root
                 val backups = File(app.filesDir,"game-patch-backups")
                 task.event(WorkStage.SCAN)
-                val scan = KoreanBuild.scan(root,"",backups,::check)
+                val question = when (request) {
+                    is HanpaRequest.Question -> request.text
+                    is HanpaRequest.Selected -> if (request.previous.scan.namedOnly) request.table.path else ""
+                    else -> ""
+                }
+                val scan = KoreanBuild.scan(root,question,backups,::check)
                 check()
                 val tables = scan.tables
-                val already = !scan.incomplete && scan.rejected == 0 && scan.koreanTextFound &&
+                fun review(mode: HanpaMode) = HanpaReview(task.id,scan,false,false,emptyList(),mode)
+                if (request === HanpaRequest.ReviewOnly) return@work review(HanpaMode.REVIEW)
+                val already = request === HanpaRequest.Automatic && !scan.incomplete && scan.rejected == 0 && scan.koreanTextFound &&
                     scan.unityTables.isEmpty() && scan.gettextTables.isEmpty() && tables.none { it.applied } &&
                     (tables.isEmpty() || tables.all { it.covered } ||
                         (tables.size == 1 && scan.existing.size == 1 && tables.single().reference == null))
-                val batch = if (already) emptyList() else KoreanBuild.automaticSources(scan)
-                val missing = batch.isNotEmpty() && translate == null && batch.none { it.reference != null }
+                val mode = when (request) {
+                    is HanpaRequest.Selected -> HanpaMode.SELECTED
+                    is HanpaRequest.Question -> HanpaMode.QUESTION
+                    else -> HanpaMode.AUTOMATIC
+                }
+                val batch = when (request) {
+                    is HanpaRequest.Selected -> {
+                        val selected = request.table
+                        val before = request.previous.scan
+                        if (selected !in tables || before.installation != scan.installation ||
+                            listOfNotNull(selected.path,selected.reference).any {
+                                before.fingerprints[it] == null || before.fingerprints[it] != scan.fingerprints[it]
+                            }) return@work review(HanpaMode.STALE)
+                        listOf(selected)
+                    }
+                    is HanpaRequest.Question -> {
+                        if (tables.isEmpty() || tables.any { it.applied } || scan.existing.isNotEmpty() ||
+                            scan.requiresSelection) return@work review(mode)
+                        val picked = tables.singleOrNull() ?: if (translate == null) null else {
+                            task.event(WorkStage.SELECT_SOURCE)
+                            task.progress(WorkStage.SELECT_SOURCE.label)
+                            try {
+                                KoreanBuild.select(scan) { inventory ->
+                                    check()
+                                    OfflineAi.analyze(app,question + "\n원문 파일의 propose_translation 도구 호출 JSON 하나만 출력해.",
+                                        inventory,chat = true,progress = task::event)
+                                }
+                            } catch (e: CancellationException) { throw e }
+                            catch (e: AppEventLog.ModelFailure) {
+                                stopOnPressure(task,e)
+                                null
+                            } catch (_: Exception) { null }
+                        }
+                        check()
+                        listOfNotNull(picked)
+                    }
+                    else -> if (already) emptyList() else KoreanBuild.automaticSources(scan)
+                }
+                // Manual drafts can reuse saved entries and glossary matches without a model.
+                val missing = mode == HanpaMode.AUTOMATIC && batch.isNotEmpty() &&
+                    translate == null && batch.none { it.reference != null }
                 // A model resource failure applies to the whole run, not just this row.
                 val guarded = translate?.let { infer ->
                     { source: String ->
                         check()
                         try { infer(source) } catch (error: AppEventLog.ModelFailure) {
-                            val reason = when (error.reason) {
-                                AppEventLog.Hint.MEMORY, AppEventLog.Hint.WORKER_LOW_MEMORY -> MEMORY
-                                AppEventLog.Hint.WORKER_TIMEOUT, AppEventLog.Hint.ENGINE_DEADLINE -> TIMEOUT
-                                else -> throw error
-                            }
-                            jobs.cancel(task.id, "$reason [DD-PATCH-TRANSLATE-${error.reason.name}]")
-                            throw CancellationException()
+                            stopOnPressure(task,error)
+                            throw error
                         }
                     }
                 }
@@ -111,23 +172,48 @@ internal object HanpaJobs {
                     }
                 }
                 check()
-                HanpaReview(task.id,scan,already,missing,completed)
+                if (mode != HanpaMode.AUTOMATIC) for (summary in completed) {
+                    KoreanBuild.reviewedText(root,scan,summary.path)
+                    check()
+                }
+                HanpaReview(task.id,scan,already,missing,completed,mode)
             }
+        }
+        val task = synchronized(jobs) {
+            // Bind an explicit choice to the published review for this exact installation and identity.
+            if (request is HanpaRequest.Selected && (jobs.states.value[key]?.result !== request.previous ||
+                request.table !in request.previous.scan.tables || request.table.applied || request.table.covered))
+                return STALE
+            jobs.reserve(key,visible,idle,SCAN,work)
         } ?: return if (!idle || !visible) START_FAILED else "다른 AI 작업이 진행 중이에요. 완료 후 다시 시도하세요."
-        mark(app,key,"running")
+        mark(app,key,if (request === HanpaRequest.Automatic) "running" else "manual")
         try { launch(app,task) }
         catch (_: Exception) { failStart(app,task) }
         return null
     }
 
+    const val STALE = KoreanBuild.STALE
+
+    private fun stopOnPressure(task: HanpaTask, error: AppEventLog.ModelFailure) {
+        val reason = when (error.reason) {
+            AppEventLog.Hint.MEMORY, AppEventLog.Hint.WORKER_LOW_MEMORY -> MEMORY
+            AppEventLog.Hint.WORKER_TIMEOUT, AppEventLog.Hint.ENGINE_DEADLINE -> TIMEOUT
+            else -> return
+        }
+        jobs.cancel(task.id, "$reason [DD-PATCH-TRANSLATE-${error.reason.name}]")
+        throw CancellationException()
+    }
+
     private fun foreground(app: Context, task: HanpaTask) {
         app.startForegroundService(Intent(app,GraphicsAnalysisService::class.java).setAction(task.id))
+        val id = task.id
         Handler(Looper.getMainLooper()).postDelayed({
-            if (jobs.pending(task.id) === task) failStart(app,task)
+            jobs.pending(id)?.let { failStart(app,it) }
         },15_000)
     }
 
-    fun failStart(app: Context, task: HanpaTask) {
+    fun failStart(app: Context, task: HanpaTask) = synchronized(jobs) {
+        if (jobs.pending(task.id) !== task) return@synchronized
         mark(app,task.key,"stopped")
         jobs.finish(task,null,START_FAILED)
     }
@@ -145,7 +231,11 @@ internal object HanpaJobs {
             } catch (_: CancellationException) { CANCELLED }
             catch (_: OutOfMemoryError) { MEMORY }
             catch (_: Exception) { FAILED }
-            mark(app,task.key,if (result == null || task.cancellation != null) "stopped" else "review")
+            mark(app,task.key,when {
+                result == null || task.cancellation != null -> "stopped"
+                result.mode == HanpaMode.AUTOMATIC -> "review"
+                else -> "manual-review"
+            })
             jobs.finish(task,result,message, when {
                 message == CANCELLED -> WorkStage.CANCELLED
                 result == null -> WorkStage.FAILED

@@ -98,12 +98,12 @@ internal fun GameAiPanel(title: String, root: File, sessionRunning: Boolean, ide
     var patchTools by remember(store) { mutableStateOf<UnityToolGuide?>(null) }
     var patchNotice by remember(store) { mutableStateOf("") }
     var translationFailures by remember(store) { mutableStateOf<Map<String, String>>(emptyMap()) }
-    fun recordTranslationFailure(summary: KoreanBuild.Summary) {
+    fun recordTranslationFailure(summary: KoreanBuild.Summary, report: Boolean) {
         val hint = summary.firstFailure ?: return
         val failure = summary.failureReport() ?: return
         translationFailures = translationFailures + (summary.path to failure)
         patchNotice = failure
-        AppEventLog.record(context, AppEventLog.Work.PATCH, AppEventLog.Step.TRANSLATE,
+        if (report) AppEventLog.record(context, AppEventLog.Work.PATCH, AppEventLog.Step.TRANSLATE,
             if (summary.ready > 0) AppEventLog.Result.PARTIAL else AppEventLog.Result.FAILED, hint)
     }
     var studio by remember(store) { mutableStateOf<String?>(null) }
@@ -188,187 +188,137 @@ internal fun GameAiPanel(title: String, root: File, sessionRunning: Boolean, ide
             GameCommandRouter.Task.DIAGNOSE, GameCommandRouter.Task.ANALYZE -> cloud = path
         }
     }
-    fun makeKorean(question: String, selected: KoreanBuild.Table? = null, reviewOnly: Boolean = false, finished: HanpaReview? = null) {
-        if (busy || general || sessionRunning) return
-        if (finished == null) HanpaJobs.dismiss(context,hanpaKey)
-        val task = (finished?.id ?: java.util.UUID.randomUUID().toString()).take(8)
+    // Only presentation belongs to Compose. The foreground job owns every scan and draft.
+    fun presentHanpa(finished: HanpaReview) {
+        val task = finished.id.take(8)
         taskId = task
-        panelBusy = true
+        val scan = finished.scan
+        val previous = examined
+        val first = !finished.reported
+        finished.reported = true
+        val reviewOnly = finished.mode == HanpaMode.REVIEW
+        opened = finished.opened + opened.filter { path ->
+            previous?.installation == scan.installation && previous?.fingerprints?.get(path) == scan.fingerprints[path]
+        }
+        finished.opened = opened
+        examined = scan
+        projects = scan.tables
         patchTools = null
         patchNotice = ""
         translationFailures = emptyMap()
-        projects = emptyList()
-        if (selected == null && !reviewOnly) opened = emptySet()
         reviewQueue = emptyList()
-        progress = "번역할 내용을 확인하고 있어요."
-        journal.write(task,TaskState.SCANNING)
-        chatJob = scope.launch {
-            try {
-                val job = coroutineContext[Job]!!
-                val epoch = AiGameGate.epoch()
-                fun checkActive() { job.ensureActive(); AiGameGate.check(epoch) }
-                val scan = finished?.scan ?: withContext(Dispatchers.IO) {
-                    AiGameGate.work { KoreanBuild.scan(root, question, File(context.filesDir, "game-patch-backups"), ::checkActive) }
-                }
-                val previous = examined
-                opened = opened.filterTo(mutableSetOf()) { path ->
-                    previous?.installation == scan.installation && previous?.fingerprints?.get(path) == scan.fingerprints[path]
-                }
-                examined = scan
-                projects = scan.tables
-                if (selected != null && (selected !in projects || previous?.installation != scan.installation ||
-                    listOfNotNull(selected.path,selected.reference).any { previous?.fingerprints?.get(it) != scan.fingerprints[it] })) {
-                    patchNotice = "원문 후보가 변경됐어요. 목록을 다시 확인하세요."
-                    journal.write(task,TaskState.WAITING_APPROVAL)
-                    return@launch
-                }
-                record("분석 $task",scan.details + "\n" + scan.scopeSummary())
-                if (finished?.alreadyKorean == true) {
-                    projects = emptyList()
-                    patchNotice = "한국어 문장을 찾았어요. 게임 언어 설정에서 한국어를 확인하세요."
-                    journal.write(task, TaskState.SUCCEEDED)
-                    return@launch
-                }
-                if (!reviewOnly && projects.isEmpty() && (scan.unityTables+scan.gettextTables).isNotEmpty()) {
-                    checkActive()
-                    patchNotice = if (scan.gettextTables.isEmpty()) "Unity 언어 표를 찾았어요. 번역할 원문과 적용 전 변경 내용을 확인하세요."
-                        else "GNU MO 또는 Unity 언어 표를 찾았어요. 번역할 원문과 적용 전 변경 내용을 확인하세요."
-                    discovered = scan.unityTables+scan.gettextTables
-                    resources = StudioTool.PACK to ""
-                    journal.write(task, TaskState.WAITING_APPROVAL)
-                    return@launch
-                }
-                if (projects.isEmpty()) {
-                    if (!reviewOnly) patchTools = scan.tools
-                    patchNotice = "지원하는 언어 표를 찾지 못했어요. AI 설정에서 검사 기록을 확인하세요."
-                    record("도구 $task","편집 가능한 언어 표를 찾지 못했습니다. 압축·암호화 자산은 변경하지 않았습니다.")
-                    journal.write(task,TaskState.FAILED)
-                    return@launch
-                }
-                if (reviewOnly || (selected == null && projects.any { it.applied })) {
-                    journal.write(task,TaskState.WAITING_APPROVAL)
-                    val only = projects.singleOrNull()
-                    if (only != null) { projects = emptyList(); studio = only.path }
-                    else record("도구 $task","아래에서 제작하거나 복원할 언어 파일을 선택하세요.")
-                    return@launch
-                }
-                if (finished != null) {
-                    val batch = KoreanBuild.automaticSources(scan)
-                    if (batch.isEmpty()) {
-                        if (scan.rejected > 0 || scan.incomplete)
-                            patchNotice = "일부 언어 파일을 확인하지 못했어요. 자동 제작 대신 아래 후보를 직접 검토하세요."
-                        journal.write(task, TaskState.WAITING_APPROVAL)
-                        return@launch
-                    }
-                    if (projects.any { it.sample && it !in batch })
-                        patchNotice = "작은 예제 후보는 자동 제작에서 제외했어요. 기존 한패 검토 · 가져오기에서 확인할 수 있어요."
-                    projects = emptyList()
-                    if (finished.needsModel) {
-                        val hint = AppEventLog.Hint.NO_MODEL
-                        val result = AppEventLog.Result.WAIT
-                        patchNotice = "번역 준비 중지 [${AppEventLog.errorCode(AppEventLog.Work.PATCH, AppEventLog.Step.TRANSLATE, result, hint)}] · ${hint.title}"
-                        AppEventLog.record(context, AppEventLog.Work.PATCH, AppEventLog.Step.TRANSLATE, result, hint)
-                        journal.write(task, TaskState.WAITING_APPROVAL)
-                        if (batch.size == 1) studio = batch.single().path
-                        else projects = scan.tables
-                        return@launch
-                    }
-                    val completed = finished.summaries
-                    for (summary in completed) {
-                        record("한글 패치 $task", summary.describe())
-                        recordTranslationFailure(summary)
-                    }
-                    journal.write(task, TaskState.WAITING_APPROVAL)
-                    val order = completed.sortedBy { it.ready == it.total }.map { it.path }
-                    reviewQueue = order.drop(1)
-                    studio = order.first()
-                    return@launch
-                }
-                if (selected == null && scan.existing.isNotEmpty()) {
-                    record("도구 $task","한국어 후보가 있습니다. 별도 제작이 필요하면 아래에서 원문을 선택하세요.")
-                    journal.write(task,TaskState.WAITING_APPROVAL)
-                    return@launch
-                }
-                if (selected == null && scan.requiresSelection) {
-                    record("도구 $task","요청한 이름으로 파일이 여러 개 검색됐어요. 아래에서 경로를 확인하고 원문을 선택하세요.")
-                    journal.write(task,TaskState.WAITING_APPROVAL)
-                    return@launch
-                }
-                journal.write(task,TaskState.PLANNING)
-                progress = "한글 패치 원문 선택 중"
-                val picked = if (selected != null) projects.firstOrNull { it.path == selected.path && !it.applied } else if (projects.size == 1) null else
-                    withContext(Dispatchers.IO) {
-                        AiGameGate.work {
-                            try {
-                                KoreanBuild.select(scan) { inventory ->
-                                    OfflineAi.analyze(context,question + "\n원문 파일의 propose_translation 도구 호출 JSON 하나만 출력해.",inventory,chat = true)
-                                }
-                            } catch (e: CancellationException) { throw e }
-                            catch (_: Exception) { null }
-                        }
-                    }
-                val table = picked ?: if (selected == null) projects.singleOrNull() else null
-                if (table == null) {
-                    record("도구 $task","원문을 확정하지 못했어요. 아래에서 사용할 파일을 선택하세요.")
-                    journal.write(task,TaskState.WAITING_APPROVAL)
-                    return@launch
-                }
-                val origin = when {
-                    selected != null -> "직접 선택"
-                    picked != null -> "모델 선택"
-                    else -> "유일한 호환 파일"
-                }
-                record("도구 $task","$origin · ${table.path} · ${table.count}개 항목")
-                progress = "오프라인 초안 제작 중"
-                val summary = withContext(Dispatchers.IO) {
-                    AiGameGate.work {
-                        checkActive()
-                        require(GamePatchStore.findMatchingBackup(root,table.path,File(context.filesDir,"game-patch-backups")) == null) {
-                            "이미 적용된 변경이 있습니다. 검토 화면에서 먼저 원본으로 복원하세요."
-                        }
-                        KoreanBuild.draftFromScan(root,context.filesDir,scan,table,::checkActive,
-                            { scope.launch { if (taskId == task && busy) progress = "오프라인 초안 제작 중" } },
-                            translateKorean.takeIf { modelReady || localKorean != null })
-                    }
-                }
-                record("한글 패치 $task",summary.describe())
-                recordTranslationFailure(summary)
-                journal.write(task,if (summary.failed == 0 || summary.ready > 0) TaskState.WAITING_APPROVAL else TaskState.FAILED)
-                if (summary.ready == 0 && summary.failed > 0) record("도구 $task","검증을 통과한 번역이 없습니다. 모델 상태와 원문 형식을 확인하세요.")
-                projects = emptyList()
-                studio = summary.path
-            } catch (e: CancellationException) {
-                journal.write(task,TaskState.CANCELED)
-                record("중지 $task","저장된 초안은 유지됩니다. 같은 원문을 선택하면 이어서 제작합니다.")
-                throw e
-            } catch (e: Exception) {
-                journal.write(task,TaskState.FAILED)
-                record("오류 $task",e.message ?: "초안 제작 실패")
-            } finally { panelBusy = false }
+        if (finished.mode == HanpaMode.STALE) {
+            patchNotice = HanpaJobs.STALE
+            if (first) journal.write(task,TaskState.WAITING_APPROVAL)
+            return
         }
+        if (first) record("분석 $task",scan.details + "\n" + scan.scopeSummary())
+        if (finished.reviewing != null) {
+            for (summary in finished.summaries) recordTranslationFailure(summary,false)
+            projects = emptyList()
+            studio = finished.reviewing
+            reviewQueue = finished.remaining
+            return
+        }
+        if (finished.alreadyKorean) {
+            projects = emptyList()
+            patchNotice = "한국어 문장을 찾았어요. 게임 언어 설정에서 한국어를 확인하세요."
+            if (first) journal.write(task, TaskState.SUCCEEDED)
+            return
+        }
+        if (!reviewOnly && projects.isEmpty() && (scan.unityTables+scan.gettextTables).isNotEmpty()) {
+            patchNotice = if (scan.gettextTables.isEmpty()) "Unity 언어 표를 찾았어요. 번역할 원문과 적용 전 변경 내용을 확인하세요."
+                else "GNU MO 또는 Unity 언어 표를 찾았어요. 번역할 원문과 적용 전 변경 내용을 확인하세요."
+            discovered = scan.unityTables+scan.gettextTables
+            resources = StudioTool.PACK to ""
+            if (first) journal.write(task, TaskState.WAITING_APPROVAL)
+            return
+        }
+        if (projects.isEmpty()) {
+            if (!reviewOnly) patchTools = scan.tools
+            patchNotice = "지원하는 언어 표를 찾지 못했어요. AI 설정에서 검사 기록을 확인하세요."
+            if (first) record("도구 $task","편집 가능한 언어 표를 찾지 못했습니다. 압축·암호화 자산은 변경하지 않았습니다.")
+            if (first) journal.write(task,TaskState.FAILED)
+            return
+        }
+        if (reviewOnly || (finished.mode != HanpaMode.SELECTED && projects.any { it.applied })) {
+            if (first) journal.write(task,TaskState.WAITING_APPROVAL)
+            val only = projects.singleOrNull()
+            if (only != null) { projects = emptyList(); studio = only.path }
+            else if (first) record("도구 $task","아래에서 제작하거나 복원할 언어 파일을 선택하세요.")
+            return
+        }
+        if (finished.mode == HanpaMode.AUTOMATIC) {
+            val batch = KoreanBuild.automaticSources(scan)
+            if (batch.isEmpty()) {
+                if (scan.rejected > 0 || scan.incomplete)
+                    patchNotice = "일부 언어 파일을 확인하지 못했어요. 자동 제작 대신 아래 후보를 직접 검토하세요."
+                if (first) journal.write(task, TaskState.WAITING_APPROVAL)
+                return
+            }
+            if (projects.any { it.sample && it !in batch })
+                patchNotice = "작은 예제 후보는 자동 제작에서 제외했어요. 기존 한패 검토 · 가져오기에서 확인할 수 있어요."
+            projects = emptyList()
+            if (finished.needsModel) {
+                val hint = AppEventLog.Hint.NO_MODEL
+                val result = AppEventLog.Result.WAIT
+                patchNotice = "번역 준비 중지 [${AppEventLog.errorCode(AppEventLog.Work.PATCH, AppEventLog.Step.TRANSLATE, result, hint)}] · ${hint.title}"
+                if (first) AppEventLog.record(context, AppEventLog.Work.PATCH, AppEventLog.Step.TRANSLATE, result, hint)
+                if (first) journal.write(task, TaskState.WAITING_APPROVAL)
+                if (batch.size == 1) studio = batch.single().path
+                else projects = scan.tables
+                return
+            }
+        }
+        val completed = finished.summaries
+        if (completed.isEmpty()) {
+            patchNotice = when {
+                scan.existing.isNotEmpty() -> "한국어 후보가 있습니다. 별도 제작이 필요하면 아래에서 원문을 선택하세요."
+                scan.requiresSelection -> "요청한 이름으로 파일이 여러 개 검색됐어요. 아래에서 경로를 확인하고 원문을 선택하세요."
+                else -> "원문을 확정하지 못했어요. 아래에서 사용할 파일을 선택하세요."
+            }
+            if (first) journal.write(task,TaskState.WAITING_APPROVAL)
+            return
+        }
+        for (summary in completed) {
+            if (first) record("한글 패치 $task",summary.describe())
+            recordTranslationFailure(summary,first)
+        }
+        if (first) journal.write(task,TaskState.WAITING_APPROVAL)
+        val order = completed.sortedBy { it.ready == it.total }.map { it.path }
+        projects = emptyList()
+        reviewQueue = order.drop(1)
+        studio = order.first()
     }
     var presented by remember(store) { mutableStateOf<String?>(null) }
     LaunchedEffect(store, hanpa, sessionRunning, panelBusy) {
         if (general || sessionRunning || panelBusy || hanpa?.id != null) return@LaunchedEffect
-        val result = hanpa?.result
-        if (result != null && presented != result.id) {
+        val result = hanpa?.result ?: return@LaunchedEffect
+        if (presented != result.id && HanpaJobs.jobs.states.value[hanpaKey]?.result === result) {
             presented = result.id
-            makeKorean("", finished = result)
+            presentHanpa(result)
         }
     }
-    fun startHanpa() {
+    fun startHanpa(request: HanpaRequest = HanpaRequest.Automatic) {
         if (busy || general || sessionRunning) return
         val visible = lifecycle.currentState.isAtLeast(androidx.lifecycle.Lifecycle.State.STARTED)
-        val error = HanpaJobs.start(context,hanpaKey,visible,translateKorean.takeIf { modelReady || localKorean != null })
+        val error = HanpaJobs.start(context,hanpaKey,visible,
+            translateKorean.takeIf { modelReady || localKorean != null },request)
         patchNotice = error.orEmpty()
         if (error == null) {
             patchTools = null
-            examined = null
             projects = emptyList()
             reviewQueue = emptyList()
-            opened = emptySet()
+            if (request === HanpaRequest.Automatic || request is HanpaRequest.Question) {
+                opened = emptySet()
+                examined = null
+            }
             translationFailures = emptyMap()
         }
+    }
+    fun closeCandidates() {
+        projects = emptyList()
+        hanpa?.result?.let { HanpaJobs.dismiss(context,hanpaKey,it) }
     }
     DisposableEffect(store) {
         onDispose {
@@ -381,6 +331,7 @@ internal fun GameAiPanel(title: String, root: File, sessionRunning: Boolean, ide
     LaunchedEffect(sessionRunning) {
         if (sessionRunning) {
             ChatJobs.jobs.cancel(turnState?.id,"게임 실행으로 대화를 중단했어요.")
+            presented = null
             HanpaJobs.jobs.cancel(hanpa?.id,HanpaJobs.CANCELLED)
             chatJob?.cancel(); limit = null; draft = null; projects = emptyList(); reviewQueue = emptyList()
             local = null; cloud = null; undoTarget = null; discovered = emptyList(); resources = null; studio = null; modStudio = null; recovery = null
@@ -403,16 +354,28 @@ internal fun GameAiPanel(title: String, root: File, sessionRunning: Boolean, ide
     }
     studio?.let { path ->
         val overview = examined?.takeIf { it.tables.size > 1 && it.tables.any { table -> table.path == path } }
-        KoreanPatchDialog(root, path, translateKorean, coverage = overview?.coverage(opened + path),
-            inspection = listOfNotNull(examined?.inspection(path), translationFailures[path]).joinToString("\n").takeIf { it.isNotBlank() },
-            localReady = { modelReady || localKorean != null }, onVerified = { applied ->
-            projects = projects.map { if (it.path == path) it.copy(applied = applied) else it }
-            record(if (applied) "적용 완료 $taskId" else "복원 완료 $taskId", "$path · 파일 대조 완료 · 게임 내 표시는 미확인")
-        }) {
-            opened = opened + path
-            reviewQueue = reviewQueue - path
-            if (reviewQueue.isEmpty()) HanpaJobs.dismiss(context,hanpaKey)
-            studio = null
+        val review = hanpa?.result?.takeIf { it.scan === examined && path in it.scan.fingerprints }
+        SideEffect {
+            review?.reviewing = path
+            review?.remaining = reviewQueue
+        }
+        key(store,path) {
+            KoreanPatchDialog(root, path, translateKorean, expectedScan = review?.scan, coverage = overview?.coverage(opened + path),
+                inspection = listOfNotNull(examined?.inspection(path), translationFailures[path]).joinToString("\n").takeIf { it.isNotBlank() },
+                localReady = { modelReady || localKorean != null }, onVerified = { applied ->
+                    projects = projects.map { if (it.path == path) it.copy(applied = applied) else it }
+                    record(if (applied) "적용 완료 $taskId" else "복원 완료 $taskId", "$path · 파일 대조 완료 · 게임 내 표시는 미확인")
+            }) {
+                opened = opened + path
+                reviewQueue = reviewQueue - path
+                review?.opened = opened
+                if (reviewQueue.isEmpty()) review?.let { HanpaJobs.dismiss(context,hanpaKey,it) }
+                else {
+                    review?.reviewing = reviewQueue.first()
+                    review?.remaining = reviewQueue.drop(1)
+                }
+                studio = null
+            }
         }
         return
     }
@@ -983,7 +946,7 @@ internal fun GameAiPanel(title: String, root: File, sessionRunning: Boolean, ide
             if (!general) StudioTool.route(question)?.let { acceptQuestion(); resources = it to question; return@Button }
             if (!general && KoreanBuild.requested(question)) {
                 acceptQuestion()
-                makeKorean(question)
+                startHanpa(HanpaRequest.Question(question))
                 return@Button
             }
             if (transfer.busy) {
@@ -1070,7 +1033,7 @@ internal fun GameAiPanel(title: String, root: File, sessionRunning: Boolean, ide
         }
         if (!busy && !sessionRunning && projects.isEmpty()) examined?.takeIf { it.tables.size > 1 }?.let { overview ->
             Text(overview.coverage(opened))
-            SecondaryButton(text = "검색한 언어 파일 모두 보기", onClick = { makeKorean("",reviewOnly = true) })
+            SecondaryButton(text = "검색한 언어 파일 모두 보기", onClick = { startHanpa(HanpaRequest.ReviewOnly) })
         }
         if (!busy && !sessionRunning && reviewQueue.isNotEmpty()) {
             SecondaryButton(text = "다음 초안 검토 · ${reviewQueue.size}개 남음", onClick = {
@@ -1080,10 +1043,11 @@ internal fun GameAiPanel(title: String, root: File, sessionRunning: Boolean, ide
         }
         if (!busy && !sessionRunning && projects.isNotEmpty()) AlertDialog(
             containerColor = MaterialTheme.colorScheme.surface,
-            onDismissRequest = { projects = emptyList() },
+            onDismissRequest = { closeCandidates() },
             title = { Text("한글 패치 검토") },
             text = { Column(Modifier.verticalScroll(rememberScrollState())) {
             Text("한글 패치 · 언어 파일 ${projects.size}개")
+            if (patchNotice.isNotBlank()) Text(patchNotice)
             examined?.let { Text(it.coverage(opened)); Text(it.scopeSummary(),modifier = Modifier.testTag("hanpa_scan_scope")) }
             var page by remember(projects) { mutableIntStateOf(0) }
             projects.drop(page*4).take(4).forEach { table ->
@@ -1094,7 +1058,11 @@ internal fun GameAiPanel(title: String, root: File, sessionRunning: Boolean, ide
                 if (table.sample) Text("작은 예제 후보 · 직접 확인 가능")
                 else if (table.gameplay) Text("대사·메뉴 후보")
                 Row {
-                    if (!table.applied && !table.covered) TextButton(enabled = !sessionRunning, onClick = { makeKorean("한글 패치 제작",table) }) { Text("제작·이어하기") }
+                    if (!table.applied && !table.covered) TextButton(enabled = !sessionRunning, onClick = {
+                        val previous = hanpa?.result
+                        if (previous != null && previous.scan === examined) startHanpa(HanpaRequest.Selected(previous,table))
+                        else patchNotice = HanpaJobs.STALE
+                    }) { Text("제작·이어하기") }
                     TextButton(enabled = !sessionRunning, onClick = { studio = table.path; projects = emptyList() }) { Text(if (table.applied) "적용됨 · 원본 복원 검토" else "검토·가져오기") }
                 }
             }
@@ -1103,7 +1071,7 @@ internal fun GameAiPanel(title: String, root: File, sessionRunning: Boolean, ide
                 if ((page+1)*4 < projects.size) TextButton(onClick = { page++ }) { Text("다음") }
             }
         } },
-            confirmButton = { TextButton(onClick = { projects = emptyList() }) { Text("닫기") } }
+            confirmButton = { TextButton(onClick = { closeCandidates() }) { Text("닫기") } }
         )
         draft?.let { plan ->
             Text("승인 대기 · ${plan.path} · 원본 백업 후 설정 변경")
@@ -1159,7 +1127,7 @@ internal fun GameAiPanel(title: String, root: File, sessionRunning: Boolean, ide
                 patchNotice = ""
                 patchTools = UnityToolGuide(UnityToolGuide.Runtime.UNKNOWN, false)
             }) { Text("설치한 XUnity 관리 · 제거") }
-            TextButton(enabled = canStart, onClick = { showAdvanced = false; makeKorean("", reviewOnly = true) }) {
+            TextButton(enabled = canStart, onClick = { showAdvanced = false; startHanpa(HanpaRequest.ReviewOnly) }) {
                 Text("기존 한패 검토 · 가져오기")
             }
         }
