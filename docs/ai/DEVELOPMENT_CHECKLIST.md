@@ -11,6 +11,7 @@
 - Codex는 큰 구현·통합, Dot은 가능한 작은 수정에 사용. 종료·한도·권한 문제를 정확히 기록하고 다음에 이어서 한다. 불필요한 승인 요구, 반복 체크·중간 보고, 작업 분산 금지. 검증을 생략하거나 약화하지 않는다.
 
 ## 현재 체크포인트 (사실, 완료 아님)
+- 2026-12-26 15:15 KST: [84 Android](https://github.com/jcy565/DroidDeck/actions/runs/51906600646) 실제 XML 6,755 통과·1 스킵·0 실패, GraphicsIni3/3·UniversalGraphicsFlow5/5. INI 주석/섹션/정확한 바이트 복원 및 DX12 미확인 후보 검토 합성 검사 성공. 클린 84 통합 패키지 검사 시작. 추가 E01 실기 제보: DD-XUNITY-ONLINE, `com.Epic.OnlineServices.dll` 검출(실제 게임/파일 유형 미확인). 기존 안전 검사를 유지하며 정확한 SDK 여부와 온라인·보호 구성 구분. 60개 미완료 유지.
 - 2026-12-26 15:13 KST: [83 Android](https://github.com/jcy565/DroidDeck/actions/runs/51905920135) 실제 XML 6,751 통과·1 스킵·0 실패, InferenceRecovery7/7·GeneralAiChatFlow6/6·ModelVerification6/6. 메모리 부족 때 현재 가용 RAM 확인 및 읽기 전용 채팅 제한 재시도, 게임 시작 시 취소, 동일 입력/반복 실행 차단. 실제 Galaxy 복구 미확인; 84 Android 검사·Codex 작업 진행. 60개 미완료 유지.
 - 2026-12-26 15:08 KST: [82 Android](https://github.com/jcy565/DroidDeck/actions/runs/51905390949) 실제 XML 6,744 통과·1 스킵·0 실패, UnityBundle6/6·UnityHanpa13/13·KoreanPatchFlow47/47. UTF-16 BOM 있는 Unity 메뉴 추출/검토/적용/복원, 중단 후 이어하기 및 비지원 입력 거부 합성 검사 성공. 실제 게임 한글 표시 미확인. 83/84·공통 백그라운드 작업 진행; 60개 미완료 유지.
 - 2026-12-26 15:06 KST 실기 제보: 최적화 화면에서 설정 파일 8개·그래픽 항목 12개·게임 전용 Proton 경로와 추천 버튼 활성 확인. 실제 사용 파일 및 추천 적용/복원·성능은 미확인. 다른 앱을 열면 장시간 AI 최적화가 중단됨. 모든 장시간 작업 백그라운드 진행 요구로 P0 B08 추가. XUnity 온라인 번역 ON 시 기존 파일 또는 복구 상태 오류가 표시됨(정확한 원인 미확인), E05 추가. Codex에 공통 백그라운드 작업의 최적화 첫 구현 지시 전달. 미완료 60개.
