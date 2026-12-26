@@ -47,6 +47,7 @@ internal object GraphicsInventory {
     private fun settingsAssignment(extension: String, section: String, line: String): MatchResult? =
         assignment(extension).matchEntire(line) ?: if (extension == "settings" &&
             section.equals("Viewport",true)) quotedResolution.matchEntire(line) else null
+    internal fun isHeavyEffect(key: String) = heavy(key)
     private fun heavy(key: String) = leafKey(key) in heavyEffects || key.lowercase(Locale.ROOT) in settingsHeavyEffects
     private val scalar = Regex("(?i)(?:true|false|on|off|yes|no|[+-]?[0-9]{1,7}(?:\\.[0-9]{1,6})?)")
     private val assigned = Regex("""^\s*"?([A-Za-z][A-Za-z0-9_. -]{0,79})"?\s*=\s*(true|false|on|off|yes|no|[+-]?[0-9]{1,7}(?:\.[0-9]{1,6})?)\s*,?\s*$""", RegexOption.IGNORE_CASE)
@@ -602,7 +603,7 @@ internal object GraphicsInventory {
         return result
     }
 
-    fun parseProposal(raw: String, offered: List<Field>, strictChoices: Boolean = false): List<Recommendation> {
+    fun parseProposal(raw: String, offered: List<Field>, strictChoices: Boolean = false, combined: Boolean = false): List<Recommendation> {
         require(raw.length <= 8000)
         val clean = raw.trim().let {
             if (it.startsWith("```json\n") && it.endsWith("\n```")) it.substringAfter('\n').removeSuffix("\n```") else it
@@ -611,7 +612,7 @@ internal object GraphicsInventory {
         val obj = reader.nextValue() as? JSONObject ?: error("Invalid plan")
         require(reader.nextClean() == '\u0000' && obj.keys().asSequence().toSet() == setOf("changes"))
         val rows = obj.getJSONArray("changes")
-        require(rows.length() in 0..6)
+        require(rows.length() in 0..(if (combined) MAX_FIELDS+2 else 6))
         val seen = mutableSetOf<Int>()
         val recommendations = (0 until rows.length()).map { i ->
             val row = rows.getJSONObject(i)

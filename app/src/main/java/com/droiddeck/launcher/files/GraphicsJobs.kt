@@ -18,7 +18,8 @@ internal data class GraphicsSnapshot(
     val evidence: GraphicsRunEvidence,
     val backup: Boolean?
 )
-internal data class GraphicsReview(val snapshot: GraphicsSnapshot, val changes: List<GraphicsInventory.Recommendation>?, val limited: Boolean = false)
+internal data class GraphicsReview(val snapshot: GraphicsSnapshot, val changes: List<GraphicsInventory.Recommendation>?, val limited: Boolean = false,
+    val coverage: List<GraphicsProfileScoring.Evaluation>? = null)
 internal typealias GraphicsTask = LocalJobCoordinator<GraphicsTarget, GraphicsReview>.Task
 
 internal object GraphicsJobs {
@@ -69,7 +70,7 @@ internal object GraphicsJobs {
     }
 
     fun start(context: Context, key: GraphicsTarget, visible: Boolean, previous: GraphicsSnapshot?,
-              goal: GraphicsGoal?, localAnalysis: ((String,String) -> String)?): String? {
+              goal: GraphicsGoal?, localAnalysis: ((String,String) -> String)?, fastProfile: Boolean = false): String? {
         val app = context.applicationContext
         val epoch = AiGameGate.epoch()
         val idle = !SessionState.running && SessionState.phase in setOf(SessionPhase.IDLE, SessionPhase.FAILED)
@@ -97,6 +98,16 @@ internal object GraphicsJobs {
                 if (snapshot != previous || existing != false)
                     throw AppEventLog.ModelFailure(AppEventLog.Hint.GRAPHICS_STALE)
                 val originals = runtime.map { it.field } + fresh.fields
+                if (fastProfile) {
+                    task.progress("모든 확인된 그래픽 설정의 목표 적합도 계산 중")
+                    task.event(WorkStage.PREPARE)
+                    val plan = AppEventLog.modelCheck(AppEventLog.Hint.GRAPHICS_PLAN) {
+                        GraphicsProfileScoring.plan(originals,goal,GraphicsProfileScoring.observations(app))
+                    }
+                    check()
+                    task.event(WorkStage.VALIDATE)
+                    return@work GraphicsReview(snapshot,plan.changes,fresh.partial,plan.evaluations)
+                }
                 val directed = fresh.copy(fields = GraphicsInventory.choicesForGoal(originals,goal))
                 val compact = OfflineAi.availableRam(app) < 3_500_000_000L
                 val evidence = if (compact) RuntimeReview.compactOptimization(app,profile)
@@ -150,6 +161,7 @@ internal object GraphicsJobs {
                 review = value
                 when {
                     value.changes == null -> ""
+                    value.coverage != null -> if (value.changes.isEmpty()) "확인된 모든 설정 검토 완료 · 변경안 없음" else "확인된 모든 설정 추천 완료 · 아직 변경하지 않았어요."
                     value.changes.isEmpty() -> "확실한 변경안을 찾지 못했어요."
                     value.limited -> "우선순위 후보 추천 완료 · 아직 변경하지 않았어요."
                     else -> "추천안 생성 완료 · 아직 변경하지 않았어요."

@@ -106,15 +106,18 @@ internal fun UniversalGraphicsAnalysis(context: Context, root: File, prefix: Fil
     var status by remember(key) { mutableStateOf("") }
     var completion by remember(key) { mutableStateOf("") }
     var writing by remember(key) { mutableStateOf(false) }
+    var deepAi by remember(key) { mutableStateOf(false) }
+    var fullCoverage by remember(key,snapshot) { mutableStateOf(false) }
     val busy = writing || job?.id != null
     val scope = rememberCoroutineScope()
 
     fun start(goal: GraphicsGoal?) {
         if (busy || sessionRunning) return
-        if (goal != null && (!modelReady || report?.fields.isNullOrEmpty() || backup || backupUnknown)) return
+        val fastProfile = !deepAi && localAnalysis == null
+        if (goal != null && ((!fastProfile && !modelReady) || report?.fields.isNullOrEmpty() || backup || backupUnknown)) return
         val visible = lifecycle.currentState.isAtLeast(androidx.lifecycle.Lifecycle.State.STARTED)
         completion = ""
-        status = GraphicsJobs.start(context,key,visible,snapshot,goal,localAnalysis).orEmpty()
+        status = GraphicsJobs.start(context,key,visible,snapshot,goal,localAnalysis,fastProfile=fastProfile).orEmpty()
         if (status.isEmpty()) { backupRecheck = null; reviewStale = false }
     }
 
@@ -203,12 +206,28 @@ internal fun UniversalGraphicsAnalysis(context: Context, root: File, prefix: Fil
                 modifier = Modifier.testTag("generic_graphics_profile")) }
             Text("검증된 게임별 실행 설정 ${runtime.size}개 · FPS는 상한이며 실제 FPS가 아닙니다.")
             if (data.fields.isEmpty()) Text("지원하는 실제 그래픽 설정값을 찾지 못했어요. FPS 제한만으로 자동 최적화를 완료했다고 표시하지 않아요.")
-            if (!modelReady) Text("AI 추천에는 검증된 내장 모델이 필요해요.")
-            for (goal in GraphicsGoal.entries) {
-                Button(enabled = !busy && modelReady && !sessionRunning && data.fields.isNotEmpty() && !backup && !backupUnknown,
-                    onClick = { start(goal) }, modifier = Modifier.testTag("generic_graphics_${goal.name.lowercase()}")) {
-                    Text("AI 추천 · ${goal.title}")
+            val fastProfile = !deepAi && localAnalysis == null
+            if (localAnalysis == null) {
+                Text(if (fastProfile) "기기 자원과 확인된 설정을 바탕으로 목표 적합도를 비교해요. 점수는 추정이며 실제 FPS가 아니에요." else "AI 상세 검토는 시간이 오래 걸릴 수 있어요.")
+                TextButton(enabled = !busy && modelReady, onClick = { deepAi = !deepAi }) {
+                    Text(if (deepAi) "빠른 전체 추천으로 전환" else "AI 상세 검토로 전환")
                 }
+            }
+            if (!modelReady && !fastProfile) Text("AI 추천에는 검증된 내장 모델이 필요해요.")
+            for (goal in GraphicsGoal.entries) {
+                Button(enabled = !busy && (fastProfile || modelReady) && !sessionRunning && data.fields.isNotEmpty() && !backup && !backupUnknown,
+                    onClick = { start(goal) }, modifier = Modifier.testTag("generic_graphics_${goal.name.lowercase()}")) {
+                    Text(if (fastProfile) "전체 추천 · ${goal.title}" else "AI 추천 · ${goal.title}")
+                }
+            }
+        }
+        job?.result?.coverage?.let { coverage ->
+            Text("확인된 설정 ${coverage.size}개 전체 평가 · 변경 ${coverage.count { it.choice != it.field.current }}개 · 목표 적합도는 추정", modifier = Modifier.testTag("generic_graphics_coverage"))
+            if (report?.partial == true) Text("파일 탐색 또는 지원 범위 제한이 있어 게임의 모든 설정을 발견했다고 보장할 수 없어요.")
+            TextButton(onClick = { fullCoverage = !fullCoverage }) { Text(if (fullCoverage) "전체 검토 내역 접기" else "전체 검토 내역 보기") }
+            if (fullCoverage) for (row in coverage) {
+                Text("${row.field.file} · ${row.field.key}: ${row.field.current} → ${row.choice}")
+                Text(if (row.currentScore == null) row.reason else "목표 적합도 ${row.currentScore} → ${row.proposedScore}점 (추정) · ${row.reason}")
             }
         }
         recommendations?.forEach {
