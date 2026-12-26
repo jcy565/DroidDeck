@@ -11,6 +11,7 @@
 - Codex는 큰 구현·통합, Dot은 가능한 작은 수정에 사용. 종료·한도·권한 문제를 정확히 기록하고 다음에 이어서 한다. 불필요한 승인 요구, 반복 체크·중간 보고, 작업 분산 금지. 검증을 생략하거나 약화하지 않는다.
 
 ## 현재 체크포인트 (사실, 완료 아님)
+- 2026-12-26 15:45 KST: [86 Android](https://github.com/jcy565/DroidDeck/actions/runs/51909331237) 실제 XML 6,767 통과·6 실패·1 스킵. XUnityOnlineConfig5/5·UnityRecoveryFlow2/2·UnitySetupDiagnosis7/7 전부 통과; 85와 동일한 UniversalGraphicsFlow 초기 화면 6개 타임아웃만 실패. 88 전체 재검사 진행, 실기 미확인. 60개 미완료 유지.
 - 2026-12-26 15:39 KST: [85 Android](https://github.com/jcy565/DroidDeck/actions/runs/51908428695) 실제 XML 6,762 통과·6 실패·1 스킵. GPT Token14/14·Panel7/7·GraphicsJob4/4·Coordinator3/3 통과, UniversalGraphicsFlow6/6 초기 화면 분석 표시 타임아웃으로 실패. 실제 원인은 추가 진단 필요; 초기 화면이 STARTED 되기 전 시도하는 경로를 보완하고 정식 가드 유지한 [88 Android 전체 재검사](https://github.com/jcy565/DroidDeck/actions/runs/51910394018) 시작. 실제 성능·기기 검증 없음. 미완료 60개 유지, 85 이후 배포 보류.
 - 2026-12-26 15:38 KST: B08/D03/D04/G05 한패 백그라운드 Codex 중간 작업 중단, 기존 호스트 회귀 86개 통과 보고만 확인, 원격 커밋 및 신규 검사 없음. Dot 별도 I04/E05 [87 Android](https://github.com/jcy565/DroidDeck/actions/runs/51910124701) 시작, XUnity 변경/복구 단계별 고정 오류 코드·완료/중단 로컬 로그 저장(원문/경로/계정 제외), 실제 테스트 및 휴대폰 미확인. 60개 미완료 유지.
 - 2026-12-26 15:29 KST: E01/E05 Codex 86 SDK 정확한 managed PE/CLR·assembly 식별 및 실제 보호 검사 유지, 온라인 번역 실패 단계 구분·중단 기록 검토/복원 개선. 호스트 32 통과(공식 pinned ZIP 6 포함), [86 Android 검사](https://github.com/jcy565/DroidDeck/actions/runs/51909331237) 진행. 실제 Astrea Epic 설치·기존 오류·한국어 표시 미확인. 후속 Codex 한패 탐색/초안 공통 백그라운드 작업 시작. 84 전체 패키지/85 Android 검증 병행. 60개 미완료 유지.
