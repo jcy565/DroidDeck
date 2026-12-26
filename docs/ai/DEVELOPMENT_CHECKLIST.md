@@ -12,6 +12,8 @@
 
 ## 현재 체크포인트 (사실, 완료 아님)
 
+- 2026-12-26 21:43 KST: 92 격리 build/native/model 성공, 실제 Android 6795 pass/1 skip/1 fail (completion callback test timing), test-only 동기화 52ff7dfb 후 full retest 51949325153 진행. APK ZIP CRC/SHA 및 build-info 일치; 실제 서명/전송 검증과 정식 배포 전, 공개91 유지. 실기 미검증. 60개 미완료 유지.
+
 - 2026-12-26 21:07 KST: [통합 Android](https://github.com/jcy565/DroidDeck/actions/runs/51943444698) 실제 XML 6,796 통과·1 스킵·0 실패, 이전 30건 회복. 한패48/48 모델 화면2/2 그래픽 UI6/6 실시간 로그3/3. 실제 Q4/Q6 native/host 이미 같은 제품 source 통과. [92 격리 전체 패키징](https://github.com/jcy565/DroidDeck/actions/runs/51945397573) 시작, clean92 고정. 실제 Galaxy 기능 미검증, 정식91 및 60개 미완료 유지.
 
 - 2026-12-26 20:51 KST: I04 실제 AI 작업로그 소스 구현, [실제 Q4/Q6](https://github.com/jcy565/DroidDeck/actions/runs/51942210643)·native 통과, Android Maven 429로 미실행. 이전 통합 Android 30건 실패(한패27/모델2/그래픽 compact assertion1); Steam fixture 소유 대상 정리 및 고·저RAM 두 입력 경로 테스트를 보강한 [전체 Android 재검사](https://github.com/jcy565/DroidDeck/actions/runs/51943444698) 진행. 60개 항목 유지, 정식91 불변.
