@@ -62,6 +62,10 @@ class ModelForegroundTest {
         drain(first)
         assertTrue(owner.state.value.paused)
         assertEquals(50,owner.state.value.percent)
+        val log = requireNotNull(owner.state.value.log)
+        assertEquals(first.id,log.id)
+        assertEquals(50L,log.entries.single { it.stage == WorkStage.DOWNLOAD }.count)
+        assertEquals(WorkStage.CANCELLED,log.entries.last().stage)
         assertEquals(size/2,part.length())
         val retry = start(ModelAction.UPDATE) { job,_,_ ->
             val offset = part.length().toInt()

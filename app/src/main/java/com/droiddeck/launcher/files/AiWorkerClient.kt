@@ -102,8 +102,9 @@ internal object AiWorkerClient {
         fun generate(path: File, prompt: ByteArray, contextSize: Int, quantized: Boolean): Result
     }
 
-    fun generate(context: Context, path: File, prompt: ByteArray, contextSize: Int, quantized: Boolean): Result =
-        withWorker(context, null) { it.generate(path, prompt, contextSize, quantized) }
+    fun generate(context: Context, path: File, prompt: ByteArray, contextSize: Int, quantized: Boolean,
+                 progress: ((WorkStage,Long?) -> Unit)? = null): Result =
+        withWorker(context, null, progress) { it.generate(path, prompt, contextSize, quantized) }
 
     fun verify(context: Context, checkpoint: () -> Unit, samples: (Request) -> Long): Long =
         recoverVerification(checkpoint, onRetry = {
@@ -120,12 +121,12 @@ internal object AiWorkerClient {
         }
 
     @Synchronized
-    private fun <T> withWorker(context: Context, verificationCheck: (() -> Unit)?, block: (Request) -> T): T =
+    private fun <T> withWorker(context: Context, verificationCheck: (() -> Unit)?, progress: ((WorkStage,Long?) -> Unit)? = null, block: (Request) -> T): T =
         LocalAiSlot.inference({ throw ModelFailure(Hint.WORKER_START) }) {
-            runWorker(context, verificationCheck, block)
+            runWorker(context, verificationCheck, progress, block)
         }
 
-    private fun <T> runWorker(context: Context, verificationCheck: (() -> Unit)?, block: (Request) -> T): T {
+    private fun <T> runWorker(context: Context, verificationCheck: (() -> Unit)?, progress: ((WorkStage,Long?) -> Unit)?, block: (Request) -> T): T {
         check(Looper.myLooper() != Looper.getMainLooper()) { "AI inference must run off the main thread" }
         if (active?.stopped(0) == false) throw ModelFailure(Hint.WORKER_STOP)
         val app = context.applicationContext
@@ -156,7 +157,7 @@ internal object AiWorkerClient {
                 if (!binder.isBinderAlive) throw ModelFailure(Hint.WORKER_DIED)
                 val started = System.currentTimeMillis()
                 try {
-                    send(worker, binder, path, prompt, contextSize, quantized, verificationCheck)
+                    send(worker, binder, path, prompt, contextSize, quantized, verificationCheck, progress)
                 } catch (failure: ModelFailure) {
                     if (failure.reason != Hint.WORKER_DIED || pid == null || android.os.Build.VERSION.SDK_INT < 30)
                         throw failure
@@ -184,7 +185,7 @@ internal object AiWorkerClient {
     }
 
     private fun send(worker: Worker, binder: IBinder, path: File, prompt: ByteArray, contextSize: Int,
-                     quantized: Boolean, verificationCheck: (() -> Unit)?): Result {
+                     quantized: Boolean, verificationCheck: (() -> Unit)?, progress: ((WorkStage,Long?) -> Unit)?): Result {
         var watch: VerificationWatch? = null
         try {
             val request = Parcel.obtain()
@@ -196,6 +197,7 @@ internal object AiWorkerClient {
                 request.writeInt(contextSize)
                 request.writeInt(if (quantized) 1 else 0)
                 request.writeInt(if (verificationCheck != null) 1 else 0)
+                progress?.let { request.writeStrongBinder(InferenceProgress(it)) }
                 verificationCheck?.let {
                     it()
                     watch = VerificationWatch(it, worker::stopAsync)

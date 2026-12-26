@@ -62,11 +62,14 @@ internal object GraphicsJobs {
             AiGameGate.work {
                 fun check() { task.checkActive(); AiGameGate.check(epoch) }
                 check()
+                task.event(WorkStage.READ)
                 val selected = UnitySetup.resolve(key.root, app.filesDir)
                 val resolution = resolveGraphicsPrefix(app, selected, key.prefix, key.gameId)
                 val discovered = resolution.path
                 val fresh = GraphicsInventory.inspect(selected,discovered,key.gameId,::check)
                 check()
+                task.event(WorkStage.FILES,fresh.examined.toLong())
+                task.event(WorkStage.RUNTIME)
                 val runtime = GraphicsOptimizationCoordinator.options(app,key.gameId,fresh.fields.size+1)
                 val profile = RuntimeReview.evidence(app,key.gameId)
                 val existing = runCatching {
@@ -89,9 +92,11 @@ internal object GraphicsJobs {
                 task.progress(if (limited) "$MODEL 우선순위 후보 ${offered.size}개만 검토 중" else MODEL)
                 check()
                 val query = "${goal.title} 게임 그래픽 최적화"
+                task.event(WorkStage.PREPARE)
                 val output = localAnalysis?.invoke(query,excerpt)
-                    ?: OfflineAi.analyze(app, query, excerpt, graphicsOptimization = true)
+                    ?: OfflineAi.analyze(app, query, excerpt, graphicsOptimization = true, progress = task::event)
                 check()
+                task.event(WorkStage.VALIDATE)
                 task.progress("추천값과 변경 범위 확인 중")
                 val changes = AppEventLog.modelCheck(AppEventLog.Hint.GRAPHICS_PLAN) {
                     GraphicsInventory.parseProposal(output,offered,strictChoices=true).map { change ->
@@ -144,7 +149,12 @@ internal object GraphicsJobs {
                 }.getOrDefault("다시 분석하세요.")
             }
             clearMarker(context)
-            jobs.finish(task,review,message)
+            jobs.finish(task,review,message, when {
+                message == CANCELLED -> WorkStage.CANCELLED
+                review == null -> WorkStage.FAILED
+                review.changes.orEmpty().any { !it.field.kind.startsWith("runtime_") } -> WorkStage.REVIEW
+                else -> WorkStage.DONE
+            })
             finished()
         }, "graphics-analysis")
         if (jobs.attach(task, thread)) thread.start()

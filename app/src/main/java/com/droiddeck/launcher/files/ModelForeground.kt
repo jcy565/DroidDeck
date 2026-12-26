@@ -48,7 +48,7 @@ internal class ModelForeground(private val owner: ModelTransfer) {
             return false
         }
         val epoch = AiGameGate.epoch()
-        val prepared = owner.prepare(automatic) {
+        val prepared = owner.prepare(automatic,ticket.id) {
             val job = requireNotNull(currentCoroutineContext()[Job])
             synchronized(this@ModelForeground) {
                 job.ensureActive()

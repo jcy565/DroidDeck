@@ -175,7 +175,7 @@ internal object OfflineAi {
     @Synchronized
     fun analyze(context: Context, question: String, excerpt: String, translation: Boolean = false, mod: Boolean = false, testModel: AiModelCatalog.Model? = null, chat: Boolean = false, answerOnly: Boolean = false, brief: Boolean = false, resourceSelection: Boolean = false,
                 verification: AiWorkerClient.Request? = null, graphicsOptimization: Boolean = false,
-                generalConversation: Boolean = false): String {
+                generalConversation: Boolean = false, progress: ((WorkStage,Long?) -> Unit)? = null): String {
         val epoch = AiGameGate.epoch()
         require(question.isNotBlank())
         require(!generalConversation || (chat && answerOnly && !translation && !mod && !resourceSelection && !graphicsOptimization))
@@ -227,7 +227,7 @@ internal object OfflineAi {
             ) { prompt, size ->
                 measuredPeak = 0L
                 val reply = verification?.generate(high, prompt, size, quantized)
-                    ?: AiWorkerClient.generate(context, high, prompt, size, quantized)
+                    ?: AiWorkerClient.generate(context, high, prompt, size, quantized, progress)
                 measuredPeak = reply.peakRss
                 reply
             }

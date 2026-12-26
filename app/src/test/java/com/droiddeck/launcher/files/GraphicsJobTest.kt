@@ -57,6 +57,10 @@ class GraphicsJobTest {
             assertArrayEquals(original,file.readBytes())
         } finally { release.countDown() }
         val review = requireNotNull(finished(key).result)
+        val history = requireNotNull(finished(key).log)
+        assertEquals(listOf(WorkStage.QUEUED,WorkStage.READ,WorkStage.FILES,WorkStage.RUNTIME,
+            WorkStage.PREPARE,WorkStage.VALIDATE,WorkStage.REVIEW),history.entries.map { it.stage })
+        assertEquals(before.report.examined.toLong(),history.entries.single { it.stage == WorkStage.FILES }.count)
         val changes = requireNotNull(review.changes)
         assertEquals("2",changes.single().proposed)
         assertEquals(1,calls.get())
@@ -94,6 +98,10 @@ class GraphicsJobTest {
             """{"changes":[{"id":${bloom.id},"value":"false","reason":"블룸 효과 부하 감소 예상"}]}"""
         })
         val review = requireNotNull(finished(key).result)
+        val history = requireNotNull(finished(key).log)
+        assertEquals(listOf(WorkStage.QUEUED,WorkStage.READ,WorkStage.FILES,WorkStage.RUNTIME,
+            WorkStage.PREPARE,WorkStage.VALIDATE,WorkStage.REVIEW),history.entries.map { it.stage })
+        assertEquals(before.report.examined.toLong(),history.entries.single { it.stage == WorkStage.FILES }.count)
         assertEquals(bloom,requireNotNull(review.changes).single().field)
         files.forEach { (file,text) -> assertEquals(text,file.readText()) }
         GraphicsJobs.jobs.forget(key)
@@ -120,6 +128,7 @@ class GraphicsJobTest {
         } finally { release.countDown() }
         val state = finished(key)
         assertEquals(GraphicsJobs.CANCELLED,state.message)
+        assertEquals(WorkStage.CANCELLED,state.log?.entries?.last()?.stage)
         assertNull(state.result?.changes)
         assertEquals("ShadowQuality=4",file.readText())
         GraphicsJobs.jobs.forget(key)

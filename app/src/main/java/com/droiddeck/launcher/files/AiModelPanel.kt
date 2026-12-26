@@ -45,17 +45,19 @@ internal class ModelTransfer(private val scope: CoroutineScope) {
     data class State(val busy: Boolean = false, val paused: Boolean = false,
                      val progress: String? = null, val message: String = "", val revision: Int = 0,
                      val verification: VerificationProgress? = null,
-                     val target: String? = null, val percent: Int? = null, val downloading: Boolean = false)
+                     val target: String? = null, val percent: Int? = null, val downloading: Boolean = false,
+                     val log: WorkLog? = null)
     private val current = MutableStateFlow(State())
     val state: kotlinx.coroutines.flow.StateFlow<State> get() = current
     private var active: Job? = null
 
     fun start(automatic: Boolean, block: suspend ModelTransfer.() -> Unit): Job? =
-        prepare(automatic,block)?.also { it.start() }
+        prepare(automatic,block = block)?.also { it.start() }
 
-    @Synchronized fun prepare(automatic: Boolean, block: suspend ModelTransfer.() -> Unit): Job? {
+    @Synchronized fun prepare(automatic: Boolean, id: String? = null, block: suspend ModelTransfer.() -> Unit): Job? {
         if (active != null || automatic && current.value.paused) return null
-        current.value = State(busy = true, revision = current.value.revision)
+        current.value = State(busy = true, revision = current.value.revision,
+            log = id?.let { WorkLog(it).record(WorkStage.QUEUED) })
         val job = scope.launch(start = CoroutineStart.LAZY) { block() }
         active = job
         job.invokeOnCompletion { cause ->
@@ -63,6 +65,7 @@ internal class ModelTransfer(private val scope: CoroutineScope) {
                 active = null
                 val old = current.value
                 current.value = old.copy(busy = false, verification = null, revision = old.revision + 1,
+                    log = old.log?.record(if (old.paused || cause is CancellationException) WorkStage.CANCELLED else WorkStage.ENDED),
                     progress = if (old.paused) old.progress else null,
                     message = when {
                         old.paused -> old.message
@@ -85,17 +88,27 @@ internal class ModelTransfer(private val scope: CoroutineScope) {
     }
 
     @Synchronized fun downloading() {
-        current.value = current.value.copy(verification = null, downloading = true)
+        current.value = current.value.copy(verification = null, downloading = true,
+            log = current.value.log?.record(WorkStage.DOWNLOAD))
     }
 
     @Synchronized fun downloadProgress(percent: Int, bytes: Long, speed: Double) {
         if (!current.value.paused) current.value = current.value.copy(percent = percent,
+            log = current.value.log?.record(WorkStage.DOWNLOAD,percent.toLong()),
             progress = aiModelProgressText(percent,bytes,speed))
     }
 
     @Synchronized fun verifying(step: VerificationStep, now: Long = android.os.SystemClock.elapsedRealtime()) {
         val old = current.value
         if (old.busy && !old.paused) current.value = old.copy(progress = null, percent = null, downloading = false,
+            log = old.log?.record(when (step) {
+                VerificationStep.FILE -> WorkStage.INTEGRITY
+                VerificationStep.PREPARE -> WorkStage.TEST
+                VerificationStep.NAME -> WorkStage.NAME
+                VerificationStep.COUNT -> WorkStage.COUNT
+                VerificationStep.EDIT -> WorkStage.EDIT
+                VerificationStep.SAVE -> WorkStage.SAVE
+            }),
             verification = VerificationProgress(step, old.verification?.started ?: now, now))
     }
 
@@ -399,6 +412,7 @@ internal fun AiModelPanel(sessionRunning: Boolean, onReadyChanged: (Boolean) -> 
             Text("이전 작업 · ${interrupted.label} · 완료를 확인하지 못했어요. 같은 작업을 다시 선택하면 저장된 파일을 먼저 확인해요.")
         }
         val status = if (state.paused) listOfNotNull(state.progress, state.message).joinToString("\n") else state.progress ?: state.message
+        state.log?.let { WorkLogView(it,busy) }
         val verification = state.verification
         when {
             state.paused && busy -> Text("작업을 중지하고 있어요.")

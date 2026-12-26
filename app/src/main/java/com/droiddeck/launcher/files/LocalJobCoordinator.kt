@@ -7,7 +7,7 @@ import kotlinx.coroutines.flow.asStateFlow
 
 /** A service owns execution. Screens only observe and may detach without cancelling. */
 internal class LocalJobCoordinator<K : Any, R : Any>(private val sharedAi: Boolean = false, private val retainPrevious: Boolean = true, private val stop: (Thread) -> Unit) {
-    data class State<R>(val id: String?, val message: String, val result: R?, val stopping: Boolean = false)
+    data class State<R>(val id: String?, val message: String, val result: R?, val stopping: Boolean = false, val log: WorkLog? = null)
     private val entries = MutableStateFlow<Map<K, State<R>>>(emptyMap())
     val states = entries.asStateFlow()
     private var current: Task? = null
@@ -23,9 +23,19 @@ internal class LocalJobCoordinator<K : Any, R : Any>(private val sharedAi: Boole
             if (cancellation != null) throw CancellationException()
         }
 
+        internal var log = WorkLog(id).record(WorkStage.QUEUED)
+            private set
+
+        fun event(stage: WorkStage, count: Long? = null) = synchronized(this@LocalJobCoordinator) {
+            if (current === this && cancellation == null) {
+                log = log.record(stage,count)
+                publish(key, entries.value.getValue(key).copy(log = log))
+            }
+        }
+
         fun progress(message: String) = synchronized(this@LocalJobCoordinator) {
             checkActive()
-            if (current === this) publish(key, State(id, message, entries.value[key]?.result))
+            if (current === this) publish(key, State(id, message, entries.value[key]?.result, log = log))
         }
     }
 
@@ -39,7 +49,7 @@ internal class LocalJobCoordinator<K : Any, R : Any>(private val sharedAi: Boole
         return Task(key, work).also {
             if (sharedAi && !LocalAiSlot.reserve(it.id)) return null
             current = it
-            publish(key, State(it.id, message, if (retainPrevious) entries.value[key]?.result else null))
+            publish(key, State(it.id, message, if (retainPrevious) entries.value[key]?.result else null, log = it.log))
         }
     }
 
@@ -56,18 +66,24 @@ internal class LocalJobCoordinator<K : Any, R : Any>(private val sharedAi: Boole
         val thread = synchronized(this) {
             val task = current?.takeIf { it.id == id && it.cancellation == null } ?: return
             task.cancellation = reason
-            publish(task.key, State(task.id, reason, entries.value[task.key]?.result, true))
+            publish(task.key, State(task.id, reason, entries.value[task.key]?.result, true, task.log.record(WorkStage.STOPPING)))
             task.worker
         }
         if (thread != null) stop(thread)
     }
 
-    @Synchronized fun finish(task: Task, result: R?, message: String) {
+    @Synchronized fun finish(task: Task, result: R?, message: String, outcome: WorkStage = if (result == null) WorkStage.FAILED else WorkStage.DONE) {
         if (current !== task) return
         if (sharedAi) LocalAiSlot.release(task.id)
         current = null
         val accepted = result?.takeIf { task.cancellation == null }
-        publish(task.key, State(null, task.cancellation ?: message, accepted ?: entries.value[task.key]?.result))
+        val stage = when {
+            task.cancellation != null || outcome == WorkStage.CANCELLED -> WorkStage.CANCELLED
+            accepted == null -> WorkStage.FAILED
+            else -> outcome
+        }
+        val history = entries.value.getValue(task.key).log?.record(stage)
+        publish(task.key, State(null, task.cancellation ?: message, accepted ?: entries.value[task.key]?.result, log = history))
     }
 
     @Synchronized fun forget(key: K) {

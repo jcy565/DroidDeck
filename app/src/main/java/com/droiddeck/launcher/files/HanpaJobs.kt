@@ -71,6 +71,7 @@ internal object HanpaJobs {
                 check()
                 val root = key.root
                 val backups = File(app.filesDir,"game-patch-backups")
+                task.event(WorkStage.SCAN)
                 val scan = KoreanBuild.scan(root,"",backups,::check)
                 check()
                 val tables = scan.tables
@@ -104,6 +105,7 @@ internal object HanpaJobs {
                     val failures = completed.sumOf { it.failed }
                     completed += KoreanBuild.draftWithCounts(root,app.filesDir,scan,target,::check,{},guarded) { saved, failed ->
                         check()
+                        task.event(WorkStage.DRAFT,(ready+saved).toLong())
                         task.progress("오프라인 초안 ${index+1}/${batch.size} · 검토 가능 ${ready+saved}/$total · 실패 ${failures+failed}")
                     }
                 }
@@ -143,7 +145,11 @@ internal object HanpaJobs {
             catch (_: OutOfMemoryError) { MEMORY }
             catch (_: Exception) { FAILED }
             mark(app,task.key,if (result == null || task.cancellation != null) "stopped" else "review")
-            jobs.finish(task,result,message)
+            jobs.finish(task,result,message, when {
+                message == CANCELLED -> WorkStage.CANCELLED
+                result == null -> WorkStage.FAILED
+                else -> WorkStage.DONE
+            })
             finished()
         },"hanpa-draft")
         if (jobs.attach(task,thread)) thread.start()

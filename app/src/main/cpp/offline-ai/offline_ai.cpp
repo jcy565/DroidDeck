@@ -167,8 +167,31 @@ struct VerificationModel {
     int uses = 0;
 };
 
+// Called only on the JNI inference thread. No strings, sampled IDs or logits
+// leave the worker. Publish phase changes and final counts even on fast runs.
+struct Progress {
+    using Clock = std::chrono::steady_clock;
+    JNIEnv* env;
+    jobject receiver;
+    jmethodID report;
+    int phase = 0;
+    int sent = -1;
+    Clock::time_point last{};
+
+    void emit(int step, int count = 0, bool final = false) {
+        const auto now = Clock::now();
+        if (step == phase && (count <= sent || (!final &&
+            (now - last < std::chrono::seconds(1) || count - sent < 4)))) return;
+        phase = step;
+        sent = count;
+        last = now;
+        env->CallVoidMethod(receiver, report, static_cast<jint>(step), static_cast<jint>(count));
+        if (env->ExceptionCheck()) throw std::runtime_error("Progress callback failed");
+    }
+};
+
 std::string infer(const std::string& path, const std::string& prompt, int context_size, bool nanbeige_cache,
-                  VerificationModel* shared = nullptr) {
+                  VerificationModel* shared = nullptr, Progress* progress = nullptr) {
     std::lock_guard<std::mutex> lock(inference_mutex);
     std::call_once(backend_once, [] { llama_backend_init(); });
     using Clock = std::chrono::steady_clock;
@@ -199,6 +222,7 @@ std::string infer(const std::string& path, const std::string& prompt, int contex
             return !cancelled.load() && !static_cast<MemoryGuard*>(data)->failed();
         };
         mp.progress_callback_user_data = &memory;
+        if (progress) progress->emit(1);
         model.reset(llama_model_load_from_file(path.c_str(), mp));
         check_running();
         if (!model) throw std::runtime_error("Model load failed or cancelled");
@@ -206,6 +230,7 @@ std::string infer(const std::string& path, const std::string& prompt, int contex
         throw std::runtime_error("Verification model changed");
     }
     graphics_deadline = "Graphics inference deadline: input preparation";
+    if (progress) progress->emit(2);
     const auto* vocab = llama_model_get_vocab(model.get());
 
     if (context_size != 4096 && context_size != 2048 && context_size != 1024)
@@ -230,6 +255,7 @@ std::string infer(const std::string& path, const std::string& prompt, int contex
     bool initialized = false;
     const auto load_prompt = [&](bool quantized) -> bool {
         graphics_deadline = "Graphics inference deadline: context initialization";
+        if (progress) progress->emit(3);
         check_running();
         auto cp = llama_context_default_params();
         cp.n_ctx = actual_context;
@@ -254,6 +280,7 @@ std::string infer(const std::string& path, const std::string& prompt, int contex
             return cancelled.load() || state.memory->failed() || Clock::now() >= state.deadline;
         }, &abort_state);
         graphics_deadline = "Graphics inference deadline: prompt evaluation";
+        if (progress) progress->emit(4);
         for (int offset = 0; offset < n; offset += batch_size) {
             check_running();
             const int count = std::min(batch_size, n - offset);
@@ -261,6 +288,7 @@ std::string infer(const std::string& path, const std::string& prompt, int contex
                 check_running();
                 return false;
             }
+            if (progress) progress->emit(4, offset + count, offset + count == n);
         }
         return true;
     };
@@ -272,6 +300,7 @@ std::string infer(const std::string& path, const std::string& prompt, int contex
             throw std::runtime_error(initialized ? "Prompt evaluation failed" : "Cannot initialize inference context");
     }
     graphics_deadline = "Graphics inference deadline: generation";
+    if (progress) progress->emit(5);
     std::unique_ptr<llama_sampler, decltype(&llama_sampler_free)> sampler(
         llama_sampler_chain_init(llama_sampler_chain_default_params()), llama_sampler_free);
     if (!sampler) throw std::runtime_error("Cannot initialize sampler");
@@ -286,6 +315,7 @@ std::string infer(const std::string& path, const std::string& prompt, int contex
     const bool translation_line = count_probe || prompt.rfind("<|im_start|>system\nDROIDDECK_TRANSLATION_LINE\n", 0) == 0;
     std::string result;
     bool count_reply_complete = false;
+    int generated = 0;
     for (int i = 0; i < max_output; ++i) {
         check_running();
         llama_token token = llama_sampler_sample(sampler.get(), ctx.get(), -1);
@@ -303,6 +333,8 @@ std::string infer(const std::string& path, const std::string& prompt, int contex
             if (len < 0) throw std::runtime_error("Token conversion failed");
             result.append(large.data(), len);
         }
+        generated = i + 1;
+        if (progress) progress->emit(5, generated);
         if ((edit_probe || graphics_review) && complete_probe_object(result)) break;
         if (brief) {
             const auto cut = result.find("\n\n", 1);
@@ -326,21 +358,21 @@ std::string infer(const std::string& path, const std::string& prompt, int contex
         }
     }
     check_running();
+    if (progress) progress->emit(5, generated, true);
     if (count_probe && !count_reply_complete) throw std::runtime_error("Count probe output limit reached");
     return result;
 }
 }
 
-extern "C" JNIEXPORT jbyteArray JNICALL
-Java_com_droiddeck_launcher_files_AiNative_generate(JNIEnv* env, jobject,
-                                                     jbyteArray path, jbyteArray prompt, jint context_size, jboolean nanbeige_cache, jboolean verification) {
+static jbyteArray generate_bytes(JNIEnv* env, jbyteArray path, jbyteArray prompt, jint context_size,
+                                  jboolean nanbeige_cache, jboolean verification, Progress* progress) {
     try {
         VerificationModel* shared = nullptr;
         if (verification == JNI_TRUE) {
             static VerificationModel verification_model;
             shared = &verification_model;
         }
-        const auto result = infer(read_bytes(env, path), read_bytes(env, prompt), context_size, nanbeige_cache == JNI_TRUE, shared);
+        const auto result = infer(read_bytes(env, path), read_bytes(env, prompt), context_size, nanbeige_cache == JNI_TRUE, shared, progress);
         auto bytes = env->NewByteArray(static_cast<jsize>(result.size()));
         if (bytes) env->SetByteArrayRegion(bytes, 0, static_cast<jsize>(result.size()),
                                            reinterpret_cast<const jbyte*>(result.data()));
@@ -352,6 +384,23 @@ Java_com_droiddeck_launcher_files_AiNative_generate(JNIEnv* env, jobject,
         }
         return nullptr;
     }
+}
+
+extern "C" JNIEXPORT jbyteArray JNICALL
+Java_com_droiddeck_launcher_files_AiNative_generate(JNIEnv* env, jobject,
+                                                     jbyteArray path, jbyteArray prompt, jint context_size, jboolean nanbeige_cache, jboolean verification) {
+    return generate_bytes(env,path,prompt,context_size,nanbeige_cache,verification,nullptr);
+}
+
+extern "C" JNIEXPORT jbyteArray JNICALL
+Java_com_droiddeck_launcher_files_AiNative_generateObserved(JNIEnv* env, jobject, jbyteArray path,
+        jbyteArray prompt, jint context_size, jboolean nanbeige_cache, jobject receiver) {
+    auto cls = env->GetObjectClass(receiver);
+    if (!cls) return nullptr;
+    auto report = env->GetMethodID(cls, "report", "(II)V");
+    if (!report) return nullptr;
+    Progress progress{env, receiver, report};
+    return generate_bytes(env,path,prompt,context_size,nanbeige_cache,JNI_FALSE,&progress);
 }
 
 extern "C" JNIEXPORT void JNICALL

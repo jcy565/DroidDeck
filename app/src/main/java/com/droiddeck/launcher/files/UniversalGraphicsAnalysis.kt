@@ -206,6 +206,7 @@ internal fun UniversalGraphicsAnalysis(context: Context, root: File, prefix: Fil
                 Text(if (job.stopping) "중단 중" else "분석 중단")
             }
         }
+        job?.log?.let { WorkLogView(it,job.id != null) }
         if (completion.isNotBlank()) Text(completion)
         val message = status.ifBlank { job?.message.orEmpty() }
         if (message.isNotBlank()) Text(message, color = MaterialTheme.colorScheme.onSurfaceVariant)

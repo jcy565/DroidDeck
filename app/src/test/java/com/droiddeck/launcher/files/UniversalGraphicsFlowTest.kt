@@ -48,6 +48,9 @@ class UniversalGraphicsFlowTest {
         compose.onNodeWithTag("generic_graphics_performance").performScrollTo().assertIsEnabled().performClick()
         awaitText("video.ini · Graphics/RayTracing")
         awaitText("True → False · 광선 추적 부하 감소 예상")
+        compose.onNodeWithTag("work_log_toggle").performScrollTo().performClick()
+        compose.onNodeWithTag("work_log").assertTextContains("게임 설정 읽기",substring=true)
+            .assertTextContains("추천값 검증",substring=true).assertTextContains("적용 승인 대기",substring=true)
         assertArrayEquals(original.toByteArray(),target.readBytes())
         compose.onNodeWithTag("generic_graphics_apply").performScrollTo().assertIsEnabled().performClick()
         awaitText("게임/실행 설정 저장 검증 완료")
@@ -211,6 +214,7 @@ class UniversalGraphicsFlowTest {
             compose.onNodeWithTag("generic_graphics_cancel").assertDoesNotExist()
             compose.runOnIdle { open.value = true }
             compose.onNodeWithTag("generic_graphics_cancel").assertIsEnabled()
+            compose.onNodeWithTag("work_log").assertTextContains("AI 모델 준비",substring=true)
             compose.onNodeWithTag("generic_graphics_performance").assertIsNotEnabled()
         } finally { release.countDown() }
         awaitText("4 → 2")
@@ -219,6 +223,7 @@ class UniversalGraphicsFlowTest {
         compose.runOnIdle { open.value = true }
         awaitText("4 → 2")
         compose.onNodeWithTag("generic_graphics_apply").assertIsEnabled()
+        compose.onNodeWithTag("work_log").assertTextContains("적용 승인 대기",substring=true)
         assertEquals(1,calls.get())
         assertEquals("ShadowQuality=4",target.readText())
     }

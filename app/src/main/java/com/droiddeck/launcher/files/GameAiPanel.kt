@@ -413,6 +413,7 @@ internal fun GameAiPanel(title: String, root: File, sessionRunning: Boolean, ide
                 PrimaryButton(text = "한패 만들기", enabled = canStart, onClick = { startHanpa() })
                 SecondaryButton(text = "게임 최적화", enabled = canStart && fpsKey != null, onClick = { restoreRequested = false; optimizationOpen++; optimize = true })
             }
+            hanpa?.log?.let { WorkLogView(it,hanpa.id != null) }
             if (hanpa?.id != null) {
                 LinearProgressIndicator(Modifier.fillMaxWidth())
                 Text(hanpa.message)
