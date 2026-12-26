@@ -70,7 +70,7 @@ internal object OfflineAi {
     }
 
     // Match known engine diagnostics only; raw messages can include private data.
-    private fun engineHint(error: String?): Hint = when (error) {
+    internal fun engineHint(error: String?): Hint = when (error) {
         "AI native library unavailable" -> Hint.NATIVE
         "Model load failed or cancelled" -> Hint.ENGINE_LOAD
         "Cannot initialize inference context", "Cannot initialize sampler",
