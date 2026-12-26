@@ -1643,6 +1643,10 @@ unit_attempt=2
 - Codex 원격 `codex-xunity-background` SHA `f914961ff7e6523087814e0d9487646fc1838162` 확인, 기준 clean30465fcd1480262f03b02fe5dfc734091380c8f9 기준 ahead1 behind0, 7 production/4 test/1 doc 변경; 기존 작업기록 복사 유지. UnityJobs + 기존 GraphicsAnalysisService foreground 공통 작업, 검토 결과와 승인 대상 일치·게임 분리/중복 예약/세션 경합/쓰기 직전 취소, 검증/원복 중 취소 보호, 프로세스 종료 후 중단 안내. Codex 보고 호스트 Robolectric API34 43+18 JUnit, pinned official ZIP 6 smoke 통과(67 total), Gradle Android/Compose/실기 미실행. 실제 원격 source와 비교 확인, 전체 완료 판정 금지.
 - Clean `dot-preview93-clean` SHA `090ae67c18121a4963e888c55bde88a36018e09e` (f914961 + version-code93 only), 통합 작업기록 복사+XUnity 백그라운드 묶음. **격리 4종 사전등록** `dot-preview93-package-check` SHA `673f76e46758f5ec57e37e792e05e455b1c2bff3` exact push build51972792239/unit_tests51972792290/native51972792107/model51972792167 in_progress. Relay `dot-preview93-package-ready` → PR4 github-actions[bot] DROIDDECK_CI_COMPLETE_V1 commit=673f76e46758f5ec57e37e792e05e455b1c2bff3, build=51972792239:<conclusion>, unit_tests=51972792290:<conclusion>, native=51972792107:<conclusion>, model=51972792167:<conclusion>. 실제 XML/호스트 로그/ZIP·서명·직접 및 익명 전송 독립 검증 후 정식 승격 검토. 공개92 유지, 실기 미검증·60개 목표 미완료. main/배포/개인서명 변경 없음.
 
+## 2026-12-27 01:08 KST · 다음 P0 일반 AI 대화 백그라운드 작업 시작
+
+- 별도 Codex 작업 시작 확인 B02/B08/I04, 기존 XUnity source f914961ff7e6523087814e0d9487646fc1838162 기준 독립 브랜치. 사용자 시작 로컬 대화 요청·질문/결과·실제 작업 기록의 화면 이동 후 재진입 보존, 취소/게임 격리·4GB 가드·공통 작업 예약 유지. 외부 GPT 호출/인증 및 93 검사 소스 수정 제외. 작업 결과를 93 이후 별도 독립 검증. 구현 또는 실기 성공 아직 미확인.
+
 ## 최신 인계 · 2026-12-20 KST
 
 - **최우선 · 정식 49 900204728cacba8a37f22508f3646b7d707f9ea6 실기 채팅·한패 실패 제보**. 원인 미확정. 신규 포맷·최적화 보류. 아래는 소스 추적이며 실제 모델·폰 검증 아님. Preview 50 격리 2007342513fea4f614d62896cfe33a1c1f439bf8 runs 여전히 0, 승격 금지.
