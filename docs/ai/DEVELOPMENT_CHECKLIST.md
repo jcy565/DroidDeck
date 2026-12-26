@@ -12,6 +12,8 @@
 
 ## 현재 체크포인트 (사실, 완료 아님)
 
+- 2026-12-27 08:15 KST: Crying Suns 실기 온라인 재검사 DD-XUNITY-ON-PLUGIN 확인, config 이전 기록/DLL pin 단계 실패. E01/E05/I04 정확한 관리 파일 누락·불일치·읽기/기록 오류 표시 clean7eb9fc52. [통합 Android 검사](https://github.com/jcy565/DroidDeck/actions/runs/52023478066) 진행, 사용자 파일 확인 전 임의 제거·복원 금지. 96 별도, 공개95/60 open.
+
 - 2026-12-27 08:12 KST: Crying Suns 실기 Proton 로더 [DD-XUNITY-PROFILE-FILES], 온라인 UNKNOWN, 0초 실패. E01/E04/E05/I04: 제거용 exact config 검사와 로더 활성화 분리, known endpoint/lang 일치 및 pinned DLL/receipt/dir/recovery guard 유지, 구체적 실패 단계와 쓰기 직전 log 보강 clean cef27686. [Android 검사](https://github.com/jcy565/DroidDeck/actions/runs/52023226708) 진행. 실제 사용자 파일 원인 및 기기 미확정, 96과 별도 97 후보. 공개95/60 open.
 
 - 2026-12-27 08:04 KST: [96 격리 APK 검사](https://github.com/jcy565/DroidDeck/actions/runs/52021960371) 직접/익명/서명/ARM64/guest exact 성공. clean23f3b330 FF, [정식 96 빌드](https://github.com/jcy565/DroidDeck/actions/runs/52022143159) 4종 진행. 공개95/60 open/실기 미검증. 직접 모드 초안 변경은 별도 보존.
