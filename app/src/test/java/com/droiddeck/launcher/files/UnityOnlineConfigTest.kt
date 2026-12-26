@@ -1,0 +1,56 @@
+package com.droiddeck.launcher.files
+
+import org.junit.Assert.*
+import org.junit.Rule
+import org.junit.Test
+import org.junit.rules.TemporaryFolder
+import org.robolectric.annotation.Config
+import java.io.File
+
+@org.junit.runner.RunWith(org.robolectric.RobolectricTestRunner::class)
+@Config(sdk=[34],application=android.app.Application::class)
+class UnityOnlineConfigTest {
+    @get:Rule val temp=TemporaryFolder()
+    private val offline="\uFEFF[Service]\r\nEndpoint=\r\nFallbackEndpoint=\r\n\r\n[General]\r\nLanguage=ko\r\nFromLanguage=en\r\n[Extra]\r\nPrivateValue=synthetic\r\n"
+    private val source=UnitySetup.Source.en
+
+    @Test fun exactEndpointTogglePreservesGeneratedFieldsAndBytes() {
+        val before=offline.toByteArray()
+        val after=UnityOnlineConfig.changed(before,source,true)
+        assertArrayEquals(offline.replace("Endpoint=\r\n","Endpoint=GoogleTranslateV2\r\n",ignoreCase=false)
+            .replace("FallbackEndpoint=GoogleTranslateV2","FallbackEndpoint=").toByteArray(),after)
+        assertTrue(UnityOnlineConfig.inspect(after,source).enabled)
+        assertArrayEquals(before,UnityOnlineConfig.changed(after,source,false))
+        assertFalse(UnityOnlineConfig.inspect(before,source).enabled)
+    }
+    @Test fun unknownEndpointDuplicateFallbackAndLanguageDoNotAuthorizeEdit() {
+        for (bad in listOf(
+            offline.replaceFirst("Endpoint=","Endpoint=Other"),
+            offline.replaceFirst("Endpoint=","Endpoint=\r\nendpoint="),
+            offline.replace("FallbackEndpoint=","FallbackEndpoint=Other"),
+            offline.replace("Language=ko","Language=fr"),
+            offline.replace("FromLanguage=en","FromLanguage=ja")
+        )) assertTrue(runCatching { UnityOnlineConfig.changed(bad.toByteArray(),source,true) }.isFailure)
+    }
+    @Test fun recoveryRestoresOnlyKnownEndpointAndRefusesLaterUserEdit() {
+        val game=temp.newFolder("game").canonicalFile
+        val files=temp.newFolder("records").canonicalFile
+        val config=game.resolve(UnitySetup.CONFIG).apply { parentFile!!.mkdirs() }
+        val record=File(files,"xunity-564-"+UnityRelease.sha(game.canonicalPath.toByteArray())).apply { writeText("en0L") }
+        val pending=File(record.path+".online-pending")
+        fun journal(){ pending.writeText(org.json.JSONObject()
+            .put("before",java.util.Base64.getEncoder().encodeToString(offline.toByteArray()))
+            .put("record","en0L").put("createdDir",false).toString()) }
+        val intended=UnityOnlineConfig.changed(offline.toByteArray(),source,true)
+        config.writeBytes(intended);journal()
+        UnitySetup.recoverOnline(game,files)
+        assertArrayEquals(offline.toByteArray(),config.readBytes())
+        assertEquals("en0L",record.readText())
+        assertFalse(pending.exists())
+        config.writeBytes(intended+"\nUserEdit=true".toByteArray());journal()
+        val altered=config.readBytes()
+        assertTrue(runCatching { UnitySetup.recoverOnline(game,files) }.isFailure)
+        assertTrue(pending.exists())
+        assertArrayEquals(altered,config.readBytes())
+    }
+}

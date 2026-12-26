@@ -29,6 +29,11 @@ internal fun HanpaToolCard(root: File, title: String, guide: UnityToolGuide, epi
     var loaderOwned by remember(root, guide, loaderScope) { mutableStateOf(false) }
     var google by remember(root, guide) { mutableStateOf(false) }
     var source by remember(root, guide) { mutableStateOf(UnitySetup.Source.en) }
+    var online by remember(root,guide) { mutableStateOf(UnitySetup.OnlineStatus.UNKNOWN) }
+    var onlineReview by remember(root,guide) { mutableStateOf<UnitySetup.OnlineReview?>(null) }
+    LaunchedEffect(root,installed) {
+        if(installed) online=withContext(Dispatchers.IO) { UnitySetup.onlineStatus(root,ctx.filesDir) }
+    }
     fun open(link: HanpaTools.Link) {
         if (runCatching { browser.openUri(link.url) }.isFailure) message = "브라우저를 열 수 없어요. ${link.url}"
     }
@@ -74,6 +79,23 @@ internal fun HanpaToolCard(root: File, title: String, guide: UnityToolGuide, epi
                     }
                 }) { Text("번역 도구 실행 기록 확인") }
                 launchStatus?.let { Text(it.label) }
+                Text(online.label)
+                if(online in setOf(UnitySetup.OnlineStatus.ON,UnitySetup.OnlineStatus.OFF)) {
+                    val turnOn=online==UnitySetup.OnlineStatus.OFF
+                    TextButton(enabled=!busy,onClick={
+                        action("온라인 번역 설정을 확인하지 못했어요. 기존 파일은 보존했어요.") {
+                            onlineReview=withContext(Dispatchers.IO) { UnitySetup.reviewOnline(root,ctx.filesDir,turnOn) }
+                        }
+                    }) { Text(if(turnOn) "Google 온라인 번역 켜기" else "Google 온라인 번역 끄기") }
+                } else if(online==UnitySetup.OnlineStatus.PENDING) {
+                    TextButton(enabled=!busy,onClick={
+                        action("복구할 파일의 변경을 확인했어요. 기존 파일은 보존했어요.") {
+                            withContext(Dispatchers.IO) { UnitySetup.recoverOnline(root,ctx.filesDir) }
+                            online=withContext(Dispatchers.IO) { UnitySetup.onlineStatus(root,ctx.filesDir) }
+                            message="중단된 온라인 번역 설정을 원래대로 복구했어요."
+                        }
+                    }) { Text("중단된 온라인 번역 설정 복구") }
+                }
                 if (loaderScope != null) {
                     Text(if (loaderOwned) "이 게임의 Proton 로더 설정을 DroidDeck이 추가했어요. 기존 설정을 복원할 수 있어요."
                         else "Proton에서 BepInEx가 시작되려면 이 게임의 winhttp DLL 설정이 필요할 수 있어요. 기존 DLL 설정은 보존하고 호환되는 경우에만 실행 중 로더를 추가해요.")
@@ -165,6 +187,49 @@ internal fun HanpaToolCard(root: File, title: String, guide: UnityToolGuide, epi
             TextButton(onClick = { open(HanpaTools.Link.GUIDE) }) { Text("공식 설치 안내") }
             TextButton(onClick = { open(HanpaTools.Link.LOADER) }) { Text("BepInEx 공식 안내") }
         }
+    }
+    onlineReview?.let { reviewed ->
+        var consent by remember(reviewed) { mutableStateOf(false) }
+        var offline by remember(reviewed) { mutableStateOf(false) }
+        AlertDialog(onDismissRequest={ if(!busy) onlineReview=null },
+            title={ Text(if(reviewed.enable) "Google 온라인 번역 켜기" else "Google 온라인 번역 끄기") },
+            text={
+                Column {
+                    Text(if(reviewed.enable) "게임 실행 중 새 대사와 화면 문구가 Google로 전송돼요. 번역 서비스가 불안정할 수 있어요. 기존 번역 파일과 Proton 로더는 보존해요."
+                        else "온라인 번역 요청을 끄고 이미 번역한 문구와 설치 파일은 그대로 보존해요.")
+                    if(reviewed.enable) {
+                        Text("게임 문구를 Google로 전송하는 데 동의합니다.")
+                        Checkbox(consent,{ consent=it },enabled=!busy)
+                        Text("보호 기능이나 온라인 플레이가 없는 오프라인 싱글플레이 게임이며 파일 변경 권한이 있어요.")
+                        Checkbox(offline,{ offline=it },enabled=!busy)
+                    }
+                }
+            },
+            dismissButton={ TextButton(enabled=!busy,onClick={ onlineReview=null }) { Text("취소") } },
+            confirmButton={
+                Button(enabled=!busy && (!reviewed.enable || consent&&offline),onClick={
+                    val allowed=consent
+                    val confirmed=offline
+                    onlineReview=null
+                    action("온라인 번역 설정 변경 실패 · 기존 파일 또는 복구 상태를 확인하세요.") {
+                        try {
+                            withContext(Dispatchers.IO) {
+                                val job=currentCoroutineContext()
+                                UnitySetup.changeOnline(root,ctx.filesDir,reviewed,allowed,confirmed,{ job.ensureActive() }) { asset ->
+                                    asset.fetch({ job.ensureActive() }) { percent ->
+                                        scope.launch { message="공식 번역 플러그인 다운로드 $percent%" }
+                                    }
+                                }
+                            }
+                            launchStatus=null
+                            message=if(reviewed.enable) "온라인 번역 설정 완료 · 게임을 시작해 실제 번역을 확인하세요."
+                                else "온라인 번역을 껐어요. 기존 번역 파일을 보존했어요."
+                        } finally {
+                            online=withContext(Dispatchers.IO) { UnitySetup.onlineStatus(root,ctx.filesDir) }
+                        }
+                    }
+                }) { Text(if(reviewed.enable) "전송 동의 후 켜기" else "끄기") }
+            })
     }
     plan?.let { reviewed ->
         var transfer by remember(reviewed) { mutableStateOf(false) }

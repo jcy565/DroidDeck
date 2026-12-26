@@ -105,11 +105,153 @@ internal object UnitySetup {
         return Plan(root, Source.valueOf(value.take(2)), true, value[2] == '1', value.endsWith("L"), record == pending)
     }
 
+    enum class OnlineStatus(val label: String) {
+        OFF("온라인 번역 꺼짐 · 새 문장 자동 번역 안 함"),
+        ON("온라인 번역 켜짐 · GoogleTranslateV2 (실제 응답 미확인)"),
+        PENDING("온라인 번역 설정이 중단되었어요. 복구 검토가 필요해요."),
+        UNKNOWN("온라인 번역 설정을 안전하게 확인하지 못했어요.")
+    }
+    data class OnlineReview(val game: File, val source: Source, val enable: Boolean,
+                            val configHash: String, val needsPlugin: Boolean, val recordValue: String)
+    private fun onlinePending(files: File, root: File) = File(receipt(files,root).path+".online-pending")
+    private fun recordValue(plan: Plan) = plan.source.name+(if(plan.google) "1" else "0")+(if(plan.clean) "L" else "")
+    private fun onlineRecord(root: File, files: File): Plan {
+        require(!onlinePending(files,root).exists() && !Files.isSymbolicLink(onlinePending(files,root).toPath()))
+        val plan=requireNotNull(installed(root,files))
+        require(!plan.recovering)
+        // The plugin may append settings, logs and translation files after
+        // launch. We never delete them or require their original digest for a
+        // narrowly scoped endpoint edit, but all managed binaries stay pinned.
+        for ((path,digest) in plan.hashes) if(path!=CONFIG)
+            require(matches(checked(root,path),digest))
+        if(!plan.google) require(!checked(root,UnityPins.GOOGLE).exists())
+        return plan
+    }
+    fun onlineStatus(selected: File, files: File): OnlineStatus = runCatching {
+        val root=resolve(selected,files)
+        val pending=onlinePending(files,root)
+        if(pending.exists()) return OnlineStatus.PENDING
+        val plan=onlineRecord(root,files)
+        val state=UnityOnlineConfig.inspect(ContentTransactions.read(checked(root,CONFIG),65536),plan.source)
+        require(!state.enabled || plan.google)
+        if(state.enabled) OnlineStatus.ON else OnlineStatus.OFF
+    }.getOrDefault(OnlineStatus.UNKNOWN)
+
+    fun reviewOnline(selected: File, files: File, enable: Boolean): OnlineReview {
+        val root=resolve(selected,files)
+        val plan=onlineRecord(root,files)
+        val bytes=ContentTransactions.read(checked(root,CONFIG),65536)
+        val state=UnityOnlineConfig.inspect(bytes,plan.source)
+        require(!state.enabled || plan.google)
+        require(state.enabled!=enable)
+        val needsPlugin=enable&&!plan.google
+        if(needsPlugin) {
+            val target=checked(root,UnityPins.GOOGLE)
+            val folder=requireNotNull(target.parentFile)
+            require(!target.exists() && (!folder.exists() || folder.isDirectory && folder.list()?.isEmpty()==true))
+            require(folder.parentFile?.list()?.none { it.equals(folder.name,true) && it!=folder.name }==true)
+        }
+        return OnlineReview(root,plan.source,enable,ContentTransactions.hash(bytes),needsPlugin,recordValue(plan))
+    }
+
+    fun changeOnline(selected: File, files: File, reviewed: OnlineReview, transferConfirmed: Boolean,
+                     offlineConfirmed: Boolean, checkActive: () -> Unit, download: (UnityRelease)->ByteArray) {
+        require(!reviewed.enable || transferConfirmed && offlineConfirmed)
+        checkActive()
+        val plugin=if(reviewed.needsPlugin) stage(download(UnityRelease.MONO)).getValue(UnityPins.GOOGLE) else null
+        checkActive()
+        synchronized(SessionState.startLock) {
+            check(!SessionState.running && SessionState.phase in setOf(SessionPhase.IDLE,SessionPhase.FAILED))
+            require(reviewOnline(selected,files,reviewed.enable)==reviewed)
+            val root=reviewed.game
+            val config=checked(root,CONFIG)
+            val original=ContentTransactions.read(config,65536)
+            val proposed=UnityOnlineConfig.changed(original,reviewed.source,reviewed.enable)
+            val record=receipt(files,root)
+            val nextRecord=if(reviewed.needsPlugin) reviewed.recordValue.replaceRange(2,3,"1") else reviewed.recordValue
+            val dll=checked(root,UnityPins.GOOGLE)
+            val folder=requireNotNull(dll.parentFile)
+            val createdDir=reviewed.needsPlugin&&!folder.exists()
+            val pending=onlinePending(files,root)
+            val journal=org.json.JSONObject().put("before",java.util.Base64.getEncoder().encodeToString(original))
+                .put("record",reviewed.recordValue).put("createdDir",createdDir)
+            ContentTransactions.atomic(pending,journal.toString().toByteArray()) {
+                require(!pending.exists() && !Files.isSymbolicLink(pending.toPath()))
+            }
+            try {
+                if(plugin!=null) {
+                    if(createdDir) Files.createDirectory(folder.toPath())
+                    require(checked(root,UnityPins.GOOGLE)==dll && !dll.exists())
+                    val temporary=Files.createTempFile(folder.toPath(),".ddtranslator-",".tmp")
+                    try {
+                        java.io.FileOutputStream(temporary.toFile()).use { it.write(plugin); it.fd.sync() }
+                        require(matches(temporary.toFile(),UnityPins.plugin.getValue(UnityPins.GOOGLE)))
+                        Files.move(temporary,dll.toPath())
+                    } finally { Files.deleteIfExists(temporary) }
+                    require(matches(dll,UnityPins.plugin.getValue(UnityPins.GOOGLE)))
+                }
+                ContentTransactions.atomic(config,proposed) {
+                    require(checked(root,CONFIG)==config && ContentTransactions.read(config,65536).contentEquals(original))
+                }
+                if(nextRecord!=reviewed.recordValue)
+                    ContentTransactions.atomic(record,nextRecord.toByteArray()) {
+                        require(ContentTransactions.read(record,4).decodeToString()==reviewed.recordValue)
+                    }
+                require(ContentTransactions.read(config,65536).contentEquals(proposed))
+                Files.delete(pending.toPath())
+            } catch(failure: Exception) {
+                try { recoverOnline(selected,files) } catch(rollback: Exception) { failure.addSuppressed(rollback) }
+                throw failure
+            }
+        }
+    }
+
+    /** Roll back an interrupted explicit endpoint change only if every touched
+     * file still matches either the original or intended value. Never remove
+     * an unrecognized binary or override a third-party update. */
+    fun recoverOnline(selected: File, files: File) = synchronized(SessionState.startLock) {
+        check(!SessionState.running && SessionState.phase in setOf(SessionPhase.IDLE,SessionPhase.FAILED))
+        val root=resolve(selected,files)
+        val pending=onlinePending(files,root)
+        val journal=org.json.JSONObject(ContentTransactions.read(pending,95000).decodeToString())
+        val previous=journal.getString("record")
+        require(previous.matches(Regex("(en|ja)[01]L?")))
+        val source=Source.valueOf(previous.take(2))
+        val before=java.util.Base64.getDecoder().decode(journal.getString("before"))
+        val state=UnityOnlineConfig.inspect(before,source)
+        val after=UnityOnlineConfig.changed(before,source,!state.enabled)
+        val added=previous[2]=='0'&&!state.enabled
+        val createdDir=journal.getBoolean("createdDir")
+        require(!createdDir || added)
+        val nextRecord=if(added) previous.replaceRange(2,3,"1") else previous
+        val config=checked(root,CONFIG)
+        val record=receipt(files,root)
+        val dll=checked(root,UnityPins.GOOGLE)
+        val current=ContentTransactions.read(config,65536)
+        val currentRecord=ContentTransactions.read(record,4).decodeToString()
+        require(current.contentEquals(before)||current.contentEquals(after))
+        require(currentRecord in setOf(previous,nextRecord))
+        if(dll.exists()) require(matches(dll,UnityPins.plugin.getValue(UnityPins.GOOGLE)))
+        if(!current.contentEquals(before)) ContentTransactions.atomic(config,before) {
+            require(ContentTransactions.read(checked(root,CONFIG),65536).contentEquals(after))
+        }
+        if(currentRecord!=previous) ContentTransactions.atomic(record,previous.toByteArray()) {
+            require(ContentTransactions.read(record,4).decodeToString()==nextRecord)
+        }
+        if(added&&dll.exists()) {
+            require(matches(checked(root,UnityPins.GOOGLE),UnityPins.plugin.getValue(UnityPins.GOOGLE)))
+            Files.delete(dll.toPath())
+        }
+        if(createdDir&&dll.parentFile?.list()?.isEmpty()==true) Files.delete(dll.parentFile!!.toPath())
+        Files.delete(pending.toPath())
+    }
+
     private fun verifyInstalled(plan: Plan) {
         for ((path, hash) in plan.hashes) {
             val file = checked(plan.game, path)
             if (plan.recovering && !file.exists()) continue
-            require(matches(file, hash))
+            require(matches(file, hash) || (path==CONFIG && plan.google &&
+                matches(file,UnityRelease.sha(plan.copy(google=false).config.toByteArray()))))
         }
         for (dir in plan.directories) {
             val folder = checked(plan.game, dir)
@@ -192,6 +334,7 @@ internal object UnitySetup {
 
     fun review(selected: File, files: File, source: Source, google: Boolean = false, epic: Epic? = null): Plan {
         val root = resolve(selected, files)
+        ensure(!onlinePending(files,root).exists() && !Files.isSymbolicLink(onlinePending(files,root).toPath()),BlockReason.MODIFIED)
         val previous = try { installed(root, files) }
         catch (_: IllegalArgumentException) { throw Blocked(BlockReason.MODIFIED) }
         val plan = previous ?: Plan(root, source, false, google)
