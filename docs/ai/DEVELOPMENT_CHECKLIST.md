@@ -11,6 +11,7 @@
 - Codex는 큰 구현·통합, Dot은 가능한 작은 수정에 사용. 종료·한도·권한 문제를 정확히 기록하고 다음에 이어서 한다. 불필요한 승인 요구, 반복 체크·중간 보고, 작업 분산 금지. 검증을 생략하거나 약화하지 않는다.
 
 ## 현재 체크포인트 (사실, 완료 아님)
+- 2026-12-26 15:29 KST: E01/E05 Codex 86 SDK 정확한 managed PE/CLR·assembly 식별 및 실제 보호 검사 유지, 온라인 번역 실패 단계 구분·중단 기록 검토/복원 개선. 호스트 32 통과(공식 pinned ZIP 6 포함), [86 Android 검사](https://github.com/jcy565/DroidDeck/actions/runs/51909331237) 진행. 실제 Astrea Epic 설치·기존 오류·한국어 표시 미확인. 후속 Codex 한패 탐색/초안 공통 백그라운드 작업 시작. 84 전체 패키지/85 Android 검증 병행. 60개 미완료 유지.
 - 2026-12-26 15:20 KST: Codex C01–C05 인증 취소/중복 전송 방지 및 B08 공통 백그라운드 최적화 첫 구현을 클린85로 통합. 호스트 합성 18+30 통과; [85 Android 검사](https://github.com/jcy565/DroidDeck/actions/runs/51908428695) 진행. 장시간 그래픽 분석/추천만 서비스·진행 알림·취소·재진입 결과 지원 코드, 기기 강제종료 후 수동 재분석·기타 작업은 후속; 실제 S23+ 앱 전환·알림·로그인은 미확인. E01/E05 Astrea Epic SDK 판별 및 온라인 전환 단계별 진단 Codex 시작. 84 전체 패키지 검사 병행. 60개 미완료 유지.
 - 2026-12-26 15:15 KST: [84 Android](https://github.com/jcy565/DroidDeck/actions/runs/51906600646) 실제 XML 6,755 통과·1 스킵·0 실패, GraphicsIni3/3·UniversalGraphicsFlow5/5. INI 주석/섹션/정확한 바이트 복원 및 DX12 미확인 후보 검토 합성 검사 성공. 클린 84 통합 패키지 검사 시작. 추가 E01 실기 제보: DD-XUNITY-ONLINE, `com.Epic.OnlineServices.dll` 검출(실제 게임/파일 유형 미확인). 기존 안전 검사를 유지하며 정확한 SDK 여부와 온라인·보호 구성 구분. 60개 미완료 유지.
 - 2026-12-26 15:13 KST: [83 Android](https://github.com/jcy565/DroidDeck/actions/runs/51905920135) 실제 XML 6,751 통과·1 스킵·0 실패, InferenceRecovery7/7·GeneralAiChatFlow6/6·ModelVerification6/6. 메모리 부족 때 현재 가용 RAM 확인 및 읽기 전용 채팅 제한 재시도, 게임 시작 시 취소, 동일 입력/반복 실행 차단. 실제 Galaxy 복구 미확인; 84 Android 검사·Codex 작업 진행. 60개 미완료 유지.
