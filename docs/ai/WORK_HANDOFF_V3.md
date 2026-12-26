@@ -1450,6 +1450,9 @@ unit_attempt=2
 ## 2026-12-26 15:39 KST — preregister88 lifecycle full validation
 - Exact isolated SHA 234b97c90295917551f865b1c7fa9d11ea900bac dot-preview88-graphics-lifecycle-check push run51910394018 in progress. Expected PR4 DROIDDECK_CI_COMPLETE_V1 commit=234b97c90295917551f865b1c7fa9d11ea900bac unit_tests=51910394018:<conclusion>. Inspect actual XML all six UniversalGraphicsFlowTest assertions plus 85/86/87 regressions. No success claim until real pass; if failure read added diagnostic state.
 
+## 2026-12-26 15:45 KST — 86 Android actual XUnity validation, identical UI failure
+- Verified PR4 bot receipt 8086861109 preregistered SHA b3e199f75d8a9a5d46eb8a05ad3771960032b1f4 push51909331237 terminal failure. Artifact17897358455 independently downloaded CRC and SHA256 ca49ad2d401f71b76daf0c1dd5fc5471b2d7b363622504b5eebe74628e3db1c6 verified. 836 XML suites, 6774 total/6767 pass/6 failures/1 skip/0 errors. UnityOnlineConfig5/5, UnityRecoveryFlow2/2, UnitySetupDiagnosis7/7 all pass; GPT/GraphicsJob/Coordinator tests all pass. Same six UniversalGraphicsFlow initial analysis timeout from85, no new failures. Previously started 88 full lifecycle repair and enhanced diagnostics supersede; no duplicate retry86 or promotion. Actual Astrea installer/translation and user's phone unverified. Receipt processed. Public78 unchanged, 84 independent package still awaits full gating.
+
 ## 최신 인계 · 2026-12-20 KST
 
 - **최우선 · 정식 49 900204728cacba8a37f22508f3646b7d707f9ea6 실기 채팅·한패 실패 제보**. 원인 미확정. 신규 포맷·최적화 보류. 아래는 소스 추적이며 실제 모델·폰 검증 아님. Preview 50 격리 2007342513fea4f614d62896cfe33a1c1f439bf8 runs 여전히 0, 승격 금지.
