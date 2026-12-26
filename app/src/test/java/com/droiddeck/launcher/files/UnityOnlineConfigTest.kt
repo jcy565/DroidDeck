@@ -107,4 +107,44 @@ class UnityOnlineConfigTest {
         assertEquals("unmanaged",foreign.readText())
         assertEquals("cached",cache.readText())
     }
+    @Test fun loaderActivationAcceptsGeneratedConfigWithoutWritingItOrEnablingUnapprovedEndpoint() {
+        val game=temp.newFolder("generated-loader-config").canonicalFile
+        val config=game.resolve(UnitySetup.CONFIG).apply { parentFile!!.mkdirs() }
+        val plan=UnitySetup.Plan(game,source,true,false,clean=true)
+        config.writeText(offline)
+        val before=config.readBytes()
+        UnitySetup.loaderConfig(plan)
+        assertArrayEquals(before,config.readBytes())
+        config.writeBytes(UnityOnlineConfig.changed(before,source,true))
+        val enabled=config.readBytes()
+        assertEquals(UnitySetup.LoaderIssue.CONFIG,assertThrows(UnitySetup.LoaderFailure::class.java) {
+            UnitySetup.loaderConfig(plan)
+        }.issue)
+        UnitySetup.loaderConfig(plan.copy(google=true))
+        assertArrayEquals(enabled,config.readBytes())
+        config.writeText(offline.replace("Language=ko","Language=fr"))
+        assertEquals(UnitySetup.LoaderIssue.CONFIG,assertThrows(UnitySetup.LoaderFailure::class.java) {
+            UnitySetup.loaderConfig(plan)
+        }.issue)
+    }
+
+    @Test fun loaderActivationDiagnosesReceiptPendingJournalAndMissingPinsWithoutWriting() {
+        val game=temp.newFolder("loader-check-game").canonicalFile
+        val files=temp.newFolder("loader-check-records").canonicalFile
+        val record=File(files,"xunity-564-"+UnityRelease.sha(game.canonicalPath.toByteArray()))
+        fun issue() = assertThrows(UnitySetup.LoaderFailure::class.java) {
+            UnitySetup.reviewLoader(game,files)
+        }
+        assertEquals(UnitySetup.LoaderIssue.RECEIPT,issue().issue)
+        record.writeText("en0L")
+        val pending=File(record.path+".online-pending").apply { writeText("synthetic") }
+        assertEquals(UnitySetup.LoaderIssue.RECOVERY,issue().issue)
+        assertTrue(pending.delete())
+        val error=issue()
+        assertEquals(UnitySetup.LoaderIssue.BINARY,error.issue)
+        assertNotNull(error.evidence)
+        assertEquals("en0L",record.readText())
+        assertTrue(game.list()!!.isEmpty())
+    }
+
 }

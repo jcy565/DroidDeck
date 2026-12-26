@@ -217,8 +217,8 @@ internal object UnityJobs {
             }
             UnityAction.PROFILE -> {
                 synchronized(SessionState.startLock) {
-                    commit()
-                    UnityLoaderProfile.apply(app,root,requireNotNull(scope),request.restoring)
+                    checkActive()
+                    UnityLoaderProfile.apply(app,root,requireNotNull(scope),request.restoring,::commit)
                 }
                 done(if (request.restoring) "이 게임의 로더 설정을 복원했어요."
                     else "이 게임의 Proton 로더 설정 적용 완료 · 실제 실행 기록을 확인하세요.")

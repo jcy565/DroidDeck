@@ -309,6 +309,42 @@ internal object UnitySetup {
             }
         }
 
+    // Loader activation is not removal. Generated settings may legitimately expand
+    // after first launch. Keep pinned binaries, receipt, path and directory checks,
+    // but validate the known endpoint/language fields without overwriting settings.
+    internal enum class LoaderIssue { RECEIPT, RECOVERY, CONFIG, BINARY, LAYOUT }
+    internal class LoaderFailure(val issue: LoaderIssue, val evidence: String? = null) :
+        IllegalArgumentException(issue.name)
+
+    private inline fun <T> loaderGuard(issue: LoaderIssue, evidence: String? = null, block: () -> T): T =
+        try { block() } catch (e: java.util.concurrent.CancellationException) { throw e }
+        catch (_: Exception) { throw LoaderFailure(issue,evidence) }
+
+    internal fun loaderConfig(plan: Plan) = loaderGuard(LoaderIssue.CONFIG,CONFIG) {
+        val bytes = ContentTransactions.read(checked(plan.game,CONFIG),65536)
+        val settings = UnityOnlineConfig.inspect(bytes,plan.source)
+        require(!settings.enabled || plan.google)
+    }
+
+    internal fun reviewLoader(selected: File, files: File): Plan {
+        val root = resolve(selected,files)
+        loaderGuard(LoaderIssue.RECOVERY) {
+            val pending = onlinePending(files,root)
+            require(!pending.exists() && !Files.isSymbolicLink(pending.toPath()))
+            val installPending = File(receipt(files,root).path+".pending")
+            require(!installPending.exists() && !Files.isSymbolicLink(installPending.toPath()))
+        }
+        val plan = loaderGuard(LoaderIssue.RECEIPT) {
+            requireNotNull(installed(root,files)).also { require(it.removing && it.clean && !it.recovering) }
+        }
+        for ((path,hash) in plan.hashes) if (path != CONFIG) {
+            loaderGuard(LoaderIssue.BINARY,path) { require(matches(checked(root,path),hash)) }
+        }
+        loaderConfig(plan)
+        verifyInstalledDirectories(plan,loader=true)
+        return plan
+    }
+
     private fun verifyInstalled(plan: Plan) {
         for ((path, hash) in plan.hashes) {
             val file = checked(plan.game, path)
@@ -316,9 +352,13 @@ internal object UnitySetup {
             require(matches(file, hash) || (path==CONFIG && plan.google &&
                 matches(file,UnityRelease.sha(plan.copy(google=false).config.toByteArray()))))
         }
-        for (dir in plan.directories) {
+        verifyInstalledDirectories(plan)
+    }
+
+    private fun verifyInstalledDirectories(plan: Plan, loader: Boolean = false) {
+        fun verify(dir: String) {
             val folder = checked(plan.game, dir)
-            if (plan.recovering && !folder.exists()) continue
+            if (plan.recovering && !folder.exists()) return
             val expected = (plan.directories + plan.files).filter { it.substringBeforeLast('/', "") == dir }
                 .map { it.substringAfterLast('/') }.toSet()
             val generated = if (!plan.removing || !plan.clean) emptySet() else when (dir) {
@@ -328,6 +368,9 @@ internal object UnitySetup {
             }
             val actual = requireNotNull(folder.list()).toSet() - generated
             require(if (plan.recovering) expected.containsAll(actual) else actual == expected)
+        }
+        for (dir in plan.directories) {
+            if (loader) loaderGuard(LoaderIssue.LAYOUT,dir) { verify(dir) } else verify(dir)
         }
     }
 

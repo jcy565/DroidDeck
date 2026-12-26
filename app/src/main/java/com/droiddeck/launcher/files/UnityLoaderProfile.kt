@@ -26,13 +26,19 @@ internal object UnityLoaderProfile {
         SCOPE("이 게임의 등록된 실행 프로필을 확인하지 못했어요. 라이브러리를 새로고침하세요."),
         ROUTE("Steam에서 변경한 실행 경로가 있어 기존 설정을 보존했어요."),
         LAUNCH("사용자 지정 실행 옵션에 DLL 설정이 있어 변경하지 않았어요."),
-        FILES("설치 파일 또는 설치 기록을 검증하지 못했어요."),
+        FILES("설치 경로 또는 파일을 확인하지 못했어요."),
+        RECEIPT("이 게임의 완료된 DroidDeck 설치 기록이 없거나 지원하는 로더 설치 기록이 아니에요."),
+        RECOVERY("중단된 설치 또는 온라인 번역 설정 복구 기록이 있어 로더를 변경하지 않았어요."),
+        CONFIG("번역 설정의 언어 또는 온라인 번역 값이 설치 기록과 맞지 않거나 파일을 읽지 못했어요."),
+        BINARY("설치한 공식 DLL 또는 로더 파일이 없거나 원본과 달라요."),
+        LAYOUT("설치 폴더 구성에 예상하지 못한 파일 또는 누락이 있어요."),
         DLL("기존 winhttp 설정과 충돌하거나 DLL 목록 형식을 확인할 수 없어 그대로 보존했어요."),
         OWNER("이전에 저장된 로더 설정과 현재 게임의 기록이 일치하지 않아요."),
         STORE("실행 프로필의 저장 결과를 확인하지 못했어요. 실행 설정을 확인하세요."),
     }
-    class Blocked(val reason: Reason) : IllegalStateException("DD-XUNITY-PROFILE-${reason.name}") {
-        val userText get() = "${reason.explanation} [DD-XUNITY-PROFILE-${reason.name}]"
+    class Blocked(val reason: Reason, val evidence: String? = null) : IllegalStateException("DD-XUNITY-PROFILE-${reason.name}") {
+        val userText get() = "${reason.explanation} [DD-XUNITY-PROFILE-${reason.name}]" +
+            (evidence?.let { "\n확인한 관리 파일: " + it } ?: "")
     }
     private fun guard(condition: Boolean, reason: Reason) {
         if (!condition) throw Blocked(reason)
@@ -109,7 +115,8 @@ internal object UnityLoaderProfile {
         }
     }
 
-    fun apply(context: Context, root: File, scope: String, restoring: Boolean) = synchronized(SessionState.startLock) {
+    fun apply(context: Context, root: File, scope: String, restoring: Boolean,
+              beforeWrite: () -> Unit = {}) = synchronized(SessionState.startLock) {
         guard(!SessionState.running && SessionState.phase in setOf(SessionPhase.IDLE, SessionPhase.FAILED), Reason.SESSION)
         synchronized(GameEnvironmentStore) {
             val identity = rootKey(context, root)
@@ -121,13 +128,16 @@ internal object UnityLoaderProfile {
             val key = if (legacy) KEY else REQUEST
             if (!restoring) {
                 verifyScope(context, root, scope)
-                val plan = try { UnitySetup.review(root, context.filesDir, UnitySetup.Source.en) }
-                    catch (_: Exception) { throw Blocked(Reason.FILES) }
-                guard(plan.removing && plan.clean && !plan.recovering, Reason.FILES)
+                try { UnitySetup.reviewLoader(root, context.filesDir) }
+                catch (e: UnitySetup.LoaderFailure) {
+                    throw Blocked(Reason.valueOf(e.issue.name),e.evidence)
+                } catch (e: java.util.concurrent.CancellationException) { throw e }
+                  catch (_: Exception) { throw Blocked(Reason.FILES) }
             }
             val original = try { GameEnvironmentStore.inspect(context) }
                 catch (_: Exception) { throw Blocked(Reason.STORE) }
             val changed = next(original, scope, restoring, legacy)
+            beforeWrite()
             if (!restoring) guard(prefs.edit().putString(scope, record).commit(), Reason.STORE)
             fun write(config: GameEnvironment.Config) {
                 GameEnvironmentStore.save(context, config)
