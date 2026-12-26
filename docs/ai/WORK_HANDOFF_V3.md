@@ -1923,6 +1923,8 @@ unit_attempt=2
 - 사전등록 PR #4 봇 영수증 **8106802761**, `ccce4b22fc25a4c3e8f0ab3a19ea39a52b97806b`, branch dot-after96-graphics-backup-check, push unit 52025863909 attempt 1 **failure** 독립 확인. 실제 XML artifact **17942508254**, 8,134,932 B, SHA256 `0f7daf242c92f6f4dad5ad2930232c5f37284bc40228df197159ff63be1f872a` 일치, CRC 정상, 843 suites/6840 total/6835 pass/4 fail/1 skip/0 error. 4건 모두 GraphicsIniTest 2건, GraphicsJobTest 1건, RendererUserSettingsTest 1건: 기존 assertThrows(IllegalArgumentException) 대신 정확한 GRAPHICS_STALE ModelFailure가 발생하고 cause는 IllegalArgumentException. 다른 실패 없음. 안전 차단/원본 보존 동작을 약화하거나 테스트 제거하지 않고 정확한 hint/cause 및 변경되지 않은 파일 검증으로 회귀 fixture만 수정.
 - Clean EOS 기반 **96b5b3284201eff1bd40be8eda62ec485214681f** (`dot-after96-eos-stale-fixtures`), 빠른 전체 점수 기반 **a454c222884b825129477c6ab02b0f78cb892a66** (`dot-after96-profile-stale-fixtures`), 각각 동일 3개 테스트 파일 변경. EOS 수정 통합 검사를 시작, 기존 scoring 검사 후 추가 실패가 있는지 검토해 최신 후보 재시험. Android·실기 성공은 미확인.
 
+- **사전등록** 정정 EOS 통합 Android unit push run **52027773447**, branch `dot-after96-eos-stale-fixtures-check`, SHA **5098c3a06fc04893d68444cc2c82712725832153** attempt 1. 정확한 PR #4 봇 영수증 `DROIDDECK_CI_COMPLETE_V1\ncommit=5098c3a06fc04893d68444cc2c82712725832153\nunit_tests=52027773447:<conclusion>`. 성공 후 실제 XML 필수. 이전 52025863909 결과 처리됨.
+
 ## 최신 인계 · 2026-12-20 KST
 
 - **최우선 · 정식 49 900204728cacba8a37f22508f3646b7d707f9ea6 실기 채팅·한패 실패 제보**. 원인 미확정. 신규 포맷·최적화 보류. 아래는 소스 추적이며 실제 모델·폰 검증 아님. Preview 50 격리 2007342513fea4f614d62896cfe33a1c1f439bf8 runs 여전히 0, 승격 금지.
