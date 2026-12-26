@@ -36,7 +36,7 @@ internal object OfflineAi {
         HighQualityAiModel.tested(context, AiModelCatalog.selected(context))
 
     internal const val VERIFY_COUNT_SOURCE = "Save failed. Try again in %d seconds."
-    internal const val VERIFY_COUNT_SYSTEM = "DROIDDECK_VERIFY_COUNT\n" + TRANSLATION_SYSTEM
+    internal const val VERIFY_COUNT_SYSTEM = "DROIDDECK_VERIFY_COUNT\nTranslate both sentences to Korean. Keep %d exactly once. Output only the translation on one line."
 
     internal const val VERIFY_EDIT_SYSTEM = "DROIDDECK_VERIFY_EDIT\nReturn one JSON object: section is the INI section name, updates maps only changed keys to string values. No extra text."
 
