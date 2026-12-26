@@ -1564,6 +1564,12 @@ unit_attempt=2
 
 - PR4 bot receipt8091836180 exact: commit=5d3feffe03b394fe11be57f88ec577b15f3f0455 unit_tests=51940230568:failure. 독립 terminal 확인, job160588888493 로그에 OfflineAiPromptTest lines100–106 private engineHint 접근 오류와 compileReleaseUnitTestKotlin FAILED 확인. 앞서 수정한 단일 원인 동일; 이전 run 처리 완료 및 superseded, 새 51940916042 진행 중이므로 추가 재시작·중복 작업 금지. 정식91 유지.
 
+
+## 2026-12-26 20:38 KST · I04 실시간 작업 로그 구현 및 검증 시작
+
+- Codex branch codex-ai-live-work-progress exact SHA 8d1a8c03e92b4551e532637b0a3dc944773f97a1, parent 307116fec0d7e034fc417dc8451c3fc189222363 ahead1/behind0, 19 파일(14 production, 4 test, 1 docs) 비교 및 핵심 source 확인. 실제 모델 load/input/context/prompt batch 토큰/출력 토큰/검증·승인 대기, Korean UI 작업 기록 보기; foreground coordinator job-key 분리, 최대 20줄 및 최근 확인 시각, 실제 한패 초안 수/다운로드 비율·모델 검증 단계. JNI phase/final 및 1초·4토큰 bounded, request Binder same UID/descriptor, 원문/경로/내부 추론/토큰 ID 미기록. 재진입은 앱 프로세스 생존 중, 강제종료 이후 기존 중단/재개 안내. 기존 4GB/180초 native/5분 foreground/승인·취소 보호 유지: 로딩·개별 배치의 실측 진척 불가로 임의 무제한 연장 금지. 보고된 호스트 Robolectric API34 50/50, 별도42/42, 합성 GGUF JNI 및 같은 프로세스 Binder 측정 prompt246/output224, 49 이벤트; 실제 모델 품질/Android 별도 프로세스/실기 미확인.
+- **격리 검증 사전등록** dot-preview92-live-progress-check SHA 8679b246d0bd682be3f55286172c02cbc825184f, push unit51942210553, native51942210537, model51942210643 in_progress. 3 workflow push 필터/model concurrency 외 소스 변경 없음. Relay dot-preview92-live-progress-ready → PR4 github-actions[bot] exact DROIDDECK_CI_COMPLETE_V1, commit=8679b246d0bd682be3f55286172c02cbc825184f, unit_tests=51942210553:<conclusion>, native=51942210537:<conclusion>, model=51942210643:<conclusion>. 전체 XML 및 WorkLogTest/GraphicsJobTest/UniversalGraphicsFlowTest/ModelForegroundTest 포함, 이전 29 실패 회복 및 실제 Q4/Q6 recommend 확인 필요. 이전 안정화 51940916042 아직 in_progress, 정식91 유지. 네이티브 변경이므로 격리 3종 및 후속 full packaging/정식 실제 APK 검증 전 배포 금지. 60개 미완료 유지.
+
 ## 최신 인계 · 2026-12-20 KST
 
 - **최우선 · 정식 49 900204728cacba8a37f22508f3646b7d707f9ea6 실기 채팅·한패 실패 제보**. 원인 미확정. 신규 포맷·최적화 보류. 아래는 소스 추적이며 실제 모델·폰 검증 아님. Preview 50 격리 2007342513fea4f614d62896cfe33a1c1f439bf8 runs 여전히 0, 승격 금지.
