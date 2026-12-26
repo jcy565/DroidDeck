@@ -1525,6 +1525,9 @@ unit_attempt=2
 
 - 17:45 KST verifier attempt2 job160536092223 same successful direct GitHub full ZIP, exact APK/guest/ARM64/signature checks; anonymous nightly.link again HTTP500. Independent cloud download of official GitHub artifact confirmed exactly125623442 B SHA256 14ccfcc6be9cba33f2e866fa0434199a2085f7772570e5544ea387ef3584bd79; anonymous cloud bounded attempts also HTTP500. No additional retry loop or rebuild, public catalog remains verified84; canonical91 source and package validated except anonymous transport. Delivered owner a private original ZIP Library link (chat attachment limit), asked to try app direct ZIP validation without uninstall; direct-selection may reject until public provenance becomes available. No change to signing, update verification, main or releases. Receipt8088900109 processed. Await subsequent owner direction or independently verified transport recovery; 92 not promoted before 91.
 
+## 2026-12-26 19:46 KST — Hanpa background resumed
+- Existing interrupted Hanpa development resumed and actual turn admission/in-progress confirmed. Recover existing clean86 917c7c5c0de5d15c1abf21b5b149b4160e62e43f separate codex-hanpa-background changes; complete reservation, cancellation, reopen/resume, preserved draft tests and verify remote commit. Reconcile with clean91 and scoped clean92 without touching canonical release, signing or device. No verified new commit/test yet. Do not start duplicate work.
+
 ## 최신 인계 · 2026-12-20 KST
 
 - **최우선 · 정식 49 900204728cacba8a37f22508f3646b7d707f9ea6 실기 채팅·한패 실패 제보**. 원인 미확정. 신규 포맷·최적화 보류. 아래는 소스 추적이며 실제 모델·폰 검증 아님. Preview 50 격리 2007342513fea4f614d62896cfe33a1c1f439bf8 runs 여전히 0, 승격 금지.
