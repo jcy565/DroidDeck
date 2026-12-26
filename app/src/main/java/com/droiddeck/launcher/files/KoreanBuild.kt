@@ -254,7 +254,12 @@ internal object KoreanBuild {
         draftFromScan(root,dir,null,table,check,trace,translate)
 
     fun draftFromScan(root: File, dir: File, scan: Scan?, table: Table, check: () -> Unit,
-                      trace: (String) -> Unit, translate: ((String) -> String)?): Summary {
+                      trace: (String) -> Unit, translate: ((String) -> String)?): Summary =
+        draftWithCounts(root, dir, scan, table, check, trace, translate) { _, _ -> }
+
+    fun draftWithCounts(root: File, dir: File, scan: Scan?, table: Table, check: () -> Unit,
+                        trace: (String) -> Unit, translate: ((String) -> String)?,
+                        counts: (ready: Int, failed: Int) -> Unit): Summary {
         if (scan != null) require(root.canonicalPath == scan.installation && table in scan.tables && !table.applied)
         val path = table.path
         require(GameAgent.safe(path) && LanguageTable.candidate(path))
@@ -293,6 +298,7 @@ internal object KoreanBuild {
         var consecutive = 0
         var added = 0
         var reused = 0
+        counts(review.ready.size, 0)
         for (pos in review.untranslated + review.changed + review.invalid) {
             check()
             val item = entries[pos]
@@ -323,6 +329,7 @@ internal object KoreanBuild {
                 if (firstFailure == null) firstFailure = AppEventLog.hint(e).takeUnless { it == AppEventLog.Hint.UNKNOWN }
                     ?: AppEventLog.Hint.NO_DRAFT
                 failed++
+                counts(review.ready.size + added, failed)
                 if (++consecutive >= 3) break
                 continue
             }
@@ -337,6 +344,7 @@ internal object KoreanBuild {
             consecutive = 0
             if (hint != null) reused++
             added++
+            counts(review.ready.size + added, failed)
         }
         check()
         if (added > 0) LanguageTable.render(text,project.copy(rows = KoreanDrafts.review(entries,project).ready))

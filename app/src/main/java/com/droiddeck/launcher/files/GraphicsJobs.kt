@@ -22,7 +22,7 @@ internal data class GraphicsReview(val snapshot: GraphicsSnapshot, val changes: 
 internal typealias GraphicsTask = LocalJobCoordinator<GraphicsTarget, GraphicsReview>.Task
 
 internal object GraphicsJobs {
-    val jobs = LocalJobCoordinator<GraphicsTarget, GraphicsReview> { thread ->
+    val jobs = LocalJobCoordinator<GraphicsTarget, GraphicsReview>(sharedAi = true) { thread ->
         AiGameGate.cancelWorker(thread)
         AiWorkerClient.cancelOwnedBy(thread)
     }

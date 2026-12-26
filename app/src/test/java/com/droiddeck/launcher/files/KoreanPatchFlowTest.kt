@@ -54,6 +54,49 @@ class KoreanPatchFlowTest {
         }
         compose.onNodeWithText(text).performScrollTo()
         compose.onNodeWithText(text).assertIsDisplayed().assertIsEnabled().performClick()
+        if (text == "한패 만들기") compose.runOnIdle { dispatchHanpaService() }
+    }
+
+    @Test fun leaveAndReopenOneTapBatchBeforeReviewWithoutRestarting() {
+        val root = temp.newFolder("detached").canonicalFile
+        val original = "a=Find {name}"
+        val file = root.resolve("en.properties").apply { writeText(original) }
+        val visible = mutableStateOf(true)
+        val entered = java.util.concurrent.CountDownLatch(1)
+        val release = java.util.concurrent.CountDownLatch(1)
+        val calls = java.util.concurrent.atomic.AtomicInteger()
+        compose.setContent {
+            DroidDeckTheme {
+                if (visible.value) Column(Modifier.verticalScroll(rememberScrollState())) {
+                    GameAiPanel("Detached",root,false,localKorean = {
+                        calls.incrementAndGet()
+                        entered.countDown()
+                        check(release.await(15,java.util.concurrent.TimeUnit.SECONDS))
+                        "{name} 찾기"
+                    })
+                }
+            }
+        }
+        val target = HanpaTarget(root,"Detached")
+        tap("한패 만들기")
+        try {
+            compose.waitUntil(10_000) { entered.count == 0L }
+            val id = requireNotNull(HanpaJobs.jobs.states.value[target]?.id)
+            compose.onNodeWithText("한패 만들기").assertIsNotEnabled()
+            compose.runOnIdle { visible.value = false }
+            compose.waitForIdle()
+            compose.runOnIdle { visible.value = true }
+            awaitText("한패 제작 중지")
+            assertEquals(id,HanpaJobs.jobs.states.value[target]?.id)
+            compose.runOnIdle { visible.value = false }
+            compose.waitForIdle()
+        } finally { release.countDown() }
+        compose.waitUntil(10_000) { HanpaJobs.jobs.states.value[target]?.result != null }
+        compose.runOnIdle { visible.value = true }
+        awaitText("현재 버전에 맞는 번역 1 / 1 · 현재 1번째")
+        assertEquals(1,calls.get())
+        assertEquals(original,file.readText())
+        compose.onNodeWithText("백업 후 설치").assertDoesNotExist()
     }
 
     @Test fun rejectedLanguageFileRequiresReviewAndDisplaysObservedRowsWithoutTranslation() {
