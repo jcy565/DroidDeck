@@ -12,6 +12,8 @@
 
 ## 현재 체크포인트 (사실, 완료 아님)
 
+- 2026-12-26 20:18 KST: 정식 91 사용자 실기 설치 확인, 180초 그래픽 추천 실패 재현. 축소 요청·단계별 오류 그래픽 native 통과, Android targeted/실제 Q4·Q6 대기. 한패·모델 백그라운드 통합 전 검사 29 실패(한패27, 모델2), Codex 테스트 예약 해제 보정 후 통합 clean 34591a757ee667ae83652bbd9f29dddac26fc31a Android full run51940230568 재검사 시작. 92 배포 전 실제 검증 필요. 완료 항목 추가 없음.
+
 - 2026-12-26 20:16 KST: 91 설치 후 위쳐3 실기에서 180초 추천 시간 초과 재현, 설정 변경 없음, 여유 2192MiB, RAM·백그라운드 원인 확정 불가. F04/B05/I04 우선: [그래픽 저메모리 후보 축소·단계 오류 Android](https://github.com/jcy565/DroidDeck/actions/runs/51939730148), [실제 Q4/Q6 모델](https://github.com/jcy565/DroidDeck/actions/runs/51939730149) 및 native 검증 진행. 92 한패 서비스 fixture 27건 및 Robolectric 1건 회귀 수정 중, 모델 백그라운드 실제 Android 검사 병행. 공개91 유지, 60개 항목 미완료.
 
 - 2026-12-26 19:53 KST: B08/D03/D04/G05 자동 언어 탐색·초안 제작의 백그라운드 서비스 통합, Codex 보고 호스트 122개 통과(실제 Android SDK 구성 실패). 원격 커밋 33508e2889eb11cb7249887a95b88f42f541ec3f 및 충돌 없는 통합 03d853f5b91294154cea3d8ef18142c6f5382f6a 확인. [92 Android 검사](https://github.com/jcy565/DroidDeck/actions/runs/51937175136) 진행. 모델 다운로드·검증 백그라운드 J01/B08 별도 Codex 시작. 91번 원본 APK 검증 및 ZIP 별도 전달, 공개 서버 복구 확인 후 최종 재검사. 실기 미검증 및 60개 미완료 유지.
