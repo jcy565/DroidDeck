@@ -12,6 +12,8 @@
 
 ## 현재 체크포인트 (사실, 완료 아님)
 
+- 2026-12-27 02:29 KST: [Preview93 최종 검증](https://github.com/jcy565/DroidDeck/actions/runs/51982491895) 성공, 공개 catalog93 및 [ZIP](https://nightly.link/jcy565/DroidDeck/suites/140508973710/artifacts/17925297374) 전달. 94 격리·재검사 성공 후 canonical bab6b972 FF 및 [94 정식 빌드](https://github.com/jcy565/DroidDeck/actions/runs/51982700526) 4종 검사 시작. 공개93 유지, 60개 미완료·실기 미검증.
+
 - 2026-12-27 02:27 KST: 93 정식 build/model attempt2 성공, [마지막 실제 APK 검증](https://github.com/jcy565/DroidDeck/actions/runs/51982491895) 시작. [94 격리 APK 검증](https://github.com/jcy565/DroidDeck/actions/runs/51982314299) 직접·익명 전송/서명/ARM64/guest 성공; 93 공개 후 순차 정식94 검증. 공개92 유지, 60개 미완료.
 
 - 2026-12-27 02:25 KST: [94 Android 재검사](https://github.com/jcy565/DroidDeck/actions/runs/51980160723) 6812 pass/1 skip/0 failure, actual restore/clipboard 및 진척 기반 timeout 합성 검사 통과. [94 격리 APK 증거 검사](https://github.com/jcy565/DroidDeck/actions/runs/51982314299) 시작; 93 정식 재검사와 순차 배포, 공개92 유지. 60개 실기 미완료.
