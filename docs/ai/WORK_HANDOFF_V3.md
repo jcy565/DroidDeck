@@ -1771,6 +1771,12 @@ unit_attempt=2
 - Actual ZIP17932370726 suite140564536928 125664402 B SHA256 757d97813362c6ebff925402ab074962b64c96939255a221b5cf81f822350d12 CRC 정상, exact build-info canonical/run/version95, APK digest 0718660aa992fb69fc1ff275c3d23e876fc2f01debb4572807d02415cd38e392 matches. Artifact expiry 2027-01-25T19:47:48Z.
 - **Canonical95 APK verifier preregistration** dot-preview95-canonical-apk-verify commit 2a86c269ac079d878f3763cdca969ea87008c56e push run51999798156 in_progress, relay dot-preview95-canonical-verifier-ready → PR4 github-actions[bot] exact DROIDDECK_CI_COMPLETE_V1 commit=2a86c269ac079d878f3763cdca969ea87008c56e, apk_verify=51999798156:<conclusion>. 실제 verifier 로그 direct Kotlin, APK manifest/guest/hash, CI signer, anonymous byte equality 통과 확인 후 exact preview.json blob expected public94 update to95; raw catalog 확인 후 사용자 알림. 현재 공개94 유지, 60개 실기 미완료.
 
+## 2026-12-27 04:52 KST · Preview95 공개 완료
+
+- PR4 bot receipt8101834766 exact processed. Canonical verifier 2a86c269ac079d878f3763cdca969ea87008c56e run51999798156 attempt1 job160777086702 success: Kotlin PreviewDownload GitHub 직접→productionresultssa4.blob.core.windows.net, anonymous 전체 ZIP byte match, guest script exact, ZIP 757d97813362c6ebff925402ab074962b64c96939255a221b5cf81f822350d12, APK 0718660aa992fb69fc1ff275c3d23e876fc2f01debb4572807d02415cd38e392, package com.droiddeck.launcher.ai versionCode95 ARM64 v1/v2/v3 true, 단일 CI signer a40da80a59d170caa950cf15c18c454d47a39b26989d8b640ecd745ba71bf5dc.
+- Public catalog dot-preview-public-catalog/preview.json commit 373f0c3cfaa9048a686caf1dce7f4d697b1937f1 blob 6ce913a221949de150e56d18bc19322fcc5d3525 raw match. Canonical a8f0a7f778a0975758c4eed081b59f92f9022e29 run51995993322 suite140564536928 artifact17932370726, expiry1800906468, [95 ZIP](https://nightly.link/jcy565/DroidDeck/suites/140564536928/artifacts/17932370726) 사용자 전달. 6815 Android pass/1 skip/0 fail/error, host Q4/Q6 models, stage log/RAM diagnostic/Hanpa foreground wake lock 개선. 기기 설치/화면 꺼짐/실제 한패·번역·최적화 검증 미완료, 60개 open.
+- 다음 큰 작업: 수동 한패 선택 원본/검토용 scan/draft의 Compose scope 작업을 기존 HanpaJobs service로 이전(B08/D01–D05/I04). 최신 clean95 기준으로 충돌 없이 이어서 검증; 기존 승인·fingerprint·원본 보존·duplicate/reentry/cancel·로그 유지. 이전 Codex 작업이 사용량 제한으로 중단되었으므로 확인된 재개 가능 시점에 동일 작업을 이어간다. 공개95 유지.
+
 ## 최신 인계 · 2026-12-20 KST
 
 - **최우선 · 정식 49 900204728cacba8a37f22508f3646b7d707f9ea6 실기 채팅·한패 실패 제보**. 원인 미확정. 신규 포맷·최적화 보류. 아래는 소스 추적이며 실제 모델·폰 검증 아님. Preview 50 격리 2007342513fea4f614d62896cfe33a1c1f439bf8 runs 여전히 0, 승격 금지.
