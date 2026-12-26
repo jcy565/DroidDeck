@@ -14,7 +14,7 @@ import java.util.UUID
 
 internal enum class ModelAction(val label: String) {
     UPDATE("설치 / 업데이트 확인"), VERIFY("저장된 모델 검증"),
-    LIGHT("경량 모델 선택"), STANDARD("기존 모델로 돌아가기")
+    LIGHT("경량 모델 선택"), STANDARD("기존 모델로 돌아가기"), DELETE("선택한 미사용 모델 삭제")
 }
 
 /** The service admits the lazy process-scoped transfer only after foreground promotion.

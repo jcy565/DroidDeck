@@ -32,6 +32,55 @@ internal object HighQualityAiModel {
     internal fun readyFile(context: Context, model: AiModelCatalog.Model): File? =
         if (tested(context, model)) verifiedFile(context, model) else null
 
+    internal data class StoredModel(val sha: String, val bytes: Long, val completeFile: Boolean) {
+        fun label(context: Context): String {
+            val model = listOf(AiModelCatalog.light,AiModelCatalog.standard(context),AiModelCatalog.initial)
+                .firstOrNull { it.sha == sha }
+            return (model?.name ?: "이전 모델 ${sha.take(8)}") + if (completeFile) "" else " · 부분 다운로드"
+        }
+    }
+
+    private val modelFileName = Regex("([0-9a-f]{64})\\.(gguf|part|etag)")
+    internal fun storedModels(context: Context): List<StoredModel> {
+        val dir = directory(context)
+        if (!java.nio.file.Files.isDirectory(dir.toPath(),java.nio.file.LinkOption.NOFOLLOW_LINKS)) return emptyList()
+        val entries = dir.listFiles().orEmpty().mapNotNull { file ->
+            val match = modelFileName.matchEntire(file.name) ?: return@mapNotNull null
+            if (!java.nio.file.Files.isRegularFile(file.toPath(),java.nio.file.LinkOption.NOFOLLOW_LINKS)) return@mapNotNull null
+            match.groupValues[1] to file
+        }.groupBy({ it.first },{ it.second })
+        return entries.entries.map { (sha,files) ->
+            StoredModel(sha,files.sumOf { it.length() },files.any { it.name.endsWith(".gguf") })
+        }.sortedBy { it.sha }
+    }
+
+    // Deletion is a foreground model operation with a shared AI reservation,
+    // never a directory wipe. Recheck the active model at the point of deletion.
+    @Synchronized
+    internal fun deleteUnused(context: Context, sha: String): Long {
+        require(sha.matches(Regex("[0-9a-f]{64}")))
+        check(LocalAiSlot.background(Thread.currentThread())) { "AI 모델 작업을 먼저 종료하세요." }
+        check(!SessionState.running && SessionState.phase in setOf(
+            com.droiddeck.launcher.session.SessionPhase.IDLE,com.droiddeck.launcher.session.SessionPhase.FAILED)) {
+            "게임을 먼저 종료하세요."
+        }
+        require(sha != AiModelCatalog.selected(context).sha) { "현재 사용 중인 모델은 삭제할 수 없어요." }
+        val dir = directory(context)
+        val noFollow = java.nio.file.LinkOption.NOFOLLOW_LINKS
+        require(java.nio.file.Files.isDirectory(dir.toPath(),noFollow))
+        val files = listOf("gguf","part","etag").map { File(dir,"$sha.$it") }
+        require(files.all { file -> java.nio.file.Files.notExists(file.toPath(),noFollow) ||
+            java.nio.file.Files.isRegularFile(file.toPath(),noFollow) }) { "모델 파일 경로가 안전하지 않아요." }
+        val present = files.filter { java.nio.file.Files.isRegularFile(it.toPath(),noFollow) }
+        require(present.isNotEmpty()) { "이미 삭제되었거나 파일이 없어요." }
+        val bytes = present.sumOf { it.length() }
+        // A later failed or partial delete cannot leave a stale verification.
+        verified.remove(sha)
+        check(context.getSharedPreferences(TEST_PREFS, Context.MODE_PRIVATE).edit().remove(sha).commit())
+        present.forEach { java.nio.file.Files.delete(it.toPath()) }
+        return bytes
+    }
+
     private fun hex(digest: ByteArray) = digest.joinToString("") { "%02x".format(it.toInt() and 255) }
 
     @Synchronized

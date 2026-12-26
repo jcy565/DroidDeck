@@ -37,4 +37,36 @@ class AiModelRetentionTest {
         assertFalse(HighQualityAiModel.tested(context, candidate))
         assertArrayEquals(previousBytes, previous.readBytes())
     }
+    @Test fun unusedModelDeletionRequiresReservationAndNeverDeletesSelectedOrUnrelatedFiles() {
+        val context = RuntimeEnvironment.getApplication()
+        val root = File(context.noBackupFilesDir,"offline-ai").apply { mkdirs() }
+        val active = AiModelCatalog.selected(context).sha
+        val inactive = if (active == AiModelCatalog.light.sha) AiModelCatalog.initial.sha else AiModelCatalog.light.sha
+        val activeFile = File(root,"$active.gguf").apply { writeText("active model") }
+        val other = File(root,"${"a".repeat(64)}.gguf").apply { writeText("other model") }
+        val old = File(root,"$inactive.gguf").apply { writeText("unused model") }
+        val part = File(root,"$inactive.part").apply { writeText("partial bytes") }
+        val etag = File(root,"$inactive.etag").apply { writeText("etag") }
+        val unknown = File(root,"unrelated.txt").apply { writeText("unrelated") }
+        val inventory=HighQualityAiModel.storedModels(context)
+        assertEquals(setOf(active,inactive,"a".repeat(64)),inventory.map { it.sha }.toSet())
+        assertEquals(old.length()+part.length()+etag.length(),inventory.single { it.sha == inactive }.bytes)
+        assertThrows(IllegalStateException::class.java) { HighQualityAiModel.deleteUnused(context,inactive) }
+        val ticket="delete-unused-model-test"
+        assertTrue(LocalAiSlot.reserve(ticket))
+        try {
+            LocalAiSlot.attach(ticket,Thread.currentThread())
+            assertThrows(IllegalArgumentException::class.java) { HighQualityAiModel.deleteUnused(context,active) }
+            assertThrows(IllegalArgumentException::class.java) { HighQualityAiModel.deleteUnused(context,"../unrelated") }
+            assertTrue(old.exists())
+            assertTrue(HighQualityAiModel.deleteUnused(context,inactive)>0)
+            assertFalse(old.exists())
+            assertFalse(part.exists())
+            assertFalse(etag.exists())
+            assertEquals("active model",activeFile.readText())
+            assertEquals("other model",other.readText())
+            assertEquals("unrelated",unknown.readText())
+        } finally { LocalAiSlot.release(ticket) }
+    }
+
 }

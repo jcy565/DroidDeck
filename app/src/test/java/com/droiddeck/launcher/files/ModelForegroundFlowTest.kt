@@ -80,4 +80,46 @@ class ModelForegroundFlowTest {
             assertEquals(AiModelCatalog.initial,AiModelCatalog.selected(app))
         } finally { service.destroy() }
     }
+    @Test fun unusedModelDeleteRequiresConfirmationAndUsesExistingForegroundService() {
+        app.getSharedPreferences("ai_model_ui",Context.MODE_PRIVATE).edit().putBoolean("automatic",false).commit()
+        val current = AiModelCatalog.selected(app)
+        val unused = if (current.sha == AiModelCatalog.light.sha) AiModelCatalog.standard(app) else AiModelCatalog.light
+        val dir = java.io.File(app.noBackupFilesDir,"offline-ai").apply { mkdirs() }
+        val activeFile = java.io.File(dir,"${current.sha}.gguf").apply { writeText("selected fixture") }
+        val obsolete = java.io.File(dir,"${unused.sha}.gguf").apply { writeText("unused fixture") }
+        val review = "삭제 검토 · ${unused.name}"
+        compose.setContent {
+            DroidDeckTheme { Column(Modifier.verticalScroll(rememberScrollState())) { AiModelPanel(false) } }
+        }
+        compose.waitUntil(10_000) { compose.onAllNodesWithText(review).fetchSemanticsNodes().isNotEmpty() }
+        compose.onNodeWithText(review).performScrollTo().performClick()
+        assertTrue(obsolete.exists())
+        compose.onNodeWithText("모델 삭제 취소").performScrollTo().performClick()
+        assertTrue(obsolete.exists())
+        assertNull(shadowOf(app).nextStartedService)
+        compose.onNodeWithText(review).performScrollTo().performClick()
+        compose.onNodeWithText("확인 · 선택한 모델 삭제").performScrollTo().performClick()
+        val intent = requireNotNull(shadowOf(app).nextStartedService)
+        val ticket = requireNotNull(ModelDownloads.foreground.pending(intent.action))
+        assertEquals(ModelAction.DELETE,ticket.action)
+        assertTrue(obsolete.exists())
+        val service=Robolectric.buildService(GraphicsAnalysisService::class.java).create()
+        try {
+            for (ctx in listOf<Context>(app,service.get())) {
+                shadowOf(requireNotNull(ctx.getSystemService(ActivityManager::class.java))).setMemoryInfo(
+                    ActivityManager.MemoryInfo().apply {
+                        totalMem=8L shl 30
+                        availMem=3L shl 30
+                        threshold=512L shl 20
+                    })
+            }
+            service.get().onStartCommand(intent,0,1)
+            kotlinx.coroutines.runBlocking { kotlinx.coroutines.withTimeout(10_000) { ticket.job.join() } }
+            assertFalse(obsolete.exists())
+            assertEquals("selected fixture",activeFile.readText())
+            assertEquals(current,AiModelCatalog.selected(app))
+            assertTrue(ModelDownloads.state.value.message.contains("삭제 완료"))
+        } finally { service.destroy() }
+    }
+
 }

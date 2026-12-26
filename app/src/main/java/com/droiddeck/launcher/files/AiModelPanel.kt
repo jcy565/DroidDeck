@@ -142,6 +142,28 @@ internal object ModelDownloads {
         }
     }
 
+    fun deleteUnused(context: Context, model: HighQualityAiModel.StoredModel, visible: Boolean) {
+        val ctx = context.applicationContext
+        foreground.request(ctx,ModelAction.DELETE,false,visible) { job,epoch,commit ->
+            status(model.label(ctx) + " · 삭제 확인 중")
+            try {
+                val bytes = synchronized(SessionState.startLock) {
+                    job.ensureActive()
+                    AiGameGate.check(epoch)
+                    // The file list and selected model must still match the reviewed state.
+                    require(HighQualityAiModel.storedModels(ctx).singleOrNull { it.sha == model.sha } == model) {
+                        "파일 상태가 바뀌었어요. 삭제 대상을 다시 확인하세요."
+                    }
+                    require(AiModelCatalog.selected(ctx).sha != model.sha) { "현재 사용 중인 모델은 삭제할 수 없어요." }
+                    commit()
+                    HighQualityAiModel.deleteUnused(ctx,model.sha)
+                }
+                status("미사용 모델 파일 삭제 완료 · ${ModelResourceSummary.format(bytes)}")
+            } catch (e: CancellationException) { throw e }
+              catch (_: Exception) { status("모델 파일을 삭제하지 못했어요. 대상과 현재 사용 중인 모델을 다시 확인하세요.") }
+        }
+    }
+
     fun testConversation(context: Context) {
         val ctx=context.applicationContext
         if (SessionState.running) return
@@ -344,6 +366,10 @@ internal fun AiModelPanel(sessionRunning: Boolean, onReadyChanged: (Boolean) -> 
             )
         }
     }
+    val stored by produceState<List<HighQualityAiModel.StoredModel>>(emptyList(),ctx,state.revision,resourceRefresh) {
+        value = withContext(Dispatchers.IO) { runCatching { HighQualityAiModel.storedModels(ctx) }.getOrDefault(emptyList()) }
+    }
+    var deleteReview by remember(selected.sha) { mutableStateOf<HighQualityAiModel.StoredModel?>(null) }
     var automatic by remember { mutableStateOf(prefs.getBoolean("automatic", true)) }
     LaunchedEffect(installed) { onReadyChanged(installed) }
     LaunchedEffect(automatic, sessionRunning) {
@@ -406,6 +432,26 @@ internal fun AiModelPanel(sessionRunning: Boolean, onReadyChanged: (Boolean) -> 
         }
         if (HighQualityAiModel.installed(ctx,alternate))
             Text("저장된 전환 대상이 손상된 경우에만 파일을 다시 받아 검증해요.")
+        val unused = stored.filter { it.sha != selected.sha }
+        if (unused.isNotEmpty()) {
+            Text("사용하지 않는 모델 파일", style = MaterialTheme.typography.titleSmall)
+            Text("저장 공간만 확보해요. 현재 사용하는 모델과 게임·설정은 변경하지 않아요.")
+            unused.forEach { model ->
+                Text(model.label(ctx) + " · " + ModelResourceSummary.format(model.bytes))
+                TextButton(enabled = !busy && !sessionRunning && deleteReview == null, onClick = {
+                    deleteReview = model
+                }) { Text("삭제 검토 · " + model.label(ctx)) }
+            }
+        }
+        deleteReview?.let { model ->
+            val current = unused.singleOrNull { it.sha == model.sha }
+            Text("${model.label(ctx)} 파일만 삭제할까요? 다시 사용하려면 다운로드와 검증이 필요합니다.")
+            TextButton(enabled = !busy && !sessionRunning && current == model, onClick = {
+                deleteReview = null
+                ModelDownloads.deleteUnused(ctx,model,visible())
+            }) { Text("확인 · 선택한 모델 삭제") }
+            TextButton(onClick = { deleteReview = null }) { Text("모델 삭제 취소") }
+        }
         if (busy) {
             state.target?.let { Text("작업 대상 · $it") }
             if (state.target != null && !GraphicsAnalysisService.notificationsVisible(ctx))
