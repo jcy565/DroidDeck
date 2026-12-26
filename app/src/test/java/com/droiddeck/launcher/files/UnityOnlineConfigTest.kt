@@ -52,7 +52,7 @@ class UnityOnlineConfigTest {
         assertEquals(UnityLaunchStatus.Result.INITIALIZED_LOG,UnitySetup.inspectLaunch(game,files))
         config.writeBytes(intended);journal()
         assertNull(UnitySetup.launchRecordNotBefore(game,files))
-        UnitySetup.recoverOnline(game,files)
+        UnitySetup.recoverOnline(game,files,UnitySetup.reviewRecovery(game,files))
         assertTrue(record.lastModified()>old+5000)
         assertEquals(UnityLaunchStatus.Result.OLD_LOG,UnitySetup.inspectLaunch(game,files))
         assertArrayEquals(offline.toByteArray(),config.readBytes())
@@ -60,8 +60,51 @@ class UnityOnlineConfigTest {
         assertFalse(pending.exists())
         config.writeBytes(intended+"\nUserEdit=true".toByteArray());journal()
         val altered=config.readBytes()
-        assertTrue(runCatching { UnitySetup.recoverOnline(game,files) }.isFailure)
+        assertTrue(runCatching { UnitySetup.recoverOnline(game,files,UnitySetup.reviewRecovery(game,files)) }.isFailure)
         assertTrue(pending.exists())
         assertArrayEquals(altered,config.readBytes())
+    }
+
+    @Test fun staleOrUnapprovedReviewNeverStartsDownload() {
+        val game=temp.newFolder().canonicalFile
+        val files=temp.newFolder().canonicalFile
+        val invalid=UnitySetup.OnlineReview(game,source,true,"stale",true,"en0")
+        for ((consent,offlineConfirmed,stage) in listOf(Triple(false,true,OnlineStage.CONSENT),
+            Triple(true,false,OnlineStage.CONSENT),Triple(true,true,OnlineStage.STALE))) {
+            var downloads=0
+            val failure=assertThrows(OnlineFailure::class.java) {
+                UnitySetup.changeOnline(game,files,invalid,consent,offlineConfirmed,{}) { downloads++; byteArrayOf() }
+            }
+            assertEquals(stage,failure.stage)
+            assertEquals(0,downloads)
+            assertTrue(game.list()!!.isEmpty())
+        }
+    }
+
+    @Test fun recoveryReviewIsReadOnlyAndBoundToExactFileState() {
+        val game=temp.newFolder().canonicalFile
+        val files=temp.newFolder().canonicalFile
+        val config=game.resolve(UnitySetup.CONFIG).apply { parentFile!!.mkdirs() }
+        val record=File(files,"xunity-564-"+UnityRelease.sha(game.canonicalPath.toByteArray())).apply { writeText("en0") }
+        val pending=File(record.path+".online-pending")
+        pending.writeText(org.json.JSONObject().put("before",java.util.Base64.getEncoder().encodeToString(offline.toByteArray()))
+            .put("record","en0").put("createdDir",false).toString())
+        val cache=game.resolve("BepInEx/Translation/ko/cache.txt").apply { parentFile!!.mkdirs(); writeText("cached") }
+        val intended=UnityOnlineConfig.changed(offline.toByteArray(),source,true)
+        config.writeBytes(intended)
+        val review=UnitySetup.reviewRecovery(game,files)
+        assertArrayEquals(intended,config.readBytes())
+        assertFalse(review.removePlugin)
+        config.writeText(offline)
+        assertEquals(OnlineStage.STALE,assertThrows(OnlineFailure::class.java) {
+            UnitySetup.recoverOnline(game,files,review)
+        }.stage)
+        val foreign=game.resolve(UnityPins.GOOGLE).apply { parentFile!!.mkdirs(); writeText("unmanaged") }
+        assertEquals(OnlineStage.RECOVERY,assertThrows(OnlineFailure::class.java) {
+            UnitySetup.reviewRecovery(game,files)
+        }.stage)
+        assertTrue(pending.exists())
+        assertEquals("unmanaged",foreign.readText())
+        assertEquals("cached",cache.readText())
     }
 }

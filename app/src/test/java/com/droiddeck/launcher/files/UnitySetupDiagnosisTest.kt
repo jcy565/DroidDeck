@@ -69,13 +69,14 @@ class UnitySetupDiagnosisTest {
         val root = files.resolve("Crying Suns")
         val epic = epicFixture(root)
         val gameBinary = root.resolve(epic.exe).readBytes()
-        val service = root.resolve("Crying Suns_Data/Managed/Epic.OnlineServices.dll").apply { writeBytes(gameBinary) }
+        val sdk = eosFixture("Epic.OnlineServices", x64 = true)
+        val service = root.resolve("Crying Suns_Data/Managed/Epic.OnlineServices.dll").apply { writeBytes(sdk) }
         val crash = root.resolve("UnityCrashHandler64.exe").apply { writeBytes(gameBinary) }
         val reviewed = UnitySetup.review(root, files, UnitySetup.Source.en, epic = epic)
         assertTrue(reviewed.clean)
         assertTrue(reviewed.storeServicePresent)
         assertEquals(epic.exe, reviewed.executable)
-        assertArrayEquals(gameBinary, service.readBytes())
+        assertArrayEquals(sdk, service.readBytes())
         assertArrayEquals(gameBinary, crash.readBytes())
         assertTrue(reviewed.files.none { it.contains("Epic.OnlineServices") || it.contains("UnityCrashHandler") })
         assertFalse(root.resolve("BepInEx").exists())
@@ -155,5 +156,45 @@ class UnitySetupDiagnosisTest {
         assertTrue(log.delete())
         java.nio.file.Files.createSymbolicLink(log.toPath(), temp.newFile("unrelated.log").toPath())
         assertEquals(UnityLaunchStatus.Result.UNREADABLE, UnitySetup.inspectLaunch(selected,alias))
+    }
+
+    @Test fun unityPackageRequiresExactManagedIdentityAndOfflineApproval() {
+        val files = temp.newFolder().canonicalFile
+        val root = files.resolve("game")
+        val epic = epicFixture(root)
+        val name = "com.Epic.OnlineServices"
+        val file = root.resolve("Crying Suns_Data/Managed/$name.dll")
+        val sdk = eosFixture(name)
+        fun review() = UnitySetup.review(root,files,UnitySetup.Source.en,epic=epic)
+        fun rejected() = assertEquals(UnitySetup.BlockReason.ONLINE,
+            assertThrows(UnitySetup.Blocked::class.java) { review() }.reason)
+        file.writeBytes(sdk)
+        val plan = review()
+        assertTrue(plan.storeServicePresent)
+        assertThrows(IllegalArgumentException::class.java) {
+            UnitySetup.execute(root,files,plan,null,false,false,{}) { error("no download") }
+        }
+        for (marker in listOf("Multiplayer.dll","EasyAntiCheat","Denuvo.dll","OnlineLobby.dll")) {
+            val other = root.resolve(marker).apply { writeText("fixture") }
+            rejected()
+            assertTrue(other.delete())
+        }
+        for (bad in listOf(root.resolve(epic.exe).readBytes(), eosFixture(name,identity="Other"),
+            eosFixture("Epic.OnlineServices"), sdk.copyOf(800), sdk.clone().apply { this[584]=0 },
+            sdk.clone().apply { this[520]=0x7f; this[523]=0x7f }, sdk.clone().apply { this[528]=0 },
+            sdk.clone().apply { this[680+24]=2 }, sdk.clone().apply { this[780+75]=0 })) {
+            file.writeBytes(bad)
+            rejected()
+            assertArrayEquals(bad,file.readBytes())
+        }
+        assertTrue(file.delete())
+        for (other in listOf(root.resolve("$name.dll"),file.resolveSibling("$name.Other.dll"),
+            root.resolve("Crying Suns_Data/Plugins/$name.dll"))) {
+            other.parentFile!!.mkdirs()
+            other.writeBytes(sdk)
+            rejected()
+            assertTrue(other.delete())
+        }
+        assertFalse(root.resolve("BepInEx").exists())
     }
 }

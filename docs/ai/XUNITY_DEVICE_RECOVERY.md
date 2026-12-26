@@ -1,0 +1,15 @@
+# E01 and E05 on Preview 85
+
+[Unity and EOS SDK](https://dev.epicgames.com/docs/epic-online-services/game-engines/eos-unity-integration/eos-unity-integration-introduction) links the EOS-Contrib integration. Its [assembly definition](https://github.com/EOS-Contrib/eos_plugin_for_unity/blob/5079d0ff3c5dafc463f53272f93504e054089702/com.playeveryware.eos/Runtime/EOS_SDK/com.Epic.OnlineServices.asmdef) declares com.Epic.OnlineServices. Its [generated platform wrapper](https://github.com/EOS-Contrib/eos_plugin_for_unity/blob/5079d0ff3c5dafc463f53272f93504e054089702/com.playeveryware.eos/Runtime/EOS_SDK/Generated/Platform/PlatformInterface.cs) defines Epic.OnlineServices.Platform.PlatformInterface. Epic also documents a separate [achievements interface](https://dev.epicgames.com/docs/epic-online-services/player-and-game-data/achievements-interface/achievements-reference). Presence of this SDK cannot establish whether multiplayer is used.
+
+The existing Epic.OnlineServices.dll variant and com.Epic.OnlineServices.dll must match the exact Managed location, PE/CLR layout, module, assembly and wrapper type. This bounded metadata check cannot authenticate a publisher. Stripped, oversized or differently packaged SDKs may stay blocked. No EOS files are changed. Existing game identity, protection checks and offline confirmation still apply.
+
+The installed Google switch checks consent, session and review before fetching, then rechecks under the launch lock. Network and verification errors retain the release downloader codes. Other failures use DD-XUNITY-ON codes for consent, session, stale review, download, ZIP, plugin, config, journal, receipt or recovery. Only the pinned Google plugin is added. OFF keeps it. Interrupted transactions require a separate review and a fresh comparison. A changed config or unknown binary stays untouched. A DLL without recorded ownership, including a legacy interrupted addition, can leave recovery blocked. Never delete a DLL or reset user settings based on this message.
+
+## Verification
+
+Run UnitySetupDiagnosisTest, UnityOnlineConfigTest, UnityLaunchStatusTest, UnityFallbackTest and UnityRecoveryFlowTest in Android CI. The host run compiles the production setup, parser, endpoint, Compose card, file transactions and download code with Android context, session, loader and test rule substitutes. The optional tools/tests/UnityPinnedHostTest.kt runs with JUnit 4 in the same Kotlin compilation and XUNITY_MONO_ZIP pointing to the official [5.6.4 archive](https://github.com/bbepis/XUnity.AutoTranslator/releases/download/v5.6.4/XUnity.AutoTranslator-BepInEx-5.6.4.zip). The production pin is checked before using any entries. No archive or game data is committed.
+
+Android Gradle configuration stopped at SDK location not found. Verify the actual device error stage, exact SDK layout, explicit review, cancellation and Google response separately. No real game, device or translation request was used.
+
+Host JUnit passed 26 regression tests and six pinned archive tests. Both Compose scenarios compiled with substitutes and await Android execution.

@@ -30,6 +30,7 @@ internal fun HanpaToolCard(root: File, title: String, guide: UnityToolGuide, epi
     var google by remember(root, guide) { mutableStateOf(false) }
     var source by remember(root, guide) { mutableStateOf(UnitySetup.Source.en) }
     var online by remember(root,guide) { mutableStateOf(UnitySetup.OnlineStatus.UNKNOWN) }
+    var recovery by remember(root,guide) { mutableStateOf<UnitySetup.RecoveryReview?>(null) }
     var onlineReview by remember(root,guide) { mutableStateOf<UnitySetup.OnlineReview?>(null) }
     LaunchedEffect(root,installed) {
         if(installed) online=withContext(Dispatchers.IO) { UnitySetup.onlineStatus(root,ctx.filesDir) }
@@ -51,6 +52,7 @@ internal fun HanpaToolCard(root: File, title: String, guide: UnityToolGuide, epi
                 android.util.Log.w("UnitySetup", "DD-XUNITY-${blocked.reason.name}")
                 message = blocked.userText
             }
+            catch (failure: OnlineFailure) { message = failure.message.orEmpty() }
             catch (failure: UnityRelease.Failure) { message = failure.message.orEmpty() }
             catch (_: Exception) { message = error }
             finally { busy = false }
@@ -83,19 +85,24 @@ internal fun HanpaToolCard(root: File, title: String, guide: UnityToolGuide, epi
                 if(online in setOf(UnitySetup.OnlineStatus.ON,UnitySetup.OnlineStatus.OFF)) {
                     val turnOn=online==UnitySetup.OnlineStatus.OFF
                     TextButton(enabled=!busy,onClick={
-                        action("온라인 번역 설정을 확인하지 못했어요. 기존 파일은 보존했어요.") {
+                        action("온라인 번역 설정을 확인하지 못했어요. 기존 파일은 보존했어요. [DD-XUNITY-ON-CONFIG]") {
                             onlineReview=withContext(Dispatchers.IO) { UnitySetup.reviewOnline(root,ctx.filesDir,turnOn) }
                         }
                     }) { Text(if(turnOn) "Google 온라인 번역 켜기" else "Google 온라인 번역 끄기") }
                 } else if(online==UnitySetup.OnlineStatus.PENDING) {
                     TextButton(enabled=!busy,onClick={
-                        action("복구할 파일의 변경을 확인했어요. 기존 파일은 보존했어요.") {
-                            withContext(Dispatchers.IO) { UnitySetup.recoverOnline(root,ctx.filesDir) }
-                            online=withContext(Dispatchers.IO) { UnitySetup.onlineStatus(root,ctx.filesDir) }
-                            launchStatus=null
-                            message="중단된 온라인 번역 설정을 원래대로 복구했어요."
+                        action("복구 기록을 확인하지 못했어요. [DD-XUNITY-ON-RECOVERY]") {
+                            recovery=withContext(Dispatchers.IO) { UnitySetup.reviewRecovery(root,ctx.filesDir) }
                         }
-                    }) { Text("중단된 온라인 번역 설정 복구") }
+                    }) { Text("중단된 온라인 번역 설정 복구 검토") }
+                } else {
+                    TextButton(enabled=!busy,onClick={
+                        action("번역 설정 형식과 설치 기록을 확인하세요. [DD-XUNITY-ON-CONFIG]") {
+                            online=withContext(Dispatchers.IO) {
+                                UnitySetup.inspectOnline(root,ctx.filesDir)
+                            }
+                        }
+                    }) { Text("온라인 번역 설정 다시 확인") }
                 }
                 if (loaderScope != null) {
                     Text(if (loaderOwned) "이 게임의 Proton 로더 설정을 DroidDeck이 추가했어요. 기존 설정을 복원할 수 있어요."
@@ -190,6 +197,31 @@ internal fun HanpaToolCard(root: File, title: String, guide: UnityToolGuide, epi
             TextButton(onClick = { open(HanpaTools.Link.LOADER) }) { Text("BepInEx 공식 안내") }
         }
     }
+    recovery?.let { reviewed ->
+        var offlineConfirmed by remember(reviewed) { mutableStateOf(false) }
+        AlertDialog(onDismissRequest={ recovery=null },
+            title={ Text("중단된 설정 복구 검토") },
+            text={ Column {
+                Text(if(reviewed.restoreEnabled) "이전 설정으로 돌아가면 게임 실행 중 문구가 Google로 다시 전송돼요."
+                    else "이전 설정으로 돌아가면 온라인 번역이 꺼져요.")
+                if(reviewed.restoreEnabled) {
+                    Text("보호 기능이나 온라인 플레이가 없는 오프라인 싱글플레이 게임이에요.")
+                    Checkbox(offlineConfirmed,{ offlineConfirmed=it })
+                }
+                if(reviewed.removePlugin) Text("중단된 변경에서 추가한 공식 Google 플러그인만 제거해요.")
+                Text("번역 캐시와 다른 설정은 보존해요. 검토 후 파일이 바뀌면 중단해요.")
+            } },
+            dismissButton={ TextButton(onClick={ recovery=null }) { Text("취소") } },
+            confirmButton={ Button(enabled=!busy && (!reviewed.restoreEnabled || offlineConfirmed),onClick={
+                recovery=null
+                action("복구 기록을 확인하세요. [DD-XUNITY-ON-RECOVERY]") {
+                    withContext(Dispatchers.IO) { UnitySetup.recoverOnline(root,ctx.filesDir,reviewed) }
+                    online=withContext(Dispatchers.IO) { UnitySetup.onlineStatus(root,ctx.filesDir) }
+                    launchStatus=null
+                    message="중단된 온라인 번역 설정을 원래대로 복구했어요."
+                }
+            }) { Text(if(reviewed.restoreEnabled) "전송 동의 후 복구" else "이전 설정 복구") } })
+    }
     onlineReview?.let { reviewed ->
         var consent by remember(reviewed) { mutableStateOf(false) }
         var offline by remember(reviewed) { mutableStateOf(false) }
@@ -199,6 +231,7 @@ internal fun HanpaToolCard(root: File, title: String, guide: UnityToolGuide, epi
                 Column {
                     Text(if(reviewed.enable) "게임 실행 중 새 대사와 화면 문구가 Google로 전송돼요. 번역 서비스가 불안정할 수 있어요. 기존 번역 파일과 Proton 로더는 보존해요."
                         else "온라인 번역 요청을 끄고 이미 번역한 문구와 설치 파일은 그대로 보존해요.")
+                    if(reviewed.needsPlugin) Text("승인하면 GitHub에서 공식 ZIP을 받아 Google 플러그인만 추가해요.")
                     if(reviewed.enable) {
                         Text("게임 문구를 Google로 전송하는 데 동의합니다.")
                         Checkbox(consent,{ consent=it },enabled=!busy)
@@ -213,13 +246,13 @@ internal fun HanpaToolCard(root: File, title: String, guide: UnityToolGuide, epi
                     val allowed=consent
                     val confirmed=offline
                     onlineReview=null
-                    action("온라인 번역 설정 변경 실패 · 기존 파일 또는 복구 상태를 확인하세요.") {
+                    action("설정을 다시 검토하세요. [DD-XUNITY-ON-STALE]") {
                         try {
                             withContext(Dispatchers.IO) {
                                 val job=currentCoroutineContext()
                                 UnitySetup.changeOnline(root,ctx.filesDir,reviewed,allowed,confirmed,{ job.ensureActive() }) { asset ->
                                     asset.fetch({ job.ensureActive() }) { percent ->
-                                        scope.launch { message="공식 번역 플러그인 다운로드 $percent%" }
+                                        scope.launch { if(busy) message="공식 번역 플러그인 다운로드 $percent%" }
                                     }
                                 }
                             }
