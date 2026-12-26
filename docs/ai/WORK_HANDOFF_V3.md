@@ -1374,6 +1374,11 @@ unit_attempt=2
 
 - After verified 79/80/81 unit tests, clean81 df987eb7b67081463e974e472ba24e680355f78b tree1666ae06db58a37a67b82a1a535b4de8db62af0a on clean78. Isolated branch dot-preview81-package-check SHA a0d8c6b93f1c578ae14cd7a7ee56a8d395a6ed1a tree797407ac4348429d4118e535c2551a360d2d898b differs from clean81 only temporary four workflow branch filters and model concurrency scoped to ref to avoid cancelling canonical78. Build and unit push filters identical incl isolated branch (do not repeat 78 trigger mismatch). **Preregister full 81 package:** build51904057405 unit_tests51904057387 native51904057379 model51904057404. Relay dot-preview81-package-ready exact PR4 bot DROIDDECK_CI_COMPLETE_V1 commit=a0d8c6b93f1c578ae14cd7a7ee56a8d395a6ed1a, build=51904057405:<conclusion>, unit_tests=51904057387:<conclusion>, native=51904057379:<conclusion>, model=51904057404:<conclusion>. Check actual XML (6741 total expected), Q4/Q6, provenance, independent APK and full anonymous ZIP. Do not advance canonical81 until canonical78 public delivery fully verified (or owner changes scope). No duplicate unit runs or extra payment. Canonical78 51903210949 etc still running; public75 stays.
  
+## 2026-12-26 14:44 KST · Codex 클라우드 재개
+
+- Owner opted for a new Codex task if old connection unavailable. Verified usage Plus 5h100%, weekly84%, no extra credits; old task send unavailable. Default cloud environment admission succeeded and actual task inProgress independently read; separate task assigned D01–D06/G01/G02/G05 general offline Unity resource extraction/translation review/apply/restore from clean81 df987eb7b67081463e974e472ba24e680355f78b, new distinct development branch only. No overlapping 78 canonical or 81 isolated package, no private file uploads, no payment or protected ref changes. Exact task tracking remains private. Await actual result and independently verify code/test evidence before integration. Owner informed actual task started.
+- 81 full isolated relay commit 07ae67494acf78b4bff4018fa36726bbb6539332. Continue verified 78/81 CI gates.
+ 
 ## 최신 인계 · 2026-12-20 KST
 
 - **최우선 · 정식 49 900204728cacba8a37f22508f3646b7d707f9ea6 실기 채팅·한패 실패 제보**. 원인 미확정. 신규 포맷·최적화 보류. 아래는 소스 추적이며 실제 모델·폰 검증 아님. Preview 50 격리 2007342513fea4f614d62896cfe33a1c1f439bf8 runs 여전히 0, 승격 금지.
