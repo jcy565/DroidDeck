@@ -100,6 +100,9 @@
 
         <meta-data android:name="android.game_mode_config" android:resource="@xml/game_mode_config" />
         <uses-native-library android:name="libcdsprpc.so" android:required="false" />
+        <service android:name=".files.GraphicsAnalysisService" android:exported="false"
+            android:foregroundServiceType="dataSync" />
+        <receiver android:name=".files.CancelGraphicsReceiver" android:exported="false" />
         <service android:name=".files.AiInferenceService"
             android:exported="false" android:process=":offline_ai" />
 

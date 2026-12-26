@@ -1,0 +1,127 @@
+package com.droiddeck.launcher.files
+
+import java.util.concurrent.CountDownLatch
+import java.util.concurrent.TimeUnit
+import java.util.concurrent.atomic.AtomicInteger
+import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.runBlocking
+import kotlinx.coroutines.withTimeout
+import org.junit.Assert.*
+import org.junit.Rule
+import org.junit.Test
+import org.junit.rules.TemporaryFolder
+import org.robolectric.RuntimeEnvironment
+
+@org.junit.runner.RunWith(org.robolectric.RobolectricTestRunner::class)
+@org.robolectric.annotation.Config(sdk = [34], application = android.app.Application::class)
+class GraphicsJobTest {
+    @get:Rule val temp = TemporaryFolder()
+    private val app get() = RuntimeEnvironment.getApplication()
+    private val proposal = """{"changes":[{"id":1,"value":"2","reason":"그림자 부하 절감"}]}"""
+
+    private fun finished(key: GraphicsTarget) = runBlocking {
+        withTimeout(10_000) { GraphicsJobs.jobs.states.first { it[key]?.id == null && key in it }.getValue(key) }
+    }
+
+    @Test fun foregroundMonitorRejectsPressureAndGameLaunchButAllowsHealthyBackgroundWork() {
+        assertNull(GraphicsJobs.stopReason(false,false,2_000_000_000,500_000_000,299_999))
+        assertEquals(GraphicsJobs.MEMORY,GraphicsJobs.stopReason(false,true,2_000_000_000,500_000_000,0))
+        assertEquals(GraphicsJobs.MEMORY,GraphicsJobs.stopReason(false,false,500_000_000,500_000_000,0))
+        assertEquals(GraphicsJobs.CANCELLED,GraphicsJobs.stopReason(true,false,2_000_000_000,500_000_000,0))
+        assertNotNull(GraphicsJobs.stopReason(false,false,2_000_000_000,500_000_000,300_000))
+    }
+
+    @Test fun detachedAnalysisReturnsAReviewOnlyAndApplyStillChecksDigest() {
+        val key = GraphicsTarget(temp.newFolder().canonicalFile,null,null)
+        val file = key.root.resolve("graphics.ini").apply { writeText("ShadowQuality=4 ; shadow\r\n") }
+        val original = file.readBytes()
+        val calls = AtomicInteger()
+        val entered = CountDownLatch(1)
+        val release = CountDownLatch(1)
+        val model = { _: String, prompt: String ->
+            require("ShadowQuality=4" in prompt)
+            calls.incrementAndGet()
+            entered.countDown()
+            check(release.await(5,TimeUnit.SECONDS))
+            proposal
+        }
+        assertNotNull(GraphicsJobs.start(app,key,false,null,null,model))
+        assertNull(GraphicsJobs.start(app,key,true,null,null,model))
+        val before = requireNotNull(finished(key).result).snapshot
+        assertEquals(0,calls.get())
+        fun recommend() = GraphicsJobs.start(app,key,true,before,GraphicsGoal.PERFORMANCE,model)
+        assertNull(recommend())
+        try {
+            assertTrue(entered.await(5,TimeUnit.SECONDS))
+            assertNotNull(recommend())
+            assertArrayEquals(original,file.readBytes())
+        } finally { release.countDown() }
+        val review = requireNotNull(finished(key).result)
+        val changes = requireNotNull(review.changes)
+        assertEquals("2",changes.single().proposed)
+        assertEquals(1,calls.get())
+        assertArrayEquals(original,file.readBytes())
+        fun applyReview() = GraphicsOptimizationCoordinator.apply(app,key.root,null,null,before.report,
+            before.runtime,changes,before.evidence)
+        file.appendText("; unrelated edit")
+        assertThrows(IllegalArgumentException::class.java) { applyReview() }
+        file.writeBytes(original)
+        applyReview()
+        assertEquals("ShadowQuality=2 ; shadow\r\n",file.readText())
+        GraphicsOptimizationCoordinator.restore(app,key.root,null,null)
+        assertArrayEquals(original,file.readBytes())
+        GraphicsJobs.jobs.forget(key)
+    }
+
+    @Test fun verifiedPrefixAndInstallationKeepTwelveObservedValuesAcrossEightFiles() {
+        val root = temp.newFolder().canonicalFile
+        val prefix = temp.newFolder("compatdata","6543","pfx").canonicalFile
+        val docs = prefix.resolve("drive_c/users/steamuser/Documents/Example").apply { mkdirs() }
+        val files = (1..8).associate { index ->
+            val dir = if (index <= 4) docs else root
+            val text = if (index <= 4) "Bloom=true\nMotionBlur=on\n" else "VSync=true\n"
+            dir.resolve("graphics$index.ini").apply { writeText(text) } to text
+        }
+        val key = GraphicsTarget(root,prefix,"6543")
+        assertNull(GraphicsJobs.start(app,key,true,null,null) { _,_ -> error("unexpected model call") })
+        val before = requireNotNull(finished(key).result).snapshot
+        assertTrue(before.report.prefixVerified)
+        assertEquals(8,before.report.examined)
+        assertEquals(12,before.report.fields.size)
+        val bloom = before.report.fields.first { it.key == "Bloom" }
+        assertNull(GraphicsJobs.start(app,key,true,before,GraphicsGoal.PERFORMANCE) { _,prompt ->
+            require("${bloom.id}: Bloom=true " in prompt)
+            """{"changes":[{"id":${bloom.id},"value":"false","reason":"블룸 효과 부하 감소 예상"}]}"""
+        })
+        val review = requireNotNull(finished(key).result)
+        assertEquals(bloom,requireNotNull(review.changes).single().field)
+        files.forEach { (file,text) -> assertEquals(text,file.readText()) }
+        GraphicsJobs.jobs.forget(key)
+    }
+
+    @Test fun cancelledRecommendationDropsLateOutputAndLeavesFilesAlone() {
+        val key = GraphicsTarget(temp.newFolder().canonicalFile,null,null)
+        val file = key.root.resolve("video.ini").apply { writeText("ShadowQuality=4") }
+        assertNull(GraphicsJobs.start(app,key,true,null,null) { _,_ -> error("unexpected inference") })
+        val before = requireNotNull(finished(key).result).snapshot
+        val entered = CountDownLatch(1)
+        val release = CountDownLatch(1)
+        assertNull(GraphicsJobs.start(app,key,true,before,GraphicsGoal.PERFORMANCE) { _,_ ->
+            entered.countDown()
+            check(release.await(5,TimeUnit.SECONDS))
+            proposal
+        })
+        try {
+            assertTrue(entered.await(5,TimeUnit.SECONDS))
+            val id = requireNotNull(GraphicsJobs.jobs.states.value[key]?.id)
+            CancelGraphicsReceiver().onReceive(app,android.content.Intent("old-notification"))
+            assertFalse(GraphicsJobs.jobs.states.value.getValue(key).stopping)
+            CancelGraphicsReceiver().onReceive(app,android.content.Intent(id))
+        } finally { release.countDown() }
+        val state = finished(key)
+        assertEquals(GraphicsJobs.CANCELLED,state.message)
+        assertNull(state.result?.changes)
+        assertEquals("ShadowQuality=4",file.readText())
+        GraphicsJobs.jobs.forget(key)
+    }
+}

@@ -49,6 +49,7 @@ internal object AiWorkerClient {
     data class Result(val output: ByteArray?, val peakRss: Long, val error: String?)
 
     private class Worker : ServiceConnection {
+        val owner = Thread.currentThread()
         val ready = CountDownLatch(1)
         val dead = CountDownLatch(1)
         @Volatile var endpoint: IBinder? = null
@@ -93,6 +94,7 @@ internal object AiWorkerClient {
     @Volatile private var active: Worker? = null
 
     fun cancel() { active?.stopAsync() }
+    fun cancelOwnedBy(thread: Thread) { active?.takeIf { it.owner === thread }?.stopAsync() }
     fun awaitStopped(timeoutMs: Long): Boolean = active?.stopped(timeoutMs) ?: true
 
     fun interface Request {
@@ -125,6 +127,7 @@ internal object AiWorkerClient {
         synchronized(SessionState.startLock) {
             if (SessionState.running) throw CancellationException("게임 실행 중 AI 중지")
             active = worker
+            try { AiGameGate.check() } catch (e: CancellationException) { active = null; throw e }
         }
         var bound = false
         try {

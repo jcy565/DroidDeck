@@ -177,4 +177,44 @@ class UniversalGraphicsFlowTest {
         awaitText("게임 설정 및 실행 설정 원복 완료")
         assertArrayEquals(original.toByteArray(),target.readBytes())
     }
+
+    @Test fun dismissAndReopenDuringRecommendationKeepsTheSameUnappliedReview() {
+        val context = org.robolectric.RuntimeEnvironment.getApplication()
+        val root = temp.newFolder("reopen-review").canonicalFile
+        val target = root.resolve("graphics.ini").apply { writeText("ShadowQuality=4") }
+        val open = androidx.compose.runtime.mutableStateOf(true)
+        val entered = java.util.concurrent.CountDownLatch(1)
+        val release = java.util.concurrent.CountDownLatch(1)
+        val calls = java.util.concurrent.atomic.AtomicInteger()
+        compose.setContent {
+            DroidDeckTheme {
+                if (open.value) Column(Modifier.verticalScroll(rememberScrollState())) {
+                    UniversalGraphicsAnalysis(context,root,null,null,true,false,Dispatchers.Unconfined) { _, _ ->
+                        calls.incrementAndGet()
+                        entered.countDown()
+                        check(release.await(10,java.util.concurrent.TimeUnit.SECONDS))
+                        """{"changes":[{"id":1,"value":"2","reason":"그림자 부하 절감"}]}"""
+                    }
+                }
+            }
+        }
+        awaitText("그래픽 항목 1개")
+        compose.onNodeWithTag("generic_graphics_performance").performScrollTo().performClick()
+        try {
+            compose.waitUntil(10_000) { entered.count == 0L }
+            compose.runOnIdle { open.value = false }
+            compose.onNodeWithTag("generic_graphics_cancel").assertDoesNotExist()
+            compose.runOnIdle { open.value = true }
+            compose.onNodeWithTag("generic_graphics_cancel").assertIsEnabled()
+            compose.onNodeWithTag("generic_graphics_performance").assertIsNotEnabled()
+        } finally { release.countDown() }
+        awaitText("4 → 2")
+        compose.runOnIdle { open.value = false }
+        compose.waitForIdle()
+        compose.runOnIdle { open.value = true }
+        awaitText("4 → 2")
+        compose.onNodeWithTag("generic_graphics_apply").assertIsEnabled()
+        assertEquals(1,calls.get())
+        assertEquals("ShadowQuality=4",target.readText())
+    }
 }
