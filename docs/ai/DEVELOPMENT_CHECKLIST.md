@@ -12,6 +12,8 @@
 
 ## 현재 체크포인트 (사실, 완료 아님)
 
+- 2026-12-27 01:38 KST: 93 격리 4종 성공; [Android](https://github.com/jcy565/DroidDeck/actions/runs/51972792290) 실제 XML 6802 pass/1 skip/0 failure, Q4/Q6 실제 host success, [APK 직접/익명 전송·서명 독립검사](https://github.com/jcy565/DroidDeck/actions/runs/51976536450) 시작. 공개92 및 60개 미완료 유지.
+
 - 2026-12-27 01:35 KST: [일반 대화 백그라운드 Android](https://github.com/jcy565/DroidDeck/actions/runs/51973882160) 실제 XML 6,809 통과/1 skip/0 failure, ChatJobs6/6·GeneralAiChatFlow7/7·XUnity/한패/그래픽/모델 회귀 통과. clean66ded8f8 다음 묶음 보존; 미배포·실기/실제 모델 답변 미확인. 공개92와 60개 미완료 유지.
 
 - 2026-12-27 01:17 KST: 일반 AI 대화 background 원격66ded8f8 확인, 호스트 99건 통과 보고(실제 모델·전체 Compose 미실행), [별도 Android 검사](https://github.com/jcy565/DroidDeck/actions/runs/51973882160) 진행. 다음 F04/B05/I04 실제 진척 기반 그래픽 한도 Codex 작업 시작. 공개92 및 93 격리 후보 유지, 실기 미검증·60개 미완료.
