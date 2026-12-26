@@ -18,6 +18,24 @@ class GraphicsInventoryTest {
         writeText(value)
     }
 
+    @Test fun nonKoreanRecommendationReasonDoesNotHideOrChangeValidatedValue() {
+        val offered = listOf(GraphicsInventory.Field(1,"game","graphics.ini","ShadowQuality","4","quality","fixture",listOf("2")))
+        fun recommendation(reason: String): GraphicsInventory.Recommendation =
+            GraphicsInventory.parseProposal("""{"changes":[{"id":1,"value":"2","reason":"$reason"}]}""",offered,true).single()
+        val translated = recommendation("그림자 품질 낮춤")
+        assertEquals("그림자 품질 낮춤",translated.displayReason())
+        assertEquals("FPS 제한 조정",recommendation("FPS 제한 조정").displayReason())
+        for (reason in listOf("shadow quality 4→2 降低阴影开销","Lower quality","품질 降低")) {
+            val result = recommendation(reason)
+            assertEquals("2",result.proposed)
+            assertEquals(reason,result.reason)
+            assertEquals("AI 추천 이유를 한국어로 생성하지 못했어요.",result.displayReason())
+        }
+        assertThrows(IllegalArgumentException::class.java) {
+            GraphicsInventory.parseProposal("""{"changes":[{"id":1,"value":"3","reason":"降低"}]}""",offered,true)
+        }
+    }
+
     @Test fun scopedRendererSettingsSupportQuotedResolutionAndExactHierarchicalFields() {
         val root = temp.newFolder("render-game").canonicalFile
         val prefix = temp.newFolder("compatdata","99","pfx").canonicalFile

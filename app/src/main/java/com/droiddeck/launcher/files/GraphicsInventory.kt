@@ -107,7 +107,16 @@ internal object GraphicsInventory {
         AMBIGUOUS("같은 게임 ID의 전용 프로필이 여러 개라 선택하지 않았어요.")
     }
     data class PrefixResolution(val path: File?, val status: PrefixStatus)
-    data class Recommendation(val field: Field, val proposed: String, val reason: String)
+    data class Recommendation(val field: Field, val proposed: String, val reason: String) {
+        // A real local model can return Chinese or English despite a Korean
+        // prompt. Keep the validated value and original explanation; never
+        // invent a Korean rationale or rerun an expensive inference for display.
+        fun displayReason(): String =
+            if (reason.any { it in '가'..'힣' } &&
+                reason.none { it in '\u3400'..'\u9fff' || it in '\u3040'..'\u30ff' || it in '\uf900'..'\ufaff' })
+                reason
+            else "AI 추천 이유를 한국어로 생성하지 못했어요."
+    }
     private data class Found(val key: String, val value: String, val kind: String)
 
     internal fun userSettingsName(field: Field): String? =

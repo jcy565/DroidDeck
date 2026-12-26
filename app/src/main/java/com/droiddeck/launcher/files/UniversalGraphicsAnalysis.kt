@@ -182,7 +182,7 @@ internal fun UniversalGraphicsAnalysis(context: Context, root: File, prefix: Fil
         }
         recommendations?.forEach {
             Text("${it.field.file} · ${it.field.key}")
-            Text("${it.field.current} → ${it.proposed} · ${it.reason}")
+            Text("${it.field.current} → ${it.proposed} · ${it.displayReason()}")
         }
         if (!recommendations.isNullOrEmpty() && !busy) {
             Text("위 게임 파일과 검증된 게임별 실행 설정만 백업 후 함께 변경해요. 공유 드라이버는 변경하지 않아요. 실측 FPS 없음.",
