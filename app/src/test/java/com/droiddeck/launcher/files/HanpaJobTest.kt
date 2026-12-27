@@ -345,6 +345,33 @@ class HanpaJobTest {
         HanpaJobs.dismiss(app,key)
     }
 
+    @Test fun automaticReviewReusesValidatedCheckpointEvenWhenTheModelIsUnavailable() {
+        val key = target()
+        val original = "a=Find {name}\nb=Collect {n}"
+        val source = key.root.resolve("en.properties").apply { writeText(original) }
+        try {
+            assertNull(start(key) { if ("{name}" in it) "{name} 찾기" else "{n} 수집" })
+            assertEquals(2,done(key).result!!.summaries.single().ready)
+            val project = KoreanBuild.projectFile(app.filesDir,key.root,source.name)
+            val stored = project.readBytes()
+            HanpaJobs.jobs.forget(key)
+            assertNull(start(key,null))
+            val complete = done(key).result!!
+            assertFalse(complete.needsModel)
+            assertEquals(2,complete.summaries.single().ready)
+            assertArrayEquals(stored,project.readBytes())
+            val revised = original.replace("Collect {n}","Unseal ancient vault {n}")
+            source.writeText(revised)
+            assertNull(start(key,null))
+            val partial = done(key).result!!
+            assertTrue(partial.needsModel)
+            assertEquals(1,partial.summaries.single().ready)
+            assertEquals(2,partial.summaries.single().total)
+            assertArrayEquals(stored,project.readBytes())
+            assertEquals(revised,source.readText())
+        } finally { HanpaJobs.dismiss(app,key) }
+    }
+
     @Test fun detachedBatchHasExactCountsAndKeepsGameFilesUntouched() {
         val key = target()
         val dir = key.root.resolve("locales/en").apply { mkdirs() }

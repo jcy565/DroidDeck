@@ -144,9 +144,8 @@ internal object HanpaJobs {
                     }
                     else -> if (already) emptyList() else KoreanBuild.automaticSources(scan)
                 }
-                // Manual drafts can reuse saved entries and glossary matches without a model.
-                val missing = mode == HanpaMode.AUTOMATIC && batch.isNotEmpty() &&
-                    translate == null && batch.none { it.reference != null }
+                // Revalidate durable rows and local references before deciding a model is
+                // needed; a missing model must not hide an already saved draft.
                 // A model resource failure applies to the whole run, not just this row.
                 val guarded = translate?.let { infer ->
                     { source: String ->
@@ -159,7 +158,7 @@ internal object HanpaJobs {
                 }
                 val completed = mutableListOf<KoreanBuild.Summary>()
                 val total = batch.sumOf { it.count }
-                if (!missing) for ((index, target) in batch.withIndex()) {
+                for ((index, target) in batch.withIndex()) {
                     check()
                     require(GamePatchStore.findMatchingBackup(root,target.path,backups) == null)
                     val ready = completed.sumOf { it.ready }
@@ -175,6 +174,8 @@ internal object HanpaJobs {
                     KoreanBuild.reviewedText(root,scan,summary.path)
                     check()
                 }
+                val missing = mode == HanpaMode.AUTOMATIC && translate == null &&
+                    completed.any { it.ready < it.total }
                 HanpaReview(task.id,scan,already,missing,completed,mode)
             }
         }

@@ -318,12 +318,16 @@ internal fun GameAiPanel(title: String, root: File, sessionRunning: Boolean, ide
             if (finished.needsModel) {
                 val hint = AppEventLog.Hint.NO_MODEL
                 val result = AppEventLog.Result.WAIT
-                patchNotice = "번역 준비 중지 [${AppEventLog.errorCode(AppEventLog.Work.PATCH, AppEventLog.Step.TRANSLATE, result, hint)}] · ${hint.title}"
+                val ready = finished.summaries.sumOf { it.ready }
+                patchNotice = if (ready > 0) "검토 가능 초안 ${ready}개 · 남은 번역은 내장 AI 모델을 준비한 뒤 이어가세요."
+                    else "번역 준비 중지 [${AppEventLog.errorCode(AppEventLog.Work.PATCH, AppEventLog.Step.TRANSLATE, result, hint)}] · ${hint.title}"
                 if (first) AppEventLog.record(context, AppEventLog.Work.PATCH, AppEventLog.Step.TRANSLATE, result, hint)
-                if (first) journal.write(task, TaskState.WAITING_APPROVAL)
-                if (batch.size == 1) studio = batch.single().path
-                else projects = scan.tables
-                return
+                if (ready == 0) {
+                    if (first) journal.write(task, TaskState.WAITING_APPROVAL)
+                    if (batch.size == 1) studio = batch.single().path
+                    else projects = scan.tables
+                    return
+                }
             }
         }
         val completed = finished.summaries
