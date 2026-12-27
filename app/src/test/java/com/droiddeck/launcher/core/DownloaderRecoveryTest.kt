@@ -35,7 +35,7 @@ class DownloaderRecoveryTest {
     }
 
     @After fun tearDown() {
-        servers.forEach { it.socket.close() }
+        servers.forEach { it.stop() }
         dir.deleteRecursively()
         Downloader.parallelWorkers = workers
         Downloader.chunkRetryBackoffMs = chunkBackoff
@@ -48,11 +48,33 @@ class DownloaderRecoveryTest {
         val url = "http://127.0.0.1:${socket.localPort}/file.tar.zst"
         val requests = CopyOnWriteArrayList<String?>()
         val bodyBytes = AtomicLong()
+        private val connections = mutableSetOf<Socket>()
+        @Volatile private var stopped = false
+
+        // Closing a ServerSocket alone does not close already accepted connections.
+        // Shut down this origin before the simulated network comes back for another mirror.
+        fun stop() = synchronized(connections) {
+            stopped = true
+            socket.close()
+            connections.forEach { runCatching { it.close() } }
+            connections.clear()
+        }
 
         init {
             servers += this
             Thread {
-                runCatching { while (true) { val s = socket.accept(); Thread { runCatching { serve(s) } }.apply { isDaemon = true }.start() } }
+                runCatching {
+                    while (!stopped) {
+                        val s = socket.accept()
+                        val admitted = synchronized(connections) {
+                            if (stopped) { s.close(); false } else { connections.add(s); true }
+                        }
+                        if (admitted) Thread {
+                            try { runCatching { serve(s) } }
+                            finally { synchronized(connections) { connections.remove(s) } }
+                        }.apply { isDaemon = true }.start()
+                    }
+                }
             }.apply { isDaemon = true }.start()
         }
 
@@ -67,7 +89,7 @@ class DownloaderRecoveryTest {
                 if (line.startsWith("Range:", true)) range = line.substringAfter(':').trim()
                 if (line.startsWith("If-Range:", true)) ifRange = line.substringAfter(':').trim()
             }
-            if (offline) { it.setSoLinger(true, 0); return@use }
+            if (stopped || offline) { it.setSoLinger(true, 0); return@use }
             requests += range
             onRequest()
             val out = it.getOutputStream()
@@ -81,6 +103,7 @@ class DownloaderRecoveryTest {
             var at = from
             while (at <= to) {
                 if (end != null && at >= end) return@use
+                if (stopped) return@use
                 if (offline || sent.get() >= cutAfter) { offline = true; it.setSoLinger(true, 0); return@use }
                 val n = minOf(16 * 1024, to - at + 1)
                 out.write(data, at, n)
@@ -128,7 +151,7 @@ class DownloaderRecoveryTest {
             assertFalse(fetch(target, direct))
             val kept = Downloader.completedBytes(target, sha256)
             assertTrue("workers=$count retained $kept", kept >= 2L * MB)
-            direct.socket.close()
+            direct.stop()
             offline = false; cutAfter = Long.MAX_VALUE
             assertTrue(fetch(target, direct, mirror))
             assertArrayEquals(data, target.readBytes())
@@ -147,8 +170,8 @@ class DownloaderRecoveryTest {
         val target = File(dir, "file.tar.zst")
         cutAfter = 5L * MB
         assertFalse(fetch(target, direct))
+        direct.stop()
         offline = false; cutAfter = Long.MAX_VALUE
-        direct.socket.close()
         assertTrue(fetch(target, direct, mirror))
         assertArrayEquals(data, target.readBytes())
     }
@@ -161,9 +184,9 @@ class DownloaderRecoveryTest {
             sent.set(0); cutAfter = 5L * MB; offline = false
             assertFalse(fetch(target, direct))
             val kept = Downloader.completedBytes(target, sha256)
+            direct.stop()
             offline = false; cutAfter = Long.MAX_VALUE
-            direct.socket.close()
-            assertFalse(fetch(target, direct, broken))
+            assertFalse("workers=$count: stopped origin and refusing mirror cannot complete",fetch(target, direct, broken))
             val after = Downloader.completedBytes(target, sha256)
             assertTrue("workers=$count: $after of $kept bytes left", kept > 0 && after >= kept)
         }
