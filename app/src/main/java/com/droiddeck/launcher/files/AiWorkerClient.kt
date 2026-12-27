@@ -17,21 +17,54 @@ import java.util.concurrent.CountDownLatch
 import java.util.concurrent.TimeUnit
 import kotlinx.coroutines.CancellationException
 
+// Verification can keep moving beyond the old wall-clock cutoff, but neither
+// repeated/stale callbacks nor a stuck native call may revive an expired sample.
+internal class VerificationDeadline(private val idleMs: Long, private val maxMs: Long,
+                                    private val start: Long) {
+    private var last = start
+    private var phase = 1
+    private var count = 0L
+
+    @Synchronized fun expired(at: Long): Boolean =
+        at - start >= maxMs || at - last >= idleMs
+
+    @Synchronized fun observe(stage: WorkStage, measured: Long?, at: Long): Boolean {
+        val step = when (stage) {
+            WorkStage.INPUT -> 2
+            WorkStage.CONTEXT -> 3
+            WorkStage.PROMPT -> 4
+            WorkStage.GENERATE -> 5
+            else -> return false  // Retained model loading has no measured progress.
+        }
+        val value = measured ?: 0L
+        if (expired(at) || at < last || step < phase || value < 0 ||
+            (step in 2..3 && value != 0L) || (step == 4 && value > 4096) ||
+            (step == 5 && value > 384) || (step == phase && value <= count)) return false
+        phase = step
+        count = value
+        last = at
+        return true
+    }
+}
+
 // The worker is never shared with a later request. STOP targets this binding only.
 internal class VerificationWatch(
     private val checkpoint: () -> Unit,
     private val stopWorker: () -> Unit,
     private val timeoutMs: Long = 210_000L
 ) : AutoCloseable {
+    private val elapsed = { TimeUnit.NANOSECONDS.toMillis(System.nanoTime()) }
+    private val deadline = VerificationDeadline(timeoutMs, 630_000L, elapsed())
     private val done = CountDownLatch(1)
+    fun observe(stage: WorkStage, count: Long?) { deadline.observe(stage, count, elapsed()) }
+
     @Volatile var timedOut = false
         private set
     private val watcher = Thread({
-        val limit = System.nanoTime() + TimeUnit.MILLISECONDS.toNanos(timeoutMs)
         while (!done.await(200, TimeUnit.MILLISECONDS)) {
             try { checkpoint() }
             catch (_: CancellationException) { stopWorker(); break }
-            if (System.nanoTime() >= limit) {
+            if (deadline.expired(elapsed())) {
                 timedOut = true
                 stopWorker()
                 break
@@ -198,10 +231,16 @@ internal object AiWorkerClient {
                 request.writeInt(contextSize)
                 request.writeInt(if (quantized) 1 else 0)
                 request.writeInt(if (verificationCheck != null) 1 else 0)
-                progress?.let { request.writeStrongBinder(InferenceProgress(it)) }
-                verificationCheck?.let {
+                val sampleWatch = verificationCheck?.let {
                     it()
-                    watch = VerificationWatch(it, worker::stopAsync)
+                    VerificationWatch(it, worker::stopAsync)
+                }
+                watch = sampleWatch
+                if (sampleWatch != null || progress != null) {
+                    request.writeStrongBinder(InferenceProgress { stage, count ->
+                        sampleWatch?.observe(stage, count)
+                        progress?.invoke(stage, count)
+                    })
                 }
                 if (!binder.transact(AiWorkerProtocol.GENERATE, request, response, 0)) throw ModelFailure(Hint.WORKER_PROTOCOL)
                 watch?.close()

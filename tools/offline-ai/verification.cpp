@@ -19,6 +19,21 @@ static std::atomic<int64_t> stage_peak{0};
 
 int main(int argc, char** argv) {
     if (argc != 3) return 2;
+    // Exercise synthetic monotonic times before the actual three model samples.
+    InferenceBudget slow(false, 0, true), stalled(false, 0, true);
+    InferenceBudget plain(false, 0), graphics(true, 0);
+    if (slow.loaded(0.5f, 100000) || !slow.observe(2, 0, 170000) ||
+        !slow.observe(3, 0, 180000) || !slow.observe(4, 32, 300000) ||
+        slow.observe(4, 32, 350000) || slow.observe(3, 0, 360000) ||
+        slow.observe(5, 385, 400000) || !slow.observe(5, 0, 450000) ||
+        !slow.observe(5, 10, 590000) || slow.expired(599999) ||
+        !slow.expired(600000) || slow.observe(5, 11, 600000) ||
+        !stalled.observe(4, 32, 100000) || stalled.observe(4, 32, 279999) ||
+        !stalled.expired(280000) || stalled.observe(4, 64, 280000) ||
+        plain.observe(2, 0, 100000) || !plain.expired(180000) ||
+        !graphics.loaded(0.5f, 100000) || graphics.observe(5, 225, 200000) ||
+        !graphics.expired(600000)) return 6;
+    std::cerr << "Verification measured-progress deadline and hard cap passed" << std::endl;
     VerificationModel session;
     int calls = 0;
     for (const char* stage : {"NAME", "COUNT", "EDIT"}) {

@@ -178,15 +178,17 @@ struct InferenceBudget {
     static constexpr int64_t idle_ms = 180000;
     static constexpr int64_t graphics_max_ms = 600000;
     const bool graphics;
+    const bool verification;
     const int64_t start;
     std::atomic<int64_t> last;
     int stage = 1;
     int count = 0;
 
-    explicit InferenceBudget(bool review, int64_t at = now()) :
-        graphics(review), start(at), last(at) {}
+    explicit InferenceBudget(bool review, int64_t at = now(), bool verify = false) :
+        graphics(review), verification(verify), start(at), last(at) {}
 
-    bool capped(int64_t at) const { return graphics && at - start >= graphics_max_ms; }
+    bool progressive() const { return graphics || verification; }
+    bool capped(int64_t at) const { return progressive() && at - start >= graphics_max_ms; }
     bool expired(int64_t at = now()) const {
         return capped(at) || at - last.load() >= idle_ms;
     }
@@ -194,10 +196,10 @@ struct InferenceBudget {
         return cancelled || memory_failed || expired(at);
     }
     bool observe(int step, int measured, int64_t at = now()) {
-        if (!graphics || expired(at) || step < stage || step > 5 || measured < 0 ||
+        if (!progressive() || expired(at) || at < last.load() || step < stage || step > 5 || measured < 0 ||
             (step == stage && measured <= count) ||
-            (step == 1 && measured > 100) || ((step == 2 || step == 3) && measured != 0) ||
-            (step == 4 && measured > 4096) || (step == 5 && measured > 224)) return false;
+            (step == 1 && (!graphics || measured > 100)) || ((step == 2 || step == 3) && measured != 0) ||
+            (step == 4 && measured > 4096) || (step == 5 && measured > (graphics ? 224 : 384))) return false;
         stage = step;
         count = measured;
         last.store(at);
@@ -236,7 +238,7 @@ std::string infer(const std::string& path, const std::string& prompt, int contex
     std::lock_guard<std::mutex> lock(inference_mutex);
     std::call_once(backend_once, [] { llama_backend_init(); });
     const bool graphics_review = !shared && prompt.rfind("<|im_start|>system\nDROIDDECK_GRAPHICS_REVIEW\n", 0) == 0;
-    InferenceBudget budget(graphics_review);
+    InferenceBudget budget(graphics_review, InferenceBudget::now(), shared != nullptr);
     const char* graphics_deadline = "Graphics inference deadline: model load";
     if (cancelled.load()) throw std::runtime_error("Inference cancelled");
     auto owned = shared ? nullptr : std::make_unique<VerificationModel>();
@@ -248,7 +250,7 @@ std::string infer(const std::string& path, const std::string& prompt, int contex
         memory.check();
         if (cancelled.load()) throw std::runtime_error("Inference cancelled");
         const auto at = InferenceBudget::now();
-        if (budget.capped(at)) throw std::runtime_error("Graphics inference total limit");
+        if (budget.capped(at)) throw std::runtime_error(graphics_review ? "Graphics inference total limit" : "Offline inference deadline elapsed");
         if (budget.expired(at)) throw std::runtime_error(graphics_review ? graphics_deadline : "Offline inference deadline elapsed");
     };
     const auto advance = [&](int step, const char* label) {
@@ -349,7 +351,7 @@ std::string infer(const std::string& path, const std::string& prompt, int contex
                 check_running();
                 return false;
             }
-            if (graphics_review) {
+            if (budget.progressive()) {
                 budget.observe(4, offset + count);
                 check_running();
             }
@@ -398,7 +400,7 @@ std::string infer(const std::string& path, const std::string& prompt, int contex
             result.append(large.data(), len);
         }
         generated = i + 1;
-        if (graphics_review) {
+        if (budget.progressive()) {
             budget.observe(5, generated);
             check_running();
         }
