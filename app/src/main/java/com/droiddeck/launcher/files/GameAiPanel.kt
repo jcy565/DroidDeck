@@ -417,7 +417,10 @@ internal fun GameAiPanel(title: String, root: File, sessionRunning: Boolean, ide
         key(store,path) {
             KoreanPatchDialog(root, path, translateKorean, expectedScan = review?.scan, coverage = overview?.coverage(opened + path),
                 inspection = listOfNotNull(examined?.inspection(path), translationFailures[path]).joinToString("\n").takeIf { it.isNotBlank() },
-                localReady = { modelReady || localKorean != null }, onVerified = { applied ->
+                localReady = { modelReady || localKorean != null },
+                observedLocal = if (localKorean == null) ({ source, progress ->
+                    OfflineAi.analyze(context, KoreanAiTranslator.QUESTION, source, translation = true, progress = progress)
+                }) else null, onVerified = { applied ->
                     projects = projects.map { if (it.path == path) it.copy(applied = applied) else it }
                     record(if (applied) "적용 완료 $taskId" else "복원 완료 $taskId", "$path · 파일 대조 완료 · 게임 내 표시는 미확인")
             }) {

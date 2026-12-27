@@ -1008,6 +1008,67 @@ class KoreanPatchFlowTest {
         assertEquals(List(3) { choice }, calls)
     }
 
+    @Test fun reviewBatchShowsMeasuredNativeProgressWithoutLeakingOrChangingGameText() {
+        val root = temp.newFolder("review-native-progress")
+        val path = "dialogue.properties"
+        val original = "a=Find {name}\nb=Wait %d"
+        val source = root.resolve(path).apply { writeText(original) }
+        val first = java.util.concurrent.CountDownLatch(1)
+        val second = java.util.concurrent.CountDownLatch(1)
+        val releaseFirst = java.util.concurrent.CountDownLatch(1)
+        val releaseSecond = java.util.concurrent.CountDownLatch(1)
+        var stale: ((WorkStage, Long?) -> Unit)? = null
+        compose.setContent {
+            DroidDeckTheme {
+                KoreanPatchDialog(root,path,{ error("Unobserved translation should not run") },
+                    observedLocal = { line, report ->
+                        if (line == "Find {name}") {
+                            stale = report
+                            report(WorkStage.PROMPT,30)
+                            report(WorkStage.GENERATE,8)
+                            report(WorkStage.GENERATE,7)
+                            first.countDown()
+                            check(releaseFirst.await(15,java.util.concurrent.TimeUnit.SECONDS))
+                            "{name} 찾기"
+                        } else {
+                            report(WorkStage.PROMPT,20)
+                            stale?.invoke(WorkStage.GENERATE,99)
+                            report(WorkStage.GENERATE,3)
+                            report(WorkStage.GENERATE,999)
+                            second.countDown()
+                            check(releaseSecond.await(15,java.util.concurrent.TimeUnit.SECONDS))
+                            "%d 대기"
+                        }
+                    },close = {})
+            }
+        }
+        tap(batch)
+        try {
+            compose.waitUntil(10_000) { first.count == 0L }
+            compose.waitUntil(10_000) {
+                compose.onAllNodesWithText("출력 생성 8토큰",substring = true).fetchSemanticsNodes().isNotEmpty()
+            }
+            compose.onNodeWithTag("work_log").assertTextContains("출력 생성 8토큰",substring = true)
+            releaseFirst.countDown()
+            compose.waitUntil(10_000) { second.count == 0L }
+            compose.waitUntil(10_000) {
+                compose.onAllNodesWithText("출력 생성 3토큰",substring = true).fetchSemanticsNodes().isNotEmpty()
+            }
+            compose.onNodeWithTag("work_log").assertTextContains("출력 생성 3토큰",substring = true)
+        } finally {
+            releaseFirst.countDown()
+            releaseSecond.countDown()
+        }
+        awaitText("이번 작업 · AI 생성 2개 · 새로 저장 2개 · 실패 0개\n이 파일 · 유효한 저장본 2개 · 검토 필요 0개\n설치 전에 번역 품질을 확인하세요.")
+        tap("작업 기록 보기")
+        compose.onNodeWithTag("work_log").assertTextContains("출력 생성 8토큰",substring = true)
+            .assertTextContains("출력 생성 3토큰",substring = true)
+        compose.onAllNodesWithText("출력 생성 99토큰",substring = true).assertCountEquals(0)
+        compose.onAllNodesWithText("출력 생성 999토큰",substring = true).assertCountEquals(0)
+        compose.onNodeWithTag("work_log").assert(hasText("Find {name}",substring = true).not())
+        assertEquals(original, source.readText())
+    }
+
     @Test fun reviewBatchStopsAfterWorkerMemoryExitAndRetriesOnlyUnsavedRows() {
         val root = temp.newFolder("review-worker-pressure")
         val path = "dialogue.properties"

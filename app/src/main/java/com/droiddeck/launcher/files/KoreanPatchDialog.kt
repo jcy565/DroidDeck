@@ -18,6 +18,8 @@ import com.droiddeck.launcher.session.SessionPhase
 import com.droiddeck.launcher.session.SessionState
 import com.droiddeck.launcher.session.AppEventLog
 import kotlinx.coroutines.*
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.update
 import java.io.File
 
 @Composable
@@ -26,7 +28,9 @@ internal fun KoreanPatchDialog(root: File, path: String, localKorean: (String) -
                                coverage: String? = null,
                                inspection: String? = null,
                                expectedScan: KoreanBuild.Scan? = null,
-                               onVerified: (Boolean) -> Unit = {}, close: () -> Unit) {
+                               onVerified: (Boolean) -> Unit = {},
+                               observedLocal: ((String, (WorkStage, Long?) -> Unit) -> String)? = null,
+                               close: () -> Unit) {
     val ctx = LocalContext.current
     val scope = rememberCoroutineScope()
     val store = remember { AiCredentials(ctx.applicationContext) }
@@ -54,6 +58,9 @@ internal fun KoreanPatchDialog(root: File, path: String, localKorean: (String) -
     var stopBatch by remember { mutableStateOf(false) }
     var nextBatch by remember { mutableIntStateOf(0) }
     var busy by remember { mutableStateOf(true) }
+    // Native callbacks run on the worker/IO thread, never mutate Compose state there.
+    val nativeLog = remember(root,path) { MutableStateFlow<WorkLog?>(null) }
+    val observedLog by nativeLog.collectAsState()
     val entry = entries.getOrNull(index)
     val review by remember { derivedStateOf { KoreanDrafts.review(entries, project) } }
     fun edit(i: Int) {
@@ -70,6 +77,7 @@ internal fun KoreanPatchDialog(root: File, path: String, localKorean: (String) -
     fun act(block: suspend () -> Unit) {
         if (busy) return
         busy = true
+        nativeLog.value = null
         // Return to Android's main thread after file I/O before changing dialog state.
         scope.launch(Dispatchers.Main.immediate) {
             try { block() }
@@ -132,7 +140,25 @@ internal fun KoreanPatchDialog(root: File, path: String, localKorean: (String) -
     suspend fun translate(e: KoreanProperties.Entry, approvedPlan: Boolean, approvedFree: Boolean, freeKey: String): KoreanAiTranslator.Draft =
         withContext(Dispatchers.IO) {
             KoreanAiTranslator.translateLocal(e.source,
-                local = { part -> localKorean(part) },
+                local = { part ->
+                    val observed = observedLocal
+                    if (observed == null) localKorean(part) else {
+                        // Each actual native invocation (including long-text segments)
+                        // has its own observer and a clearly separated phase sequence.
+                        nativeLog.update {
+                            (it ?: WorkLog(java.util.UUID.randomUUID().toString())).record(WorkStage.PREPARE)
+                        }
+                        val observer = HanpaInferenceObserver { stage, count ->
+                            nativeLog.update { it?.record(stage,count) }
+                        }
+                        try {
+                            observed(part,observer::report)
+                        } finally {
+                            observer.close()
+                            nativeLog.update { it?.record(WorkStage.ENDED) }
+                        }
+                    }
+                },
                 plan = if (approvedPlan && runCatching { plan.account().let { it.connected && !it.paused } }.getOrDefault(false)) ({
                     plan.analyze(KoreanAiTranslator.QUESTION, e.source, translation = true)
                 }) else null,
@@ -176,6 +202,7 @@ internal fun KoreanPatchDialog(root: File, path: String, localKorean: (String) -
             }
             if (showDetails) Text(path, style = MaterialTheme.typography.bodySmall)
             if (busy) LinearProgressIndicator()
+            observedLog?.let { WorkLogView(it,busy) }
             if (batching) {
                 Text(message)
                 TextButton(enabled = !stopBatch, onClick = { stopBatch = true }) {
