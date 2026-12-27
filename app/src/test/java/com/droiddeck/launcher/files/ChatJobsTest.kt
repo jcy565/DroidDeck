@@ -272,4 +272,24 @@ class ChatJobsTest {
         assertTrue(store.load().isEmpty())
         assertEquals(1,calls)
     }
+    @Test fun disabledHistoryRejectsPairAndKeepsInFlightAnswerAvailable() {
+        assertTrue(store.saveReply("old question","old answer"))
+        val entered = CountDownLatch(1)
+        val release = CountDownLatch(1)
+        assertNull(start { _,_ -> entered.countDown(); release.await(10,TimeUnit.SECONDS); "private-output" })
+        dispatchChatService()
+        try {
+            assertTrue(entered.await(5,TimeUnit.SECONDS))
+            val reopened = ConversationStore(app,"one")
+            reopened.days = 0
+            assertTrue(reopened.load().isEmpty())
+            assertFalse(reopened.saveReply("must-not-save","must-not-save"))
+        } finally { release.countDown() }
+        val state = done()
+        assertEquals(WorkStage.DONE,state.log!!.entries.last().stage)
+        assertFalse(state.result!!.saved)
+        assertEquals("private-output",state.result.answer)
+        assertTrue(store.load().isEmpty())
+        assertFalse(AppEventLog.read(app).orEmpty().contains("private-output"))
+    }
 }

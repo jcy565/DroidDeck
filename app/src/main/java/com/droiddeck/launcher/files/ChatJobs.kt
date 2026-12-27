@@ -97,13 +97,12 @@ internal object ChatJobs {
                         task.checkActive()
                         AiGameGate.check(turn.epoch)
                         val review = result.game?.answer?.review != null
-                        val accepted = if (store.days == 0) result else if (result.game != null) {
+                        val saved = if (result.game != null)
                             store.saveReply(turn.question.trim(),requireNotNull(result.answer),result.game.role)
+                        else store.saveReply(turn.question.trim(),requireNotNull(result.answer))
+                        val accepted = if (!saved) result else if (result.game != null)
                             ChatTurn(store,turn.epoch,turn.question,saved = true,game = result.game)
-                        } else {
-                            store.saveReply(turn.question.trim(),requireNotNull(result.answer))
-                            ChatTurn(store,turn.epoch,"",saved = true)
-                        }
+                        else ChatTurn(store,turn.epoch,"",saved = true)
                         if (review) jobs.finish(task,accepted,"변경 전 검토 대기",WorkStage.REVIEW)
                         else jobs.finish(task,accepted,"답변 완료")
                     }

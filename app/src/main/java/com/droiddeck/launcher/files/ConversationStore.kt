@@ -8,9 +8,10 @@ internal class ConversationStore(context: Context, identity: String) {
     val key = KoreanProperties.digest(identity)
     var days: Int
         get() = prefs.getInt("days:$key", 7)
-        set(value) {
-            prefs.edit().putInt("days:$key", value).apply()
-            if (value == 0) clear()
+        set(value) = synchronized(prefs) {
+            val edit = prefs.edit().putInt("days:$key", value)
+            if (value == 0) edit.remove("pending:$key").remove(key)
+            edit.apply()
         }
 
     var pending: Boolean
@@ -36,13 +37,15 @@ internal class ConversationStore(context: Context, identity: String) {
         result
     }.getOrElse { emptyList() }
 
-    fun append(role: String, body: String) = appendRows(listOf(role to body))
+    fun append(role: String, body: String) { appendRows(listOf(role to body)) }
 
-    fun saveReply(question: String, answer: String, role: String = "DroidDeck AI · 답변") =
+    // Return whether the current retention policy accepted this pair. A completed
+    // answer remains in the service result when history storage is disabled.
+    fun saveReply(question: String, answer: String, role: String = "DroidDeck AI · 답변"): Boolean =
         appendRows(listOf("나" to question,role to answer),complete = true)
 
-    private fun appendRows(rows: List<Pair<String,String>>, complete: Boolean = false) = synchronized(prefs) {
-        if (days == 0) return
+    private fun appendRows(rows: List<Pair<String,String>>, complete: Boolean = false): Boolean = synchronized(prefs) {
+        if (days == 0) return@synchronized false
         val old = runCatching { JSONArray(prefs.getString(key, "[]") ?: "[]") }.getOrDefault(JSONArray())
         val next = JSONArray()
         for (i in (old.length() + rows.size - 60).coerceAtLeast(0) until old.length()) next.put(old.get(i))
@@ -50,6 +53,7 @@ internal class ConversationStore(context: Context, identity: String) {
         val edit = prefs.edit().putString(key, next.toString())
         if (complete) edit.remove("pending:$key")
         edit.apply()
+        true
     }
-    fun clear() = prefs.edit().remove("pending:$key").remove(key).apply()
+    fun clear() = synchronized(prefs) { prefs.edit().remove("pending:$key").remove(key).apply() }
 }
