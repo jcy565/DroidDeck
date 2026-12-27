@@ -863,6 +863,35 @@ class ProtonExtrasTest {
     }
 
     @Test
+    fun explicitOwnInstallHasVerifiedPinOnlyWhenReleaseLookupFails() {
+        val context = RuntimeEnvironment.getApplication()
+        val own = tool("droiddeck")
+        assertNull(ProtonExtras.newestAsset(context, own) { null })
+        val recovery = ProtonExtras.manualAsset(context, own) { null }!!
+        assertEquals("DroidDeck-Proton-11-19.10", recovery.tag)
+        assertEquals(673659496L, recovery.size)
+        assertEquals("0db9fddbda3586d5cf9304568d426b344178bbf488093f6bdf14f62620f88c94", recovery.sha256)
+        assertTrue(recovery.url.startsWith("https://github.com/Droid-Deck/DroidDeck-Proton/releases/download/"))
+        assertNull(ProtonExtras.manualAsset(context, tool("ge")) { null })
+        assertNull(ProtonExtras.manualAsset(context, tool("anticheat")) { null })
+        val actual = ProtonExtras.manualAsset(context, own) { JSONArray().put(droiddeckRelease("11-19.9")) }!!
+        assertEquals("DroidDeck-Proton-11-19.9", actual.tag)
+        assertEquals(recovery, ProtonExtras.manualAsset(context, own) { null })
+    }
+
+    @Test
+    fun recoveryPinNeverOverridesRefusalOrNewerKnownVersion() {
+        val context = RuntimeEnvironment.getApplication()
+        val own = tool("droiddeck")
+        assertNull(ProtonExtras.manualAsset(context, own) { JSONArray() })
+        assertNull(ProtonExtras.manualAsset(context, own) { null })
+        val newer = ProtonExtras.manualAsset(context, own) { JSONArray().put(droiddeckRelease("11-19.11")) }!!
+        assertEquals(newer, ProtonExtras.manualAsset(context, own) { null })
+        ProtonExtras.settleLatest(context, own, "DroidDeck-Proton-11-19.12")
+        assertNull(ProtonExtras.manualAsset(context, own) { null })
+    }
+
+    @Test
     fun onlyAPartialOfTheWantedBuildIsResumedSoon() {
         val context = RuntimeEnvironment.getApplication()
         val own = tool("droiddeck")

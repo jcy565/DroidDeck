@@ -412,7 +412,16 @@ object ProtonExtras {
     }
 
     fun install(context: Context, tool: Tool, cancelled: java.util.function.BooleanSupplier? = null,
-                startingSession: Boolean = false, onProgress: (String, Int) -> Unit): String? {
+                startingSession: Boolean = false, onProgress: (String, Int) -> Unit): String? =
+        installInternal(context, tool, cancelled, startingSession, false, onProgress)
+
+    internal fun installManual(context: Context, tool: Tool, cancelled: java.util.function.BooleanSupplier?,
+                               onProgress: (String, Int) -> Unit): String? =
+        installInternal(context, tool, cancelled, false, true, onProgress)
+
+    private fun installInternal(context: Context, tool: Tool, cancelled: java.util.function.BooleanSupplier?,
+                                startingSession: Boolean, allowPinnedFallback: Boolean,
+                                onProgress: (String, Int) -> Unit): String? {
         if (!acquireProtonInstallLock(installLock, cancelled)) return context.getString(R.string.pextra_interrupted)
         var attempted = false
         try {
@@ -421,7 +430,7 @@ object ProtonExtras {
                 if (startingSession && installed(context, tool) != null) return null
                 installInProgress = true
                 attempted = true
-                try { installNow(context, tool, cancelled, startingSession, onProgress) } finally { installInProgress = false }
+                try { installNow(context, tool, cancelled, startingSession, allowPinnedFallback, onProgress) } finally { installInProgress = false }
             } finally {
                 installLock.unlock()
             }
@@ -475,6 +484,30 @@ object ProtonExtras {
         return pickAsset(tool, array).also { remember(context, tool, it) }
     }
 
+    // Official stable ARM64 recovery pin, verified from the release metadata at build time.
+    // Used only for an explicit Install request when the release API cannot be reached.
+    private val pinnedOwn = Asset(
+        "DroidDeck-Proton-11-19.10", "DroidDeck-Proton-11-19.10-aarch64.tar.gz",
+        "https://github.com/Droid-Deck/DroidDeck-Proton/releases/download/DroidDeck-Proton-11-19.10/DroidDeck-Proton-11-19.10-aarch64.tar.gz",
+        null, 673659496L, "0db9fddbda3586d5cf9304568d426b344178bbf488093f6bdf14f62620f88c94"
+    )
+
+    internal fun manualAsset(context: Context, tool: Tool, fetch: () -> JSONArray? = { releases(tool) }): Asset? {
+        val array = fetch()
+        if (array != null) return pickAsset(tool, array).also { remember(context, tool, it) }
+        val known = lastKnown(context, tool)
+        if (tool.id != OWN || tool.x86_64) return known
+        synchronized(checkLock) {
+            if (readJson(assetsFile(context)).optJSONObject(tool.id)?.optBoolean("missing") == true) return known
+            val latest = cachedLatest(context, tool)
+            if (latest != null && compareVersions(pinnedOwn.tag, latest) < 0) return known
+            if (installedTags(context, tool).any { compareVersions(pinnedOwn.tag, it) < 0 }) return known
+            if (known != null && compareVersions(pinnedOwn.tag, known.tag) <= 0) return known
+            Log.w(TAG, "release lookup unavailable; using verified recovery pin ${pinnedOwn.tag}")
+            return pinnedOwn
+        }
+    }
+
     /** Never a build older than the one the last check settled on. */
     private fun lastKnown(context: Context, tool: Tool): Asset? = synchronized(checkLock) {
         val latest = cachedLatest(context, tool)
@@ -484,7 +517,8 @@ object ProtonExtras {
     private fun remember(context: Context, tool: Tool, asset: Asset?) {
         synchronized(checkLock) {
             val cache = readJson(assetsFile(context))
-            if (asset == null) cache.remove(tool.id)
+            if (asset == null && tool.id == OWN) cache.put(tool.id, JSONObject().put("missing", true))
+            else if (asset == null) cache.remove(tool.id)
             else cache.put(tool.id, JSONObject()
                 .put("tag", asset.tag).put("name", asset.name).put("url", asset.url).put("sha512", asset.sha512)
                 .put("size", asset.size).put("sha256", asset.sha256).put("release", asset.releaseName))
@@ -537,14 +571,16 @@ object ProtonExtras {
     }
 
     private fun installNow(context: Context, tool: Tool, cancelled: java.util.function.BooleanSupplier?,
-                           startingSession: Boolean, onProgress: (String, Int) -> Unit): String? {
+                           startingSession: Boolean, allowPinnedFallback: Boolean,
+                           onProgress: (String, Int) -> Unit): String? {
         archiveRejected = false
         if (SessionState.running) return context.getString(R.string.pextra_stop_session)
         if (!LinuxRuntime.isInstalled(context)) return context.getString(R.string.user_apps_runtime_required)
         cleanRemoved(toolsDir(context), cancelled)
         if (cancelled?.asBoolean == true) return context.getString(R.string.pextra_interrupted)
 
-        val asset = newestAsset(context, tool) { releases(tool, cancelled) }
+        val asset = if (allowPinnedFallback) manualAsset(context, tool) { releases(tool, cancelled) }
+                    else newestAsset(context, tool) { releases(tool, cancelled) }
         if (cancelled?.asBoolean == true) return context.getString(R.string.pextra_interrupted)
         if (asset == null) return context.getString(R.string.pextra_no_release, tool.name, tool.arch)
         val downloads = File(context.filesDir, "proton-downloads").apply { mkdirs() }

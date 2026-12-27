@@ -218,6 +218,10 @@ jobs:
             app/src/main/jniLibs/arm64-v8a/libdroiddeck_tegra_*.so
             !app/src/main/assets/linuxfs/usr/local/lib/droiddeck-comet
             !app/src/main/assets/linuxfs/usr/local/lib/droiddeck-xbox
+            !app/src/main/assets/linuxfs/usr/local/lib/droiddeck-dirt
+            !app/src/main/assets/linuxfs/usr/local/lib/droiddeck-upscale
+            !app/src/main/assets/linuxfs/usr/local/bin/droiddeck-fossilize-replay
+            !app/src/main/assets/linuxfs/usr/local/share/doc/droiddeck-fossilize
             !app/src/main/assets/linuxfs/i386/libddsession.so
             !app/src/main/assets/linuxfs/i386/libfakeinput.so
             !app/src/main/assets/linuxfs/i386/libfaultreport.so
@@ -234,7 +238,7 @@ jobs:
             !app/src/main/assets/linuxfs/x86_64/libfaultreport.so
             !app/src/main/assets/linuxfs/x86_64/libvulkan-thunk.so
             !app/src/main/assets/linuxfs/x86_64/libwebkitinput.so
-          key: runtime-v9-${{ steps.plan.outputs.runtime }}
+          key: runtime-v10-${{ steps.plan.outputs.runtime }}
 
       - name: Cache PulseAudio 13.0 source
         id: pa-src
@@ -346,17 +350,29 @@ jobs:
         if: steps.comet.outputs.cache-hit != 'true'
         run: python3 tools/components/prepare.py comet
 
-      - name: Build the DiRT 3 / DiRT Showdown ws2_32 stand-in
-        run: python3 tools/components/prepare.py dirt-ws2
+      - name: Plan exact native recipe cache
+        id: late-native-cache-plan
+        run: python3 tools/components/verified-recipe-cache.py plan
 
-      - name: Build the DLSS / FSR / XeSS upscale bridges
-        run: python3 tools/components/prepare.py upscale-bridges
+      - name: Cache unchanged native recipe outputs
+        id: late-native-cache
+        if: runner.environment == 'github-hosted' && github.event_name == 'push' && github.ref == 'refs/heads/ai-quality-apk-check' && steps.late-native-cache-plan.outputs.enabled == 'true'
+        uses: actions/cache@v4
+        with:
+          path: ${{ steps.late-native-cache-plan.outputs.paths }}
+          key: ${{ steps.late-native-cache-plan.outputs.key }}
 
-      - name: Build the shader pipeline replayer
-        run: python3 tools/components/prepare.py fossilize
-
-      - name: Build the LSFG engine's DSP library
-        run: python3 tools/components/prepare.py lsfg-npu
+      - name: Verify cached DiRT, upscale, shader replay and DSP builds or rebuild them
+        env:
+          NATIVE_CACHE_HIT: ${{ steps.late-native-cache.outputs.cache-hit }}
+        run: |
+          set -euo pipefail
+          if [ "$NATIVE_CACHE_HIT" = true ] && python3 tools/components/verified-recipe-cache.py verify; then
+            echo "Exact native recipe cache hit (all declared hashes verified)."
+          else
+            if [ "$NATIVE_CACHE_HIT" = true ]; then echo "::warning::Invalid native recipe cache; rebuilding from pinned inputs"; fi
+            python3 tools/components/verified-recipe-cache.py prepare
+          fi
 
       - name: Cache graphics driver inputs
         uses: actions/cache@v4

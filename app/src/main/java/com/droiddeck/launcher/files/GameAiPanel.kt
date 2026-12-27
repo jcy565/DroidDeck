@@ -4,6 +4,10 @@ import com.droiddeck.launcher.ui.tabPanel
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.focus.focusRequester
+import androidx.compose.ui.window.Dialog
+import androidx.compose.ui.window.DialogProperties
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.platform.LocalContext
 import kotlinx.coroutines.launch
@@ -203,7 +207,13 @@ internal fun GameAiPanel(title: String, root: File, sessionRunning: Boolean, ide
     var optimize by remember(root) { mutableStateOf(false) }
     var bundleStatus by remember(root,steamId) { mutableStateOf("") }
     var optimizationOpen by remember(root) { mutableStateOf(0) }
-    var showAdvanced by remember(root) { mutableStateOf(false) }
+    var expandedChat by remember(store) { mutableStateOf(false) }
+    // Hand off to the existing review surfaces without duplicating the conversation or approving a tool.
+    LaunchedEffect(studio, resources, recovery, draft, limit, hanpa?.id, projects) {
+        if (studio != null || resources != null || recovery != null || draft != null ||
+            limit != null || hanpa?.id != null || projects.isNotEmpty()) expandedChat = false
+    }
+    var showAdvanced by remember(store) { mutableStateOf(false) }
     var showModel by remember(root) { mutableStateOf(false) }
     val transfer by ModelDownloads.state.collectAsState()
     var modelReady by remember(context, transfer.revision) { mutableStateOf(OfflineAi.available(context)) }
@@ -434,6 +444,9 @@ internal fun GameAiPanel(title: String, root: File, sessionRunning: Boolean, ide
         if (general) Text(title, style = MaterialTheme.typography.titleMedium)
         else Row(Modifier.fillMaxWidth(), verticalAlignment = androidx.compose.ui.Alignment.CenterVertically) {
             Text("DroidDeck AI", Modifier.weight(1f), style = MaterialTheme.typography.titleMedium)
+            TextButton(onClick = { expandedChat = true }, modifier = Modifier.testTag("game_chat_open")) {
+                Text("대화 열기")
+            }
             SecondaryButton(text = "AI 설정", compact = true, onClick = { showAdvanced = true })
         }
         val fpsKey = SessionPrefs.fpsLimitKey(SessionService.MODE_RUN, launchId)
@@ -859,6 +872,7 @@ internal fun GameAiPanel(title: String, root: File, sessionRunning: Boolean, ide
             SecondaryButton(text = "취소", enabled = !busy, onClick = { dismissGameReview(); journal.write(taskId,TaskState.CANCELED); record("취소 $taskId","FPS 제한"); limit = null })
             }
         }
+        ChatFrame(expandedChat, { expandedChat = false }) {
         val chatReady = modelReady || localChat != null
         if (general) {
         Text("AI 대화", style = MaterialTheme.typography.titleMedium)
@@ -869,9 +883,15 @@ internal fun GameAiPanel(title: String, root: File, sessionRunning: Boolean, ide
             style = MaterialTheme.typography.bodySmall,
             modifier = Modifier.semantics { liveRegion = LiveRegionMode.Polite })
         if (showModel) AiModelPanel(sessionRunning || busy) { modelReady = it }
+        } else if (sessionRunning || busy || transfer.busy) {
+            Text(when {
+                sessionRunning -> GeneralAiChat.Availability.GAME_RUNNING.message
+                turnState?.id != null -> GeneralAiChat.Availability.REPLYING.message
+                busy -> "작업이 끝나면 질문을 입력할 수 있어요."
+                else -> GeneralAiChat.Availability.PREPARING.message
+            })
         } else if (!chatReady && localKorean == null) {
-            Text(if (transfer.busy) "AI 모델 준비 중 · AI 설정에서 진행 상황을 확인하세요."
-                 else "내장 모델이 필요해요. AI 설정에서 설치하세요.",
+            Text("내장 모델이 필요해요. AI 설정에서 설치하세요.",
                  style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
         }
         LazyColumn(Modifier.fillMaxWidth().heightIn(min = if (general) 0.dp else 84.dp, max = 220.dp),
@@ -912,6 +932,10 @@ internal fun GameAiPanel(title: String, root: File, sessionRunning: Boolean, ide
                 ChatJobs.jobs.cancel(state.id,ChatJobs.CANCELLED)
             }) { Text("대화 중지") }
         }
+        val inputFocus = remember { FocusRequester() }
+        LaunchedEffect(store, expandedChat) {
+            if ((general || expandedChat) && !sessionRunning && !busy) inputFocus.requestFocus()
+        }
         OutlinedTextField(command, {
             if (general || gameReview == null) {
                 ChatJobs.jobs.forget(store.key)
@@ -922,7 +946,7 @@ internal fun GameAiPanel(title: String, root: File, sessionRunning: Boolean, ide
             placeholder = { Text(if (general) "예: 이 게임 초반에 뭘 하면 좋아?"
                 else "예: 30 FPS 최적화, 한글 패치 만들기") },
             enabled = !sessionRunning && !busy, maxLines = 4,
-            modifier = Modifier.fillMaxWidth().testTag(if (general) "general_chat_input" else "game_chat_input"))
+            modifier = Modifier.fillMaxWidth().focusRequester(inputFocus).testTag(if (general) "general_chat_input" else "game_chat_input"))
         val backgroundAi = hanpaStates.values.any { it.id != null }
         if (backgroundAi && hanpa?.id == null) Text("한패 제작 중 · 작업이 끝나면 AI에게 보낼 수 있어요.")
         val sendEnabled = !backgroundAi && if (general) GeneralAiChat.canSend(command, chatReady, transfer.busy, sessionRunning, busy)
@@ -997,6 +1021,7 @@ internal fun GameAiPanel(title: String, root: File, sessionRunning: Boolean, ide
                 lifecycle.currentState.isAtLeast(androidx.lifecycle.Lifecycle.State.STARTED),
                 command,previous,brief,localChat,target).orEmpty()
         }) { Text("AI에게 보내기") }
+        }
         if (!general && !busy && chatError.isBlank()) history.lastOrNull()?.let { (role, body) ->
             if (role.startsWith("오류") || role.endsWith("보류") || role.startsWith("중지") || role.startsWith("적용 완료") || role.startsWith("복원 완료"))
                 Text(when {
@@ -1207,7 +1232,13 @@ internal fun GameAiPanel(title: String, root: File, sessionRunning: Boolean, ide
                 Column(Modifier.fillMaxWidth().verticalScroll(rememberScrollState()),
                     verticalArrangement = Arrangement.spacedBy(10.dp)) { settingsContent() }
             },
-            confirmButton = { SecondaryButton(text = "닫기", onClick = { showAdvanced = false }) }
+            dismissButton = { SecondaryButton(text = "닫기", onClick = { showAdvanced = false }) },
+            confirmButton = {
+                TextButton(modifier = Modifier.testTag("settings_chat_open"), onClick = {
+                    showAdvanced = false
+                    expandedChat = true
+                }) { Text("게임 대화 열기") }
+            }
         )
     }
     }
@@ -1225,8 +1256,30 @@ internal fun GameAiPanel(title: String, root: File, sessionRunning: Boolean, ide
 }
 
 @Composable
+private fun ChatFrame(expanded: Boolean, close: () -> Unit, content: @Composable () -> Unit) {
+    if (!expanded) {
+        content()
+        return
+    }
+    Dialog(onDismissRequest = close, properties = DialogProperties(
+        usePlatformDefaultWidth = false, decorFitsSystemWindows = false
+    )) {
+        Surface(Modifier.fillMaxSize().testTag("game_chat_screen")) {
+            Column(Modifier.safeDrawingPadding().imePadding().padding(horizontal = 16.dp)) {
+                Row(Modifier.fillMaxWidth(), verticalAlignment = androidx.compose.ui.Alignment.CenterVertically) {
+                    Text("게임 대화", Modifier.weight(1f), style = MaterialTheme.typography.titleMedium)
+                    TextButton(onClick = close, modifier = Modifier.testTag("game_chat_close")) { Text("닫기") }
+                }
+                Column(Modifier.weight(1f).verticalScroll(rememberScrollState()).padding(vertical = 8.dp),
+                    verticalArrangement = Arrangement.spacedBy(8.dp)) { content() }
+            }
+        }
+    }
+}
+
+@Composable
 internal fun GeneralChatButton(onOpen: () -> Unit) {
-    TextButton(onClick = onOpen, modifier = Modifier.testTag("general_chat_open")) { Text("AI") }
+    TextButton(onClick = onOpen, modifier = Modifier.testTag("general_chat_open")) { Text("AI 대화", maxLines = 1) }
 }
 
 @Composable
