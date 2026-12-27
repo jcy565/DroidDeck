@@ -41,7 +41,7 @@ class DownloaderRecoveryTest {
         Downloader.chunkRetryBackoffMs = chunkBackoff
     }
 
-    private inner class Origin(@Volatile var etag: String = "\"same\"", @Volatile var status: Int = 200, @Volatile var pauseMs: Long = 1L, val onRequest: () -> Unit = {}) {
+    private inner class Origin(@Volatile var etag: String = "\"same\"", @Volatile var status: Int = 200, @Volatile var pauseMs: Long = 1L, val resetBodyOnCut: Boolean = true, val onRequest: () -> Unit = {}) {
         /** Bytes each answer sends before it breaks off, in turn; every answer then starts from the first byte. */
         @Volatile var breaksAfter: List<Int> = emptyList()
         val socket = ServerSocket(0, 50, InetAddress.getLoopbackAddress())
@@ -104,7 +104,12 @@ class DownloaderRecoveryTest {
             while (at <= to) {
                 if (end != null && at >= end) return@use
                 if (stopped) return@use
-                if (offline || sent.get() >= cutAfter) { offline = true; it.setSoLinger(true, 0); return@use }
+                if (offline || sent.get() >= cutAfter) {
+                    offline = true
+                    if (resetBodyOnCut) it.setSoLinger(true, 0)
+                    else it.shutdownOutput() // FIN preserves queued bytes, but body is still incomplete.
+                    return@use
+                }
                 val n = minOf(16 * 1024, to - at + 1)
                 out.write(data, at, n)
                 out.flush()
@@ -145,7 +150,9 @@ class DownloaderRecoveryTest {
     @Test fun anotherServerWithTheSameFileContinuesThePartial() {
         for (count in listOf(1, 8)) {
             Downloader.parallelWorkers = count
-            val direct = Origin(); val mirror = Origin()
+            // This test targets mirror continuity, not loss of TCP in-flight bytes.
+            // An orderly short response makes the amount retained reproducible.
+            val direct = Origin(resetBodyOnCut = false); val mirror = Origin()
             val target = File(dir, "moved-$count.tar.zst")
             sent.set(0); cutAfter = 5L * MB; offline = false
             assertFalse(fetch(target, direct))
@@ -161,6 +168,7 @@ class DownloaderRecoveryTest {
             if (count == 1) assertEquals("bytes=$kept-", mirror.requests.first())
             assertTrue("workers=$count mirror sent ${mirror.bodyBytes.get()} for ${data.size - kept} remaining",
                 mirror.bodyBytes.get() <= data.size - kept + MB)
+            mirror.stop()
         }
     }
 
