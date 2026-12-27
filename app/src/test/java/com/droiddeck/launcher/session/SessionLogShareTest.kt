@@ -39,6 +39,17 @@ class SessionLogShareTest {
             z.entries().toList().associate { it.name.substringAfter('/') to z.getInputStream(it).bufferedReader().readText() }
         }
 
+    @Test fun exportKeepsUnknownExitSeparateFromStopRequest() {
+        val folder = tmp.newFolder("2026-10-18-01-steam")
+        SessionEvents.record("session.stopping", SessionExitEvidence.stopping("stop_request", 0, null, false), folder)
+        SessionExitEvidence.recover(RuntimeEnvironment.getApplication(), folder)
+        val events = zip(folder).getValue("events.jsonl")
+        assertTrue(events.contains("stop_request"))
+        assertTrue(events.contains("session.exit_evidence"))
+        assertTrue(events.contains("UNKNOWN"))
+        assertFalse(events.contains("LOW_MEMORY"))
+    }
+
     private fun record(folder: File, vararg files: String, rules: Int = LogRedactor.RULES_VERSION) {
         File(folder, SessionArtifacts.SCRUBBED_TREE_MARKER).writeText(
             "rules $rules\n" + files.joinToString("") { val f = File(folder, it); "${f.length()}\t${f.lastModified()}\t$it\n" })

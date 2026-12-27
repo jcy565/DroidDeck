@@ -148,14 +148,15 @@ object DeviceReport {
         k("Memory page size", runCatching { android.system.Os.sysconf(android.system.OsConstants._SC_PAGESIZE) }.getOrNull()?.let { "$it bytes" })
 
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
-            h("Recent process exits")
+            h("Recent process exits (startup history only; see events.jsonl for session evidence)")
             val exits = runCatching {
                 context.getSystemService(android.app.ActivityManager::class.java).getHistoricalProcessExitReasons(context.packageName, 0, 5)
+                    .filter { it.processName == context.packageName && it.realUid == android.os.Process.myUid() }
             }.getOrNull().orEmpty()
             if (exits.isEmpty()) k("Exits", "none recorded") else {
                 val stamp = SimpleDateFormat("yyyy-MM-dd HH:mm:ss", Locale.US)
                 for (e in exits) {
-                    k(stamp.format(Date(e.timestamp)), exitSummary(e.processName, e.reason, e.status, e.description))
+                    k(stamp.format(Date(e.timestamp)), exitSummary(e.processName, e.reason, e.status, null))
                 }
             }
         }

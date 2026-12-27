@@ -37,7 +37,7 @@ object SessionEvents {
             SessionState.firstFrameSeen = false
             SessionState.suspended = false
         }
-        record("session.created", mapOf("mode" to mode), dir)
+        record("session.created", SessionExitEvidence.begin(context) + ("mode" to mode), dir)
     }
 
     fun transition(

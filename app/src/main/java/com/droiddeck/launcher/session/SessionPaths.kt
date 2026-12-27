@@ -68,7 +68,11 @@ object SessionPaths {
     fun take(): File? {
         val taken = dir
         dir = null
-        if (taken != null) ended = taken
+        if (taken != null) {
+            if (taken.isDirectory) SessionEvents.record("session.detached", directory = taken)
+            SessionExitEvidence.end()
+            ended = taken
+        }
         val expiring = debugLogsContext
         debugLogsContext = null
         if (taken != null && expiring != null) SessionPrefs.expireGameDebugLogs(expiring)

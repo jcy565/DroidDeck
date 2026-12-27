@@ -792,19 +792,16 @@ object SessionArtifacts {
                 val recoveryAttempted = recoveryPreviouslyAttempted &&
                     (runtimeCaptured.exists() || runtimeExpired.exists() || !beforeGuestStart)
                 if (!recoveryAttempted) {
+                    val evidence = SessionExitEvidence.recover(context, dir)
                     recoveryNote.writeText(
-                        "This session's process ended without running its own teardown - killed by\n" +
-                            "Android, a native crash, or the device going down - so the files below were\n" +
-                            "gathered when the app next started, at ${now()}.\n" +
-                            "The logs written during the session (session.log, app.log, wayland.log,\n" +
-                            "audio.log, device.txt) were on disk already and are as they were left.\n" +
+                        "Session collection was incomplete. Cause unknown unless independently confirmed.\n" +
+                            "Recovered at ${now()}. device.txt is a startup snapshot.\n" +
+                            "Android main process exit evidence: ${evidence.fields()}\n" +
                             (if (newest) "" else "Steam's logs are not included: a later session has overwritten them.\n") +
-                            "crash.log holds Android's crash buffer as of the next app start - if this\n" +
-                            "session died of a crash, the entry is in there unless the device rebooted.\n" +
-                            (if (newest) exitReasons(context) else "")
+                            "crash.log is a later snapshot and may have no matching record.\n"
                     )
                     restartNote(File(dir, "device.txt").lastModified(), bootedAt())?.let { recoveryNote.appendText(it) }
-                    if (newest && lastExitForMemory(context)) killedForMemory = true
+                    if (newest && evidence.exit?.memory == true) killedForMemory = true
                 }
                 if (cancelled() || !dir.isDirectory) continue
                 if (recoveryPreviouslyAttempted && !runtimeCaptured.exists() &&
@@ -893,17 +890,6 @@ object SessionArtifacts {
         return killedForMemory
     }
 
-    /** Android's newest record for this app's main process says it was killed for memory. */
-    private fun lastExitForMemory(context: Context): Boolean {
-        if (android.os.Build.VERSION.SDK_INT < 30) return false
-        return runCatching {
-            val am = context.getSystemService(android.app.ActivityManager::class.java) ?: return false
-            am.getHistoricalProcessExitReasons(context.packageName, 0, 3)
-                .firstOrNull { it.processName == context.packageName }
-                ?.let { memoryKill(it.reason, it.description) } == true
-        }.getOrDefault(false)
-    }
-
     // ApplicationExitInfo.REASON_MEMORY_LIMITER (API 37.2), newer than compileSdk.
     private const val REASON_MEMORY_LIMITER = 17
 
@@ -911,40 +897,6 @@ object SessionArtifacts {
     internal fun memoryKill(reason: Int, description: String?): Boolean =
         reason == android.app.ApplicationExitInfo.REASON_LOW_MEMORY || reason == REASON_MEMORY_LIMITER ||
             reason == android.app.ApplicationExitInfo.REASON_OTHER && description?.contains("MemoryLimiter") == true
-
-    private fun exitReasons(context: Context): String {
-        if (android.os.Build.VERSION.SDK_INT < 30) return ""
-        return runCatching {
-            val am = context.getSystemService(android.app.ActivityManager::class.java) ?: return ""
-            val reasons = am.getHistoricalProcessExitReasons(context.packageName, 0, 3)
-            if (reasons.isEmpty()) return ""
-            val fmt = java.text.SimpleDateFormat("yyyy-MM-dd HH:mm:ss", java.util.Locale.US)
-            buildString {
-                append("\nAndroid's record of how this app's recent processes ended (newest first):\n")
-                reasons.forEach { r ->
-                    append("  ${fmt.format(java.util.Date(r.timestamp))} ${r.processName} pid ${r.pid}: reason ${reasonName(r.reason)}, " +
-                        "status ${r.status}, importance ${r.importance}, pss ${r.pss / 1024} MB, rss ${r.rss / 1024} MB" +
-                        (r.description?.let { " - $it" } ?: "") + "\n")
-                }
-            }
-        }.getOrDefault("")
-    }
-
-    private fun reasonName(reason: Int): String = when (reason) {
-        android.app.ApplicationExitInfo.REASON_LOW_MEMORY -> "LOW_MEMORY (killed for memory)"
-        REASON_MEMORY_LIMITER -> "MEMORY_LIMITER (over the app memory limit)"
-        android.app.ApplicationExitInfo.REASON_SIGNALED -> "SIGNALED"
-        android.app.ApplicationExitInfo.REASON_CRASH -> "CRASH"
-        android.app.ApplicationExitInfo.REASON_CRASH_NATIVE -> "CRASH_NATIVE"
-        android.app.ApplicationExitInfo.REASON_ANR -> "ANR"
-        android.app.ApplicationExitInfo.REASON_EXCESSIVE_RESOURCE_USAGE -> "EXCESSIVE_RESOURCE_USAGE"
-        android.app.ApplicationExitInfo.REASON_USER_REQUESTED -> "USER_REQUESTED"
-        android.app.ApplicationExitInfo.REASON_USER_STOPPED -> "USER_STOPPED"
-        android.app.ApplicationExitInfo.REASON_EXIT_SELF -> "EXIT_SELF"
-        android.app.ApplicationExitInfo.REASON_DEPENDENCY_DIED -> "DEPENDENCY_DIED"
-        android.app.ApplicationExitInfo.REASON_OTHER -> "OTHER"
-        else -> reason.toString()
-    }
 
     private val packaging = HashMap<String, Int>()
 
@@ -996,7 +948,7 @@ object SessionArtifacts {
                 "if so, the whole system went down and crash.log is the new boot's buffer and says nothing about the session.\n"
         } else {
             "The device does not appear to have restarted since this session began (estimated boot ${stamp.format(Date(bootedAt))}, from the clock and uptime):\n" +
-                "only this app's processes ended, so crash.log and the exit records cover the end.\n"
+                "this does not establish how the session ended.\n"
         }
     }
 

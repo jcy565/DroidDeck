@@ -257,7 +257,7 @@ class SessionService : Service() {
             }
             ACTION_STOP -> {
                 Log.i(TAG, "stop requested from the notification")
-                stopSession(0)
+                stopSession(0, trigger = "stop_request")
                 return START_NOT_STICKY
             }
             ACTION_CANCEL_THAW -> {
@@ -279,7 +279,7 @@ class SessionService : Service() {
                         GuestLeftovers.find(rootfs, null, OrphanReaper.spared() + android.os.Process.myPid()).forEach { android.os.Process.killProcess(it) }
                     }
                 }
-                stopSession(0)
+                stopSession(0, trigger = "stop_request")
                 return START_NOT_STICKY
             }
             ACTION_PIP_BEGIN -> {
@@ -1170,6 +1170,11 @@ class SessionService : Service() {
             // saved to storage: its processes were ended on purpose. ddsnap ends them before the save is in
             // place, so a session that ends while it saves is stopped once the save has reported.
             val code = program ?: status ?: -1
+            val returned = SessionExitEvidence.GuestReturn(status, program)
+            fun finishGuest(snapshot: Boolean) {
+                if (snapshot) stopSession(0, gen, trigger = "snapshot")
+                else stopSession(code, gen, trigger = "guest_callback", guest = returned)
+            }
             // read together: a save that ends clears both under this lock, so no half of that is seen here
             val deferred: Boolean
             val saved: Boolean
@@ -1180,9 +1185,9 @@ class SessionService : Service() {
             if (deferred) {
                 mainHandler.post {
                     if (snapshotSaving && savingGen == gen) exitDuringSave = code
-                    else stopSession(if (snapshotSaved) 0 else code, gen)
+                    else finishGuest(snapshotSaved)
                 }
-            } else stopSession(if (saved) 0 else code, gen)
+            } else finishGuest(saved)
         }, null, sessionLog) }
         Log.i(TAG, "session pid $pid, log ${sessionLog.path}")
         if (gen != sessionGen || !SessionState.running) {
@@ -3048,7 +3053,10 @@ class SessionService : Service() {
         }
     }
 
-    private fun stopSession(status: Int, gen: Int? = null, relaunch: Boolean = false) {
+    private fun stopSession(
+        status: Int, gen: Int? = null, relaunch: Boolean = false, trigger: String = "service",
+        guest: SessionExitEvidence.GuestReturn? = null,
+    ) {
         if (gen != null && gen != sessionGen) {
             Log.i(TAG, "ignoring a stop from session $gen; session $sessionGen is current")
             return
@@ -3095,8 +3103,9 @@ class SessionService : Service() {
                     bridgeStartedAt = 0L
                 }
             }
-            SessionEvents.record("guest.exited", mapOf("status" to status))
-            SessionEvents.transition(SessionPhase.STOPPING, "session.stopping", mapOf("status" to status))
+            if (trigger == "guest_callback") SessionEvents.record("guest.exited", mapOf("status" to status))
+            SessionEvents.transition(SessionPhase.STOPPING, "session.stopping",
+                SessionExitEvidence.stopping(trigger, status, SessionState.failureCode, relaunch, guest))
             SessionState.running = false
             val ended = SessionPaths.take()
             if (ended != null) SessionArtifacts.collectionStarted(ended)
@@ -3206,12 +3215,12 @@ class SessionService : Service() {
             return
         }
         Log.i(TAG, "task removed - ending the session")
-        stopSession(0)
+        stopSession(0, trigger = "task_removed")
         super.onTaskRemoved(rootIntent)
     }
 
     override fun onDestroy() {
-        stopSession(0)
+        stopSession(0, trigger = "service_destroyed")
         GameThreadHints.stop()
         runCatching { com.droiddeck.launcher.power.PowerManager.onSessionStop(this) }
         if (screenReceiverRegistered) {
