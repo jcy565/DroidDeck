@@ -77,7 +77,7 @@ internal object UniversalGraphicsChanges {
             changes.forEach { row -> put(JSONObject().put("id",row.field.id).put("value",row.proposed).put("reason",row.reason)) }
         }
         GraphicsDiagnostics.guard(Hint.GRAPHICS_PLAN) {
-            require(GraphicsInventory.parseProposal(JSONObject().put("changes",rows).toString(),reviewed.fields) == changes)
+            require(GraphicsInventory.parseProposal(JSONObject().put("changes",rows).toString(),reviewed.fields,combined=true) == changes)
         }
         GraphicsDiagnostics.guard(Hint.GRAPHICS_STALE) {
             require(GraphicsInventory.inspect(root,prefix,id,check) == reviewed)
