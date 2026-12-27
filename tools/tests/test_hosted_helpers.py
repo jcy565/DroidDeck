@@ -230,7 +230,8 @@ class SessionHostTest(unittest.TestCase):
         self.root = Path(directory.name)
         for name in ('droiddeck-pace-cores', 'droiddeck-text-input'):
             program = self.root / name
-            program.write_text('#!/bin/sh\nprintf %s; printf " [%%s]" "$@"; echo\n' % name)
+            # Concurrent helper fixtures must emit each full record in one write.
+            program.write_text('#!/bin/sh\nline=%s\nfor arg; do line="$line [$arg]"; done\nprintf "%%s\\n" "$line"\n' % name)
             program.chmod(0o755)
         functions = functions.replace('"/usr/local/bin/$1"', shlex.quote(str(self.root)) + '/"$1"')
         prelude = ('nap() { sleep 0.01; }\n'
