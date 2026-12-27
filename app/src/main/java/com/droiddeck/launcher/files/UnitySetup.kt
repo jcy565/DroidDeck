@@ -139,6 +139,27 @@ internal object UnitySetup {
         return Plan(root, Source.valueOf(value.take(2)), true, value[2] == '1', value.endsWith("L"), record == pending)
     }
 
+    enum class InstallRecordState { ABSENT, PRESENT, RECOVERING, UNREADABLE }
+    data class InstallRecordInspection(val state: InstallRecordState, val error: String = "")
+    /** A failed read is not absence. Never expose install or loader actions for
+     * an unreadable record or an unvalidated registered game path. */
+    fun inspectInstallRecord(selected: File, files: File): InstallRecordInspection {
+        return try {
+            val root = resolve(selected, files)
+            val plan = installed(root, files)
+            InstallRecordInspection(when {
+                plan == null -> InstallRecordState.ABSENT
+                plan.recovering -> InstallRecordState.RECOVERING
+                else -> InstallRecordState.PRESENT
+            })
+        } catch (e: Blocked) {
+            InstallRecordInspection(InstallRecordState.UNREADABLE, e.userText)
+        } catch (_: Exception) {
+            InstallRecordInspection(InstallRecordState.UNREADABLE,
+                Blocked(BlockReason.MODIFIED, "설치 기록 형식 또는 읽기 오류").userText)
+        }
+    }
+
     enum class OnlineStatus(val label: String) {
         OFF("온라인 번역 꺼짐 · 새 문장 자동 번역 안 함"),
         ON("온라인 번역 켜짐 · GoogleTranslateV2 (실제 응답 미확인)"),

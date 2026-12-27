@@ -158,6 +158,33 @@ class UnitySetupDiagnosisTest {
         assertEquals(UnityLaunchStatus.Result.UNREADABLE, UnitySetup.inspectLaunch(selected,alias))
     }
 
+    @Test fun readOnlyInstallRecordInspectionSeparatesAbsentPresentPendingAndUnreadable() {
+        val files = temp.newFolder("record-files").canonicalFile
+        val root = temp.newFolder("record-game").canonicalFile
+        val receipt = files.resolve("xunity-564-" + UnityRelease.sha(root.canonicalPath.toByteArray()))
+        val pending = File(receipt.path + ".pending")
+        fun state() = UnitySetup.inspectInstallRecord(root,files).state
+        assertEquals(UnitySetup.InstallRecordState.ABSENT,state())
+        receipt.writeText("en0L")
+        assertEquals(UnitySetup.InstallRecordState.PRESENT,state())
+        pending.writeText("ja1L")
+        assertEquals(UnitySetup.InstallRecordState.UNREADABLE,state())
+        assertEquals("en0L",receipt.readText())
+        assertEquals("ja1L",pending.readText())
+        assertTrue(receipt.delete())
+        assertEquals(UnitySetup.InstallRecordState.RECOVERING,state())
+        assertTrue(pending.delete())
+        java.nio.file.Files.createSymbolicLink(pending.toPath(),files.resolve("missing").toPath())
+        assertEquals(UnitySetup.InstallRecordState.UNREADABLE,state())
+        assertTrue(java.nio.file.Files.isSymbolicLink(pending.toPath()))
+        java.nio.file.Files.delete(pending.toPath())
+        assertEquals(UnitySetup.InstallRecordState.ABSENT,state())
+        val missing = UnitySetup.inspectInstallRecord(root.resolve("missing"),files)
+        assertEquals(UnitySetup.InstallRecordState.UNREADABLE,missing.state)
+        assertTrue(missing.error.contains("[DD-XUNITY-FOLDER]"))
+        assertEquals(emptyList<String>(),root.list()!!.toList())
+    }
+
     @Test fun conflictingOrNonRegularReceiptsNeverAuthorizeInstallRemovalOrLaunchEvidence() {
         val files = temp.newFolder("receipt-root").canonicalFile
         val game = temp.newFolder("receipt-game").canonicalFile

@@ -1008,6 +1008,41 @@ class KoreanPatchFlowTest {
         assertEquals(List(3) { choice }, calls)
     }
 
+    @Test fun translationToolCardDistinguishesUnreadableReceiptFromInterruptedInstall() {
+        val root = temp.newFolder("translation-install-record").canonicalFile
+        val files = org.robolectric.RuntimeEnvironment.getApplication().filesDir
+        val record = File(files,"xunity-564-" + UnityRelease.sha(root.canonicalPath.toByteArray()))
+        val pending = File(record.path + ".pending")
+        record.writeText("en0L")
+        pending.writeText("ja1L")
+        try {
+            compose.setContent {
+                DroidDeckTheme {
+                    Column(Modifier.verticalScroll(rememberScrollState())) {
+                        HanpaToolCard(root,"Fixture",UnityToolGuide(UnityToolGuide.Runtime.MONO,false),
+                            loaderScope = "fixture")
+                    }
+                }
+            }
+            awaitText("설치 기록을 확인할 수 없어 설치와 실행 설정 변경을 보류했어요.")
+            compose.onNodeWithText("이 게임에 번역 도구 설치").assertDoesNotExist()
+            compose.onNodeWithText("설치 파일 제거 검토").assertDoesNotExist()
+            compose.onNodeWithText("이 게임의 Proton 로더 활성화").assertDoesNotExist()
+            assertEquals("en0L",record.readText())
+            assertEquals("ja1L",pending.readText())
+            assertTrue(record.delete())
+            tap("설치 상태 다시 확인")
+            awaitText("중단된 설치 복구 검토")
+            compose.onNodeWithText("번역 도구 실행 기록 확인").assertDoesNotExist()
+            compose.onNodeWithText("이 게임의 Proton 로더 활성화").assertDoesNotExist()
+            compose.onNodeWithText("온라인 번역 설정 다시 확인").assertDoesNotExist()
+            assertEquals("ja1L",pending.readText())
+        } finally {
+            record.delete()
+            pending.delete()
+        }
+    }
+
     @Test fun reviewBatchShowsMeasuredNativeProgressWithoutLeakingOrChangingGameText() {
         val root = temp.newFolder("review-native-progress")
         val path = "dialogue.properties"

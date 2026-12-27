@@ -51,20 +51,27 @@ private fun UnityActions(target: UnityTarget, title: String) {
     val result = state?.result
     val busy = state?.id != null
     var notice by remember { mutableStateOf("") }
-    var installed by remember { mutableStateOf(false) }
+    var installation by remember { mutableStateOf<UnitySetup.InstallRecordInspection?>(null) }
+    var refreshInstallation by remember { mutableIntStateOf(0) }
+    val installed = installation?.state in setOf(UnitySetup.InstallRecordState.PRESENT,UnitySetup.InstallRecordState.RECOVERING)
+    val recovering = installation?.state == UnitySetup.InstallRecordState.RECOVERING
+    val absent = installation?.state == UnitySetup.InstallRecordState.ABSENT
     var loaderOwned by remember { mutableStateOf(false) }
     var google by remember { mutableStateOf(false) }
     var source by remember { mutableStateOf(UnitySetup.Source.en) }
     var online by remember { mutableStateOf(UnitySetup.OnlineStatus.UNKNOWN) }
-    LaunchedEffect(state?.log?.id,busy,result) {
+    LaunchedEffect(state?.log?.id,busy,result,refreshInstallation) {
         if (busy) return@LaunchedEffect
-        val (present,status,owned) = withContext(Dispatchers.IO) {
-            val present = runCatching { UnitySetup.installed(root,ctx.filesDir) != null }.getOrDefault(false)
+        installation = null
+        val (record,status,owned) = withContext(Dispatchers.IO) {
+            val record = UnitySetup.inspectInstallRecord(root,ctx.filesDir)
+            val present = record.state == UnitySetup.InstallRecordState.PRESENT
             val status = if (present) UnitySetup.onlineStatus(root,ctx.filesDir) else UnitySetup.OnlineStatus.UNKNOWN
-            val owned = loaderScope != null && runCatching { UnityLoaderProfile.owned(ctx,root,loaderScope) }.getOrDefault(false)
-            Triple(present,status,owned)
+            val owned = record.state in setOf(UnitySetup.InstallRecordState.PRESENT,UnitySetup.InstallRecordState.RECOVERING) &&
+                loaderScope != null && runCatching { UnityLoaderProfile.owned(ctx,root,loaderScope) }.getOrDefault(false)
+            Triple(record,status,owned)
         }
-        installed = present
+        installation = record
         online = status
         loaderOwned = owned
         if (state == null && UnityJobs.interrupted(ctx,target))
@@ -86,7 +93,16 @@ private fun UnityActions(target: UnityTarget, title: String) {
             Text("선택 사항 · Unity 외부 번역 도구", style = MaterialTheme.typography.titleMedium)
             Text("XUnity.AutoTranslator · 게임 실행 중 텍스트 번역용 플러그인입니다. Android·Proton에서의 작동은 확인되지 않았어요.")
             if (guide.demoLayout) Text("Demo 폴더 기준이에요. 정식판의 실행 방식은 확인되지 않았어요.")
-            if (installed) {
+            if (installation == null) Text("번역 도구 설치 기록 확인 중")
+            else if (installation?.state == UnitySetup.InstallRecordState.UNREADABLE) {
+                Text("설치 기록을 확인할 수 없어 설치와 실행 설정 변경을 보류했어요.")
+                Text(installation?.error.orEmpty())
+                TextButton(enabled = !busy, onClick = { installation = null; refreshInstallation++ }) {
+                    Text("설치 상태 다시 확인")
+                }
+            } else if (recovering) {
+                Text("중단된 설치 기록이 있어요. 남은 파일의 복구부터 검토하세요.")
+            } else if (installed) {
                 Text("DroidDeck에서 추가한 파일을 확인한 뒤 제거할 수 있어요.")
                 TextButton(enabled = !busy, onClick = {
                     start(UnityRequest(UnityAction.LAUNCH))
@@ -126,7 +142,7 @@ private fun UnityActions(target: UnityTarget, title: String) {
                     start(UnityRequest(UnityAction.SAVE))
                 }) { Text("Unity 번역 도구 받기") }
             }
-            if (installed || (release == UnityRelease.MONO && !guide.demoLayout)) {
+            if (installed || (absent && release == UnityRelease.MONO && !guide.demoLayout)) {
                 if (!installed) {
                     Text("지원되는 Windows x64 Mono 게임은 승인 후 공식 ZIP을 받아 설치해요. 로더가 없으면 BepInEx 5.4.23.6도 함께 준비해요.")
                     Text("설치 검토 후 승인하면 공식 ZIP을 받아 한국어로 설정해요. 기존 파일은 덮어쓰지 않아요.")
@@ -141,6 +157,7 @@ private fun UnityActions(target: UnityTarget, title: String) {
                 TextButton(enabled = !busy, onClick = {
                     start(UnityRequest(UnityAction.REVIEW,source = source,google = google))
                 }) { Text(when {
+                    recovering -> "중단된 설치 복구 검토"
                     installed -> "설치 파일 제거 검토"
                     google -> "온라인 번역 설치 및 전송 검토"
                     else -> "이 게임에 번역 도구 설치"
