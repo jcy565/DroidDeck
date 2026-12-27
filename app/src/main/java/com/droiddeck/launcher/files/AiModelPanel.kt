@@ -112,6 +112,16 @@ internal class ModelTransfer(private val scope: CoroutineScope) {
             verification = VerificationProgress(step, old.verification?.started ?: now, now))
     }
 
+    // Binder events contain only known stages and observed counters. A cancelled
+    // transfer must not accept a late native callback or display stale progress.
+    @Synchronized fun inferenceEvent(stage: WorkStage, count: Long? = null) {
+        val old = current.value
+        if (!old.busy || old.paused || old.log == null) return
+        require(stage in setOf(WorkStage.PREPARE, WorkStage.LOAD, WorkStage.INPUT, WorkStage.CONTEXT,
+            WorkStage.PROMPT, WorkStage.GENERATE, WorkStage.ANSWER, WorkStage.DONE, WorkStage.FAILED))
+        current.value = old.copy(log = old.log.record(stage,count))
+    }
+
     @Synchronized fun status(text: String, progress: Boolean = false) {
         val old = current.value
         if (!old.paused) current.value = if (progress) old.copy(progress = text) else old.copy(message = text)
@@ -164,41 +174,8 @@ internal object ModelDownloads {
         }
     }
 
-    fun testConversation(context: Context) {
-        val ctx=context.applicationContext
-        if (SessionState.running) return
-        val model=AiModelCatalog.selected(ctx)
-        val epoch=AiGameGate.epoch()
-        owner.start(false) {
-            status("${model.name} · 내장 AI 실제 대화 시험 중")
-            try {
-                val job=currentCoroutineContext()
-                val answer=withContext(Dispatchers.IO) {
-                    AiGameGate.work {
-                        job.ensureActive()
-                        AiGameGate.check(epoch)
-                        if (AiModelCatalog.selected(ctx)!=model || !HighQualityAiModel.tested(ctx,model))
-                            throw AppEventLog.ModelFailure(AppEventLog.Hint.NO_MODEL)
-                        val result=LocalAiConversationProbe.answer { q,excerpt ->
-                            OfflineAi.analyze(ctx,q,excerpt,chat=true,answerOnly=true,brief=true)
-                        }
-                        job.ensureActive()
-                        AiGameGate.check(epoch)
-                        result
-                    }
-                }
-                AppEventLog.record(ctx,AppEventLog.Work.CHAT,AppEventLog.Step.LOCAL_TEST,AppEventLog.Result.DONE)
-                status("${model.name} · 실제 기기 대화 시험 성공\n$answer")
-            } catch(e: CancellationException) {
-                AppEventLog.record(ctx,AppEventLog.Work.CHAT,AppEventLog.Step.LOCAL_TEST,AppEventLog.Result.STOPPED)
-                throw e
-            } catch(e: Exception) {
-                val hint=AppEventLog.hint(e)
-                AppEventLog.record(ctx,AppEventLog.Work.CHAT,AppEventLog.Step.LOCAL_TEST,AppEventLog.Result.FAILED,hint)
-                val code=AppEventLog.errorCode(AppEventLog.Work.CHAT,AppEventLog.Step.LOCAL_TEST,AppEventLog.Result.FAILED,hint)
-                status("${model.name} · 실제 대화 시험 실패 [$code] · ${hint.title}")
-            }
-        }
+    fun testConversation(context: Context, visible: Boolean) {
+        foreground.conversation(context, visible)
     }
 
     private fun ModelTransfer.update(ctx: Context, checkOnly: Boolean, epoch: Long, verifySaved: Boolean, useLight: Boolean?,
@@ -403,7 +380,7 @@ internal fun AiModelPanel(sessionRunning: Boolean, onReadyChanged: (Boolean) -> 
         }
         TextButton(enabled = !busy, onClick = { resourceRefresh++ }) { Text("여유 공간·RAM 다시 확인") }
         TextButton(enabled = installed && !busy && !sessionRunning,
-            onClick = { ModelDownloads.testConversation(ctx) }) { Text("내장 AI 실제 대화 시험") }
+            onClick = { ModelDownloads.testConversation(ctx, visible()) }) { Text("내장 AI 실제 대화 시험") }
         Text("기존 모델과 실제 대화 엔진으로 짧은 한국어 인사를 확인해요. 게임·계정 정보를 전송하지 않아요.",
             color = MaterialTheme.colorScheme.onSurfaceVariant)
         Text("AI 업데이트는 이전 모델 파일을 자동 삭제하지 않습니다.")

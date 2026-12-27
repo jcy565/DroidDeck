@@ -4,6 +4,7 @@ import android.content.Context
 import android.content.Intent
 import android.os.Handler
 import android.os.Looper
+import com.droiddeck.launcher.session.AppEventLog
 import com.droiddeck.launcher.session.SessionPhase
 import com.droiddeck.launcher.session.SessionState
 import kotlinx.coroutines.CancellationException
@@ -14,7 +15,8 @@ import java.util.UUID
 
 internal enum class ModelAction(val label: String) {
     UPDATE("설치 / 업데이트 확인"), VERIFY("저장된 모델 검증"),
-    LIGHT("경량 모델 선택"), STANDARD("기존 모델로 돌아가기"), DELETE("선택한 미사용 모델 삭제")
+    LIGHT("경량 모델 선택"), STANDARD("기존 모델로 돌아가기"), DELETE("선택한 미사용 모델 삭제"),
+    CONVERSATION("내장 AI 실제 대화 시험")
 }
 
 /** The service admits the lazy process-scoped transfer only after foreground promotion.
@@ -99,6 +101,53 @@ internal class ModelForeground(private val owner: ModelTransfer) {
         return true
     }
 
+    // Use the same admitted foreground/AI slot as model verification. The fixed
+    // local-only probe remains independent of the user's saved chats and credentials.
+    internal fun conversation(context: Context, visible: Boolean,
+                              launch: (Context,Ticket) -> Unit = ::foreground,
+                              selected: (Context) -> AiModelCatalog.Model = AiModelCatalog::selected,
+                              tested: (Context,AiModelCatalog.Model) -> Boolean = HighQualityAiModel::tested,
+                              infer: (Context,String,String,(WorkStage,Long?) -> Unit) -> String =
+                                  { app,q,excerpt,progress ->
+                                      OfflineAi.analyze(app,q,excerpt,chat=true,answerOnly=true,brief=true,progress=progress)
+                                  }): Boolean {
+        val app = context.applicationContext
+        val model = selected(app)
+        return request(app,ModelAction.CONVERSATION,false,visible,launch) { job,epoch,_ ->
+            target(model)
+            status("${model.name} · 내장 AI 실제 대화 시험 중")
+            fun checkpoint() { job.ensureActive(); AiGameGate.check(epoch) }
+            fun failure(hint: AppEventLog.Hint) {
+                checkpoint()
+                inferenceEvent(WorkStage.FAILED)
+                AppEventLog.record(app,AppEventLog.Work.CHAT,AppEventLog.Step.LOCAL_TEST,AppEventLog.Result.FAILED,hint)
+                val code = AppEventLog.errorCode(AppEventLog.Work.CHAT,AppEventLog.Step.LOCAL_TEST,AppEventLog.Result.FAILED,hint)
+                status("${model.name} · 실제 대화 시험 실패 [$code] · ${hint.title}")
+            }
+            try {
+                checkpoint()
+                if (selected(app) != model || !tested(app,model))
+                    throw AppEventLog.ModelFailure(AppEventLog.Hint.NO_MODEL)
+                inferenceEvent(WorkStage.PREPARE)
+                val answer = LocalAiConversationProbe.answer { q,excerpt ->
+                    infer(app,q,excerpt) { stage,count -> inferenceEvent(stage,count) }
+                }
+                checkpoint()
+                inferenceEvent(WorkStage.ANSWER)
+                AppEventLog.record(app,AppEventLog.Work.CHAT,AppEventLog.Step.LOCAL_TEST,AppEventLog.Result.DONE)
+                status("${model.name} · 실제 기기 대화 시험 성공\n$answer")
+                inferenceEvent(WorkStage.DONE)
+            } catch (e: CancellationException) {
+                AppEventLog.record(app,AppEventLog.Work.CHAT,AppEventLog.Step.LOCAL_TEST,AppEventLog.Result.STOPPED)
+                throw e
+            } catch (_: OutOfMemoryError) {
+                failure(AppEventLog.Hint.MEMORY)
+            } catch (e: Exception) {
+                failure(AppEventLog.hint(e))
+            }
+        }
+    }
+
     private fun foreground(app: Context, ticket: Ticket) {
         app.startForegroundService(Intent(app,GraphicsAnalysisService::class.java).setAction(ticket.id))
         Handler(Looper.getMainLooper()).postDelayed({ fail(ticket) },15_000)
@@ -140,6 +189,9 @@ internal class ModelForeground(private val owner: ModelTransfer) {
             state.verification != null -> state.verification.label(now)
             state.percent != null -> "모델 다운로드 · ${state.percent}%"
             state.downloading -> "모델 파일 확인 및 다운로드 준비 중"
+            ticket.action == ModelAction.CONVERSATION -> state.log?.entries?.lastOrNull()?.let {
+                it.stage.label + (it.count?.let { count -> " $count${it.stage.unit}" } ?: "")
+            } ?: ticket.action.label
             else -> ticket.action.label
         }
         return LocalJobCoordinator.State(ticket.id,message,null,state.paused || ticket.committing)

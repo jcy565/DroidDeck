@@ -33,6 +33,93 @@ class ModelForegroundTest {
         assertFalse(owner.state.value.busy)
     }
 
+    @Test fun actualConversationProbeRunsOnlyAfterForegroundAndReportsObservedProgress() {
+        lateinit var ticket: ModelForeground.Ticket
+        val entered = CountDownLatch(1)
+        val release = CountDownLatch(1)
+        val finished = CountDownLatch(1)
+        val ran = AtomicBoolean()
+        assertTrue(jobs.conversation(app,true,
+            launch={ _,t -> ticket=t },
+            tested={ _,_ -> true },
+            infer={ _,q,history,progress ->
+                assertEquals(LocalAiConversationProbe.QUESTION,q)
+                assertEquals("",history)
+                LocalAiSlot.inference({ error("probe did not own AI reservation") }) {
+                    ran.set(true)
+                    progress(WorkStage.LOAD,30)
+                    progress(WorkStage.GENERATE,12)
+                    entered.countDown()
+                    check(release.await(10,TimeUnit.SECONDS))
+                    "안녕하세요. 반갑습니다."
+                }
+            }))
+        assertFalse(ran.get())
+        assertEquals(ModelAction.CONVERSATION,ModelForeground.interrupted(app))
+        assertFalse(LocalAiSlot.reserve("parallel"))
+        ticket.job.invokeOnCompletion { finished.countDown() }
+        jobs.execute(ticket) {}
+        try {
+            assertTrue(entered.await(5,TimeUnit.SECONDS))
+            assertEquals("출력 생성 12토큰",jobs.notification(ticket,0)?.message)
+            assertFalse(jobs.conversation(app,true,launch={ _,_ -> fail("duplicate probe") }))
+            assertEquals(ticket.id,owner.state.value.log?.id)
+        } finally { release.countDown() }
+        assertTrue(finished.await(10,TimeUnit.SECONDS))
+        assertFalse(owner.state.value.busy)
+        assertNull(ModelForeground.interrupted(app))
+        assertTrue(owner.state.value.message.contains("실제 기기 대화 시험 성공"))
+        assertTrue(owner.state.value.message.contains("안녕하세요. 반갑습니다."))
+        val log = requireNotNull(owner.state.value.log)
+        assertEquals(12L,log.entries.single { it.stage == WorkStage.GENERATE }.count)
+        assertTrue(log.entries.any { it.stage == WorkStage.DONE })
+    }
+
+    @Test fun cancelledConversationProbeCannotPublishLateNativeResultOrProgress() {
+        lateinit var ticket: ModelForeground.Ticket
+        val entered = CountDownLatch(1)
+        val release = CountDownLatch(1)
+        val done = CountDownLatch(1)
+        assertTrue(jobs.conversation(app,true,
+            launch={ _,t -> ticket=t }, tested={ _,_ -> true },
+            infer={ _,_,_,progress ->
+                progress(WorkStage.GENERATE,5)
+                entered.countDown()
+                check(release.await(10,TimeUnit.SECONDS))
+                progress(WorkStage.GENERATE,99)
+                "안녕하세요."
+            }))
+        ticket.job.invokeOnCompletion { done.countDown() }
+        jobs.execute(ticket) {}
+        try {
+            assertTrue(entered.await(5,TimeUnit.SECONDS))
+            jobs.cancel(ticket.id,ModelForeground.MEMORY)
+        } finally { release.countDown() }
+        assertTrue(done.await(10,TimeUnit.SECONDS))
+        assertFalse(owner.state.value.busy)
+        assertEquals(ModelForeground.MEMORY,owner.state.value.message)
+        val log = requireNotNull(owner.state.value.log)
+        assertEquals(5L,log.entries.single { it.stage == WorkStage.GENERATE }.count)
+        assertEquals(WorkStage.CANCELLED,log.entries.last().stage)
+        assertEquals(ModelAction.CONVERSATION,ModelForeground.interrupted(app))
+    }
+
+    @Test fun conversationProbeReportsTypedMemoryFailureWithoutClaimingValidation() {
+        lateinit var ticket: ModelForeground.Ticket
+        val done = CountDownLatch(1)
+        assertTrue(jobs.conversation(app,true,
+            launch={ _,t -> ticket=t }, tested={ _,_ -> true },
+            infer={ _,_,_,_ -> throw OutOfMemoryError("PRIVATE_FIXTURE") }))
+        ticket.job.invokeOnCompletion { done.countDown() }
+        jobs.execute(ticket) {}
+        assertTrue(done.await(10,TimeUnit.SECONDS))
+        assertFalse(owner.state.value.busy)
+        assertTrue(owner.state.value.message.contains("DD-CHAT-LOCAL_TEST-MEMORY"))
+        assertFalse(owner.state.value.message.contains("PRIVATE_FIXTURE"))
+        assertTrue(requireNotNull(owner.state.value.log).entries.any { it.stage == WorkStage.FAILED })
+        assertFalse(requireNotNull(owner.state.value.log).entries.any { it.stage == WorkStage.DONE })
+    }
+
     @Test fun promotionRequiredAndInterruptedSwitchRequiresExplicitFreshRequest() {
         assertFalse(jobs.request(app,ModelAction.UPDATE,false,false,{ _,_ -> fail() }) { _,_,_ -> fail() })
         val first = start(ModelAction.LIGHT) { _,_,_ -> fail("before promotion") }
