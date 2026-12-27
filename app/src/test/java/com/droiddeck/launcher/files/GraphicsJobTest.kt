@@ -202,4 +202,35 @@ class GraphicsJobTest {
         assertEquals("ShadowQuality=4",file.readText())
         GraphicsJobs.jobs.forget(key)
     }
+    @Test fun hybridDetailedReviewKeepsFullBaselineWhenModelReturnsInvalidPlan() {
+        val key=GraphicsTarget(temp.newFolder("hybrid-fallback").canonicalFile,null,null)
+        val file=key.root.resolve("graphics.ini").apply {
+            writeText(listOf("ShadowQuality","TextureQuality","EffectsQuality","PostProcessQuality",
+                "FoliageQuality","ViewDistanceQuality","AntiAliasingQuality","ReflectionQuality","GraphicsQuality")
+                .joinToString("\n") { "$it=4" })
+        }
+        val original=file.readText()
+        try {
+            assertNull(GraphicsJobs.start(app,key,true,null,null) { _,_ -> error("unexpected model call") })
+            val before=requireNotNull(finished(key).result).snapshot
+            val calls=AtomicInteger()
+            val invalid: (String,String)->String={ _,prompt ->
+                assertTrue(prompt.contains("Quality=4"))
+                calls.incrementAndGet()
+                """{"changes":[{"id":999,"value":"999","reason":"invalid"}]}"""
+            }
+            assertNull(GraphicsJobs.start(app,key,true,before,GraphicsGoal.PERFORMANCE,invalid,
+                fastProfile=false,hybrid=true))
+            val state=finished(key)
+            val review=requireNotNull(state.result)
+            assertEquals(1,calls.get())
+            assertTrue(review.aiFallback)
+            assertEquals(0,review.aiReviewed)
+            assertTrue(state.message.contains("AI 보완 실패"))
+            assertEquals(before.report.fields.size,requireNotNull(review.coverage).size)
+            assertTrue(requireNotNull(review.changes).size>6)
+            assertEquals(original,file.readText())
+        } finally { GraphicsJobs.jobs.forget(key) }
+    }
+
 }

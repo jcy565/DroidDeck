@@ -147,4 +147,40 @@ internal object GraphicsProfileScoring {
             .map { c -> c.copy(field=originals.single { it.id==c.field.id }) }
         return Plan(evaluated,changes)
     }
+    /** Only let the model refine independently ranked, verified choices. Coupled
+     * resolution/scale/FPS and renderer switches remain in the validated local plan.
+     * An omitted AI row is not a new setting or proof that a value was evaluated. */
+    fun refinementFields(plan: Plan, originals: List<GraphicsInventory.Field>, goal: GraphicsGoal): List<GraphicsInventory.Field> {
+        val directed = GraphicsInventory.choicesForGoal(originals,goal).associateBy { it.id }
+        return plan.evaluations.filter { row ->
+            row.choice != row.field.current && row.currentScore != null &&
+                row.field.kind in setOf("quality","toggle")
+        }.map { directed.getValue(it.field.id) }
+    }
+
+    fun refine(plan: Plan, originals: List<GraphicsInventory.Field>, goal: GraphicsGoal,
+               offered: List<GraphicsInventory.Field>, raw: String): Plan {
+        val allowed = refinementFields(plan,originals,goal)
+        require(offered.all { it in allowed } && offered.map { it.id }.distinct().size == offered.size)
+        val changes = GraphicsInventory.parseProposal(raw,offered,strictChoices=true)
+        val byId = changes.associateBy { it.field.id }
+        val evaluations = plan.evaluations.map { row ->
+            val override = byId[row.field.id] ?: return@map row
+            row.copy(choice=override.proposed,currentScore=null,proposedScore=null,
+                reason="AI 보완 · " + override.displayReason())
+        }
+        // Revalidate the entire combined write plan including coupled resolution
+        // axes. Keep the reason length from the original safe proposal for writes.
+        val directed = GraphicsInventory.choicesForGoal(originals,goal)
+        val merged = JSONObject().put("changes",JSONArray().apply {
+            evaluations.filter { it.choice != it.field.current }.forEach { row ->
+                val reason = byId[row.field.id]?.reason ?: row.reason
+                put(JSONObject().put("id",row.field.id).put("value",row.choice).put("reason",reason))
+            }
+        }).toString()
+        val validated = GraphicsInventory.parseProposal(merged,directed,strictChoices=true,combined=true)
+            .map { change -> change.copy(field=originals.single { it.id==change.field.id }) }
+        return Plan(evaluations,validated)
+    }
+
 }

@@ -64,4 +64,37 @@ class GraphicsProfileScoringTest {
         assertTrue(runCatching { GraphicsInventory.parseProposal(raw,fields) }.isFailure)
         assertEquals(7,GraphicsInventory.parseProposal(raw,fields,combined=true).size)
     }
+    @Test fun hybridRefinesBoundedCandidatesButPreservesEveryOtherEvaluationAndCoupledAxes() {
+        val root=temp.newFolder("hybrid").canonicalFile
+        val file=root.resolve("graphics.ini").apply {
+            writeText(listOf("ShadowQuality","TextureQuality","EffectsQuality","PostProcessQuality",
+                "FoliageQuality","ViewDistanceQuality","AntiAliasingQuality","ReflectionQuality","GraphicsQuality")
+                .joinToString("\n",postfix="\n") { "$it=4" } +
+                "ResolutionWidth=1920\nResolutionHeight=1080\nRenderScale=1.0\nVSync=true\nFPSLimit=60\n")
+        }
+        val original=file.readText()
+        val fields=GraphicsInventory.inspect(root,null,null).fields
+        val baseline=GraphicsProfileScoring.plan(fields,GraphicsGoal.PERFORMANCE,small)
+        val allowed=GraphicsProfileScoring.refinementFields(baseline,fields,GraphicsGoal.PERFORMANCE)
+        assertTrue(allowed.size>6)
+        assertTrue(allowed.none { it.kind in setOf("width","height","scale","fps") || it.key=="VSync" })
+        val offered=allowed.take(6)
+        val first=offered.first()
+        val raw="""{"changes":[{"id":${first.id},"value":"0","reason":"낮은 품질로 부하 감소"}]}"""
+        val refined=GraphicsProfileScoring.refine(baseline,fields,GraphicsGoal.PERFORMANCE,offered,raw)
+        assertEquals(fields.map { it.id },refined.evaluations.map { it.field.id })
+        assertEquals("0",refined.evaluations.single { it.field.id==first.id }.choice)
+        assertNull(refined.evaluations.single { it.field.id==first.id }.currentScore)
+        assertTrue(refined.changes.size>6)
+        assertEquals(baseline.evaluations.filter { it.field.id!=first.id },
+            refined.evaluations.filter { it.field.id!=first.id })
+        assertEquals(original,file.readText())
+        val outside=allowed.last()
+        assertTrue(runCatching {
+            GraphicsProfileScoring.refine(baseline,fields,GraphicsGoal.PERFORMANCE,offered,
+                """{"changes":[{"id":${outside.id},"value":"0","reason":"미제공"}]}""")
+        }.isFailure)
+        assertEquals(original,file.readText())
+    }
+
 }

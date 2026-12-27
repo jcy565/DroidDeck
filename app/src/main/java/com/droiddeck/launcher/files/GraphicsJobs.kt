@@ -20,7 +20,8 @@ internal data class GraphicsSnapshot(
     val backupIssue: GraphicsBackupIssue? = null
 )
 internal data class GraphicsReview(val snapshot: GraphicsSnapshot, val changes: List<GraphicsInventory.Recommendation>?, val limited: Boolean = false,
-    val coverage: List<GraphicsProfileScoring.Evaluation>? = null, val measure: Boolean = false)
+    val coverage: List<GraphicsProfileScoring.Evaluation>? = null, val measure: Boolean = false,
+    val aiReviewed: Int? = null, val aiFallback: Boolean = false)
 internal typealias GraphicsTask = LocalJobCoordinator<GraphicsTarget, GraphicsReview>.Task
 
 internal object GraphicsJobs {
@@ -75,7 +76,7 @@ internal object GraphicsJobs {
         start(context,key,visible,previous,goal,localAnalysis,false)
 
     fun start(context: Context, key: GraphicsTarget, visible: Boolean, previous: GraphicsSnapshot?,
-              goal: GraphicsGoal?, localAnalysis: ((String,String) -> String)?, fastProfile: Boolean, measure: Boolean = false): String? {
+              goal: GraphicsGoal?, localAnalysis: ((String,String) -> String)?, fastProfile: Boolean, measure: Boolean = false, hybrid: Boolean = false): String? {
         val app = context.applicationContext
         val epoch = AiGameGate.epoch()
         val idle = !SessionState.running && SessionState.phase in setOf(SessionPhase.IDLE, SessionPhase.FAILED)
@@ -116,6 +117,39 @@ internal object GraphicsJobs {
                     check()
                     task.event(WorkStage.VALIDATE)
                     return@work GraphicsReview(snapshot,plan.changes,fresh.partial,plan.evaluations)
+                }
+                if (hybrid) {
+                    task.progress("모든 확인된 그래픽 설정의 목표 적합도 계산 중")
+                    task.event(WorkStage.PREPARE)
+                    val baseline = AppEventLog.modelCheck(AppEventLog.Hint.GRAPHICS_PLAN) {
+                        GraphicsProfileScoring.plan(originals,goal,GraphicsProfileScoring.observations(app))
+                    }
+                    check()
+                    val directed = fresh.copy(fields = GraphicsProfileScoring.refinementFields(baseline,originals,goal))
+                    val compact = OfflineAi.availableRam(app) < 3_500_000_000L
+                    val evidence = if (compact) RuntimeReview.compactOptimization(app,profile)
+                        else RuntimeReview.inspect(app,key.gameId,GraphicsInventory.verifiedPrefix(discovered,key.gameId),profile)
+                    val (excerpt,offered) = GraphicsInventory.actionableExcerpt(directed,evidence,compact)
+                        ?: return@work GraphicsReview(snapshot,baseline.changes,fresh.partial,baseline.evaluations,aiReviewed=0)
+                    task.progress("전체 평가 완료 · 우선순위 ${offered.size}개 AI 보완 중")
+                    val refined = try {
+                        val query = "${goal.title} 게임 그래픽 최적화"
+                        val output = localAnalysis?.invoke(query,excerpt)
+                            ?: OfflineAi.analyze(app, query, excerpt, graphicsOptimization = true, progress = task::event)
+                        check()
+                        task.event(WorkStage.VALIDATE)
+                        AppEventLog.modelCheck(AppEventLog.Hint.GRAPHICS_PLAN) {
+                            GraphicsProfileScoring.refine(baseline,originals,goal,offered,output)
+                        }
+                    } catch (cancelled: CancellationException) { throw cancelled }
+                      catch (error: Exception) {
+                          check()
+                          GraphicsDiagnostics.fail(app,AppEventLog.Step.GRAPHICS_RECOMMEND,error)
+                          return@work GraphicsReview(snapshot,baseline.changes,fresh.partial,baseline.evaluations,
+                              aiReviewed=0,aiFallback=true)
+                      }
+                    check()
+                    return@work GraphicsReview(snapshot,refined.changes,fresh.partial,refined.evaluations,aiReviewed=offered.size)
                 }
                 val directed = fresh.copy(fields = GraphicsInventory.choicesForGoal(originals,goal))
                 val compact = OfflineAi.availableRam(app) < 3_500_000_000L
@@ -170,6 +204,8 @@ internal object GraphicsJobs {
                 review = value
                 when {
                     value.changes == null -> ""
+                    value.aiFallback -> "AI 보완 실패 · 전체 빠른 평가 결과만 표시해요. 설정 변경 없음."
+                    value.aiReviewed != null -> "전체 평가 완료 · AI 보완 검토 ${value.aiReviewed}개 · 아직 변경하지 않았어요."
                     value.coverage != null -> if (value.changes.isEmpty()) "확인된 모든 설정 검토 완료 · 변경안 없음" else "확인된 모든 설정 추천 완료 · 아직 변경하지 않았어요."
                     value.changes.isEmpty() -> "확실한 변경안을 찾지 못했어요."
                     value.limited -> "우선순위 후보 추천 완료 · 아직 변경하지 않았어요."
