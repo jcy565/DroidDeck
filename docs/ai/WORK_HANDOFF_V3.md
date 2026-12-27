@@ -2499,6 +2499,11 @@ unit_attempt=2
 - Actual canonical suite140993899266 APK artifact17990749143 135813570 B ZIP SHA256 1516c5f3536fec64ba9f931d04203f589540f6066cc98924509cabdd5ce8febc CRC clean, APK SHA256 aee78e79e7a53fb07fc50d7744431b98ed11213a3002c4efc9c0ad3e3ab15b0d equals build-info and apk.sha256, 0.9.0/code116 exact SHA/run/package/personal signer pin unchanged, awaiting-local-signature. Final verifier pending.
 - **Final verifier preregistration** dot-preview116-canonical-apk-verify exact push attempt1 SHA 12de681cfded71f353183fe257dca7fb41d249b3 run52149510943 (.github/workflows/dot-preview116-canonical-apk-verify.yml) in_progress. Relay dot-preview116-canonical-verifier-ready → PR4 github-actions[bot] exact DROIDDECK_CI_COMPLETE_V1\ncommit=12de681cfded71f353183fe257dca7fb41d249b3\napk_verify=52149510943:<conclusion>. Actual Kotlin transfer and anonymous full ZIP, signer/AAPT/ARM64/XUnity script logs must match before catalog. Public115 unmodified. No main/release/signing/device changes.
 
+## 2026-12-28 03:05 KST · Public 116 verified
+
+- Actual PR4 bot8126955495 matched final verifier52149510943 job161256889897 success. Actual Kotlin PreviewDownload api.github.com → productionresultssa3.blob.core.windows.net, anonymous full ZIP identical, suite140993899266 artifact17990749143, ZIP SHA256 1516c5f3536fec64ba9f931d04203f589540f6066cc98924509cabdd5ce8febc, APK SHA256 aee78e79e7a53fb07fc50d7744431b98ed11213a3002c4efc9c0ad3e3ab15b0d, AAPT 0.9.0/code116 ARM64, XUnity guest asset exact, single CI signer a40da80a59d170caa950cf15c18c454d47a39b26989d8b640ecd745ba71bf5dc v2/v3 verified. Personal signer pin unchanged.
+- Catalog FF e3c32728a01676f07bc76e5d3f1abcff679f5f14 raw HTTPS exact JSON independently verified, expiration1800986499. Canonical 3004feafdc6b0645a6c466a16f3be369d71a8cf7; APK [ZIP](https://nightly.link/jcy565/DroidDeck/suites/140993899266/artifacts/17990749143). Android8674 pass/1 skip/0 failure. Receipt processed. User device installation/real inference/patch rendering still unverified; no main/release/device/signing changes.
+
 ## 최신 인계 · 2026-12-20 KST
 
 - **최우선 · 정식 49 900204728cacba8a37f22508f3646b7d707f9ea6 실기 채팅·한패 실패 제보**. 원인 미확정. 신규 포맷·최적화 보류. 아래는 소스 추적이며 실제 모델·폰 검증 아님. Preview 50 격리 2007342513fea4f614d62896cfe33a1c1f439bf8 runs 여전히 0, 승격 금지.
