@@ -1050,9 +1050,13 @@ class KoreanPatchFlowTest {
             }
             compose.onNodeWithTag("work_log").assertTextContains("출력 생성 8토큰",substring = true)
             releaseFirst.countDown()
-            compose.waitUntil(10_000) { second.count == 0L }
+            // The row is persisted on IO and then the main dialog coroutine starts
+            // row two. Query Compose semantics (rather than only waiting on a
+            // background latch) so Robolectric also drains that main-thread continuation.
             compose.waitUntil(10_000) {
-                compose.onAllNodesWithText("출력 생성 3토큰",substring = true).fetchSemanticsNodes().isNotEmpty()
+                val visible = compose.onAllNodesWithText("출력 생성 3토큰",substring = true)
+                    .fetchSemanticsNodes().isNotEmpty()
+                second.count == 0L && visible
             }
             compose.onNodeWithTag("work_log").assertTextContains("출력 생성 3토큰",substring = true)
         } finally {
