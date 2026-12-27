@@ -2128,6 +2128,12 @@ unit_attempt=2
 - Codex RUN exit task 01a2b5a0-af73-7179-9823-b1c54d3d0f53 failed with explicit usage limit, message "try again at 6:40 AM" without timezone or date; no verified exact reset, no guessed schedule, no paid upgrade/credits. Continue scoped direct Dot work where possible. 
 - Separate user-requested Witcher 5.x low-quality config **Lite v1** produced locally and delivered to their Library, using actual user's provided prior 5.00 config keys with only graphics overrides, 36 matched/23 changed, tested dry run, original backup, idempotency, unrelated fields preservation and ZIP CRC. 720p balanced visual goal, 30 first/60 only if stable; no device performance guarantee. Independent artifact not app code, no user data or private paths committed.
 
+## 2026-12-27 13:13 KST · 0.9.0 AI 100 public verified
+
+- Exact bot receipt **8111581963** verifier 4ec62311ffdf2e54d2d4faf1e22f33d985a17956 run 52055140252 job 160955089039 success. Real Kotlin PreviewDownload direct api.github.com→productionresultssa10 blob, actual ZIP SHA c6110970f4199d38a0375e1f0d10d7d48fde170091bafc0726e793ea0e6310b6, APK 130ac6fb8c7c26f5a92c390bed6f18d07698c844cf93823c05227b91e1617685, XUnity guest asset/ARM64 offline lib, aapt 0.9.0 code100, v1/v2/v3 one actual CI signer a40da80a59d170caa950cf15c18c454d47a39b26989d8b640ecd745ba71bf5dc, anonymous full ZIP equality. Both 100 receipts processed.
+- Public catalog nonforce FF 06c615a9...→**f235f5f0b741bd724f2e6cfd608fcd69b7010f99** blob 097c9ebe51af6b1c105468fd5a45a1aa93addb6b, independent raw HTTPS verified exact commit/artifact/SHA/checks. APK ZIP https://nightly.link/jcy565/DroidDeck/suites/140727240313/artifacts/17954195707. User notified in-app update available. 99 confirmed handset, 100 not yet. Existing user no extra charges/keys/main/release unchanged. 
+- Codex quota-blocked run exit evidence, no verified reset date/timezone. Continue bounded direct work independent of paid allowance; preserve current source and checklist. User's separately delivered Lite v1 graphical configuration not part of APK.
+
 ## 최신 인계 · 2026-12-20 KST
 
 - **최우선 · 정식 49 900204728cacba8a37f22508f3646b7d707f9ea6 실기 채팅·한패 실패 제보**. 원인 미확정. 신규 포맷·최적화 보류. 아래는 소스 추적이며 실제 모델·폰 검증 아님. Preview 50 격리 2007342513fea4f614d62896cfe33a1c1f439bf8 runs 여전히 0, 승격 금지.

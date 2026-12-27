@@ -12,6 +12,8 @@
 
 ## 현재 체크포인트 (사실, 완료 아님)
 
+- 2026-12-27 13:13 KST: **AI 100 공개 완료**, source f66262ffa8b6b8f7d7de7f18de84d0fc25ddafe3, 8650 Android pass/1 skip/0 failures, model/native pass, [최종 APK 검사](https://github.com/jcy565/DroidDeck/actions/runs/52055140252) and [ZIP](https://nightly.link/jcy565/DroidDeck/suites/140727240313/artifacts/17954195707). 저메모리 자체 캐시 정리 및 동일 세션 Android 종료 근거; 실기 99 RUN 비정상 종료 확인, 100 실제 설치/게임 안정성 미확인. 별도 사용자 요청 Lite v1 설정 ZIP 제공. Codex 사용 제한, 정확한 리셋 시점 미확인.
+
 - 2026-12-27 12:33 KST: 0.9.0 AI **99 공개 완료**, source 54873a4c594a9c3a910522a1cf2788cac40173f6; Android 8640 pass/1 skip/0 failures, native/model passed, exact CI signer and full direct/anonymous verification [52051072272](https://github.com/jcy565/DroidDeck/actions/runs/52051072272). [APK ZIP](https://nightly.link/jcy565/DroidDeck/suites/140716659362/artifacts/17952018156). 백업 오류 추천 차단 분리·대화 진입·Proton 복구·RUN 실측 비교 및 recipe cache 포함. 사용자 98 실제 장치 설치/위쳐 실행 확인, 반복 비정상 종료 원인 미확정. 99 실기 설치·기능 미확인; 별도 메모리 세션 안전성 Codex 진행. 모든 실기 완료 조건 유지.
 
 - 2026-12-27 11:25 KST: 공식 0.9.0 AI build98 공개 검증 완료 (8623 pass, 1 skip, 시험 APK ZIP/개인서명 대기 상태·실제 CI 서명·직접/익명 전송 검증, [APK](https://nightly.link/jcy565/DroidDeck/suites/140692697149/artifacts/17949286786)). 실기 설치·채팅·번역·FPS 미확인. Kai 소형 판별 실물 호스트 실험 분류 12/18 및 설정 추천 6/12, 앱 통합 제외. P0 chat clean d81a90a... (Codex 36 host pass 보고), actual isolated Android [52044071247](https://github.com/jcy565/DroidDeck/actions/runs/52044071247) 진행 중.
