@@ -19,7 +19,7 @@ internal data class GraphicsSnapshot(
     val backup: Boolean?
 )
 internal data class GraphicsReview(val snapshot: GraphicsSnapshot, val changes: List<GraphicsInventory.Recommendation>?, val limited: Boolean = false,
-    val coverage: List<GraphicsProfileScoring.Evaluation>? = null)
+    val coverage: List<GraphicsProfileScoring.Evaluation>? = null, val measure: Boolean = false)
 internal typealias GraphicsTask = LocalJobCoordinator<GraphicsTarget, GraphicsReview>.Task
 
 internal object GraphicsJobs {
@@ -74,7 +74,7 @@ internal object GraphicsJobs {
         start(context,key,visible,previous,goal,localAnalysis,false)
 
     fun start(context: Context, key: GraphicsTarget, visible: Boolean, previous: GraphicsSnapshot?,
-              goal: GraphicsGoal?, localAnalysis: ((String,String) -> String)?, fastProfile: Boolean): String? {
+              goal: GraphicsGoal?, localAnalysis: ((String,String) -> String)?, fastProfile: Boolean, measure: Boolean = false): String? {
         val app = context.applicationContext
         val epoch = AiGameGate.epoch()
         val idle = !SessionState.running && SessionState.phase in setOf(SessionPhase.IDLE, SessionPhase.FAILED)
@@ -98,7 +98,11 @@ internal object GraphicsJobs {
                 val snapshot = GraphicsSnapshot(resolution,fresh,runtime,profile,existing)
                 check()
                 if (goal != null) task.progress("추천 대상 설정 재확인 중")
-                if (goal == null) return@work GraphicsReview(snapshot,null)
+                if (goal == null) {
+                    if (measure && snapshot != previous)
+                        throw AppEventLog.ModelFailure(AppEventLog.Hint.GRAPHICS_STALE)
+                    return@work GraphicsReview(snapshot,null,measure=measure)
+                }
                 if (snapshot != previous || existing != false)
                     throw AppEventLog.ModelFailure(AppEventLog.Hint.GRAPHICS_STALE)
                 val originals = runtime.map { it.field } + fresh.fields
@@ -180,12 +184,19 @@ internal object GraphicsJobs {
                 }.getOrDefault("다시 분석하세요.")
             }
             clearMarker(context)
-            jobs.finish(task,review,message, when {
-                message == CANCELLED -> WorkStage.CANCELLED
-                review == null -> WorkStage.FAILED
-                review.changes.orEmpty().any { !it.field.kind.startsWith("runtime_") } -> WorkStage.REVIEW
-                else -> WorkStage.DONE
-            })
+            // Commit measurement state only when the coordinator accepts the finished scan.
+            synchronized(jobs) {
+                if (review != null && review.changes == null && task.cancellation == null && !SessionState.running) {
+                    GraphicsFeedback.local.recheck(task.key,review.snapshot)
+                    if (review.measure) GraphicsFeedback.local.arm(task.key,review.snapshot)
+                }
+                jobs.finish(task,review,message, when {
+                    message == CANCELLED -> WorkStage.CANCELLED
+                    review == null -> WorkStage.FAILED
+                    review.changes.orEmpty().any { !it.field.kind.startsWith("runtime_") } -> WorkStage.REVIEW
+                    else -> WorkStage.DONE
+                })
+            }
             finished()
         }, "graphics-analysis")
         if (jobs.attach(task, thread)) thread.start()

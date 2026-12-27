@@ -26,6 +26,19 @@ class GraphicsJobTest {
         withTimeout(10_000) { GraphicsJobs.jobs.states.first { it[key]?.id == null && key in it }.getValue(key) }
     }
 
+    @Test fun measurementPreparationRescansAndRejectsChangedOriginalBeforeArming() {
+        val key = GraphicsTarget(temp.newFolder().canonicalFile,null,"123")
+        val file = key.root.resolve("graphics.ini").apply { writeText("ShadowQuality=4\n") }
+        val noInference: (String,String) -> String = { _,_ -> error("measurement must not call a model") }
+        assertNull(GraphicsJobs.start(app,key,true,null,null,noInference))
+        val before = requireNotNull(finished(key).result).snapshot
+        file.writeText("ShadowQuality=2\n")
+        assertNull(GraphicsJobs.start(app,key,true,before,null,noInference,fastProfile=true,measure=true))
+        assertTrue(finished(key).message.contains("GRAPHICS_STALE"))
+        assertFalse(GraphicsFeedback.local.view(key,before).pending)
+        assertEquals("ShadowQuality=2\n",file.readText())
+    }
+
     @Test fun onlyMeasuredProgressKeepsRecommendationAliveBeyondScanLimit() {
         fun seconds(s: Long) = s * 1_000_000_000L
         var log = WorkLog("job").record(WorkStage.PREPARE,now = 0)

@@ -26,6 +26,38 @@ class UniversalGraphicsFlowTest {
     @get:Rule val compose = createRobolectricComposeRule()
     @get:Rule val temp = TemporaryFolder()
 
+    @Test fun measurementRequiresExplicitArmingAndAllowsDiscardWithoutChangingSettings() {
+        val key = GraphicsTarget(temp.newFolder("measurement"),null,"123")
+        val file = key.root.resolve("graphics.ini").apply { writeText("ShadowQuality=4\n") }
+        val scan = GraphicsSnapshot(GraphicsInventory.PrefixResolution(null,GraphicsInventory.PrefixStatus.NO_MATCH),
+            GraphicsInventory.inspect(key.root,null,key.gameId),emptyList(),
+            GraphicsRunEvidence(true,"1280x720",60,"GPU","Driver","auto","미지정","미지정","1920x1080"),false)
+        val book = GraphicsFeedback()
+        val pass = androidx.compose.runtime.mutableIntStateOf(0)
+        compose.setContent {
+            DroidDeckTheme {
+                Column(Modifier.verticalScroll(rememberScrollState())) {
+                    androidx.compose.runtime.key(pass.intValue) {
+                        GraphicsFeedbackPanel(key,scan,book) {
+                            book.arm(key,scan)
+                            pass.intValue++
+                        }
+                    }
+                }
+            }
+        }
+        awaitText("실측 필요")
+        assertFalse(book.collecting)
+        compose.onNodeWithTag("graphics_measure_arm").performScrollTo().performClick()
+        awaitText("측정 대기")
+        assertTrue(book.collecting)
+        compose.onNodeWithTag("graphics_measure_confirm").assertDoesNotExist()
+        compose.onNodeWithTag("graphics_measure_discard").performScrollTo().performClick()
+        awaitText("실측 필요")
+        assertFalse(book.collecting)
+        assertEquals("ShadowQuality=4\n",file.readText())
+    }
+
     @Test fun commentedIniHasOneReviewBeforeWritingAndRestoresBytes() {
         val context = org.robolectric.RuntimeEnvironment.getApplication()
         val root = temp.newFolder("commented-ini").canonicalFile
@@ -45,6 +77,7 @@ class UniversalGraphicsFlowTest {
             }
         }
         awaitText("그래픽 항목 1개")
+        compose.onNodeWithTag("generic_graphics_feedback").assertTextContains("실측 필요", substring = true)
         compose.onNodeWithTag("generic_graphics_performance").performScrollTo().assertIsEnabled().performClick()
         awaitText("video.ini · Graphics/RayTracing")
         awaitText("True → False · 광선 추적 부하 감소 예상")

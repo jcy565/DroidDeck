@@ -13,6 +13,9 @@ import android.view.animation.PathInterpolator
 import android.view.ViewGroup
 import android.widget.FrameLayout
 import com.droiddeck.launcher.gpu.GpuInfo
+import com.droiddeck.launcher.files.GraphicsFeedback
+import com.droiddeck.launcher.files.GraphicsProfileScoring
+import com.droiddeck.launcher.session.SessionService
 import com.droiddeck.launcher.runtime.LinuxRuntime
 import com.droiddeck.launcher.session.MacGames
 import com.droiddeck.launcher.session.SessionPrefs
@@ -121,10 +124,29 @@ class DroidDeckHudHost(context: Context) {
         }
     }
 
+    private fun collectGraphicsWindow() {
+        val session = SessionState.sessionId
+        val game = SessionState.gameId
+        // A compositor redraw, Steam UI or unidentified surface is not a game frame.
+        val frame = if (SessionState.running && SessionState.mode == SessionService.MODE_RUN &&
+            !SessionState.suspended && !SessionState.suspending && session != null && game != null &&
+            feed.live && feed.steamFocusKnown && !feed.steamFocused) {
+            GraphicsFeedback.Frame(session,game,feed.pid,SessionState.fpsLimit,
+                GraphicsFeedback.Output(feed.engine,feed.outputWidth,feed.outputHeight,feed.refreshMilliHz,
+                    SessionState.outputSize,SessionState.upscaleRatio,SessionState.noSteam),
+                feed.stats.count,feed.lastGameFrameNs)
+        } else null
+        GraphicsFeedback.local.observe(frame) {
+            val end = runCatching { GraphicsProfileScoring.observations(context) }.getOrNull()
+            GraphicsFeedback.Resources(end?.freeMiB,end?.thermal)
+        }
+    }
+
     private val frameCallback = object : Choreographer.FrameCallback {
         override fun doFrame(frameTimeNanos: Long) {
             if (!running || !polling) return
             val added = feed.poll(System.nanoTime())
+            if (GraphicsFeedback.local.collecting) collectGraphicsWindow()
             reconcileGameActivity()
             view?.let { hud ->
                 val nowMs = SystemClock.uptimeMillis()

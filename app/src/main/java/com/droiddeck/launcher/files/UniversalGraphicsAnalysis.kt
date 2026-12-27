@@ -111,13 +111,13 @@ internal fun UniversalGraphicsAnalysis(context: Context, root: File, prefix: Fil
     val busy = writing || job?.id != null
     val scope = rememberCoroutineScope()
 
-    fun start(goal: GraphicsGoal?) {
+    fun start(goal: GraphicsGoal?, measure: Boolean = false) {
         if (busy || sessionRunning) return
         val fastProfile = !deepAi && localAnalysis == null
         if (goal != null && ((!fastProfile && !modelReady) || report?.fields.isNullOrEmpty() || backup || backupUnknown)) return
         val visible = lifecycle.currentState.isAtLeast(androidx.lifecycle.Lifecycle.State.STARTED)
         completion = ""
-        status = GraphicsJobs.start(context,key,visible,snapshot,goal,localAnalysis,fastProfile=fastProfile).orEmpty()
+        status = GraphicsJobs.start(context,key,visible,snapshot,goal,localAnalysis,fastProfile=fastProfile,measure=measure).orEmpty()
         if (status.isEmpty()) { backupRecheck = null; reviewStale = false }
     }
 
@@ -205,6 +205,11 @@ internal fun UniversalGraphicsAnalysis(context: Context, root: File, prefix: Fil
             evidence?.let { Text(it.summary(), style = MaterialTheme.typography.bodySmall,
                 modifier = Modifier.testTag("generic_graphics_profile")) }
             Text("검증된 게임별 실행 설정 ${runtime.size}개 · FPS는 상한이며 실제 FPS가 아닙니다.")
+            if (snapshot != null && !sessionRunning && !busy) {
+                androidx.compose.runtime.key(job?.log?.id) {
+                    GraphicsFeedbackPanel(key,snapshot) { start(null,measure=true) }
+                }
+            }
             if (data.fields.isEmpty()) Text("지원하는 실제 그래픽 설정값을 찾지 못했어요. FPS 제한만으로 자동 최적화를 완료했다고 표시하지 않아요.")
             val fastProfile = !deepAi && localAnalysis == null
             if (localAnalysis == null) {
@@ -263,4 +268,25 @@ internal fun UniversalGraphicsAnalysis(context: Context, root: File, prefix: Fil
         TextButton(enabled = !busy && !sessionRunning, onClick = { start(null) }) { Text("설정 다시 분석") }
         HorizontalDivider()
     }
+}
+
+@Composable
+internal fun GraphicsFeedbackPanel(key: GraphicsTarget, snapshot: GraphicsSnapshot,
+                                   book: GraphicsFeedback = GraphicsFeedback.local, arm: () -> Unit) {
+    var state by remember(key,snapshot,book) { mutableStateOf(book.view(key,snapshot)) }
+    Text(state.text, style = MaterialTheme.typography.bodySmall,
+        modifier = Modifier.testTag("generic_graphics_feedback"))
+    if (state.canArm || state.pending && !state.confirm) {
+        Text("앱을 종료하지 말고 30분 안에 RUN으로 직접 실행하세요. DroidDeck HUD를 켜고 같은 구간에서 준비 10초 후 30초를 측정해요. 기록은 앱 메모리에만 남아요.",
+            style = MaterialTheme.typography.bodySmall)
+    }
+    if (state.canArm) TextButton(onClick = arm, modifier = Modifier.testTag("graphics_measure_arm")) { Text("이 설정으로 다음 실행 측정") }
+    if (state.confirm) TextButton(onClick = {
+        book.confirm(key,snapshot)
+        state = book.view(key,snapshot)
+    }, modifier = Modifier.testTag("graphics_measure_confirm")) { Text("동일 구간 확인 · 기록") }
+    if (state.pending) TextButton(onClick = {
+        book.discard(key)
+        state = book.view(key,snapshot)
+    }, modifier = Modifier.testTag("graphics_measure_discard")) { Text("이번 측정 취소") }
 }

@@ -235,6 +235,7 @@ internal class GameFrameFeed(
         private set
 
     val live: Boolean get() = fromGamescope
+    val lastGameFrameNs: Long get() = lastRingFrameNs
 
     fun poll(nowNs: Long): Boolean {
         val compositorAdded = compositorFrames != seenCompositorFrames

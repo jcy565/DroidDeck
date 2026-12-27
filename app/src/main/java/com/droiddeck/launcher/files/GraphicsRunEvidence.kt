@@ -57,7 +57,7 @@ internal data class GraphicsRunEvidence(
             val device = vk.takeUnless { "error" in it }.orEmpty()
             val driver = listOfNotNull(device["driver_name"],device["driver_version"]).joinToString(" ")
             return GraphicsRunEvidence(direct,resolution,cap,label(device["device"]),label(driver),
-                label(mode),label(android),label(linux),label(globalResolution))
+                label(mode),label(android.ifEmpty { "미지정" }),label(linux.ifEmpty { "미지정" }),label(globalResolution))
         }
     }
 }
