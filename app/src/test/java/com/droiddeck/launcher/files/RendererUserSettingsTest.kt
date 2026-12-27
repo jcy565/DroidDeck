@@ -68,9 +68,19 @@ class RendererUserSettingsTest {
         put(prefix,"$documents/Duplicate/dx12user.settings","[Rendering]\nBloom=true\nbloom=false")
         put(prefix,"$documents/Numbers/dx12user.settings","[Rendering]\nGrassDensity=900\nShadowQuality=4\nVSync=0")
         Files.createSymbolicLink(prefix.resolve("$documents/Example/dx12user.settings").toPath(),outside.toPath())
-        assertTrue(GraphicsInventory.inspect(root,prefix,"123").fields.isEmpty())
+        val observed = GraphicsInventory.inspect(root,prefix,"123").fields.single()
+        assertEquals("Numbers/dx12user.settings",observed.file)
+        assertEquals("Rendering/GrassDensity",observed.key)
+        assertEquals("observed_detail",observed.kind)
+        assertTrue(GraphicsInventory.choicesForGoal(listOf(observed),GraphicsGoal.PERFORMANCE).single().choices.isEmpty())
+        assertThrows(IllegalArgumentException::class.java) {
+            GraphicsInventory.parseProposal("""{"changes":[{"id":${observed.id},"value":"600","reason":"밀도 감소"}]}""",listOf(observed),combined=true)
+        }
         put(prefix,"$documents/Approved/dx12user.settings")
         assertTrue(GraphicsInventory.inspect(root,prefix,"124").fields.isEmpty())
-        assertEquals("Approved/dx12user.settings",GraphicsInventory.inspect(root,prefix,"123").fields.single().file)
+        val verified = GraphicsInventory.inspect(root,prefix,"123").fields
+        assertEquals(setOf("Approved/dx12user.settings","Numbers/dx12user.settings"),verified.map { it.file }.toSet())
+        assertEquals("Rendering/Bloom",verified.single { it.kind != "observed_detail" }.key)
+        assertEquals("Rendering/GrassDensity",verified.single { it.kind == "observed_detail" }.key)
     }
 }
