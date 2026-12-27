@@ -19,7 +19,7 @@ internal object GraphicsInventory {
     private const val MAX_BYTES = 24000
     private const val MAX_VISITS = 4000
     private const val MAX_FILES = 32
-    private const val MAX_FIELDS = 32
+    private const val MAX_FIELDS = 80
     private val extensions = setOf("ini", "cfg", "json", "sjson", "settings")
     private val sensitive = Regex("(?i)^(?:save|saves|savegames|userdata|profiles?|credentials?|accounts?|auth|tokens?|cache|logs?|registry|system32|windows|screenshots?|mods?|backup|backups)$")
     private val privateName = Regex("(?i)save|credential|secret|token|password|cookie|account|license|private|login|auth|registry|keychain|anticheat")
@@ -32,10 +32,30 @@ internal object GraphicsInventory {
     private val settingsHeavyEffects = setOf("rendering/rt/enablert","rendering/rt/enablertradiance",
         "rendering/rt/rtaoenabled","rendering/rt/pathtracer/ptenable",
         "rendering/ssrenabled","rendering/shadows/screenshadows")
+    // Recognized renderer resource/distance observations. An exact scoped key and numeric value
+    // are evidence of a setting, not evidence of its legal domain or effective runtime value.
+    // Keep these read-only until a supported range and actual application are validated.
+    private val observedDetails = setOf(
+        "rendering/grassdensity", "rendering/maxtexturesize", "rendering/texturememorybudget",
+        "rendering/textureinflightcountbudget", "rendering/textureinflightcountbudgetloadingmode",
+        "rendering/texturestreamingdistancelimitsq",
+        "rendering/texturestreamingcharacterdistancelimitsq", "rendering/texturestreamingheadsdistancelimitsq",
+        "rendering/maxtextureanizotropy", "rendering/meshloddistancescale", "rendering/meshrenderingdistancescale",
+        "rendering/terrainreadaheaddistance", "rendering/terrainscreenspaceerrorthreshold",
+        "rendering/terrainscreenspaceerrorthresholdfar", "rendering/globaloceantesselationfactor",
+        "rendering/cascadeshadowdistancescale0", "rendering/cascadeshadowdistancescale1",
+        "rendering/cascadeshadowdistancescale2", "rendering/cascadeshadowdistancescale3",
+        "rendering/decalsspawndistancecutoff", "rendering/decalschance",
+        "rendering/speedtree/grassdistancescale", "rendering/speedtree/foliagedistancescale",
+        "rendering/speedtree/foliageshadowdistancescale", "rendering/speedtree/srtgrassextrarange",
+        "levelofdetail/decalshidedistance", "levelofdetail/dynamicdecalshidedistance",
+        "levelofdetail/swarmhidedistance", "levelofdetail/stripehidedistance", "levelofdetail/dimmerhidedistance",
+        "budget/terraintilemipdatabudget", "postprocess/motionblurintensity"
+    )
     private val scopedSettingsKinds = mapOf(
         "viewport/vsync" to "toggle", "viewport/resolution" to "resolution_pair",
         "engine/limitfps" to "fps"
-    ) + settingsHeavyEffects.associateWith { "toggle" }
+    ) + settingsHeavyEffects.associateWith { "toggle" } + observedDetails.associateWith { "observed_detail" }
     private val resolutionPair = Regex("""([0-9]{3,4})x([0-9]{3,4})""")
     private val quotedResolution = Regex("""^\s*(Resolution)\s*=\s*"([0-9]{3,4}x[0-9]{3,4})"\s*$""", RegexOption.IGNORE_CASE)
     private fun resolutionSize(value: String): Pair<Int,Int>? {
@@ -222,6 +242,7 @@ internal object GraphicsInventory {
                 "height" -> number != null && number in 200.0..4320.0 && number % 1.0 == 0.0
                 "scale" -> number != null && number in (if (unrealScale(key)) 10.0..100.0 else 0.25..200.0)
                 "fps" -> number != null && number in 0.0..360.0 && number % 1.0 == 0.0
+                "observed_detail" -> number != null && number in 0.0..9999999.0
                 else -> false
             }
             if (valid) Found(key,value,kind) else null
@@ -371,7 +392,7 @@ internal object GraphicsInventory {
             // surrounding app-data roots. Reserve capacity while still leaving
             // each later scope at least one field under the global bound.
             val allowance = if (scope == "게임 전용 Documents")
-                maxOf(share,minOf(12,MAX_FIELDS-out.size-(remaining-1))) else share
+                maxOf(share,minOf(56,MAX_FIELDS-out.size-(remaining-1))) else share
             val fieldLimit = out.size + allowance
             Files.walkFileTree(start, emptySet(), 6, object : SimpleFileVisitor<Path>() {
                 private fun advance(): FileVisitResult {
@@ -439,7 +460,7 @@ internal object GraphicsInventory {
     }
 
     internal fun rewrite(original: ByteArray, extension: String, changes: List<Recommendation>): ByteArray {
-        require(changes.isNotEmpty() && changes.all { it.field.digest == ContentTransactions.hash(original) })
+        require(changes.isNotEmpty() && changes.all { it.field.kind != "observed_detail" && it.field.digest == ContentTransactions.hash(original) })
         val raw = original.decodeToString(throwOnInvalidSequence = true)
         val text = raw.removePrefix("\uFEFF")
         val before = fields(text,extension).associate { it.key to it.value }
@@ -604,7 +625,7 @@ internal object GraphicsInventory {
     }
 
     fun parseProposal(raw: String, offered: List<Field>, strictChoices: Boolean = false, combined: Boolean = false): List<Recommendation> {
-        require(raw.length <= 8000)
+        require(raw.length <= (if (combined) 20000 else 8000))
         val clean = raw.trim().let {
             if (it.startsWith("```json\n") && it.endsWith("\n```")) it.substringAfter('\n').removeSuffix("\n```") else it
         }
@@ -620,6 +641,7 @@ internal object GraphicsInventory {
             val id = (row.get("id") as? Number)?.toInt() ?: error("Invalid ID")
             require(row.get("id").toString() == id.toString() && seen.add(id))
             val field = offered.single { it.id == id }
+            require(field.kind != "observed_detail") { "Unverified range: read-only graphics observation" }
             val response = row.get("value") as? String ?: error("Invalid value")
             val proposed = if (strictChoices && field.kind == "resolution_pair" && response !in field.choices)
                 requireNotNull(field.choices.singleOrNull { resolutionSize(it)?.second?.toString() == response })

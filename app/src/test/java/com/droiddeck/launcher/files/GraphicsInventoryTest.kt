@@ -36,6 +36,96 @@ class GraphicsInventoryTest {
         }
     }
 
+
+    @Test fun exactResourceDetailsAreVisibleButCannotBeSuggestedOrWrittenWithoutVerifiedRanges() {
+        val game = temp.newFolder("detail-game").canonicalFile
+        val prefix = temp.newFolder("detail-profile").resolve("compatdata/99/pfx").apply { mkdirs() }
+        val text = "[Rendering]\nGrassDensity=2400\nMaxTextureSize=2048\nTextureMemoryBudget=600\n" +
+            "TextureInFlightCountBudget=12\nTextureStreamingDistanceLimitSq=40000\n" +
+            "CascadeShadowDistanceScale0=1\nMeshLODdistanceScale=1\nSSREnabled=true\n" +
+            "[Rendering/SpeedTree]\nGrassDistanceScale=1.5\nFoliageShadowDistanceScale=12\n" +
+            "[Rendering/Shadows]\nScreenShadows=true\n[Other]\nGrassDensity=9999\n" +
+            "[Account]\nTextureMemoryBudget=8888\n[PostProcess]\nFSR2Quality=2\n"
+        val file = put(prefix,"drive_c/users/steamuser/Documents/Example/dx12user.settings",text)
+        val report = GraphicsInventory.inspect(game,prefix,"99")
+        val details = report.fields.filter { it.kind == "observed_detail" }
+        assertEquals(9,details.size)
+        assertTrue(details.none { it.key.startsWith("Other/") || it.key.startsWith("Account/") })
+        assertFalse(report.fields.any { it.key.endsWith("FSR2Quality") })
+        val directed = GraphicsInventory.choicesForGoal(report.fields,GraphicsGoal.PERFORMANCE)
+        assertTrue(directed.filter { it.kind == "observed_detail" }.all { it.choices.isEmpty() })
+        val plan = GraphicsProfileScoring.plan(report.fields,GraphicsGoal.PERFORMANCE,
+            GraphicsProfileScoring.Device(2000,7072,8,720,0))
+        assertEquals(report.fields.size,plan.evaluations.size)
+        assertTrue(plan.evaluations.filter { it.field.kind == "observed_detail" }.all {
+            it.choice == it.field.current && it.currentScore == null
+        })
+        val field = details.first()
+        val proposal = """{"changes":[{"id":${field.id},"value":"1000","reason":"부하 감소"}]}"""
+        assertThrows(IllegalArgumentException::class.java) {
+            GraphicsInventory.parseProposal(proposal,report.fields,combined=true)
+        }
+        assertThrows(IllegalArgumentException::class.java) {
+            GraphicsInventory.rewrite(file.readBytes(),"settings",listOf(GraphicsInventory.Recommendation(field,"1000","부하 감소")))
+        }
+        assertEquals(text,file.readText())
+    }
+
+
+    @Test fun rendererDocumentsCanExposeMoreThanOldTwelveOrThirtyTwoFieldBudget() {
+        val game = temp.newFolder("wide-detail-game").canonicalFile
+        val prefix = temp.newFolder("wide-detail-profile").resolve("compatdata/99/pfx").apply { mkdirs() }
+        val keys = listOf(
+            "rendering/grassdensity",
+            "rendering/maxtexturesize",
+            "rendering/texturememorybudget",
+            "rendering/textureinflightcountbudget",
+            "rendering/textureinflightcountbudgetloadingmode",
+            "rendering/texturestreamingdistancelimitsq",
+            "rendering/texturestreamingcharacterdistancelimitsq",
+            "rendering/texturestreamingheadsdistancelimitsq",
+            "rendering/maxtextureanizotropy",
+            "rendering/meshloddistancescale",
+            "rendering/meshrenderingdistancescale",
+            "rendering/terrainreadaheaddistance",
+            "rendering/terrainscreenspaceerrorthreshold",
+            "rendering/terrainscreenspaceerrorthresholdfar",
+            "rendering/globaloceantesselationfactor",
+            "rendering/cascadeshadowdistancescale0",
+            "rendering/cascadeshadowdistancescale1",
+            "rendering/cascadeshadowdistancescale2",
+            "rendering/cascadeshadowdistancescale3",
+            "rendering/decalsspawndistancecutoff",
+            "rendering/decalschance",
+            "rendering/speedtree/grassdistancescale",
+            "rendering/speedtree/foliagedistancescale",
+            "rendering/speedtree/foliageshadowdistancescale",
+            "rendering/speedtree/srtgrassextrarange",
+            "levelofdetail/decalshidedistance",
+            "levelofdetail/dynamicdecalshidedistance",
+            "levelofdetail/swarmhidedistance",
+            "levelofdetail/stripehidedistance",
+            "levelofdetail/dimmerhidedistance",
+            "budget/terraintilemipdatabudget",
+            "postprocess/motionblurintensity"
+        )
+        val source = buildString {
+            append("[Viewport]\nResolution=\"1280x720\"\nVSync=true\n[Engine]\nLimitFPS=60\n")
+            keys.groupBy { it.substringBeforeLast('/') }.forEach { (section, fields) ->
+                append("[$section]\n")
+                fields.forEach { append(it.substringAfterLast('/') + "=10\n") }
+            }
+        }
+        put(prefix,"drive_c/users/steamuser/Documents/Synthetic/dx12user.settings",source)
+        // Other scopes exist and must not starve the renderer Documents inventory.
+        put(prefix,"drive_c/users/steamuser/AppData/Local/Synthetic/graphics.ini","[Graphics]\nShadowQuality=3")
+        put(prefix,"drive_c/users/steamuser/Saved Games/Synthetic/video.ini","[Graphics]\nVSync=true")
+        val report = GraphicsInventory.inspect(game,prefix,"99")
+        assertEquals(keys.size,report.fields.count { it.kind == "observed_detail" })
+        assertTrue(report.fields.size > 32)
+        assertTrue(report.fields.any { it.key.endsWith("ShadowQuality") })
+    }
+
     @Test fun scopedRendererSettingsSupportQuotedResolutionAndExactHierarchicalFields() {
         val root = temp.newFolder("render-game").canonicalFile
         val prefix = temp.newFolder("compatdata","99","pfx").canonicalFile

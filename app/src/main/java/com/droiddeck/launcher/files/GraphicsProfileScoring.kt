@@ -134,6 +134,7 @@ internal object GraphicsProfileScoring {
                 // A frame cap is not a rendering-cost measurement. Avoid forcing
                 // an unrelated cap without measured performance or explicit choice.
                 "fps","runtime_fps_limit" -> hold(f,"실행 간 차이로 적정 상한을 판단할 수 없어 유지")
+                "observed_detail" -> hold(f,"실제 설정값은 확인했지만 허용 범위 및 실행 효과 미검증 · 자동 변경 보류")
                 else -> hold(f,"지원 범위 또는 의미가 확인되지 않아 유지")
             }
         }

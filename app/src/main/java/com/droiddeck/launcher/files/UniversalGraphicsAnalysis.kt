@@ -201,6 +201,8 @@ internal fun UniversalGraphicsAnalysis(context: Context, root: File, prefix: Fil
                 modifier=Modifier.testTag("generic_graphics_device"))
             evidence?.let { Text(it.summary(), style = MaterialTheme.typography.bodySmall,
                 modifier = Modifier.testTag("generic_graphics_profile")) }
+            val observedOnly = data.fields.count { it.kind == "observed_detail" }
+            if (observedOnly > 0) Text("세부 그래픽·자원 설정 ${observedOnly}개 확인 · 허용 범위 미검증으로 읽기 전용입니다.")
             Text("검증된 게임별 실행 설정 ${runtime.size}개 · FPS는 상한이며 실제 FPS가 아닙니다.")
             if (snapshot != null && !sessionRunning && !busy) {
                 androidx.compose.runtime.key(job?.log?.id) {
