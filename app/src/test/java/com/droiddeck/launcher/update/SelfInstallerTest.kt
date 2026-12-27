@@ -48,7 +48,9 @@ class SelfInstallerTest {
         assertTrue(resumeMarker.exists())
         assertTrue(unrelated.exists())
         assertThrows(java.io.IOException::class.java) {
-            SelfInstaller.download(context, apk.copy(signerSha256 = "0".repeat(64)), {}) { _, _, _ ->
+            SelfInstaller.download(context, AppUpdates.Apk(
+                apk.name, apk.url, apk.size, apk.sha256, apk.packageName, apk.versionCode, "0".repeat(64),
+            ), {}) { _, _, _ ->
                 error("invalid metadata must not reach cached APK validation")
             }
         }
