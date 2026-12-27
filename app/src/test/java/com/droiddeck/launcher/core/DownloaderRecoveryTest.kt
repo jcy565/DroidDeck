@@ -47,6 +47,7 @@ class DownloaderRecoveryTest {
         val socket = ServerSocket(0, 50, InetAddress.getLoopbackAddress())
         val url = "http://127.0.0.1:${socket.localPort}/file.tar.zst"
         val requests = CopyOnWriteArrayList<String?>()
+        val bodyBytes = AtomicLong()
 
         init {
             servers += this
@@ -85,6 +86,7 @@ class DownloaderRecoveryTest {
                 out.write(data, at, n)
                 out.flush()
                 sent.addAndGet(n.toLong())
+                bodyBytes.addAndGet(n.toLong())
                 at += n
                 Thread.sleep(pauseMs)
             }
@@ -124,11 +126,17 @@ class DownloaderRecoveryTest {
             val target = File(dir, "moved-$count.tar.zst")
             sent.set(0); cutAfter = 5L * MB; offline = false
             assertFalse(fetch(target, direct))
-            offline = false; cutAfter = Long.MAX_VALUE
+            val kept = Downloader.completedBytes(target, sha256)
+            assertTrue("workers=$count retained $kept", kept >= 2L * MB)
             direct.socket.close()
+            offline = false; cutAfter = Long.MAX_VALUE
             assertTrue(fetch(target, direct, mirror))
             assertArrayEquals(data, target.readBytes())
-            assertTrue("workers=$count sent ${sent.get()}", sent.get() <= data.size + count * 1024L * 1024)
+            // A TCP reset can drop bytes already counted by the origin's socket.
+            // Check the resumed range and actual mirror transfer against bytes retained on disk.
+            if (count == 1) assertEquals("bytes=$kept-", mirror.requests.first())
+            assertTrue("workers=$count mirror sent ${mirror.bodyBytes.get()} for ${data.size - kept} remaining",
+                mirror.bodyBytes.get() <= data.size - kept + count * 1024L * 1024)
         }
     }
 
