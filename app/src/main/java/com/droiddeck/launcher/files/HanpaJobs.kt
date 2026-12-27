@@ -135,8 +135,13 @@ internal object HanpaJobs {
                                 }
                             } catch (e: CancellationException) { throw e }
                             catch (e: AppEventLog.ModelFailure) {
-                                stopOnPressure(task,e)
+                                check()
+                                stopOnPressure(app,task,e,AppEventLog.Step.LOOKUP)
                                 null
+                            } catch (e: OutOfMemoryError) {
+                                check()
+                                stopOnPressure(app,task,AppEventLog.ModelFailure(AppEventLog.Hint.MEMORY),AppEventLog.Step.LOOKUP)
+                                throw e
                             } catch (_: Exception) { null }
                         }
                         check()
@@ -151,7 +156,12 @@ internal object HanpaJobs {
                     { source: String ->
                         check()
                         try { infer(source) } catch (error: AppEventLog.ModelFailure) {
-                            stopOnPressure(task,error)
+                            check()
+                            stopOnPressure(app,task,error)
+                            throw error
+                        } catch (error: OutOfMemoryError) {
+                            check()
+                            stopOnPressure(app,task,AppEventLog.ModelFailure(AppEventLog.Hint.MEMORY))
                             throw error
                         }
                     }
@@ -198,7 +208,8 @@ internal object HanpaJobs {
 
     const val STALE = KoreanBuild.STALE
 
-    private fun stopOnPressure(task: HanpaTask, error: AppEventLog.ModelFailure) {
+    private fun stopOnPressure(app: Context, task: HanpaTask, error: AppEventLog.ModelFailure,
+                               step: AppEventLog.Step = AppEventLog.Step.TRANSLATE) {
         val reason = when (error.reason) {
             AppEventLog.Hint.MEMORY, AppEventLog.Hint.WORKER_LOW_MEMORY -> MEMORY
             AppEventLog.Hint.WORKER_TIMEOUT, AppEventLog.Hint.ENGINE_DEADLINE -> TIMEOUT
@@ -214,7 +225,10 @@ internal object HanpaJobs {
                 "한패 제작 중단 · ${error.reason.title} 저장된 초안은 유지돼요."
             else -> return
         }
-        jobs.cancel(task.id, "$reason [DD-PATCH-TRANSLATE-${error.reason.name}]")
+        task.checkActive()
+        val code = AppEventLog.errorCode(AppEventLog.Work.PATCH,step,AppEventLog.Result.FAILED,error.reason)
+        AppEventLog.record(app,AppEventLog.Work.PATCH,step,AppEventLog.Result.FAILED,error.reason)
+        jobs.cancel(task.id, "$reason [$code]")
         throw CancellationException()
     }
 

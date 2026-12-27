@@ -486,6 +486,7 @@ class HanpaJobTest {
             val state = done(key)
             assertNull(state.result)
             assertTrue(state.message.endsWith("[DD-PATCH-TRANSLATE-${hint.name}]"))
+            assertTrue(AppEventLog.read(app).orEmpty().contains("[DD-PATCH-TRANSLATE-${hint.name}]"))
             assertEquals(listOf("Open door","Collect {n}"),calls)
             val project = KoreanBuild.projectFile(app.filesDir,key.root,source.name)
             val rows = project.inputStream().use { KoreanProperties.decode(it,source.name) }.rows
@@ -493,6 +494,38 @@ class HanpaJobTest {
             assertEquals(original,source.readText())
             HanpaJobs.dismiss(app,key)
         }
+    }
+    @Test fun localInferenceAllocationFailurePersistsTypedReasonAndResumesSavedRows() {
+        val key = target()
+        val original = "a=Open door\nb=Collect {n}\nc=Find {name}"
+        val source = key.root.resolve("en.properties").apply { writeText(original) }
+        val calls = mutableListOf<String>()
+        try {
+            assertNull(start(key) {
+                calls.add(it)
+                if (it == "Open door") "문 열기" else throw OutOfMemoryError("private model input")
+            })
+            val failed = done(key)
+            assertNull(failed.result)
+            assertTrue(failed.message.endsWith("[DD-PATCH-TRANSLATE-MEMORY]"))
+            assertEquals(listOf("Open door","Collect {n}"),calls)
+            val log = AppEventLog.read(app).orEmpty()
+            assertTrue(log.contains("[DD-PATCH-TRANSLATE-MEMORY]"))
+            assertFalse(log.contains("private model input"))
+            assertFalse(log.contains(source.absolutePath))
+            val project = KoreanBuild.projectFile(app.filesDir,key.root,source.name)
+            assertEquals(setOf("a"),project.inputStream().use { KoreanProperties.decode(it,source.name) }.rows.keys)
+            assertEquals(original,source.readText())
+            calls.clear()
+            assertNull(start(key) {
+                calls.add(it)
+                if (it.contains("{n}")) "{n}개 수집" else "{name} 찾기"
+            })
+            assertEquals(3,done(key).result!!.summaries.single().ready)
+            assertEquals(2,calls.size)
+            assertTrue(calls.none { it == "Open door" })
+            assertEquals(original,source.readText())
+        } finally { HanpaJobs.dismiss(app,key) }
     }
     @Test fun isolatedInvalidModelOutputDoesNotStopTheRemainingRows() {
         val key = target()
