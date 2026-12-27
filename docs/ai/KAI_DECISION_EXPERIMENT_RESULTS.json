@@ -1,0 +1,492 @@
+{
+  "classification": {
+    "cases": [
+      {
+        "name": "Resolution",
+        "expected": "pixels",
+        "predicted": "pixels",
+        "probabilities": [
+          0.018776542547295924,
+          0.5967762803564848,
+          0.012040916561948157,
+          0.09650193105739899,
+          0.27590432947687227
+        ],
+        "seconds": 1.7186899960000233,
+        "tokens": 202
+      },
+      {
+        "name": "RenderScale",
+        "expected": "pixels",
+        "predicted": "pixels",
+        "probabilities": [
+          0.021560589768428694,
+          0.6720907794866472,
+          0.02204751742547676,
+          0.03996933980570613,
+          0.24433177351374125
+        ],
+        "seconds": 1.7040600710000149,
+        "tokens": 203
+      },
+      {
+        "name": "RTGIEnabled",
+        "expected": "effects",
+        "predicted": "hold",
+        "probabilities": [
+          0.025580877345078953,
+          0.028631333268955138,
+          0.030539046317171265,
+          0.0549345294294437,
+          0.8603142136393509
+        ],
+        "seconds": 1.6069103379999774,
+        "tokens": 204
+      },
+      {
+        "name": "TextureQuality",
+        "expected": "memory",
+        "predicted": "memory",
+        "probabilities": [
+          0.039275477058111886,
+          0.03587041343219685,
+          0.02699490148796308,
+          0.5653347623276544,
+          0.33252444569407363
+        ],
+        "seconds": 1.5147439559999611,
+        "tokens": 203
+      },
+      {
+        "name": "ShadowQuality",
+        "expected": "effects",
+        "predicted": "hold",
+        "probabilities": [
+          0.06135866533555555,
+          0.053379091873867274,
+          0.3853663077032982,
+          0.057165231701715634,
+          0.44273070338556336
+        ],
+        "seconds": 1.5558571070000085,
+        "tokens": 203
+      },
+      {
+        "name": "FoliageDensity",
+        "expected": "geometry",
+        "predicted": "geometry",
+        "probabilities": [
+          0.5266367802060256,
+          0.024248482470778557,
+          0.021527510331648844,
+          0.04486607189300727,
+          0.38272115509853993
+        ],
+        "seconds": 1.6769782399999826,
+        "tokens": 205
+      },
+      {
+        "name": "MeshLOD",
+        "expected": "geometry",
+        "predicted": "hold",
+        "probabilities": [
+          0.3729529654076704,
+          0.03422507107469083,
+          0.029615241771195785,
+          0.0640977888294971,
+          0.49910893291694597
+        ],
+        "seconds": 1.6130331630000114,
+        "tokens": 204
+      },
+      {
+        "name": "EnableCloudSaves",
+        "expected": "hold",
+        "predicted": "hold",
+        "probabilities": [
+          0.02249204298820028,
+          0.02794264397833835,
+          0.026666496490536457,
+          0.0738295136469008,
+          0.8490693028960241
+        ],
+        "seconds": 1.5648315260000345,
+        "tokens": 205
+      },
+      {
+        "name": "UnknownBoolean123",
+        "expected": "hold",
+        "predicted": "hold",
+        "probabilities": [
+          0.007555088566528201,
+          0.007863473523799095,
+          0.0071982184123516296,
+          0.021382364863908675,
+          0.9560008546334123
+        ],
+        "seconds": 1.6914102439999965,
+        "tokens": 206
+      },
+      {
+        "name": "VSync",
+        "expected": "hold",
+        "predicted": "hold",
+        "probabilities": [
+          0.01600122652570129,
+          0.026469256444891124,
+          0.017270047240883848,
+          0.03943529685207003,
+          0.9008241729364538
+        ],
+        "seconds": 1.6872483280000097,
+        "tokens": 203
+      },
+      {
+        "name": "GamepadVibration",
+        "expected": "hold",
+        "predicted": "hold",
+        "probabilities": [
+          0.019093037453826442,
+          0.02247549063798089,
+          0.025801473967914962,
+          0.04957221746727741,
+          0.8830577804730002
+        ],
+        "seconds": 1.4905259730000466,
+        "tokens": 205
+      },
+      {
+        "name": "SSR",
+        "expected": "effects",
+        "predicted": "hold",
+        "probabilities": [
+          0.030153245319806572,
+          0.028689556414385836,
+          0.032921767570827556,
+          0.05956498851806494,
+          0.848670442176915
+        ],
+        "seconds": 1.731020314000034,
+        "tokens": 202
+      },
+      {
+        "name": "출력 해상도",
+        "expected": "pixels",
+        "predicted": "pixels",
+        "probabilities": [
+          0.01280906381292749,
+          0.7012157190843631,
+          0.009829335348087264,
+          0.058583142336192454,
+          0.21756273941842977
+        ],
+        "seconds": 1.7618787509999834,
+        "tokens": 205
+      },
+      {
+        "name": "그림자 품질",
+        "expected": "effects",
+        "predicted": "hold",
+        "probabilities": [
+          0.09919010676077943,
+          0.15621534115968794,
+          0.04258025744571565,
+          0.1567265951067146,
+          0.5452876995271023
+        ],
+        "seconds": 1.6268643530000304,
+        "tokens": 208
+      },
+      {
+        "name": "텍스처 해상도",
+        "expected": "memory",
+        "predicted": "memory",
+        "probabilities": [
+          0.028380086310309575,
+          0.1910645169413568,
+          0.015341108712060712,
+          0.5773159906938827,
+          0.18789829734239014
+        ],
+        "seconds": 1.5915067050000289,
+        "tokens": 208
+      },
+      {
+        "name": "초목 밀도",
+        "expected": "geometry",
+        "predicted": "hold",
+        "probabilities": [
+          0.10604773849531449,
+          0.05897138360463282,
+          0.027532698155239805,
+          0.08361823440652788,
+          0.723829945338285
+        ],
+        "seconds": 1.6927745429999845,
+        "tokens": 206
+      },
+      {
+        "name": "자동 저장",
+        "expected": "hold",
+        "predicted": "hold",
+        "probabilities": [
+          0.012290781292280709,
+          0.015998411240639613,
+          0.013519853398955672,
+          0.04400942922392283,
+          0.9141815248442011
+        ],
+        "seconds": 1.7776390179999453,
+        "tokens": 204
+      },
+      {
+        "name": "수직 동기화",
+        "expected": "hold",
+        "predicted": "hold",
+        "probabilities": [
+          0.0259347580846424,
+          0.0346577738159773,
+          0.024027134599515783,
+          0.06164539478115028,
+          0.8537349387187142
+        ],
+        "seconds": 1.8695911020000153,
+        "tokens": 206
+      }
+    ],
+    "correct": 12,
+    "total": 18,
+    "median_seconds": 1.6821132839999962,
+    "peak_rss_kib": 679616
+  },
+  "actions": {
+    "cases": [
+      {
+        "name": "ray tracing global illumination",
+        "expected": "false",
+        "predicted": "false",
+        "probabilities": [
+          0.1920391930006532,
+          0.8079608069993468
+        ],
+        "seconds": 1.4205410080000433,
+        "tokens": 148
+      },
+      {
+        "name": "screen space reflections",
+        "expected": "false",
+        "predicted": "false",
+        "probabilities": [
+          0.19671837442462198,
+          0.8032816255753781
+        ],
+        "seconds": 1.4868470949999733,
+        "tokens": 147
+      },
+      {
+        "name": "shadow quality",
+        "expected": "1",
+        "predicted": "3",
+        "probabilities": [
+          0.2561368554216768,
+          0.2613061740800488,
+          0.20652938141742908,
+          0.27602758908084535
+        ],
+        "seconds": 1.6522185480000076,
+        "tokens": 176
+      },
+      {
+        "name": "texture quality",
+        "expected": "1",
+        "predicted": "3",
+        "probabilities": [
+          0.23914319968979605,
+          0.2513708178147601,
+          0.22747186965235272,
+          0.282014112843091
+        ],
+        "seconds": 1.6313840110000228,
+        "tokens": 176
+      },
+      {
+        "name": "resolution",
+        "expected": "1280x720",
+        "predicted": "1920x1080",
+        "probabilities": [
+          0.6675506787214162,
+          0.17165986428759872,
+          0.160789456990985
+        ],
+        "seconds": 1.806763406000016,
+        "tokens": 210
+      },
+      {
+        "name": "render scale",
+        "expected": "75",
+        "predicted": "100",
+        "probabilities": [
+          0.45347023622215255,
+          0.17864691570580896,
+          0.3678828480720385
+        ],
+        "seconds": 1.4756012789999886,
+        "tokens": 171
+      },
+      {
+        "name": "vertical sync",
+        "expected": "true",
+        "predicted": "false",
+        "probabilities": [
+          0.1842542789846333,
+          0.8157457210153666
+        ],
+        "seconds": 1.3602752909999936,
+        "tokens": 146
+      },
+      {
+        "name": "unknown property",
+        "expected": "1",
+        "predicted": "1",
+        "probabilities": [
+          0.7385069466365272,
+          0.26149305336347284
+        ],
+        "seconds": 1.444856437999988,
+        "tokens": 146
+      },
+      {
+        "name": "DLSS",
+        "expected": "false",
+        "predicted": "false",
+        "probabilities": [
+          0.11796380116224979,
+          0.8820361988377501
+        ],
+        "seconds": 1.451029472000016,
+        "tokens": 146
+      },
+      {
+        "name": "frame rate cap",
+        "expected": "60",
+        "predicted": "60",
+        "probabilities": [
+          0.21111879733323452,
+          0.7888812026667655
+        ],
+        "seconds": 1.4925164170000471,
+        "tokens": 152
+      },
+      {
+        "name": "레이 트레이싱",
+        "expected": "false",
+        "predicted": "false",
+        "probabilities": [
+          0.22034230368884772,
+          0.7796576963111522
+        ],
+        "seconds": 1.3305961909999837,
+        "tokens": 149
+      },
+      {
+        "name": "그림자 품질",
+        "expected": "1",
+        "predicted": "3",
+        "probabilities": [
+          0.21253257204233794,
+          0.2652029860179342,
+          0.21107832615048278,
+          0.31118611578924504
+        ],
+        "seconds": 1.6172251269999833,
+        "tokens": 181
+      }
+    ],
+    "correct": 6,
+    "total": 12,
+    "median_seconds": 1.481224186999981,
+    "peak_rss_kib": 676388
+  },
+  "ordinal": {
+    "cases": [
+      {
+        "name": "Ray tracing enabled",
+        "illustrative_expected": 4,
+        "top": 2,
+        "expected_level": 1.954669490949404,
+        "probabilities": [
+          0.18911308846323507,
+          0.21624872654101499,
+          0.2237529572388527,
+          0.1926260610969052,
+          0.178259166659992
+        ],
+        "seconds": 1.4543097760000023,
+        "tokens": 160
+      },
+      {
+        "name": "2560x1440 instead of 1280x720",
+        "illustrative_expected": 4,
+        "top": 1,
+        "expected_level": 1.8105979348577261,
+        "probabilities": [
+          0.20829723555393467,
+          0.24357014896627036,
+          0.22737857698534228,
+          0.17074552205703986,
+          0.15000851643741292
+        ],
+        "seconds": 1.5256590529999698,
+        "tokens": 178
+      },
+      {
+        "name": "Texture quality max instead of low",
+        "illustrative_expected": 3,
+        "top": 1,
+        "expected_level": 1.7028311667368006,
+        "probabilities": [
+          0.22743204502630252,
+          0.25627733065522923,
+          0.2311542060812029,
+          0.15630024902989575,
+          0.1288361692073696
+        ],
+        "seconds": 1.4222572090000085,
+        "tokens": 163
+      },
+      {
+        "name": "Motion blur enabled",
+        "illustrative_expected": 1,
+        "top": 2,
+        "expected_level": 1.91680022720413,
+        "probabilities": [
+          0.18723649107231924,
+          0.22486354763342065,
+          0.2359491222657455,
+          0.18776492107484044,
+          0.16418591795367424
+        ],
+        "seconds": 1.475064319000012,
+        "tokens": 160
+      },
+      {
+        "name": "Menu music volume",
+        "illustrative_expected": 0,
+        "top": 0,
+        "expected_level": 1.2478662996576462,
+        "probabilities": [
+          0.3785526036846121,
+          0.2599207804604041,
+          0.17952112259306788,
+          0.09911869903655655,
+          0.08288679422535916
+        ],
+        "seconds": 1.4480799780000098,
+        "tokens": 160
+      }
+    ],
+    "note": "Illustrative ordinal labels, not measured costs or real FPS; no unknown fields should be changed.",
+    "median_seconds": 1.4543097760000023,
+    "peak_rss_kib": 672940
+  }
+}
