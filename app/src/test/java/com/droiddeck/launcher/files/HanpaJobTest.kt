@@ -470,7 +470,11 @@ class HanpaJobTest {
     }
 
     @Test fun modelPressureAndDeadlineStopRemainingRequestsAndPreserveCheckpoint() {
-        for (hint in listOf(AppEventLog.Hint.WORKER_LOW_MEMORY, AppEventLog.Hint.ENGINE_DEADLINE)) {
+        for (hint in listOf(AppEventLog.Hint.WORKER_LOW_MEMORY, AppEventLog.Hint.ENGINE_DEADLINE,
+            AppEventLog.Hint.BUDGET, AppEventLog.Hint.ENGINE_RSS, AppEventLog.Hint.PEAK,
+            AppEventLog.Hint.WORKER_LOST, AppEventLog.Hint.WORKER_DIED, AppEventLog.Hint.WORKER_NATIVE_CRASH,
+            AppEventLog.Hint.WORKER_BINDING, AppEventLog.Hint.WORKER_START,
+            AppEventLog.Hint.MODEL_FILE, AppEventLog.Hint.NO_MODEL, AppEventLog.Hint.ENGINE_CONTEXT)) {
             val key = target()
             val original = "a=Open door\nb=Collect {n}\nc=Find {name}"
             val source = key.root.resolve("en.properties").apply { writeText(original) }
@@ -489,6 +493,28 @@ class HanpaJobTest {
             assertEquals(original,source.readText())
             HanpaJobs.dismiss(app,key)
         }
+    }
+    @Test fun isolatedInvalidModelOutputDoesNotStopTheRemainingRows() {
+        val key = target()
+        val original = "a=Open door\nb=Collect {n}\nc=Find {name}"
+        val source = key.root.resolve("en.properties").apply { writeText(original) }
+        val calls = mutableListOf<String>()
+        try {
+            assertNull(start(key) {
+                calls.add(it)
+                when (it) {
+                    "Open door" -> "문 열기"
+                    "Collect {n}" -> throw AppEventLog.ModelFailure(AppEventLog.Hint.MODEL_OUTPUT)
+                    else -> "{name} 찾기"
+                }
+            })
+            val summary = done(key).result!!.summaries.single()
+            assertEquals(2,summary.ready)
+            assertEquals(1,summary.failed)
+            assertEquals(AppEventLog.Hint.MODEL_OUTPUT,summary.firstFailure)
+            assertEquals(listOf("Open door","Collect {n}","Find {name}"),calls)
+            assertEquals(original,source.readText())
+        } finally { HanpaJobs.dismiss(app,key) }
     }
     @Test fun exactLocalePairReusesOnlyMatchedKoreanAndDoesNotMaskUnmatchedSource() {
         for (paths in listOf("en.properties" to "ko.properties",
