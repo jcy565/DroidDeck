@@ -12,6 +12,8 @@
 
 ## 현재 체크포인트 (사실, 완료 아님)
 
+- 2026-12-27 10:54 KST: 공식0.9.0 통합 Android **8623 pass/1 skip/0 failures**, 421 host pass. 97 별도 공개 생략, AI code98 최종 canonical SHA 99139ab11156c946bc1af6dc1d7181515db47b3e build 52040909699 + unit/native/model/XR exact 진행. 공개 96 불변, 실제 APK 검증/기기 설치/기능 미완료.
+
 - 2026-12-27 10:35 KST: Kotlin daemon 6GiB 적용 후 0.9.0 본 앱 compileReleaseKotlin 성공. 통합 SelfInstallerTest의 copy() fixture 컴파일 오류를 실제 Apk 생성자로 변경 (production 불변). clean ef08ddeb42c3329efd14b32a85e65cd34c014526, isolated 52038756408 재검사. 정식 96 유지, 97 단독 배포 금지.
 
 - 2026-12-27 10:26 KST: 통합 52036609675 Kotlin backend GC overhead OOM (compiler heap 4GiB), XML 미생성. clean 16946c3c5b0c0606fd3baf81f196d10edf760d4d Kotlin daemon 6GiB build-host 설정만 추가, isolated 52037971351 재검사 중. 앱/실기 및 배포 미완료, 기존 96 유지.
