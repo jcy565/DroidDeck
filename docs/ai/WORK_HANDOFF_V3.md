@@ -2041,6 +2041,11 @@ unit_attempt=2
 - 98 배포 이후 Codex 보고 및 remote commit independent inspection: clean **d81a90a54a05de7bc64171131cd760eba0062e2b** branch codex-after090-chat-entry-repair, exact single parent 99139ab11156c946bc1af6dc1d7181515db47b3e, 4 files GameAiPanel.kt, LibraryPage.kt, GeneralAiChatFlowTest.kt, LibraryVisibilityTest.kt. 게임 상단 및 AI 설정 '대화 열기', 전체 화면 대화창, 기존 입력/오류 보존 및 모델 없이 진입, 라이브러리 일반 채팅 버튼/SaveableStateProvider, 기존 승인 및 추론 제한 유지. Codex 보고 host JUnit 36 pass / partial Compose compile success / diff check; 실제 Android 전체 테스트 미실행, 정확한 사용자 기기 원인 미확정. GPT DNS 별도 미수정.
 - **격리 Android 전체 검사 preregistered** exact **3c36492e8d75973db8bbf2f77f4905b08caf0827** dot-after090-chat-entry-check parent d81a90a..., unit workflow branch filter only, actual push **52044071247** in_progress. Relay **d6d1f653f52d464630d5b6d633222b447e97dca7** dot-after090-chat-entry-ready → PR #4 Bot exact receipt `DROIDDECK_CI_COMPLETE_V1\ncommit=3c36492e8d75973db8bbf2f77f4905b08caf0827\nunit_tests=52044071247:<conclusion>`. Independently verify run SHA/branch/event/path/attempt/terminal and XML actual entry tests. On pass integrate clean chat change with nonoverlapping native cache candidate c7dacf45... after reviewing exact diff; preserve user data/0.9 official and existing deployed 98 until next verified release. No duplicate APK. On failure reproduce precise test issue, no test weakening. Device confirmation remains open.
 
+
+## 2026-12-27 11:26 KST · 실제 성능 관측 기반 범용 점수 후속
+
+- 이전 Codex 채팅 clean d81a90a54a05de7bc64171131cd760eba0062e2b는 완료, 독립 Android CI 52044071247 진행. 새 독립 Codex 작업 실제 수락: exact 98 base 99139ab11156c946bc1af6dc1d7181515db47b3e, branch codex-after090-graphics-measured-feedback. 실제 같은 게임/환경/설정 프로필 관측 가능한 FPS/memory/thermal evidence만 비교, 모호한 측정 또는 FPS 상한은 근거 제외, 추정·실측 구별, 게임 중 AI 금지/원본 보호/승인·복원 유지. 새 모델/유료 API 금지, canonical 98 및 chat 후보 불변. 소스/실제 테스트 보고 대기. 장치 실행이나 성능 측정 성공은 아직 없음.
+
 ## 최신 인계 · 2026-12-20 KST
 
 - **최우선 · 정식 49 900204728cacba8a37f22508f3646b7d707f9ea6 실기 채팅·한패 실패 제보**. 원인 미확정. 신규 포맷·최적화 보류. 아래는 소스 추적이며 실제 모델·폰 검증 아님. Preview 50 격리 2007342513fea4f614d62896cfe33a1c1f439bf8 runs 여전히 0, 승격 금지.
