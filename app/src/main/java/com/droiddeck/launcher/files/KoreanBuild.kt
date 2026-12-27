@@ -356,6 +356,9 @@ internal object KoreanBuild {
             KoreanProperties.saveCurrent(file,project,next)
             project = next
             if (line.suggestion == null) memory.remember(item.source, value, sense)
+            // Learn terminology only after validation and durable save, so the same batch
+            // uses the same bounded current-project vocabulary as a resumed batch.
+            memory.term(item,value)
             consecutive = 0
             if (hint != null) reused++
             added++

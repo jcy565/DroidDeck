@@ -669,4 +669,49 @@ class KoreanBuildTest {
         memory.term(row,"월석")
         assertNull(notes("item.id=Moonstone\nquest.find=Find the Moonstone."))
     }
+    @Test fun newValidatedTermIsReusedInTheSameBatchWithoutChangingOriginal() = fixture { root, work ->
+        val path = "strings.properties"
+        val source = "item.name=Moonstone\r\nquest.find=Find the Moonstone.\r\nui.reward=<b>{name}</b> found %d Moonstone.\r\n"
+        val file = root.resolve(path).apply { writeText(source) }
+        val calls = mutableListOf<String>()
+        val result = KoreanBuild.draft(root,work,path,{},{}) { original ->
+            calls += original
+            when (original) {
+                "Moonstone" -> "월광석"
+                "<b>{name}</b> found %d 월광석." -> "<b>{name}</b> 님이 월광석 %d개를 발견했어요."
+                else -> error("unexpected inference")
+            }
+        }
+        assertEquals(3,result.ready)
+        assertEquals(0,result.failed)
+        assertEquals(listOf("Moonstone","<b>{name}</b> found %d 월광석."),calls)
+        val project = KoreanBuild.projectFile(work,root,path).inputStream().use { KoreanProperties.decode(it,path) }
+        assertEquals("월광석을 찾으세요.",project.rows.getValue("quest.find").value)
+        assertEquals("<b>{name}</b> 님이 월광석 %d개를 발견했어요.",project.rows.getValue("ui.reward").value)
+        assertEquals(source,file.readText())
+        val resumed = KoreanBuild.draft(root,work,path,{},{}) { error("already saved") }
+        assertEquals(3,resumed.ready)
+        assertEquals(0,resumed.added)
+    }
+    @Test fun unsuccessfulTermCannotInfluenceLaterRows() = fixture { root, work ->
+        val path = "strings.properties"
+        val source = "item.name=Moonstone\nquest.find=Find the Moonstone.\n"
+        val file = root.resolve(path).apply { writeText(source) }
+        val calls = mutableListOf<String>()
+        val result = KoreanBuild.draft(root,work,path,{},{}) {
+            calls += it
+            when (it) {
+                "Moonstone" -> "Moonstone"
+                "Find the Moonstone." -> "월석을 찾으세요."
+                else -> error("unexpected rewritten input")
+            }
+        }
+        assertEquals(1,result.ready)
+        assertEquals(1,result.failed)
+        assertEquals(listOf("Moonstone","Find the Moonstone."),calls)
+        val project = KoreanBuild.projectFile(work,root,path).inputStream().use { KoreanProperties.decode(it,path) }
+        assertFalse(project.rows.containsKey("item.name"))
+        assertEquals("월석을 찾으세요.",project.rows.getValue("quest.find").value)
+        assertEquals(source,file.readText())
+    }
 }
