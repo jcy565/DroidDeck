@@ -20,7 +20,7 @@ internal object AppEventLog {
     enum class Step(val title: String) {
         RUN("실행 중"), LOOKUP("목록 확인"), DOWNLOAD("파일 다운로드"), VERIFY("기기 검증"),
         TRANSLATE("번역 생성"), REPLY("답변 생성"), LOCAL_TEST("내장 AI 대화 시험"), GRAPHICS_SCAN("게임 설정 분석"), GRAPHICS_RECOMMEND("AI 추천 검증"), GRAPHICS_APPLY("검토한 설정 적용"), GRAPHICS_RESTORE("게임 설정 복원"),
-        ONLINE_REVIEW("온라인 설정 검토"), ONLINE_CHANGE("온라인 설정 변경"), ONLINE_RECOVERY("온라인 변경 복구")
+        ONLINE_REVIEW("온라인 설정 검토"), ONLINE_CHANGE("온라인 설정 변경"), ONLINE_RECOVERY("온라인 변경 복구"), UNITY_PROFILE("Proton 로더 설정")
     }
 
     enum class Result(val title: String) {
@@ -94,6 +94,19 @@ internal object AppEventLog {
         ON_JOURNAL("변경 기록을 저장하지 못했어요. 앱 저장 공간을 확인하세요."),
         ON_RECEIPT("설치 기록을 갱신하지 못했어요. 앱 저장 공간을 확인하세요."),
         ON_RECOVERY("설정과 복구 기록을 확인하세요. 변경된 파일을 자동으로 덮어쓰지 않아요."),
+        PROFILE_SESSION("게임과 실행 세션을 종료한 뒤 다시 시도하세요."),
+        PROFILE_SCOPE("이 게임의 등록된 실행 프로필을 확인하지 못했어요."),
+        PROFILE_ROUTE("기존 Steam 실행 경로를 보존했어요."),
+        PROFILE_LAUNCH("사용자 지정 DLL 실행 옵션을 보존했어요."),
+        PROFILE_FILES("설치 경로 또는 파일을 확인하지 못했어요."),
+        PROFILE_RECEIPT("완료된 DroidDeck 로더 설치 기록을 확인하지 못했어요."),
+        PROFILE_RECOVERY("중단된 설치 또는 온라인 설정 복구 기록을 확인하세요."),
+        PROFILE_CONFIG("번역 설정과 설치 기록의 일치를 확인하지 못했어요."),
+        PROFILE_BINARY("공식 DLL 또는 로더 파일의 원본 일치를 확인하지 못했어요."),
+        PROFILE_LAYOUT("설치 폴더 구성 또는 누락 파일을 확인하세요."),
+        PROFILE_DLL("기존 winhttp 설정과 충돌하거나 형식을 확인하지 못했어요."),
+        PROFILE_OWNER("이전 로더 설정의 소유 기록을 확인하지 못했어요."),
+        PROFILE_STORE("실행 프로필 저장 결과를 확인하지 못했어요."),
         UNKNOWN("이 단계에서 작업을 마치지 못했어요.")
     }
 

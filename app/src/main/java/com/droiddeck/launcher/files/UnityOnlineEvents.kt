@@ -18,6 +18,21 @@ internal object UnityOnlineEvents {
             OnlineStage.RECEIPT -> AppEventLog.Hint.ON_RECEIPT
             OnlineStage.RECOVERY -> AppEventLog.Hint.ON_RECOVERY
         }
+        is UnityLoaderProfile.Blocked -> when (failure.reason) {
+            UnityLoaderProfile.Reason.SESSION -> AppEventLog.Hint.PROFILE_SESSION
+            UnityLoaderProfile.Reason.SCOPE -> AppEventLog.Hint.PROFILE_SCOPE
+            UnityLoaderProfile.Reason.ROUTE -> AppEventLog.Hint.PROFILE_ROUTE
+            UnityLoaderProfile.Reason.LAUNCH -> AppEventLog.Hint.PROFILE_LAUNCH
+            UnityLoaderProfile.Reason.FILES -> AppEventLog.Hint.PROFILE_FILES
+            UnityLoaderProfile.Reason.RECEIPT -> AppEventLog.Hint.PROFILE_RECEIPT
+            UnityLoaderProfile.Reason.RECOVERY -> AppEventLog.Hint.PROFILE_RECOVERY
+            UnityLoaderProfile.Reason.CONFIG -> AppEventLog.Hint.PROFILE_CONFIG
+            UnityLoaderProfile.Reason.BINARY -> AppEventLog.Hint.PROFILE_BINARY
+            UnityLoaderProfile.Reason.LAYOUT -> AppEventLog.Hint.PROFILE_LAYOUT
+            UnityLoaderProfile.Reason.DLL -> AppEventLog.Hint.PROFILE_DLL
+            UnityLoaderProfile.Reason.OWNER -> AppEventLog.Hint.PROFILE_OWNER
+            UnityLoaderProfile.Reason.STORE -> AppEventLog.Hint.PROFILE_STORE
+        }
         is UnityRelease.Failure -> AppEventLog.Hint.ON_DOWNLOAD
         is UnitySetup.Blocked -> AppEventLog.Hint.ON_PLUGIN
         null -> AppEventLog.Hint.NONE
@@ -25,7 +40,7 @@ internal object UnityOnlineEvents {
     }
 
     fun record(context: Context, step: AppEventLog.Step, result: AppEventLog.Result, failure: Throwable? = null) {
-        require(step in setOf(AppEventLog.Step.ONLINE_REVIEW, AppEventLog.Step.ONLINE_CHANGE, AppEventLog.Step.ONLINE_RECOVERY))
+        require(step in setOf(AppEventLog.Step.ONLINE_REVIEW, AppEventLog.Step.ONLINE_CHANGE, AppEventLog.Step.ONLINE_RECOVERY, AppEventLog.Step.UNITY_PROFILE))
         AppEventLog.record(context, AppEventLog.Work.XUNITY, step, result, hint(failure))
     }
 }

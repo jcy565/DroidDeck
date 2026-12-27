@@ -19,7 +19,7 @@ internal enum class UnityAction(val label: String, val step: AppEventLog.Step? =
     CHANGE("온라인 설정 다시 확인 중", AppEventLog.Step.ONLINE_CHANGE),
     RECOVERY("복구 기록 검토 중", AppEventLog.Step.ONLINE_REVIEW),
     RESTORE("복구 계획 다시 확인 중", AppEventLog.Step.ONLINE_RECOVERY),
-    PROFILE("Proton 로더 설정 확인 중"), LAUNCH("로더 실행 기록 확인 중")
+    PROFILE("Proton 로더 설정 확인 중", AppEventLog.Step.UNITY_PROFILE), LAUNCH("로더 실행 기록 확인 중")
 }
 
 // Only a review returned by this exact target can authorize a write. Consent
@@ -174,8 +174,12 @@ internal object UnityJobs {
                         if (restore) UnityLoaderProfile.apply(app,root,requireNotNull(scope),true)
                     }
                     if (enable) {
-                        try { UnityLoaderProfile.apply(app,root,requireNotNull(scope),false) }
-                        catch (e: Exception) {
+                        try {
+                            UnityLoaderProfile.apply(app,root,requireNotNull(scope),false)
+                            runCatching { UnityOnlineEvents.record(app,AppEventLog.Step.UNITY_PROFILE,AppEventLog.Result.DONE) }
+                        } catch (e: Exception) {
+                            // Files were installed, but the loader is not verified. Preserve this partial outcome.
+                            runCatching { UnityOnlineEvents.record(app,AppEventLog.Step.UNITY_PROFILE,AppEventLog.Result.PARTIAL,e) }
                             val reason = (e as? UnityLoaderProfile.Blocked)?.userText ?: "실행 프로필을 확인하세요. [DD-XUNITY-PROFILE]"
                             return done("설치 파일 검증 완료 · $reason")
                         }

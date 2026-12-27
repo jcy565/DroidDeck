@@ -167,4 +167,17 @@ class UnityJobsTest {
         assertEquals(UnityJobs.CANCELLED,done(key).message)
         assertFalse(key.root.resolve("BepInEx").exists())
     }
+    @Test fun failedProfileRequestPersistsExactReasonWithoutGamePath() {
+        val key = game().copy(scope = "2147483649")
+        val original = key.root.walk().filter { it.isFile }.associate { it.relativeTo(key.root).path to it.readBytes().toList() }
+        assertNull(UnityJobs.start(app,key,UnityRequest(UnityAction.PROFILE),true))
+        dispatchUnityService()
+        val state = done(key)
+        assertEquals(WorkStage.FAILED,state.log?.entries?.last()?.stage)
+        assertTrue(state.message.contains("DD-XUNITY-PROFILE-SCOPE"))
+        val log = requireNotNull(com.droiddeck.launcher.session.AppEventLog.read(app))
+        assertTrue(log.contains("DD-XUNITY-UNITY_PROFILE-PROFILE_SCOPE"))
+        assertFalse(log.contains(key.root.absolutePath))
+        assertEquals(original,key.root.walk().filter { it.isFile }.associate { it.relativeTo(key.root).path to it.readBytes().toList() })
+    }
 }

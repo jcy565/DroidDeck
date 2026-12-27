@@ -28,4 +28,21 @@ class UnityOnlineEventsTest {
         assertFalse(log.contains("token and game sentence"))
         assertEquals(AppEventLog.Hint.ON_DOWNLOAD, UnityOnlineEvents.hint(UnityRelease.Failure("NETWORK")))
     }
+    @Test fun profileFailuresAndPartialInstallPersistOnlyFixedReasons() {
+        val app = RuntimeEnvironment.getApplication()
+        for (reason in UnityLoaderProfile.Reason.entries) {
+            val failure = UnityLoaderProfile.Blocked(reason,"private/path and game sentence")
+            UnityOnlineEvents.record(app, AppEventLog.Step.UNITY_PROFILE, AppEventLog.Result.FAILED, failure)
+        }
+        UnityOnlineEvents.record(app, AppEventLog.Step.UNITY_PROFILE, AppEventLog.Result.PARTIAL,
+            UnityLoaderProfile.Blocked(UnityLoaderProfile.Reason.BINARY,"private/file"))
+        UnityOnlineEvents.record(app, AppEventLog.Step.UNITY_PROFILE, AppEventLog.Result.DONE)
+        val log = requireNotNull(AppEventLog.read(app))
+        for (reason in UnityLoaderProfile.Reason.entries) assertTrue(log.contains("DD-XUNITY-UNITY_PROFILE-PROFILE_${reason.name}"))
+        assertTrue(log.contains("Proton 로더 설정 · 일부 완료"))
+        assertTrue(log.contains("Proton 로더 설정 · 완료"))
+        assertFalse(log.contains("private/path"))
+        assertFalse(log.contains("private/file"))
+        assertFalse(log.contains("game sentence"))
+    }
 }
