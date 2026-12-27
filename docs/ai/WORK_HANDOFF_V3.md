@@ -1936,6 +1936,10 @@ unit_attempt=2
 
 - 사전등록 PR #4 봇 영수증 **8106893342**, SHA `f1c465141260b848dab8a702cbb6b794a3b88b14`, branch dot-after96-eos-config-check, push unit run 52026314896 attempt 1 failure 독립 확인. 실제 XML artifact **17942689941**, 8,159,261 B, SHA256 `4b6872bea302aa485e48d2a7cc986a84e5aab8bc78a94b38f50447be0d7f5c5d`, CRC 정상, 843 suites/6841 total/6836 pass/4 fail/1 skip/0 error. UnitySetupDiagnosisTest **8/8**, 신규 EOS 설정 스키마·경로·실제 보호 표식·변경 없음 테스트 통과. 나머지 4건은 앞서 확인한 stale 오류 타입 기대치 불일치 그대로. 이미 정정한 52027773447 및 52028188165 검사 진행 중이므로 새 중복 검사 시작하지 않는다. 실제 사용자 파일 경로/게임 번역 실행 미확인.
 
+## 2026-12-27 09:07 KST · 97 기본 수정 통합 Android 전량 통과
+
+- 사전등록 PR #4 봇 영수증 **8107066331**, SHA `5098c3a06fc04893d68444cc2c82712725832153`, branch dot-after96-eos-stale-fixtures-check, push unit run **52027773447** attempt 1 success 독립 확인. 실제 XML artifact **17942989005**, 8,290,900 B, SHA256 `08832d1cad243251cda76be19057ea7bbfb2a30c7a76cab1f3cb627ec24f4cb7` 일치, CRC 정상. **843 suites / 6841 total / 6840 passed / 1 skip / 0 fail/error.** UnitySetupDiagnosis 8/8, GraphicsIni 3/3, GraphicsInventory 22/22, GraphicsJob 6/6, RendererUserSettings 2/2, UniversalGraphicsFlow 7/7, AiModelRetention 2/2, ModelForegroundFlow 3/3. Clean `96b5b3284201eff1bd40be8eda62ec485214681f` 검증된 97 기본 후보: XUnity Crying Suns 진단, EOS SDK 설정, 모델 삭제, 그래픽 백업 확인. 실기 XUnity 실행/파일 변경은 미확인. 빠른 전체 점수 통합 run 52028188165 진행 확인; 동일 97 번들에 반영 가능하면 포함하고 실패가 지속되면 기본 검증 후보로 97 패키징. 버전/배포/공개 키 아직 변경 없음.
+
 ## 최신 인계 · 2026-12-20 KST
 
 - **최우선 · 정식 49 900204728cacba8a37f22508f3646b7d707f9ea6 실기 채팅·한패 실패 제보**. 원인 미확정. 신규 포맷·최적화 보류. 아래는 소스 추적이며 실제 모델·폰 검증 아님. Preview 50 격리 2007342513fea4f614d62896cfe33a1c1f439bf8 runs 여전히 0, 승격 금지.
