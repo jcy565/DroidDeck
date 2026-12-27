@@ -5,6 +5,8 @@ import org.junit.Rule
 import org.junit.Test
 import org.junit.rules.TemporaryFolder
 
+@org.junit.runner.RunWith(org.robolectric.RobolectricTestRunner::class)
+@org.robolectric.annotation.Config(sdk = [34], application = android.app.Application::class)
 class GraphicsProfileScoringTest {
     @get:Rule val temp = TemporaryFolder()
     private val small = GraphicsProfileScoring.Device(2200,7072,8,1080,2)
