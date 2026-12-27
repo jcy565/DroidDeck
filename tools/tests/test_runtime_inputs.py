@@ -55,6 +55,26 @@ class RuntimeInputsTest(unittest.TestCase):
         path.parent.mkdir(parents=True, exist_ok=True)
         path.write_bytes(subprocess.run(['zstd', '-q', '-c'], input=stream.getvalue(), capture_output=True, check=True).stdout)
 
+    def test_valid_pack_with_tar_padding_is_fully_decoded(self):
+        # The TAR EOF can precede the end of decoder output by more than a pipe buffer.
+        content = b'expected launcher'
+        stream = io.BytesIO()
+        with tarfile.open(fileobj=stream, mode='w', format=tarfile.USTAR_FORMAT) as archive:
+            entry = tarfile.TarInfo('droiddeck-upc.exe')
+            entry.size = len(content)
+            archive.addfile(entry, io.BytesIO(content))
+        path = self.root / runtime.PACKS / 'ubisoft.tar.zst'
+        data = stream.getvalue() + b'\x00' * (1024 * 1024)
+        path.write_bytes(subprocess.run(['zstd', '-q', '-c'], input=data, capture_output=True, check=True).stdout)
+        subprocess.run(['zstd', '-tq', str(path)], check=True)
+        self.assertEqual({'droiddeck-upc.exe': runtime.hashlib.sha256(content).hexdigest()},
+                         runtime.pack_digests(self.root, 'ubisoft'))
+        # A late corruption after the tar EOF must still fail the decoder check.
+        packed = path.read_bytes()
+        path.write_bytes(packed[:-1])
+        with self.assertRaises((ValueError, tarfile.TarError)):
+            runtime.pack_digests(self.root, 'ubisoft')
+
     def packs(self):
         self.pack('tracking', {library.rsplit('/', 1)[1]: b'library' for library in runtime.PACKED_LIBRARIES})
         proot = {}
@@ -104,6 +124,16 @@ class RuntimeInputsTest(unittest.TestCase):
     def test_missing_proot_cannot_be_attested(self):
         (self.root / 'app/src/main/jniLibs/arm64-v8a/libproot.so').unlink()
         with self.assertRaisesRegex(ValueError, 'libproot.so'):
+            runtime.record(self.root)
+
+    def test_audio_archive_with_tar_padding_is_fully_decoded(self):
+        path = self.root / 'app/build/prepared-assets/pulseaudio.tzst'
+        data = subprocess.run(['zstd', '-dc', str(path)], capture_output=True, check=True).stdout
+        data += b'\x00' * (1024 * 1024)
+        path.write_bytes(subprocess.run(['zstd', '-q', '-c'], input=data, capture_output=True, check=True).stdout)
+        runtime.record(self.root)
+        path.write_bytes(path.read_bytes()[:-1])
+        with self.assertRaises((ValueError, tarfile.TarError)):
             runtime.record(self.root)
 
     def test_base_audio_without_compiled_sinks_is_rejected(self):

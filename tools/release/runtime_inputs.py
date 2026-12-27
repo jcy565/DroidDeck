@@ -194,6 +194,10 @@ def record(root=ROOT):
     try:
         with tarfile.open(fileobj=process.stdout, mode='r|') as archive:
             names = {member.name.removeprefix('./') for member in archive}
+        # Tar iteration ends at the end-of-archive marker, before the decoder necessarily exits.
+        # Consume the remaining padding/frame trailer so a valid stream cannot fail with SIGPIPE.
+        while process.stdout.read(65536):
+            pass
     finally:
         process.stdout.close()
     if process.wait():
@@ -253,6 +257,10 @@ def pack_digests(root, name):
             for member in archive:
                 if member.isfile():
                     digests[member.name] = hashlib.sha256(archive.extractfile(member).read()).hexdigest()
+        # Keep reading through the zstd frame trailer (tarfile stops at its own EOF).
+        # Still require the decoder's exit status: corrupt/truncated frames must fail.
+        while process.stdout.read(65536):
+            pass
     finally:
         process.stdout.close()
     if process.wait():
