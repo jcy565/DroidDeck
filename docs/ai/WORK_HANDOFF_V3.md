@@ -1954,6 +1954,12 @@ unit_attempt=2
 - **97 single canonical build 사전등록**: `ai-quality-apk-check` exact lease FF 완료, HEAD **3b5f9e37640e6197c249a4d5c53599060cb55648**, version97, push attempt1. build **52030042726**, unit **52030042662**, native **52030042718**, model **52030042728**. PR #4 봇 정확한 다중 영수증 `DROIDDECK_CI_COMPLETE_V1\ncommit=3b5f9e37640e6197c249a4d5c53599060cb55648\nbuild=52030042726:<conclusion>\nunit_tests=52030042662:<conclusion>\nnative=52030042718:<conclusion>\nmodel=52030042728:<conclusion>`. 각각 경로/branch/commit/attempt/status 독립 검증, actual XML/모델 peak/산출물 및 독립 APK verifier를 완료한 후 기존 공개 카탈로그 version96을 정확한 새 artifact로 교체. 격리 APK 동일 빌드 중복 제거 실행됨; 배포 성공 전까지 기존 96 유지.
 - **후속 점수 후보 사전등록**: run **52029982425** branch dot-after96-profile-robolectric-check SHA **628fe8e947ea363fad68a71743fd7676d5857366**, unit push attempt1. PR #4 봇 `DROIDDECK_CI_COMPLETE_V1\ncommit=628fe8e947ea363fad68a71743fd7676d5857366\nunit_tests=52029982425:<conclusion>`. 97 기본 패키징과 별개, 다음 후보 통합은 canonical97 이후 정확한 변경만 검증하여 진행. 52028188165 처리됨.
 
+## 2026-12-27 09:28 KST · 전체 설정 점수 Android 검사 통과
+
+- 사전등록 PR #4 bot receipt **8107484120** (github-actions[bot], Bot), isolated `628fe8e947ea363fad68a71743fd7676d5857366` / dot-after96-profile-robolectric-check, push attempt 1 unit **52029982425** success 독립 확인. 실제 XML artifact **17944281859**, 8,106,929 B SHA256 `374881b6a00810b8dcb26a1515c2a2c946f18d9401d3e260b775c1a16356c8e9`, CRC 정상; 844 suites/6844 total/**6843 pass**/1 skip/0 fail/0 error. 신규 GraphicsProfileScoringTest 3/3 성공. 해당 receipt 처리 완료.
+- 정식 97 base `3b5f9e37640e6197c249a4d5c53599060cb55648`에 검증된 clean `89d8686da4082470c906338d707c7d4c36be7f2a`의 5 제품 파일 및 1 테스트만 통합: **5a91b49f54d5b3279e4cd091690cf4d606fdda83** branch `dot-after97-scoring-clean`. 네 기존 대상 소스는 각 scoring 원본 base에서 97까지 blob 동일 확인. 버전코드 97 유지, 다음 버전 예약/승격 없음. 현재 97 단일 canonical build 52030042726 및 unit 52030042662 진행 중, native 52030042718/model 52030042728 성공 확인; 공개 catalog96 유지. 97 검증·배포 완료 후 점수 통합 후보의 전체 검증을 진행한다. 실기 FPS 점수 보정 및 대화창은 미검증·후속 과제. 
+- 점수 테스트 통과는 인식된 안전 설정 전체의 상대 추천/검토 동작 증거이며 실제 FPS 또는 게임 전체 미인식 설정 지원 보장은 아니다. 실측 매칭 세션·렌더러·driver·프레임타임 기록과 안전한 피드백은 별도 검증 예정.
+
 ## 최신 인계 · 2026-12-20 KST
 
 - **최우선 · 정식 49 900204728cacba8a37f22508f3646b7d707f9ea6 실기 채팅·한패 실패 제보**. 원인 미확정. 신규 포맷·최적화 보류. 아래는 소스 추적이며 실제 모델·폰 검증 아님. Preview 50 격리 2007342513fea4f614d62896cfe33a1c1f439bf8 runs 여전히 0, 승격 금지.
