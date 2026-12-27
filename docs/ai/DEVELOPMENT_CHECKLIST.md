@@ -12,6 +12,8 @@
 
 ## 현재 체크포인트 (사실, 완료 아님)
 
+- 2026-12-27 14:52 KST: 공개 0.9.0 AI 101, canonical b23c74175..., 8652 통과/1 스킵/0 실패, APK 직접·익명 전송 및 서명 검증 완료. 32개 읽기 전용 세부 그래픽 필드 추가 관찰, 실제 적용·기기 FPS·채팅·한패는 미검증. 기능 완료 항목을 임의 제거하지 않음.
+
 - 2026-12-27 13:13 KST: **AI 100 공개 완료**, source f66262ffa8b6b8f7d7de7f18de84d0fc25ddafe3, 8650 Android pass/1 skip/0 failures, model/native pass, [최종 APK 검사](https://github.com/jcy565/DroidDeck/actions/runs/52055140252) and [ZIP](https://nightly.link/jcy565/DroidDeck/suites/140727240313/artifacts/17954195707). 저메모리 자체 캐시 정리 및 동일 세션 Android 종료 근거; 실기 99 RUN 비정상 종료 확인, 100 실제 설치/게임 안정성 미확인. 별도 사용자 요청 Lite v1 설정 ZIP 제공. Codex 사용 제한, 정확한 리셋 시점 미확인.
 
 - 2026-12-27 12:33 KST: 0.9.0 AI **99 공개 완료**, source 54873a4c594a9c3a910522a1cf2788cac40173f6; Android 8640 pass/1 skip/0 failures, native/model passed, exact CI signer and full direct/anonymous verification [52051072272](https://github.com/jcy565/DroidDeck/actions/runs/52051072272). [APK ZIP](https://nightly.link/jcy565/DroidDeck/suites/140716659362/artifacts/17952018156). 백업 오류 추천 차단 분리·대화 진입·Proton 복구·RUN 실측 비교 및 recipe cache 포함. 사용자 98 실제 장치 설치/위쳐 실행 확인, 반복 비정상 종료 원인 미확정. 99 실기 설치·기능 미확인; 별도 메모리 세션 안전성 Codex 진행. 모든 실기 완료 조건 유지.

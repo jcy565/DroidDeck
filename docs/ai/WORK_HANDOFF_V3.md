@@ -2153,6 +2153,11 @@ unit_attempt=2
 - Actual APK ZIP 17957308068 suite 140756129326 135801282 B SHA256 f5cb28b02f1a8fb879554740ca25d3a00068843571459202ba90ce9a41bd0a73 CRC OK; actual APK SHA256 48dddce83fcc312776d0bc032d13d521352f6d7e677148875e716deb6a4646b0 and build-info exact canonical source, versionName 0.9.0/code101, awaiting-local-signature. Public100 unchanged.
 - **Final verifier preregistration:** exact SHA 70bb33e3fd10eae5c4e37cd66d9ba7a4dafa5ab7, branch dot-preview101-canonical-apk-verify, push attempt1 52065014392, path .github/workflows/dot-preview101-canonical-apk-verify.yml. PR #4 github-actions[bot] exact DROIDDECK_CI_COMPLETE_V1\ncommit=70bb33e3fd10eae5c4e37cd66d9ba7a4dafa5ab7\napk_verify=52065014392:<conclusion>. Verify actual Kotlin transport/AAPT/CI signer/native ARM64/XUnity asset/anonymous full byte equality independently prior to public catalog 101. Existing keys, main and release unchanged.
 
+## 2026-12-27 14:52 KST · 0.9.0 AI 101 public verified
+
+- Exact bot receipt **8113233729**, verifier SHA 70bb33e3fd10eae5c4e37cd66d9ba7a4dafa5ab7 run 52065014392 job 160986527960 success. Actual Kotlin direct GitHub→productionresultssa31.blob.core.windows.net, ZIP f5cb28b02f1a8fb879554740ca25d3a00068843571459202ba90ce9a41bd0a73, APK 48dddce83fcc312776d0bc032d13d521352f6d7e677148875e716deb6a4646b0, AAPT 0.9.0 code101 ARM64 offline AI library and XUnity guest asset, v1/v2/v3 one CI signer a40da80a59d170caa950cf15c18c454d47a39b26989d8b640ecd745ba71bf5dc, anonymous full ZIP byte equality. Both 101 receipts processed.
+- Catalog nonforce FF f235f5f0...→**8c957ac5d0e76e2c3b2fb47791fb432135a45c7f**, blob 78625bfaf0152e22224cf2d27010539476e02c9f; independently raw HTTPS curl checked exact source/artifact/check/hash. APK ZIP https://nightly.link/jcy565/DroidDeck/suites/140756129326/artifacts/17957308068. 8652 passed/1 skip/0 failure. More renderer detail discovery, 32 read-only additional fields until actual supported ranges; not actual FPS improvement, user 101 installation/config/translation/chat still unverified. Keys/main/release unchanged.
+
 ## 최신 인계 · 2026-12-20 KST
 
 - **최우선 · 정식 49 900204728cacba8a37f22508f3646b7d707f9ea6 실기 채팅·한패 실패 제보**. 원인 미확정. 신규 포맷·최적화 보류. 아래는 소스 추적이며 실제 모델·폰 검증 아님. Preview 50 격리 2007342513fea4f614d62896cfe33a1c1f439bf8 runs 여전히 0, 승격 금지.
