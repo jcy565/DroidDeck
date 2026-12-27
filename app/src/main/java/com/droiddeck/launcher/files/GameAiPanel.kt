@@ -363,7 +363,10 @@ internal fun GameAiPanel(title: String, root: File, sessionRunning: Boolean, ide
         if (busy || general || sessionRunning || gameReview != null || draft != null || limit != null) return
         val visible = lifecycle.currentState.isAtLeast(androidx.lifecycle.Lifecycle.State.STARTED)
         val error = HanpaJobs.start(context,hanpaKey,visible,
-            translateKorean.takeIf { modelReady || localKorean != null },request)
+            translateKorean.takeIf { modelReady || localKorean != null },request,
+            observedTranslate = if (localKorean == null && modelReady) ({ source, progress ->
+                OfflineAi.analyze(context, KoreanAiTranslator.QUESTION, source, translation = true, progress = progress)
+            }) else null)
         patchNotice = error.orEmpty()
         if (error == null) {
             patchTools = null

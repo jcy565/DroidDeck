@@ -36,6 +36,34 @@ internal data class HanpaReview(
 }
 internal typealias HanpaTask = LocalJobCoordinator<HanpaTarget, HanpaReview>.Task
 
+/** A single translation invocation. Native monitor provides only phase and count. */
+internal class HanpaInferenceObserver(private val event: (WorkStage,Long?) -> Unit) : AutoCloseable {
+    private var active = true
+    private var phase = 0
+    private var count = -1L
+
+    @Synchronized fun report(stage: WorkStage, measured: Long?) {
+        val step = when (stage) {
+            WorkStage.LOAD -> 1
+            WorkStage.INPUT -> 2
+            WorkStage.CONTEXT -> 3
+            WorkStage.PROMPT -> 4
+            WorkStage.GENERATE -> 5
+            else -> return
+        }
+        val value = measured ?: 0L
+        if (!active || step < phase || value < 0 ||
+            (step == 1 && value > 100) || (step in 2..3 && value != 0L) ||
+            (step == 4 && value > 4096) || (step == 5 && value > 384) ||
+            (step == phase && value <= count)) return
+        phase = step
+        count = value
+        event(stage, measured)
+    }
+
+    @Synchronized override fun close() { active = false }
+}
+
 /** Only private draft rows are written. The existing review dialog owns every game edit. */
 internal object HanpaJobs {
     val jobs = LocalJobCoordinator<HanpaTarget, HanpaReview>(sharedAi = true, retainPrevious = false) {
@@ -82,6 +110,7 @@ internal object HanpaJobs {
 
     fun start(context: Context, key: HanpaTarget, visible: Boolean, translate: ((String) -> String)?,
               request: HanpaRequest = HanpaRequest.Automatic,
+              observedTranslate: ((String, (WorkStage,Long?) -> Unit) -> String)? = null,
               launch: (Context, HanpaTask) -> Unit = ::foreground): String? {
         val app = context.applicationContext
         val epoch = AiGameGate.epoch()
@@ -155,7 +184,15 @@ internal object HanpaJobs {
                 val guarded = translate?.let { infer ->
                     { source: String ->
                         check()
-                        try { infer(source) } catch (error: AppEventLog.ModelFailure) {
+                        try {
+                            if (observedTranslate == null) infer(source) else {
+                                // Each actual model call owns its own callback. Keep the saved-row
+                                // counter separate and never let an old callback overwrite another row.
+                                val observer = HanpaInferenceObserver(task::event)
+                                try { observedTranslate(source, observer::report) }
+                                finally { observer.close() }
+                            }
+                        } catch (error: AppEventLog.ModelFailure) {
                             check()
                             stopOnPressure(app,task,error)
                             throw error

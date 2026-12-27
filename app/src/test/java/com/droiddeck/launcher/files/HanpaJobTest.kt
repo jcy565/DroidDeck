@@ -37,6 +37,39 @@ class HanpaJobTest {
         } finally { service.onDestroy() }
     }
 
+    @Test fun nativeTranslationCountersBelongToTheCurrentRowAndSavedRowsStaySeparate() {
+        val key = target()
+        val original = "a=Open door\nb=Collect {n}"
+        val source = key.root.resolve("en.properties").apply { writeText(original) }
+        var old: ((WorkStage,Long?) -> Unit)? = null
+        var calls = 0
+        assertNull(HanpaJobs.start(app,key,true,{ error("must use observed translator") },
+            observedTranslate = { text, report ->
+                calls++
+                val value = if (text == "Open door") "문 열기" else "{n} 수집"
+                old?.invoke(WorkStage.GENERATE, 99L)
+                report(WorkStage.LOAD,null)
+                report(WorkStage.PROMPT,20L)
+                report(WorkStage.GENERATE,if (calls == 1) 8L else 3L)
+                report(WorkStage.GENERATE,400L) // impossible output count, do not log
+                old = report
+                value
+            }))
+        val service = dispatchHanpaService(key)
+        try {
+            val done = done(key)
+            assertEquals(2,calls)
+            assertEquals(2,done.result!!.summaries.single().ready)
+            val events = done.log!!.entries
+            assertEquals(listOf(8L,3L),events.filter { it.stage == WorkStage.GENERATE }.map { it.count })
+            assertEquals(listOf(1L,2L),events.filter { it.stage == WorkStage.DRAFT }.map { it.count }.filterNotNull().filter { it > 0 })
+            assertFalse(done.log.toString().contains("Open door"))
+            assertEquals(original,source.readText())
+            old!!.invoke(WorkStage.GENERATE,100L)
+            assertEquals(events,HanpaJobs.jobs.states.value.getValue(key).log!!.entries)
+        } finally { service.onDestroy(); HanpaJobs.dismiss(app,key) }
+    }
+
     @Test fun reviewOnlyThenExactSelectionIsIsolatedAndNeverReplayed() {
         val key = target()
         val second = HanpaTarget(key.root,"different-profile")
