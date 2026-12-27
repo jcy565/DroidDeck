@@ -1979,6 +1979,11 @@ unit_attempt=2
 - 충돌: app/build.gradle (AI versionCode 유지 + 공식 versionName 0.9.0), UpdatesMenu.kt (AI 인증/서명/전송 예약 및 공식 링크/확인 상태 통합), GameDetail.kt (AI 탭과 공식 store link 둘 다), LibraryPage.kt (hiddenNonSteam count와 onOpenAiChat 둘 다), SelfInstaller.kt (원래 AiGameGate·해시/승인/인증/원자적 이동과 공식 downloader/prefetch 결합), droiddeck-game-env (XUnity loader와 공식 WINEPATH merge 둘 다), packs/build.sh·fetch-verified.sh (기존 SHA 핀·HTTPS와 공식 fallback 유지), runtime_inputs.py (공식도 tar EOF 이후 drain 도입, 기존 회귀 검사 유지). 나머지 auto-merge 파일도 AI/main 보호/업스트림 런타임 및 공식 UI 회귀 감사 필요. 공식 source versionName과 AI versionCode 분리, 새 번호는 검증 전 예약하지 않음. 실제 97 사용자 기능/기기 여부 미확인.
 - 대규모 통합은 현재 승인된 Codex 작업이 실제 사용량 제한에서 재개 가능해질 때 정확한 최신 clean base와 공식 tag로 맡긴다. 별도 브랜치에서 merge, 절대 ours/theirs 전체 일괄 선택 금지. 기존 AI 파일·signing·업데이트 catalog·게임 저장 보존, 원본 0.9.0 세이브 스테이트 안내·공식 코드 체계 유지, Android 전체/네이티브/모델/package/독립 APK 검증 후 단계적 승격. 97 재빌드와 중복 canonical APK 실행 금지.
 
+## 2026-12-27 10:07 KST · 사용자 지시: 97 공개 건너뛰고 공식 0.9.0 통합만 진행
+
+- 사용자 요청 **"97번 하지말고 그냥 0.9.0으로 통합해서 만들어줘"**. 기존 97 retry APK 빌드 **52033372663 성공 (18분03초)**, Android/native/XR 성공, model 당시 진행. 이 배치는 더 이상 배포하지 않는다. **후발 97 bot receipt는 정보 확인·처리 기록만, verifier 시작/카탈로그 갱신/97 다운로드 안내 금지.** 공개 96 catalog 유지. 이전 97 준비 SHA **3cc5715ea38073c8ae06b196ea9b5e13af94779d**는 현재 공식 통합의 검증된 개발 출발점으로만 사용; 포함한 XUnity/모델 삭제/백업/전체 점수 수정은 버리지 않는다. 
+- 새 공식 통합판은 0.9.0 exact stable tag **c7231bb6b5937b17510cadb86012bca36dca0b0d** 기반. 사용자 요구에 따라 97 패키지 검증 중복 없이 기존 변경 보존, 별도 통합 branch/충돌 감사/전체 검증을 다음 배포 대상으로 수행. 개인 서명·일반 게임 저장·AI 모델·기존 AI 기능 보존, 공식 save-state incompatibility 주의. 공식 0.9.0의 versionName 사용, AI versionCode는 기존 설치 업데이트 가능성을 검증해 단조 증가; 정확한 버전 예약은 통합 후보 테스트 후. main·stable·public96 무단 변경 금지. 현재 Codex 10:58 KST 재개 one-shot 유지, 그 전 Dot은 실제 merge 안전한 충돌부터 작업.
+
 ## 최신 인계 · 2026-12-20 KST
 
 - **최우선 · 정식 49 900204728cacba8a37f22508f3646b7d707f9ea6 실기 채팅·한패 실패 제보**. 원인 미확정. 신규 포맷·최적화 보류. 아래는 소스 추적이며 실제 모델·폰 검증 아님. Preview 50 격리 2007342513fea4f614d62896cfe33a1c1f439bf8 runs 여전히 0, 승격 금지.
