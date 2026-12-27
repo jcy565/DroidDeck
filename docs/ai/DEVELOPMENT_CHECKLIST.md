@@ -12,6 +12,8 @@
 
 ## 현재 체크포인트 (사실, 완료 아님)
 
+- 2026-12-27 11:25 KST: 공식 0.9.0 AI build98 공개 검증 완료 (8623 pass, 1 skip, 시험 APK ZIP/개인서명 대기 상태·실제 CI 서명·직접/익명 전송 검증, [APK](https://nightly.link/jcy565/DroidDeck/suites/140692697149/artifacts/17949286786)). 실기 설치·채팅·번역·FPS 미확인. Kai 소형 판별 실물 호스트 실험 분류 12/18 및 설정 추천 6/12, 앱 통합 제외. P0 chat clean d81a90a... (Codex 36 host pass 보고), actual isolated Android [52044071247](https://github.com/jcy565/DroidDeck/actions/runs/52044071247) 진행 중.
+
 - 2026-12-27 10:54 KST: 공식0.9.0 통합 Android **8623 pass/1 skip/0 failures**, 421 host pass. 97 별도 공개 생략, AI code98 최종 canonical SHA 99139ab11156c946bc1af6dc1d7181515db47b3e build 52040909699 + unit/native/model/XR exact 진행. 공개 96 불변, 실제 APK 검증/기기 설치/기능 미완료.
 
 - 2026-12-27 10:35 KST: Kotlin daemon 6GiB 적용 후 0.9.0 본 앱 compileReleaseKotlin 성공. 통합 SelfInstallerTest의 copy() fixture 컴파일 오류를 실제 Apk 생성자로 변경 (production 불변). clean ef08ddeb42c3329efd14b32a85e65cd34c014526, isolated 52038756408 재검사. 정식 96 유지, 97 단독 배포 금지.
