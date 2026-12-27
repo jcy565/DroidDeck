@@ -4,7 +4,11 @@ import com.droiddeck.launcher.session.AppEventLog.Hint
 import com.droiddeck.launcher.session.AppEventLog.ModelFailure
 import android.content.Context
 import java.io.File
-import java.io.FileOutputStream
+import java.nio.file.Files
+import java.nio.file.LinkOption.NOFOLLOW_LINKS
+import java.nio.file.StandardOpenOption
+import java.nio.channels.FileChannel
+import java.nio.channels.Channels
 import java.net.HttpURLConnection
 import java.net.URL
 import java.security.MessageDigest
@@ -18,7 +22,8 @@ internal object HighQualityAiModel {
     private val verified = mutableMapOf<String, Pair<Long, Long>>()
 
     fun installed(context: Context, model: AiModelCatalog.Model = AiModelCatalog.selected(context)): Boolean =
-        target(context, model).let { it.isFile && it.length() == model.size }
+        Files.isDirectory(directory(context).toPath(),NOFOLLOW_LINKS) &&
+            target(context, model).let { Files.isRegularFile(it.toPath(),NOFOLLOW_LINKS) && it.length() == model.size }
     fun tested(context: Context, model: AiModelCatalog.Model): Boolean =
         installed(context, model) && context.getSharedPreferences(TEST_PREFS, Context.MODE_PRIVATE)
             .getLong(model.sha, 0L) in 1 until OfflineAi.RAM_BUDGET_BYTES
@@ -100,7 +105,7 @@ internal object HighQualityAiModel {
         val stamp = file.length() to file.lastModified()
         if (verified[model.sha] != stamp) {
             val md = MessageDigest.getInstance("SHA-256")
-            file.inputStream().buffered().use { input ->
+            Files.newInputStream(file.toPath(),NOFOLLOW_LINKS).buffered().use { input ->
                 val buf = ByteArray(1024 * 1024)
                 while (true) {
                     checkpoint()
@@ -129,10 +134,14 @@ internal object HighQualityAiModel {
         checkpoint()
         if (verifiedFile(context, model, checkpoint) != null) return@work
         val dir = directory(context)
-        if (!dir.isDirectory && !dir.mkdirs()) throw ModelFailure(Hint.TRANSFER)
+        if (Files.notExists(dir.toPath(),NOFOLLOW_LINKS) && !dir.mkdirs()) throw ModelFailure(Hint.TRANSFER)
+        if (!Files.isDirectory(dir.toPath(),NOFOLLOW_LINKS)) throw ModelFailure(Hint.MODEL_FILE)
         val part = File(dir, "${model.sha}.part")
         val validator = File(dir, "${model.sha}.etag")
-        val etag = validator.takeIf { it.isFile && it.length() in 3L..256L }?.readText()
+        requireModelPath(target(context,model))
+        requireModelPath(part)
+        requireModelPath(validator)
+        val etag = validator.takeIf { it.isFile && it.length() in 3L..256L }?.let { ContentTransactions.read(it,256).toString(Charsets.UTF_8) }
             ?.takeIf { it.matches(Regex("""["][a-zA-Z0-9_.:-]+["]""")) }
         // The download may have completed just before pause, process death or game start.
         // Reuse completed bytes only after the same trusted SHA-256 check, before any HTTP.
@@ -188,9 +197,13 @@ internal object HighQualityAiModel {
                             part.length() else 0L
                         if (!hasTransferSpace(dir.usableSpace, model.size, reclaimable)) throw ModelFailure(Hint.MODEL_SPACE)
                         validator.delete()
-                        FileOutputStream(part).use { it.fd.sync() }
+                        FileChannel.open(part.toPath(),StandardOpenOption.CREATE,StandardOpenOption.WRITE,
+                            StandardOpenOption.TRUNCATE_EXISTING,NOFOLLOW_LINKS).use { it.force(true) }
                         if (!hasTransferSpace(dir.usableSpace, model.size, 0L)) throw ModelFailure(Hint.MODEL_SPACE)
-                        if (received != null && received.length <= 256) validator.writeText(received)
+                        if (received != null && received.length <= 256) {
+                            Files.newOutputStream(validator.toPath(),StandardOpenOption.CREATE_NEW,StandardOpenOption.WRITE,NOFOLLOW_LINKS)
+                                .use { it.write(received.toByteArray(Charsets.UTF_8)) }
+                        }
                     }
                     val valid = receivePart(part, if (resume) offset else 0L, model.size, model.sha,
                         { c.inputStream }, { AiGameGate.check(); checkpoint() }, progress)
@@ -211,14 +224,21 @@ internal object HighQualityAiModel {
         }
     }
 
+    private fun requireModelPath(file: File) {
+        if (!Files.notExists(file.toPath(),NOFOLLOW_LINKS) && !Files.isRegularFile(file.toPath(),NOFOLLOW_LINKS))
+            throw ModelFailure(Hint.MODEL_FILE)
+    }
+
     internal fun receivePart(part: File, offset: Long, size: Long, sha: String,
                              source: () -> java.io.InputStream, checkpoint: () -> Unit,
                              progress: (Int) -> Unit): Boolean {
+        if (!Files.isDirectory(part.parentFile!!.toPath(),NOFOLLOW_LINKS)) throw ModelFailure(Hint.MODEL_FILE)
+        requireModelPath(part)
         val resume = offset > 0
         val md = MessageDigest.getInstance("SHA-256")
         var count = 0L
         if (resume) progress((offset.toDouble() / size * 100).toInt())
-        if (resume) part.inputStream().use { old ->
+        if (resume) Files.newInputStream(part.toPath(),NOFOLLOW_LINKS).use { old ->
             val buffer = ByteArray(1048576)
             while (true) {
                 checkpoint()
@@ -230,7 +250,9 @@ internal object HighQualityAiModel {
             require(count == offset)
         }
         source().buffered().use { input ->
-            FileOutputStream(part, resume).use { output ->
+            val mode = if (resume) StandardOpenOption.APPEND else StandardOpenOption.TRUNCATE_EXISTING
+            FileChannel.open(part.toPath(),StandardOpenOption.CREATE,StandardOpenOption.WRITE,mode,NOFOLLOW_LINKS).use { channel ->
+                val output = Channels.newOutputStream(channel)
                 val buf = ByteArray(1024 * 1024)
                 var last = -1
                 while (true) {
@@ -246,7 +268,7 @@ internal object HighQualityAiModel {
                     val pct = (count.toDouble() / size * 100).toInt()
                     if (pct != last) { progress(pct); last = pct }
                 }
-                output.fd.sync()
+                channel.force(true)
             }
         }
         if (count != size) throw ModelFailure(Hint.MODEL_SHORT)

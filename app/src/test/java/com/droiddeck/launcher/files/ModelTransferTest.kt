@@ -29,6 +29,43 @@ class ModelTransferTest {
         assertFalse(HighQualityAiModel.hasTransferSpace(Long.MAX_VALUE,Long.MAX_VALUE,part))
     }
 
+    @Test fun linkedOrNonRegularModelStagingNeverReadsOrOverwritesOtherFiles() {
+        val original = "saved game fixture".toByteArray()
+        val other = temp.newFile("unrelated-save").apply { writeBytes(original) }
+        val staging = temp.root.resolve("model.part")
+        val bytes = "new model bytes".toByteArray()
+        val sha = digestOf(bytes)
+        val length = bytes.size.toLong()
+        fun rejected(path: java.io.File, offset: Long) {
+            var opened = false
+            val failure = runCatching {
+                HighQualityAiModel.receivePart(path,offset,length,sha,{ opened = true; bytes.inputStream() },{},{})
+            }.exceptionOrNull()
+            assertEquals(com.droiddeck.launcher.session.AppEventLog.Hint.MODEL_FILE,
+                (failure as com.droiddeck.launcher.session.AppEventLog.ModelFailure).reason)
+            assertFalse(opened)
+            assertArrayEquals(original,other.readBytes())
+        }
+        java.nio.file.Files.createSymbolicLink(staging.toPath(),other.toPath())
+        rejected(staging,0)
+        rejected(staging,4)
+        assertFalse(recoverCompleteModelPart(staging,original.size.toLong(),digestOf(original)))
+        assertTrue(java.nio.file.Files.isSymbolicLink(staging.toPath()))
+        java.nio.file.Files.delete(staging.toPath())
+        assertTrue(staging.mkdir())
+        rejected(staging,0)
+        assertTrue(staging.delete())
+        val directory = temp.newFolder("actual")
+        val alias = temp.root.resolve("alias")
+        java.nio.file.Files.createSymbolicLink(alias.toPath(),directory.toPath())
+        val aliasPart = alias.resolve("linked.part")
+        rejected(aliasPart,0)
+        assertFalse(directory.resolve("linked.part").exists())
+        assertTrue(HighQualityAiModel.receivePart(staging,0,length,sha,{ bytes.inputStream() },{},{}))
+        assertTrue(recoverCompleteModelPart(staging,length,sha))
+        assertArrayEquals(bytes,staging.readBytes())
+    }
+
     @Test fun navigationPauseAndRetryPreserveProgressAndValidateBytes() = runBlocking {
         val owner = ModelTransfer(this)
         val partial = temp.newFile("fixture.part")
