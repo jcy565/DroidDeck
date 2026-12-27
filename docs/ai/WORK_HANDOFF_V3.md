@@ -1960,6 +1960,12 @@ unit_attempt=2
 - 정식 97 base `3b5f9e37640e6197c249a4d5c53599060cb55648`에 검증된 clean `89d8686da4082470c906338d707c7d4c36be7f2a`의 5 제품 파일 및 1 테스트만 통합: **5a91b49f54d5b3279e4cd091690cf4d606fdda83** branch `dot-after97-scoring-clean`. 네 기존 대상 소스는 각 scoring 원본 base에서 97까지 blob 동일 확인. 버전코드 97 유지, 다음 버전 예약/승격 없음. 현재 97 단일 canonical build 52030042726 및 unit 52030042662 진행 중, native 52030042718/model 52030042728 성공 확인; 공개 catalog96 유지. 97 검증·배포 완료 후 점수 통합 후보의 전체 검증을 진행한다. 실기 FPS 점수 보정 및 대화창은 미검증·후속 과제. 
 - 점수 테스트 통과는 인식된 안전 설정 전체의 상대 추천/검토 동작 증거이며 실제 FPS 또는 게임 전체 미인식 설정 지원 보장은 아니다. 실측 매칭 세션·렌더러·driver·프레임타임 기록과 안전한 피드백은 별도 검증 예정.
 
+## 2026-12-27 09:44 KST · 97 패키징 실패 원인 재현, 수정 및 동일 버전 재검증
+
+- PR #4 bot receipt **8107743638** 사전등록 일치, SHA 3b5f9e37640e6197c249a4d5c53599060cb55648 push attempt1: build **52030042726 failure** (00:14:20→00:41:25 UTC, 27m05s), unit 52030042662 success, native 52030042718 success, model 52030042728 success. Compile APK job **160877906610** 실제 Gradle BUILD SUCCESSFUL 11m21s, session helpers 검증 성공, 이후 tools/release/runtime_inputs.py `Invalid add-on pack ubisoft`로 실패. 서명/APK 업로드 전 중단, 공개 96 유지. Unit XML 17943269933 8,221,045B sha256 b48e2538d2eeeb4daad490fc8a6f29a0ce1bf1ef05228494ec8befd5d6eae16f CRC 정상, 843 suites/6841 total/6840 pass/1 skip/0 failure/error. 실제 모델 smoke Q6 peak 3888250880 B, Q4 peak 2958995456 B, conversation self-tests 성공; 본폰 미검증.
+- 원래 verifier가 TAR EOF에서 zstd stdout을 닫아 정상 프레임도 끝까지 해독하기 전 SIGPIPE/비정상 상태를 낼 수 있음. 실제 동일 메시지의 재현: 정상 USTAR+zero padding 1MiB, zstd -t 성공이나 원래 pack_digests 실패; 원래 audio verifier도 동일 재현. 변경은 tar 종료 후 stdout을 끝까지 drain하고 zstd 종료 status를 필수 검증; 기존 파일별 digest 및 APK/pack 검증 그대로. 새 두 회귀 테스트는 기존 코드에서 2 failures, 수정 후 전체 runtime_inputs **36/36 성공**, 잘린 압축 스트림 여전히 거부 확인. 실제 97 압축물 손상인지 여부는 원본 미업로드로 단정하지 않음; 재빌드에서 전체 실제 검증 필요. 
+- 97 미공개이며 사용자 중복 전체 빌드 제거·전체 점수 요청을 반영: 이미 독립 Android 검사 6843 pass 확인한 score clean 5a91b49f54d5b3279e4cd091690cf4d606fdda83 위 두 runtime 검증 파일만 추가한 clean **3cc5715ea38073c8ae06b196ea9b5e13af94779d** branch dot-preview97-verified-pack-retry. 원래 97 대비 2 ahead/0 behind, 8 files (점수 5 제품+1 test + decoder 2), 버전 **97 유지**, signing/workflow/main/release 변경 없음. 이 후보는 전체 점수 기반 추천을 포함하되 실제 기기 측정은 미완료. 공개 96 정확한 catalog 불변, 새 후보 canonical single 4 gates 및 독립 APK 검증 완료 전 공개 금지. 52030042726 배치 처리 완료. 새 run IDs 사전등록은 아래 후속 기록 참조.
+
 ## 최신 인계 · 2026-12-20 KST
 
 - **최우선 · 정식 49 900204728cacba8a37f22508f3646b7d707f9ea6 실기 채팅·한패 실패 제보**. 원인 미확정. 신규 포맷·최적화 보류. 아래는 소스 추적이며 실제 모델·폰 검증 아님. Preview 50 격리 2007342513fea4f614d62896cfe33a1c1f439bf8 runs 여전히 0, 승격 금지.
