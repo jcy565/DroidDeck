@@ -2225,6 +2225,11 @@ unit_attempt=2
 - Build suite 140798930508, APK ZIP 17963054035 size 135805378 SHA256 24b00a29ccea6f7c890acc12d1a371053ff7c11e21318228861d614cdafccd9c CRC OK; APK SHA c1b3aa588c8d816bda8f3502b821fedd8ff280f0e4aa1604068c94cbe3203b5f matches build-info 0.9.0/code104 exact canonical commit, upstream and unchanged signer pin. 
 - **Final verifier preregistration:** branch dot-preview104-canonical-apk-verify SHA 8fd7d49960c771c996af9b508afcbf6c75118011 push attempt1 run **52079858010**, path .github/workflows/dot-preview104-canonical-apk-verify.yml. Relay dot-preview104-canonical-verifier-ready → PR #4 github-actions[bot] exact DROIDDECK_CI_COMPLETE_V1\ncommit=8fd7d49960c771c996af9b508afcbf6c75118011\napk_verify=52079858010:<conclusion>. Verify actual Kotlin transport, AAPT 0.9.0/code104 ARM64, guest file, SHA, independent single CI cert v1/v2/v3 and anonymous ZIP bytes. Public103 remains until verified; no main/release/device/signing change.
 
+## 2026-12-27 17:15 KST · verified public 0.9.0 AI build104
+
+- Exact PR #4 bot receipt 8115632579, final verifier 52079858010 SHA 8fd7d49960c771c996af9b508afcbf6c75118011 push attempt1 job 161033789540 success. Actual Kotlin PreviewDownload direct GitHub→productionresultssa0 verified ZIP, XUnity guest script and ARM64 offline AI library, APK SHA c1b3aa588c8d816bda8f3502b821fedd8ff280f0e4aa1604068c94cbe3203b5f; AAPT com.droiddeck.launcher.ai 0.9.0/code104 arm64-v8a, single CI certificate a40da80a59d170caa950cf15c18c454d47a39b26989d8b640ecd745ba71bf5dc v2/v3 true, anonymous full ZIP byte verification suite 140798930508. Public catalog FF 73304c81…→b2cccc2c2ee9c16c3c5d52d4cde0ef543ed3c874, raw public JSON exact independently verified, artifact 17963054035. Both 104 receipts processed. Actual phone chat/translation/optimization not verified; no checklist completion change. 
+- Download: https://nightly.link/jcy565/DroidDeck/suites/140798930508/artifacts/17963054035 . In-app update retains personal signer gate.
+
 ## 최신 인계 · 2026-12-20 KST
 
 - **최우선 · 정식 49 900204728cacba8a37f22508f3646b7d707f9ea6 실기 채팅·한패 실패 제보**. 원인 미확정. 신규 포맷·최적화 보류. 아래는 소스 추적이며 실제 모델·폰 검증 아님. Preview 50 격리 2007342513fea4f614d62896cfe33a1c1f439bf8 runs 여전히 0, 승격 금지.
