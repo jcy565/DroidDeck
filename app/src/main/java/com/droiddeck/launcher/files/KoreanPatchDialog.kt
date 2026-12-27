@@ -421,6 +421,15 @@ internal fun KoreanPatchDialog(root: File, path: String, localKorean: (String) -
                     val approvedPlan = usePlan && consent
                     val approvedFree = useFree && consent
                     consent = false
+                    // A reviewed row may have changed while the dialog was open.
+                    // Do not send stale source text to any provider, even with consent.
+                    val expected = source
+                    checkPreviewSource(expected)
+                    fun reportFailure(hint: AppEventLog.Hint) {
+                        val result = AppEventLog.Result.FAILED
+                        AppEventLog.record(ctx, AppEventLog.Work.PATCH, AppEventLog.Step.TRANSLATE, result, hint)
+                        message = "번역 실패 [${AppEventLog.errorCode(AppEventLog.Work.PATCH, AppEventLog.Step.TRANSLATE, result, hint)}] · ${hint.title}"
+                    }
                     val translation = try {
                         val value = translate(entry, approvedPlan, approvedFree, key.trim())
                         AppEventLog.modelCheck(AppEventLog.Hint.NO_DRAFT) {
@@ -430,11 +439,15 @@ internal fun KoreanPatchDialog(root: File, path: String, localKorean: (String) -
                     } catch (e: CancellationException) { throw e }
                     catch (e: Exception) {
                         val hint = AppEventLog.hint(e).takeUnless { it == AppEventLog.Hint.UNKNOWN } ?: AppEventLog.Hint.NO_DRAFT
-                        val result = AppEventLog.Result.FAILED
-                        AppEventLog.record(ctx, AppEventLog.Work.PATCH, AppEventLog.Step.TRANSLATE, result, hint)
-                        message = "번역 실패 [${AppEventLog.errorCode(AppEventLog.Work.PATCH, AppEventLog.Step.TRANSLATE, result, hint)}] · ${hint.title}"
+                        reportFailure(hint)
+                        return@act
+                    } catch (_: OutOfMemoryError) {
+                        // The route wrapper handles Exceptions, but allocation failure is an Error.
+                        // Preserve the previously saved project and permit an explicit retry.
+                        reportFailure(AppEventLog.Hint.MEMORY)
                         return@act
                     }
+                    checkPreviewSource(expected)
                     draft = translation.text
                     preview = null
                     account = withContext(Dispatchers.IO) { runCatching { plan.account() }.getOrDefault(account) }

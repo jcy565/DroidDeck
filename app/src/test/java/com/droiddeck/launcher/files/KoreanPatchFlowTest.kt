@@ -1108,6 +1108,77 @@ class KoreanPatchFlowTest {
         assertEquals(original, source.readText())
     }
 
+    @Test fun singleReviewMemoryFailureKeepsSavedProjectAndAllowsExplicitRetry() {
+        val root = temp.newFolder("review-single-pressure")
+        val path = "dialogue.properties"
+        val original = "a=Find {name}\nb=Wait %d"
+        val source = root.resolve(path).apply { writeText(original) }
+        val file = KoreanBuild.projectFile(org.robolectric.RuntimeEnvironment.getApplication().filesDir,root,path)
+        val partial = KoreanProperties.Project(path, mapOf("a" to
+            KoreanProperties.Translation(KoreanProperties.digest("Find {name}"),"{name} 찾기")))
+        file.parentFile!!.mkdirs()
+        file.writeBytes(KoreanProperties.encode(partial))
+        val originalProject = file.readBytes()
+        val calls = java.util.concurrent.CopyOnWriteArrayList<String>()
+        val hint = com.droiddeck.launcher.session.AppEventLog.Hint.MEMORY
+        compose.setContent {
+            DroidDeckTheme {
+                KoreanPatchDialog(root,path,{ line ->
+                    calls.add(line)
+                    if (calls.size == 1) throw OutOfMemoryError("fixture allocation failure")
+                    "%d 대기"
+                }, close = {})
+            }
+        }
+        awaitText("현재 버전에 맞는 번역 1 / 2 · 현재 2번째")
+        tap("이 항목 AI 번역")
+        awaitText("번역 실패 [DD-PATCH-TRANSLATE-MEMORY] · ${hint.title}")
+        assertEquals(listOf("Wait %d"),calls)
+        assertArrayEquals(originalProject,file.readBytes())
+        assertArrayEquals(original.toByteArray(),source.readBytes())
+        tap("이 항목 AI 번역")
+        awaitText("내장 AI 초안 · 번역문을 확인한 뒤 저장하세요.")
+        assertArrayEquals(originalProject,file.readBytes())
+        tap("번역 저장")
+        awaitText("현재 버전에 맞는 번역 2 / 2 · 현재 2번째")
+        assertEquals(listOf("Wait %d","Wait %d"),calls)
+        val done = file.inputStream().use { KoreanProperties.decode(it,path) }
+        assertEquals(partial.rows.getValue("a"),done.rows.getValue("a"))
+        assertEquals("%d 대기",done.rows.getValue("b").value)
+        assertArrayEquals(original.toByteArray(),source.readBytes())
+    }
+
+    @Test fun singleReviewRejectsChangedSourceBeforeAndDuringInference() {
+        val root = temp.newFolder("review-single-stale")
+        val path = "dialogue.properties"
+        val source = root.resolve(path).apply { writeText("a=Find {name}") }
+        val file = KoreanBuild.projectFile(org.robolectric.RuntimeEnvironment.getApplication().filesDir,root,path)
+        val calls = java.util.concurrent.CopyOnWriteArrayList<String>()
+        compose.setContent {
+            DroidDeckTheme {
+                KoreanPatchDialog(root,path,{ line ->
+                    calls.add(line)
+                    source.writeText("a=Return {name}")
+                    "{name} 열기"
+                }, close = {})
+            }
+        }
+        awaitText("Find {name}")
+        source.writeText("a=Open {name}")
+        tap("이 항목 AI 번역")
+        awaitText("게임 언어 파일이 바뀌었습니다. 원문을 확인한 뒤 다시 미리보세요.")
+        awaitText("Open {name}")
+        assertTrue(calls.isEmpty())
+        assertFalse(file.exists())
+        tap("이 항목 AI 번역")
+        awaitText("Return {name}")
+        awaitText("게임 언어 파일이 바뀌었습니다. 원문을 확인한 뒤 다시 미리보세요.")
+        assertEquals(listOf("Open {name}"),calls)
+        compose.onNodeWithText("번역 저장").assertIsNotEnabled()
+        assertFalse(file.exists())
+        assertEquals("a=Return {name}",source.readText())
+    }
+
     @Test fun reviewBatchStopsAfterWorkerMemoryExitAndRetriesOnlyUnsavedRows() {
         val root = temp.newFolder("review-worker-pressure")
         val path = "dialogue.properties"
