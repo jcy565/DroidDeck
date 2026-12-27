@@ -75,6 +75,37 @@ class ChatJobsTest {
         assertFalse(ModelDownloads.state.value.busy)
     }
 
+    @Test fun localAllocationFailureKeepsQuestionAndTypedLogForRetry() {
+        assertNull(start { _,_ -> throw OutOfMemoryError("private-memory-fixture") })
+        dispatchChatService()
+        val failed = done()
+        assertEquals(ChatJobs.MEMORY,failed.message)
+        assertEquals("DD-CHAT-REPLY-MEMORY",failed.result?.code)
+        assertEquals("private-input",failed.result?.question)
+        assertEquals(WorkStage.FAILED,failed.log!!.entries.last().stage)
+        assertTrue(store.load().isEmpty())
+        val log = AppEventLog.read(app).orEmpty()
+        assertTrue(log.contains("DD-CHAT-REPLY-MEMORY"))
+        assertFalse(log.contains("private-memory-fixture"))
+        assertFalse(log.contains("private-input"))
+        assertFalse(log.contains("WORKER_LOW_MEMORY"))
+        assertNull(start { _,_ -> "private-output" })
+        dispatchChatService()
+        assertTrue(done().result!!.saved)
+        assertEquals(listOf("private-input","private-output"),store.load().map { it.second })
+    }
+
+    @Test fun modelCancellationWithoutGameStartDoesNotReportGameLaunch() {
+        assertNull(start { _,_ -> throw java.util.concurrent.CancellationException("private-cancel-fixture") })
+        dispatchChatService()
+        val state = done()
+        assertEquals(ChatJobs.CANCELLED,state.message)
+        assertEquals(WorkStage.CANCELLED,state.log!!.entries.last().stage)
+        assertEquals("private-input",state.result?.question)
+        assertTrue(store.load().isEmpty())
+        assertFalse(AppEventLog.read(app).orEmpty().contains("private-cancel-fixture"))
+    }
+
     @Test fun savedPairReplacesOldestRowsTogetherAndClearsInterruptionMarker() {
         repeat(60) { store.append("AI",it.toString()) }
         store.pending = true

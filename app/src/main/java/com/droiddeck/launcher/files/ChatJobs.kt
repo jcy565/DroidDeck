@@ -108,9 +108,17 @@ internal object ChatJobs {
                     }
                 }
             } catch (_: CancellationException) {
-                jobs.finish(task,null,GAME,WorkStage.CANCELLED)
+                // A cancellation from the model is not proof that a game started.
+                // Explicit service cancellation reasons remain authoritative in finish().
+                val reason = if (SessionState.running || AiGameGate.epoch() != turn.epoch) GAME else CANCELLED
+                jobs.finish(task,null,reason,WorkStage.CANCELLED)
             } catch (_: OutOfMemoryError) {
-                jobs.finish(task,null,MEMORY)
+                // Local JVM allocation failure is distinct from Android killing the worker.
+                // Persist only the typed diagnostic, never the question or the exception text.
+                val hint = AppEventLog.Hint.MEMORY
+                val code = AppEventLog.errorCode(AppEventLog.Work.CHAT,AppEventLog.Step.REPLY,AppEventLog.Result.FAILED,hint)
+                AppEventLog.record(app,AppEventLog.Work.CHAT,AppEventLog.Step.REPLY,AppEventLog.Result.FAILED,hint)
+                jobs.finish(task,ChatTurn(store,turn.epoch,turn.question,code = code.orEmpty()),MEMORY,WorkStage.FAILED)
             } catch (e: Exception) {
                 val hint = GeneralAiChat.failureHint(e) { OfflineAi.available(app) }
                 val code = AppEventLog.errorCode(AppEventLog.Work.CHAT,AppEventLog.Step.REPLY,AppEventLog.Result.FAILED,hint)
