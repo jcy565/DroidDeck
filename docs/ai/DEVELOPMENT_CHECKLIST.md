@@ -12,6 +12,9 @@
 
 ## 현재 체크포인트 (사실, 완료 아님)
 
+- 2026-12-27 09:14 KST: 점수 추천 52028188165 실제 XML 6840 pass/3 fail/1 skip, 신규 3건 JVM Android JSONObject stub 실패. Robolectric API34 fixture 변경 후 [후속 통합 검사](https://github.com/jcy565/DroidDeck/actions/runs/52029982425). 대기 지연 최소를 위해 97 기본 검증 후보 버전 예약, canonical 단일 패키징 [APK](https://github.com/jcy565/DroidDeck/actions/runs/52030042726), [unit](https://github.com/jcy565/DroidDeck/actions/runs/52030042662), [native](https://github.com/jcy565/DroidDeck/actions/runs/52030042718), [model](https://github.com/jcy565/DroidDeck/actions/runs/52030042728) 병렬 시작. 96 공개 유지, 97 점수 추천과 대화창 수정 미포함, 실제 유효성 검사 후 공개.
+
+
 - 2026-12-27 09:08 KST: [97 기본 수정 Android](https://github.com/jcy565/DroidDeck/actions/runs/52027773447) 실제 XML 6840 pass/1 skip/0 fail. 전체 설정 점수 통합 52028188165 진행. 사용자 배포 속도 요청: 검증된 clean 후보만 기존 패키징 전용 branch에서 최종 APK/Android/native/model 병렬 검사 1회, 동일 APK 격리 중복 빌드 생략 가능. 최종 ZIP/APK/서명 출처 검사 및 공개 카탈로그 기존 96 보존 유지.
 
 
