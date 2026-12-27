@@ -223,10 +223,20 @@ object MemoryLog {
             "droiddeck ${split.droiddeckKb / 1024}, android ${MemoryReadout.androidKb(device, split) / 1024}, " +
             "gpu ${split.gpuKb?.div(1024) ?: "?"} MB"
 
-    fun start() {
+    fun start() = start({})
+
+    internal fun start(
+        onSample: (MemoryReadout.Device) -> Unit,
+        read: () -> MemoryReadout.Device? = MemoryReadout::device,
+    ) {
         val mapped = MemoryReadout.MappedGpu(MAPPED_GPU_KEEP_MS)
         start(
-            sample = { MemoryReadout.device()?.let { android.util.Log.i(TAG, line(it, MemoryReadout.split(mapped))) } },
+            sample = {
+                read()?.let {
+                    runCatching { onSample(it) }
+                    android.util.Log.i(TAG, line(it, MemoryReadout.split(mapped)))
+                }
+            },
             awaitNextTick = { Thread.sleep(PERIOD_MS) },
         )
     }

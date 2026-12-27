@@ -665,6 +665,18 @@ class SessionService : Service() {
         val runtimeDir = File(filesDir, ".wayland-rt").apply { mkdirs() }
         killStragglers()
         val stillStarting = { gen == sessionGen && SessionState.running }
+        val memory = SessionMemoryGuard(active = {
+            stillStarting() && !SessionState.stopRequested && !SessionState.suspended &&
+                (SessionState.mode == MODE_STEAM || SessionState.mode == MODE_RUN)
+        }) { available, cached ->
+            Log.i(TAG, "session RAM availableMiB=$available imageCacheBytesBeforeTrim=${cached ?: "unknown"}")
+            mainHandler.post {
+                if (stillStarting() && !SessionState.stopRequested && !SessionState.suspended) {
+                    Toast.makeText(this, getString(R.string.session_ram_caution, available), Toast.LENGTH_LONG).show()
+                }
+            }
+        }
+        memory.sample(MemoryReadout.device())
         val prootPack = LinuxRuntime.patchedProot(this) || AddonPack.PROOT.awaitNow(this, stillStarting)
         val directAudioPack = AddonPack.DIRECTAUDIO.awaitNow(this, stillStarting)
         val systemVulkan = SystemVulkanDriver.usesDefault(SessionPrefs.linuxDriver(this))
@@ -739,7 +751,7 @@ class SessionService : Service() {
         com.droiddeck.launcher.discord.DiscordPresence.start(this)
 
         com.droiddeck.launcher.runtime.HostWatchdog.acquire(this, gen)
-        val sessionDir = openSessionFolder()
+        val sessionDir = openSessionFolder(memory)
         try {
             SessionEvents.step("game-environment") {
                 com.droiddeck.launcher.runtime.BattleNet.ensureDefaults(this, SessionState.program)
@@ -1353,7 +1365,7 @@ class SessionService : Service() {
         return DeviceReport.ActiveSuspend(policy, keep)
     }
 
-    private fun openSessionFolder(): File {
+    private fun openSessionFolder(memory: SessionMemoryGuard): File {
         val sessionDir = SessionPaths.beginOrCurrent(this)
         val sessionLog = File(sessionDir, "session.log")
         SessionState.logFile = sessionLog
@@ -1366,7 +1378,7 @@ class SessionService : Service() {
         DeviceReport.write(this, File(sessionDir, "device.txt"), SessionState.mode, active)
         NetworkReport.write(this, File(sessionDir, "network.txt"))
         SessionLogCapture.start(File(sessionDir, "app.log"), SessionPaths.startedAt(sessionDir))
-        MemoryLog.start()
+        MemoryLog.start(memory::sample)
         return sessionDir
     }
 

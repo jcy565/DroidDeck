@@ -126,7 +126,9 @@ internal fun rememberArtBrightness(model: Any?): Float {
         if (data == null) return@produceState
         val request = ImageRequest.Builder(ctx).data(data).size(SamplePixels, SamplePixels).precision(Precision.EXACT)
             .allowHardware(false).memoryCacheKey("lum:$data").build()
-        val bitmap = (ctx.imageLoader.execute(request).drawable as? android.graphics.drawable.BitmapDrawable)?.bitmap ?: return@produceState
+        val loader = ctx.imageLoader
+        com.droiddeck.launcher.session.SessionArtwork.observe(loader.memoryCache)
+        val bitmap = (loader.execute(request).drawable as? android.graphics.drawable.BitmapDrawable)?.bitmap ?: return@produceState
         var light = 0.0
         var saturation = 0.0
         for (y in 0 until bitmap.height) for (x in 0 until bitmap.width) {

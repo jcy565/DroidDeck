@@ -239,6 +239,7 @@
     <string name="session_powervr_missing">The PowerVR graphics runtime could not be downloaded. Check the connection and try again.</string>
     <string name="session_graphics_runtime_failed">The graphics runtime could not be prepared, so the session was not started.</string>
     <string name="session_game_environment_failed">The game environment could not be set up, so the session was not started.</string>
+    <string name="session_ram_caution">%1$d MiB RAM available. Try lowering game texture quality and pausing downloads.</string>
     <string name="session_directaudio_missing">DirectAudio could not be downloaded, so game audio uses the slower path this session.</string>
     <string name="session_end_program">This program</string>
     <string name="session_end_present_fault">The session could not draw to the screen: %1$s. This screen shows why instead of a black one; the session logs have the details.</string>
