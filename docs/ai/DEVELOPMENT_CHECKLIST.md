@@ -12,6 +12,8 @@
 
 ## 현재 체크포인트 (사실, 완료 아님)
 
+- 2026-12-27 10:14 KST: 사용자 97 단독 배포 취소. 후기 97 5종 성공 및 6843 unit 통과는 검증 소스로만 사용. 공식 0.9.0과 실제 9개 충돌 해결한 clean c1ede6f5dfbedadbadf5987cdbff90682e208b82, exact merge parents/트리 검증. 호스트 관련 421/421 통과, isolated Android 52036609675 시작. 정식/공개96 불변, 실제 기기·APK 및 모든 기능 확인 후 배포, 항목 미완료.
+
 - 2026-12-27 09:58 KST: 사용자 공식 업데이트 통합 요청. 0.9.0 tag c7231bb6b5937b17510cadb86012bca36dca0b0d 검증, 실제 merge-tree 9개 충돌 (380 AI / 620 upstream commits), AI data/signing/UI/기존 공식 기능 및 기존 정상 게임 저장 유지, 세이브 스테이트 공식 경고 적용, 별도 branch에서 통합 검증 예정. 공식 버전 미통합, 체크리스트 완료 아님.
 
 - 2026-12-27 09:45 KST: 97 52030042726 Gradle 11m21s 성공, Ubisoft pack decoder 후검증 실패. 정상 TAR padding에서 동일 재현, 두 회귀 기존 실패→수정 후 runtime_inputs 36/36 통과, 잘린 zstd 거부 유지. 미공개 97 번호 유지하고 검증된 전체 설정 점수 후보까지 포함한 3cc5715ea38073c8ae06b196ea9b5e13af94779d canonical 재검증 시작 (build 52033372663/unit 52033372527/native 52033372577/model 52033372529/XR 52033372528). 공개 96 유지, 실기/서명 확인 전 완료 아님.
