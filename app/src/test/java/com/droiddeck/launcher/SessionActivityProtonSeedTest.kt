@@ -64,9 +64,14 @@ class SessionActivityProtonSeedTest {
 
     @Test fun optionalSyncPacksDoNotBlockTheStartupInstall() {
         val file = "session/ProtonExtras.kt"
-        val entry = body(file, "fun install(context:")
+        val source = File("src/main/java/com/droiddeck/launcher/$file").readText()
+        val startup = source.substringAfter("fun install(context:").substringBefore("internal fun installManual(")
+        assertTrue(startup.contains("installInternal(context, tool, cancelled, startingSession, false, onProgress)"))
+        val manual = source.substringAfter("internal fun installManual(").substringBefore("private fun installInternal(")
+        assertTrue(manual.contains("installInternal(context, tool, cancelled, false, true, onProgress)"))
+        val entry = body(file, "private fun installInternal(")
         val install = body(file, "private fun installNow(")
-        assertTrue(entry.contains("installNow(context, tool, cancelled, startingSession, onProgress)"))
+        assertTrue(entry.contains("installNow(context, tool, cancelled, startingSession, allowPinnedFallback, onProgress)"))
         val guard = install.indexOf("if (!startingSession && EsyncPacks.enabled(context))")
         assertTrue(guard >= 0 && guard < install.indexOf("EsyncPacks.fetchInBackground(context, root)"))
         val service = File("src/main/java/com/droiddeck/launcher/session/SessionService.kt").readText()
