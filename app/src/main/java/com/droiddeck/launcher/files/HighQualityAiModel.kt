@@ -81,6 +81,15 @@ internal object HighQualityAiModel {
         return bytes
     }
 
+    // Existing staging bytes reduce new storage needed whether a transfer can
+    // resume or must restart. A restart must recheck real free space after truncation.
+    private const val TRANSFER_RESERVE = 128L * 1024 * 1024
+    internal fun hasTransferSpace(available: Long, size: Long, stagingBytes: Long): Boolean {
+        if (available < 0L || stagingBytes < 0L || size !in 1L..(Long.MAX_VALUE - TRANSFER_RESERVE)) return false
+        val total = size + TRANSFER_RESERVE
+        return available >= total - stagingBytes.coerceAtMost(total)
+    }
+
     private fun hex(digest: ByteArray) = digest.joinToString("") { "%02x".format(it.toInt() and 255) }
 
     @Synchronized
@@ -136,7 +145,9 @@ internal object HighQualityAiModel {
             return@work
         }
         val offset = if (etag != null && part.length() in 1L until model.size) part.length() else 0L
-        if (dir.usableSpace - 128L * 1024 * 1024 < model.size - offset) throw ModelFailure(Hint.MODEL_SPACE)
+        val stagingBytes = if (java.nio.file.Files.isRegularFile(part.toPath(), java.nio.file.LinkOption.NOFOLLOW_LINKS))
+            part.length() else 0L
+        if (!hasTransferSpace(dir.usableSpace, model.size, stagingBytes)) throw ModelFailure(Hint.MODEL_SPACE)
         check(!SessionState.running)
         run {
             var url = URL(model.url)
@@ -170,10 +181,15 @@ internal object HighQualityAiModel {
                         if (status == 206 || status == 416) validator.delete()
                         throw ModelFailure(Hint.MODEL_HTTP)
                     }
-                    if (!resume) {
-                        if (dir.usableSpace + part.length() < model.size + 134217728L) throw ModelFailure(Hint.MODEL_SPACE)
+                    if (resume) {
+                        if (!hasTransferSpace(dir.usableSpace, model.size, offset)) throw ModelFailure(Hint.MODEL_SPACE)
+                    } else {
+                        val reclaimable = if (java.nio.file.Files.isRegularFile(part.toPath(), java.nio.file.LinkOption.NOFOLLOW_LINKS))
+                            part.length() else 0L
+                        if (!hasTransferSpace(dir.usableSpace, model.size, reclaimable)) throw ModelFailure(Hint.MODEL_SPACE)
                         validator.delete()
                         FileOutputStream(part).use { it.fd.sync() }
+                        if (!hasTransferSpace(dir.usableSpace, model.size, 0L)) throw ModelFailure(Hint.MODEL_SPACE)
                         if (received != null && received.length <= 256) validator.writeText(received)
                     }
                     val valid = receivePart(part, if (resume) offset else 0L, model.size, model.sha,

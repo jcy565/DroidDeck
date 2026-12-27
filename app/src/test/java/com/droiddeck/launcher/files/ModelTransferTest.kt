@@ -10,6 +10,25 @@ import org.junit.rules.TemporaryFolder
 class ModelTransferTest {
     @get:Rule val temp = TemporaryFolder()
 
+    @Test fun storagePreflightCreditsOwnedStagingForResumeOrRestartButKeepsReserve() {
+        val reserve = 128L * 1024 * 1024
+        val size = 3L * 1024 * 1024 * 1024
+        val part = 2L * 1024 * 1024 * 1024
+        val remaining = size - part
+        // An invalid/missing ETag requests a fresh download; existing staging
+        // can be truncated, so requiring all bytes to be free upfront is wrong.
+        assertTrue(HighQualityAiModel.hasTransferSpace(remaining + reserve,size,part))
+        assertFalse(HighQualityAiModel.hasTransferSpace(remaining + reserve - 1,size,part))
+        assertFalse(HighQualityAiModel.hasTransferSpace(remaining + reserve,size,0))
+        // Once truncation actually frees the bytes, recheck real free space.
+        assertTrue(HighQualityAiModel.hasTransferSpace(size + reserve,size,0))
+        assertFalse(HighQualityAiModel.hasTransferSpace(size + reserve - 1,size,0))
+        assertTrue(HighQualityAiModel.hasTransferSpace(reserve,size,size))
+        assertFalse(HighQualityAiModel.hasTransferSpace(reserve - 1,size,size))
+        assertFalse(HighQualityAiModel.hasTransferSpace(-1,size,part))
+        assertFalse(HighQualityAiModel.hasTransferSpace(Long.MAX_VALUE,Long.MAX_VALUE,part))
+    }
+
     @Test fun navigationPauseAndRetryPreserveProgressAndValidateBytes() = runBlocking {
         val owner = ModelTransfer(this)
         val partial = temp.newFile("fixture.part")
