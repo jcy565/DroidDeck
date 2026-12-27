@@ -124,10 +124,17 @@ internal object UnitySetup {
     fun installed(root: File, files: File): Plan? {
         val final = receipt(files, root)
         val pending = File(final.path + ".pending")
-        val record = if (pending.exists()) pending else final
-        if (!record.exists()) return null
-        require(record.length() in 3L..4L && !Files.isSymbolicLink(record.toPath()))
-        val value = record.readText()
+        // A dangling link or unreadable record is not absence. A pending receipt and
+        // a final receipt cannot both be owned by the same completed transaction.
+        val present = try { listOf(final,pending).filterNot { Files.notExists(it.toPath(),NOFOLLOW_LINKS) } }
+            catch (_: SecurityException) { throw IllegalArgumentException("Unreadable installation record") }
+        if (present.isEmpty()) return null
+        require(present.size == 1)
+        val record = present.single()
+        val value = try {
+            ContentTransactions.read(record,4).decodeToString(throwOnInvalidSequence = true)
+        } catch (_: java.io.IOException) { throw IllegalArgumentException("Unreadable installation record") }
+          catch (_: SecurityException) { throw IllegalArgumentException("Unreadable installation record") }
         require(value.matches(Regex("(en|ja)[01]L?")))
         return Plan(root, Source.valueOf(value.take(2)), true, value[2] == '1', value.endsWith("L"), record == pending)
     }

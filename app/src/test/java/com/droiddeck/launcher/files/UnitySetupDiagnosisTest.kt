@@ -158,6 +158,46 @@ class UnitySetupDiagnosisTest {
         assertEquals(UnityLaunchStatus.Result.UNREADABLE, UnitySetup.inspectLaunch(selected,alias))
     }
 
+    @Test fun conflictingOrNonRegularReceiptsNeverAuthorizeInstallRemovalOrLaunchEvidence() {
+        val files = temp.newFolder("receipt-root").canonicalFile
+        val game = temp.newFolder("receipt-game").canonicalFile
+        val record = files.resolve("xunity-564-" + UnityRelease.sha(game.canonicalPath.toByteArray()))
+        val pending = File(record.path + ".pending")
+        val log = game.resolve("BepInEx/LogOutput.log").apply {
+            parentFile!!.mkdirs()
+            writeText("[Info :XUnity.AutoTranslator] Loaded XUnity.AutoTranslator into Unity [2021.3.33f1] game.")
+        }
+        val install = 1_735_000_000_000L
+        fun blocked() {
+            val review = runCatching { UnitySetup.review(game,files,UnitySetup.Source.en) }.exceptionOrNull()
+            assertEquals(UnitySetup.BlockReason.MODIFIED,(review as UnitySetup.Blocked).reason)
+            assertEquals(UnityLaunchStatus.Result.UNREADABLE,UnitySetup.inspectLaunch(game,files))
+            assertTrue(log.readText().contains("Loaded XUnity.AutoTranslator"))
+        }
+        record.writeText("en0L")
+        assertTrue(record.setLastModified(install))
+        assertTrue(log.setLastModified(install+5000))
+        assertEquals(UnityLaunchStatus.Result.INITIALIZED_LOG,UnitySetup.inspectLaunch(game,files))
+        pending.writeText("ja1L")
+        blocked()
+        assertEquals("en0L",record.readText())
+        assertEquals("ja1L",pending.readText())
+        assertTrue(pending.delete())
+        java.nio.file.Files.createSymbolicLink(pending.toPath(),files.resolve("missing").toPath())
+        blocked()
+        assertTrue(java.nio.file.Files.isSymbolicLink(pending.toPath()))
+        java.nio.file.Files.delete(pending.toPath())
+        assertTrue(record.delete())
+        assertTrue(record.mkdir())
+        blocked()
+        assertTrue(record.isDirectory)
+        assertTrue(record.delete())
+        pending.writeText("en0L")
+        assertTrue(UnitySetup.installed(game,files)!!.recovering)
+        assertEquals(UnityLaunchStatus.Result.UNREADABLE,UnitySetup.inspectLaunch(game,files))
+        assertEquals("en0L",pending.readText())
+    }
+
     @Test fun unityPackageRequiresExactManagedIdentityAndOfflineApproval() {
         val files = temp.newFolder().canonicalFile
         val root = files.resolve("game")
