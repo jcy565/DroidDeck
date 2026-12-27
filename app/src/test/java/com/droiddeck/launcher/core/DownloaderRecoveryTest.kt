@@ -134,9 +134,10 @@ class DownloaderRecoveryTest {
             assertArrayEquals(data, target.readBytes())
             // A TCP reset can drop bytes already counted by the origin's socket.
             // Check the resumed range and actual mirror transfer against bytes retained on disk.
+            assertTrue("mirror uses only range requests", mirror.requests.isNotEmpty() && mirror.requests.all { it?.startsWith("bytes=") == true })
             if (count == 1) assertEquals("bytes=$kept-", mirror.requests.first())
             assertTrue("workers=$count mirror sent ${mirror.bodyBytes.get()} for ${data.size - kept} remaining",
-                mirror.bodyBytes.get() <= data.size - kept + count * 1024L * 1024)
+                mirror.bodyBytes.get() <= data.size - kept + MB)
         }
     }
 
