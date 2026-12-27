@@ -130,4 +130,16 @@ class LanguageTableTest {
         assertEquals("Start", LanguageTable.parse(path, good).single().source)
         assertEquals("Start", LanguageTable.parse(path, """{"items":["Start"]}""").single().source)
     }
+    @Test fun genericCompanionRequiresAnExactUnambiguousLocaleLocation() {
+        assertEquals("ko.properties",LanguageTable.koreanCompanion("en.properties"))
+        assertEquals("locales/ko/dialogue.json",LanguageTable.koreanCompanion("locales/en/dialogue.json"))
+        assertNull(LanguageTable.koreanCompanion("en/en.properties"))
+        assertNull(LanguageTable.koreanCompanion("en/sub/en/dialogue.json"))
+        assertNull(LanguageTable.koreanCompanion("ko/en/dialogue.json"))
+        assertNull(LanguageTable.koreanCompanion("en/ko.properties"))
+        assertNull(LanguageTable.koreanCompanion("unrelated_english.properties"))
+        assertNull(LanguageTable.koreanCompanion("../en.properties"))
+        assertNull(LanguageTable.koreanCompanion("en.mo"))
+    }
+
 }

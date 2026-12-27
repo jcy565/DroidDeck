@@ -8,9 +8,23 @@ internal object LanguageTable {
     private val namedRecords = Regex("""localizedText_[A-Za-z]{2,3}(?:[-_][A-Za-z0-9]{2,8})?\.json""", RegexOption.IGNORE_CASE)
     private val englishRecords = Regex("""localizedText_en(?:[-_][A-Za-z0-9]{2,8})?\.json""")
     fun koreanCompanion(path: String): String? {
-        if (!GameAgent.safe(path) || !englishRecords.matches(path.substringAfterLast('/'))) return null
+        if (!GameAgent.safe(path)) return null
+        val file = path.substringAfterLast('/')
         val directory = path.substringBeforeLast('/', "")
-        return if (directory.isEmpty()) "localizedText_ko.json" else "$directory/localizedText_ko.json"
+        fun sibling(name: String) = if (directory.isEmpty()) name else "$directory/$name"
+        if (englishRecords.matches(file)) return sibling("localizedText_ko.json")
+        // Only exact locale filename or a single exact locale directory segment.
+        // Matching keys, Korean text and placeholders are checked by fillReference;
+        // an unrelated Korean file is never evidence for this English source.
+        val extension = file.substringAfterLast('.', "")
+        if (extension !in setOf("properties","json","csv","tsv","xml","ini")) return null
+        val parts = path.split('/')
+        if (parts.dropLast(1).any { it == "ko" }) return null
+        val locale = parts.dropLast(1).withIndex().filter { it.value == "en" }
+        if (file == "en.$extension") return if (locale.isEmpty()) sibling("ko.$extension") else null
+        if (locale.size != 1 || file == "ko.$extension") return null
+        return parts.mapIndexed { i, part -> if (i == locale.single().index) "ko" else part }.joinToString("/")
+            .takeIf(GameAgent::safe)
     }
     private fun recordFile(path: String) = namedRecords.matches(path.substringAfterLast('/'))
     fun candidate(path: String) = path.substringAfterLast('.').lowercase() in formats &&

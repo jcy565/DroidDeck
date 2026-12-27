@@ -105,8 +105,7 @@ internal object HanpaJobs {
                 if (request === HanpaRequest.ReviewOnly) return@work review(HanpaMode.REVIEW)
                 val already = request === HanpaRequest.Automatic && !scan.incomplete && scan.rejected == 0 && scan.koreanTextFound &&
                     scan.unityTables.isEmpty() && scan.gettextTables.isEmpty() && tables.none { it.applied } &&
-                    (tables.isEmpty() || tables.all { it.covered } ||
-                        (tables.size == 1 && scan.existing.size == 1 && tables.single().reference == null))
+                    (tables.isEmpty() || tables.all { it.covered })
                 val mode = when (request) {
                     is HanpaRequest.Selected -> HanpaMode.SELECTED
                     is HanpaRequest.Question -> HanpaMode.QUESTION

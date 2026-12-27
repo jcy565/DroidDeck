@@ -458,4 +458,46 @@ class HanpaJobTest {
             HanpaJobs.dismiss(app,key)
         }
     }
+    @Test fun exactLocalePairReusesOnlyMatchedKoreanAndDoesNotMaskUnmatchedSource() {
+        for (paths in listOf("en.properties" to "ko.properties",
+            "locales/en/dialogue.properties" to "locales/ko/dialogue.properties")) {
+            val key=target()
+            val english="a=Find {name}\nb=Wait %d"
+            val partial="a={name} 찾기"
+            val source=key.root.resolve(paths.first).apply { parentFile!!.mkdirs(); writeText(english) }
+            val korean=key.root.resolve(paths.second).apply { parentFile!!.mkdirs(); writeText(partial) }
+            val calls=mutableListOf<String>()
+            try {
+                assertNull(start(key) { calls.add(it); "%d 대기" })
+                val result=requireNotNull(done(key).result)
+                assertFalse(result.alreadyKorean)
+                assertEquals(paths.second,result.scan.tables.single().reference)
+                assertEquals(1,result.scan.tables.single().matched)
+                assertEquals(2,result.summaries.single().ready)
+                assertEquals(listOf("Wait %d"),calls)
+                assertEquals(english,source.readText())
+                assertEquals(partial,korean.readText())
+            } finally { HanpaJobs.dismiss(app,key) }
+        }
+    }
+
+    @Test fun unrelatedOrMismatchedKoreanNeverClaimsWholeSourceIsCovered() {
+        for (path in listOf("other/ko.properties","ko.properties")) {
+            val key=target()
+            val source=key.root.resolve("en.properties").apply { writeText("dialogue=Find {name}") }
+            val korean=key.root.resolve(path).apply { parentFile!!.mkdirs(); writeText("menu=메뉴") }
+            try {
+                assertNull(start(key) { error("unrelated locale needs explicit choice") })
+                val result=requireNotNull(done(key).result)
+                assertFalse(result.alreadyKorean)
+                assertTrue(result.scan.koreanTextFound)
+                assertNull(result.scan.tables.single().reference)
+                assertTrue(result.summaries.isEmpty())
+                assertFalse(KoreanBuild.projectFile(app.filesDir,key.root,source.name).exists())
+                assertEquals("dialogue=Find {name}",source.readText())
+                assertEquals("menu=메뉴",korean.readText())
+            } finally { HanpaJobs.dismiss(app,key) }
+        }
+    }
+
 }
