@@ -12,6 +12,9 @@
 
 ## 현재 체크포인트 (사실, 완료 아님)
 
+- 2026-12-27 09:08 KST: [97 기본 수정 Android](https://github.com/jcy565/DroidDeck/actions/runs/52027773447) 실제 XML 6840 pass/1 skip/0 fail. 전체 설정 점수 통합 52028188165 진행. 사용자 배포 속도 요청: 검증된 clean 후보만 기존 패키징 전용 branch에서 최종 APK/Android/native/model 병렬 검사 1회, 동일 APK 격리 중복 빌드 생략 가능. 최종 ZIP/APK/서명 출처 검사 및 공개 카탈로그 기존 96 보존 유지.
+
+
 - 2026-12-27 08:58 KST: 52026314896 실제 XML UnitySetupDiagnosisTest 8/8, 전체 6836 pass/4 fail/1 skip (동일한 기존 stale 진단 기대값 오류). [EOS 정정 재검사](https://github.com/jcy565/DroidDeck/actions/runs/52027773447) 진행 중. 점수 추천 52027333998은 기존 콜백 API 컴파일 불일치로 테스트 실행 전에 실패, 호환 overload 복구 후 [통합 재검사](https://github.com/jcy565/DroidDeck/actions/runs/52028188165). 실기 적용 아직 미확인.
 
 
