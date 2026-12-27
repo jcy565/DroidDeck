@@ -28,6 +28,8 @@ import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performScrollTo
+import androidx.compose.ui.test.performTextReplacement
+import androidx.compose.ui.test.assertTextContains
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performKeyInput
 import androidx.compose.ui.test.pressKey
@@ -311,6 +313,25 @@ class LibraryVisibilityTest {
         compose.onNodeWithContentDescription("Random game").assertDoesNotExist()
     }
 
+    @Test fun libraryChatReopensWithUnsentQuestionWithoutAModel() {
+        show()
+        fun open() {
+            compose.onNodeWithTag("general_chat_open").assertIsDisplayed().performClick()
+            compose.mainClock.advanceTimeBy(1_000)
+            compose.onNodeWithTag("general_chat_screen").assertIsDisplayed()
+        }
+        open()
+        val input = compose.onNodeWithTag("general_chat_input")
+        input.performTextReplacement("보내지 않은 질문")
+        compose.mainClock.advanceTimeBy(500)
+        compose.onNodeWithText("AI에게 보내기").assertIsNotEnabled()
+        compose.onNodeWithTag("general_chat_close").performScrollTo().performClick()
+        compose.mainClock.advanceTimeBy(2_000)
+        compose.onNodeWithTag("general_chat_screen").assertDoesNotExist()
+        open()
+        input.assertTextContains("보내지 않은 질문")
+    }
+
     @Test
     @Config(qualifiers = "w420dp-h860dp-port")
     @org.robolectric.annotation.GraphicsMode(org.robolectric.annotation.GraphicsMode.Mode.NATIVE)
@@ -354,6 +375,14 @@ class LibraryVisibilityTest {
                 dialog.onBackPressedDispatcher.onBackPressed()
             }
             compose.onNodeWithText("AI 모델 관리").assertDoesNotExist()
+            compose.onNodeWithText("AI 설정").performScrollTo().performClick()
+            compose.onNodeWithTag("settings_chat_open").assertIsDisplayed().performClick()
+            compose.onNodeWithText("AI 모델 관리").assertDoesNotExist()
+            compose.onNodeWithTag("game_chat_screen").assertIsDisplayed()
+            compose.onNodeWithTag("game_chat_input").assertIsDisplayed().performTextReplacement("저장 방법")
+            compose.onNodeWithTag("game_chat_close").performClick()
+            compose.onNodeWithTag("game_chat_screen").assertDoesNotExist()
+            compose.onNodeWithTag("game_chat_input").assertTextContains("저장 방법")
             compose.onNodeWithText("한패 만들기").performScrollTo().performClick()
             compose.runOnIdle { hanpaFixture.dispatch(directory) }
             compose.waitUntil(10_000) {

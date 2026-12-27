@@ -228,12 +228,19 @@ class GeneralAiChatFlowTest {
                 }
             }
         }
+        compose.onNodeWithTag("game_chat_open").performScrollTo().performClick()
+        compose.onNodeWithTag("game_chat_screen").assertIsDisplayed()
         val input = compose.onNodeWithTag("game_chat_input")
         val send = compose.onNodeWithText("AI에게 보내기")
         input.performScrollTo().performTextReplacement(question)
         send.performScrollTo().assertIsEnabled().performClick()
         compose.runOnIdle { dispatchChatService() }
         val code = "DD-CHAT-REPLY-WORKER_LOW_MEMORY"
+        awaitText(code)
+        compose.onNodeWithTag("game_chat_close").performClick()
+        compose.onNodeWithTag("game_chat_screen").assertDoesNotExist()
+        compose.onNodeWithTag("game_chat_open").performScrollTo().performClick()
+        compose.onNodeWithTag("game_chat_screen").assertIsDisplayed()
         awaitText(code)
         input.assertTextContains(question)
         compose.onNodeWithText("오류 코드 복사").assertExists()

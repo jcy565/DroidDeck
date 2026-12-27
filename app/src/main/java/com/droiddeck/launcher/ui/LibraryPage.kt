@@ -358,9 +358,12 @@ internal fun LibraryPage(
     rememberHiddenSync()
     val soundMode = selected == "soundtracks" || selected.startsWith("sound:")
     var chatOpen by androidx.compose.runtime.saveable.rememberSaveable { mutableStateOf(false) }
+    val chatState = androidx.compose.runtime.saveable.rememberSaveableStateHolder()
     val openAiChat: () -> Unit = { chatOpen = true }
     if (chatOpen && !soundMode && !s.shortcutPicker) {
-        com.droiddeck.launcher.files.GeneralChatScreen(modifier, onDismiss = { chatOpen = false })
+        chatState.SaveableStateProvider("general-chat") {
+            com.droiddeck.launcher.files.GeneralChatScreen(modifier, onDismiss = { chatOpen = false })
+        }
         return
     }
     val favorites = if (soundMode) emptySet() else LibraryFavorites.keys
