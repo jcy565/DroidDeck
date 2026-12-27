@@ -58,6 +58,90 @@ class UniversalGraphicsFlowTest {
         assertEquals("ShadowQuality=4\n",file.readText())
     }
 
+    @Test fun fastButtonsStayReadableUntilOriginalBackupScopeReturnsAndRestoreIsApproved() {
+        val app = org.robolectric.RuntimeEnvironment.getApplication()
+        val root = temp.newFolder("backup-ui").canonicalFile
+        val prefix = temp.newFolder("compatdata","345","pfx").canonicalFile
+        val key = GraphicsTarget(root,prefix,"345")
+        val docs = prefix.resolve("drive_c/users/steamuser/Documents").apply { mkdirs() }
+        val prior = docs.resolve("video.ini").apply { writeText("ShadowQuality=4\n") }
+        val original = prior.readBytes()
+        val report = GraphicsInventory.inspect(root,prefix,key.gameId)
+        UniversalGraphicsChanges.apply(app.noBackupFilesDir,root,prefix,key.gameId,report,
+            listOf(GraphicsInventory.Recommendation(report.fields.single(),"2","그림자 부하 감소")))
+        val detached = temp.root.resolve("unavailable")
+        assertTrue(docs.renameTo(detached))
+        val file = root.resolve("graphics.ini").apply { writeBytes(original) }
+        val jobs = GraphicsJobs.jobs
+        val controller = org.robolectric.Robolectric.buildService(GraphicsAnalysisService::class.java).create()
+        val service = controller.get()
+        val manager = requireNotNull(service.getSystemService(android.app.ActivityManager::class.java))
+        org.robolectric.Shadows.shadowOf(manager).setMemoryInfo(android.app.ActivityManager.MemoryInfo().apply {
+            totalMem = 8L shl 30
+            availMem = 3L shl 30
+            threshold = 512L shl 20
+        })
+        var startId = 0
+        fun dispatch() {
+            compose.waitUntil(10_000) { jobs.pending(jobs.states.value[key]?.id) != null }
+            compose.runOnIdle {
+                val id = requireNotNull(jobs.states.value[key]?.id)
+                val queue = org.robolectric.Shadows.shadowOf(app)
+                assertEquals(id,queue.peekNextStartedService()?.action)
+                val intent = requireNotNull(queue.nextStartedService)
+                assertEquals(GraphicsAnalysisService::class.java.name,intent.component?.className)
+                service.onStartCommand(intent,0,++startId)
+            }
+            compose.waitUntil(10_000) { jobs.states.value[key]?.id == null }
+            compose.waitForIdle()
+        }
+        fun click(tag: String) = compose.onNodeWithTag(tag).performScrollTo().assertIsEnabled().performClick()
+        try {
+            compose.setContent {
+                DroidDeckTheme {
+                    Column(Modifier.verticalScroll(rememberScrollState())) {
+                        UniversalGraphicsAnalysis(app,root,prefix,key.gameId,false,false,Dispatchers.Unconfined)
+                    }
+                }
+            }
+            dispatch()
+            awaitText(GraphicsBackupIssue.LOCATION.guidance)
+            for (goal in GraphicsGoal.entries)
+                compose.onNodeWithTag("generic_graphics_${goal.name.lowercase()}").assertIsEnabled()
+            click("generic_graphics_performance")
+            dispatch()
+            awaitText("확인된 모든 설정 추천 완료")
+            compose.onNodeWithTag("generic_graphics_apply").assertIsNotEnabled()
+            compose.onNodeWithTag("generic_graphics_restore").assertDoesNotExist()
+            assertArrayEquals(original,file.readBytes())
+            assertTrue(detached.renameTo(docs))
+            click("generic_graphics_rescan")
+            dispatch()
+            awaitText("이전 AI 설정을 먼저 원복")
+            click("generic_graphics_balanced")
+            dispatch()
+            compose.onNodeWithTag("generic_graphics_apply").assertIsNotEnabled()
+            assertEquals("ShadowQuality=2\n",prior.readText())
+            click("generic_graphics_restore")
+            dispatch()
+            assertArrayEquals(original,prior.readBytes())
+            click("generic_graphics_performance")
+            dispatch()
+            assertArrayEquals(original,file.readBytes())
+            click("generic_graphics_apply")
+            dispatch()
+            assertFalse(file.readBytes().contentEquals(original))
+            click("generic_graphics_restore")
+            dispatch()
+            assertArrayEquals(original,file.readBytes())
+            assertArrayEquals(original,prior.readBytes())
+        } finally {
+            jobs.pending(jobs.states.value[key]?.id)?.let { GraphicsJobs.failStart(app,it) }
+            controller.destroy()
+            jobs.forget(key)
+        }
+    }
+
     @Test fun commentedIniHasOneReviewBeforeWritingAndRestoresBytes() {
         val context = org.robolectric.RuntimeEnvironment.getApplication()
         val root = temp.newFolder("commented-ini").canonicalFile
@@ -167,7 +251,9 @@ class UniversalGraphicsFlowTest {
         awaitText("이전 AI 설정을 먼저 원복")
         assertEquals("ShadowQuality=2\r\n",target.readText())
         assertEquals(30,com.droiddeck.launcher.session.SessionPrefs.savedFpsLimit(context,key))
-        recommend.assertIsNotEnabled()
+        // The existing receipt locks writes, but a read-only recommendation is now allowed.
+        recommend.assertIsEnabled()
+        compose.onNodeWithTag("generic_graphics_apply").assertDoesNotExist()
         compose.onNodeWithTag("generic_graphics_restore").performScrollTo().assertIsEnabled().performClick()
         awaitText("게임 설정 및 실행 설정 원복 완료")
         awaitText("그래픽 항목 1개")

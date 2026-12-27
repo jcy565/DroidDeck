@@ -14,22 +14,47 @@ import org.json.JSONObject
  * Runtime options are deliberately not written by this first common file transaction.
  */
 internal object UniversalGraphicsChanges {
+    // Only the caller's private storage anchor may have a platform alias. Never
+    // canonicalize through a link created under the graphics backup directory.
+    internal fun anchor(base: File): File {
+        val canonical = base.canonicalFile
+        require(Files.isDirectory(base.toPath(),NOFOLLOW_LINKS) &&
+            Files.isSameFile(base.toPath(),canonical.toPath()))
+        return canonical
+    }
+
     private fun storage(base: File, root: File) =
-        File(base,"graphics-ai-" + KoreanProperties.digest(root.canonicalPath))
+        File(anchor(base),"graphics-ai-" + KoreanProperties.digest(root.canonicalPath))
     private data class Group(val root: File, val folder: File)
-    private fun eligible(root: File, prefix: File?, id: String?) = GraphicsInventory.scopedRoots(root,prefix,id).toMap()
+    private fun eligible(root: File, prefix: File?, id: String?): Map<String,File> {
+        if (prefix != null && GraphicsInventory.verifiedPrefix(prefix,id) == null)
+            throw BackupBlocked(GraphicsBackupIssue.PREFIX)
+        return GraphicsInventory.scopedRoots(root,prefix,id).toMap()
+    }
 
     private fun pending(storage: File, scopes: Map<String,File>): List<Group> {
-        if (!storage.exists()) return emptyList()
-        require(storage.isDirectory && storage.absoluteFile == storage.canonicalFile)
+        if (Files.notExists(storage.toPath(),NOFOLLOW_LINKS)) return emptyList()
+        require(Files.isDirectory(storage.toPath(),NOFOLLOW_LINKS) && storage.absoluteFile == storage.canonicalFile)
         val known = scopes.values.associateBy { ContentTransactions.history(storage,it).name }
-        // Never silently ignore active backups from a now-unavailable alternate prefix.
-        val directories = requireNotNull(storage.listFiles()).filter { it.name.startsWith("resource-") }
-        require(directories.all { it.name in known && it.isDirectory && !Files.isSymbolicLink(it.toPath()) }) {
-            "이전 설정 경로가 달라 복원을 보류했어요."
-        }
-        return scopes.values.flatMap { scope ->
-            ContentTransactions.records(storage,scope).map { Group(scope,it) }
+        // The shared resource browser deliberately filters invalid rows. Graphics
+        // writes need proof of absence, so enumerate the private journal strictly.
+        return requireNotNull(storage.listFiles()).flatMap { history ->
+            require(Files.isDirectory(history.toPath(),NOFOLLOW_LINKS) && history == history.canonicalFile)
+            val scope = known[history.name] ?: throw BackupBlocked(GraphicsBackupIssue.LOCATION)
+            val active = requireNotNull(history.listFiles()).filter { folder ->
+                if (!folder.name.startsWith("change-") || !Files.isDirectory(folder.toPath(),NOFOLLOW_LINKS) ||
+                    folder != folder.canonicalFile || !Files.isRegularFile(File(folder,"record").toPath(),NOFOLLOW_LINKS))
+                    throw BackupBlocked(GraphicsBackupIssue.JOURNAL)
+                val marker = File(folder,"restored")
+                if (Files.notExists(marker.toPath(),NOFOLLOW_LINKS)) true
+                else {
+                    if (!ContentTransactions.read(marker,1).contentEquals(byteArrayOf(1)))
+                        throw BackupBlocked(GraphicsBackupIssue.JOURNAL)
+                    false
+                }
+            }
+            if (active.size > 1) throw BackupBlocked(GraphicsBackupIssue.JOURNAL)
+            active.map { Group(scope,it) }
         }
     }
 
@@ -48,13 +73,12 @@ internal object UniversalGraphicsChanges {
             val rows = ContentTransactions.record(storage,group.root,group.folder).getJSONArray("files")
             for (i in 0 until rows.length()) {
                 val row = rows.getJSONObject(i)
-                val backup = ContentTransactions.read(File(group.folder,"$i.bak"))
+                val backup = ContentTransactions.read(File(group.folder,"$i.bak"),24000)
                 require(ContentTransactions.hash(backup) == row.getString("before"))
                 val file = ContentTransactions.target(group.root,row.getString("path"))
                 val current = ContentTransactions.hash(ContentTransactions.read(file))
-                require(current in setOf(row.getString("before"),row.getString("after"))) {
-                    "설정이 적용 후 변경됐어요. 백업을 그대로 보존했어요."
-                }
+                if (current !in setOf(row.getString("before"),row.getString("after")))
+                    throw BackupBlocked(GraphicsBackupIssue.TARGET)
             }
         }
     }

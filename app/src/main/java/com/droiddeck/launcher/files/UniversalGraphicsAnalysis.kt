@@ -64,7 +64,6 @@ internal fun resolveGraphicsPrefix(context: Context, selected: File, prefix: Fil
         }
     }
 
-private enum class BackupRecheck { NONE, PRESENT, UNKNOWN }
 
 /** Common analysis and approved game-file changes. A saved setting is not a benchmark. */
 @Composable
@@ -89,19 +88,15 @@ internal fun UniversalGraphicsAnalysis(context: Context, root: File, prefix: Fil
     val job = states[key]
     val snapshot = job?.result?.snapshot
     val report = snapshot?.report
-    val resolvedPrefix = snapshot?.resolution?.path
     val prefixStatus = snapshot?.resolution?.status
     val runtime = snapshot?.runtime.orEmpty()
     val evidence = snapshot?.evidence
-    var backupRecheck by remember(key,snapshot) { mutableStateOf<BackupRecheck?>(null) }
+    var backupRecheck by remember(key,snapshot) { mutableStateOf<GraphicsBackupCheck?>(null) }
     var reviewStale by remember(key,snapshot) { mutableStateOf(false) }
-    val backup = when (backupRecheck) {
-        BackupRecheck.PRESENT -> true
-        BackupRecheck.NONE, BackupRecheck.UNKNOWN -> false
-        null -> snapshot?.backup == true
-    }
-    val backupUnknown = backupRecheck == BackupRecheck.UNKNOWN ||
-        (backupRecheck == null && snapshot?.backup == null)
+    val checked = backupRecheck ?: GraphicsBackupCheck(snapshot?.backup,snapshot?.backupIssue)
+    val backup = checked.present == true
+    val backupUnknown = checked.present == null
+    val failedScan = job?.log?.entries?.lastOrNull()?.stage in setOf(WorkStage.FAILED,WorkStage.CANCELLED)
     val recommendations = job?.result?.changes
     var status by remember(key) { mutableStateOf("") }
     var completion by remember(key) { mutableStateOf("") }
@@ -114,7 +109,7 @@ internal fun UniversalGraphicsAnalysis(context: Context, root: File, prefix: Fil
     fun start(goal: GraphicsGoal?, measure: Boolean = false) {
         if (busy || sessionRunning) return
         val fastProfile = !deepAi && localAnalysis == null
-        if (goal != null && ((!fastProfile && !modelReady) || report?.fields.isNullOrEmpty() || backup || backupUnknown)) return
+        if (goal != null && ((!fastProfile && !modelReady) || report?.fields.isNullOrEmpty())) return
         val visible = lifecycle.currentState.isAtLeast(androidx.lifecycle.Lifecycle.State.STARTED)
         completion = ""
         status = GraphicsJobs.start(context,key,visible,snapshot,goal,localAnalysis,fastProfile=fastProfile,measure=measure).orEmpty()
@@ -131,7 +126,7 @@ internal fun UniversalGraphicsAnalysis(context: Context, root: File, prefix: Fil
         }
     }
     fun applyOrRestore(restore: Boolean) {
-        if (busy || sessionRunning || backupUnknown) return
+        if (busy || sessionRunning || backupUnknown || failedScan) return
         val source = report
         val selected = recommendations
         if (!restore && (source == null || selected.isNullOrEmpty() || backup || reviewStale)) return
@@ -144,8 +139,11 @@ internal fun UniversalGraphicsAnalysis(context: Context, root: File, prefix: Fil
                 val task = coroutineContext
                 withContext(graphicsIo) {
                     val game = UnitySetup.resolve(root,context.filesDir)
-                    val discovered = resolveGraphicsPrefix(context,UnitySetup.resolve(root,context.filesDir),prefix,gameId).path
-                    if (discovered != resolvedPrefix) throw AppEventLog.ModelFailure(Hint.GRAPHICS_STALE)
+                    val resolved = resolveGraphicsPrefix(context,game,prefix,gameId)
+                    if (resolved != snapshot?.resolution) throw AppEventLog.ModelFailure(Hint.GRAPHICS_STALE)
+                    val discovered = resolved.path
+                    val current = GraphicsOptimizationCoordinator.inspectBackup(context,game,resolved,gameId,prefix)
+                    if (current.present != restore) throw AppEventLog.ModelFailure(Hint.GRAPHICS_BACKUP)
                     if (restore) GraphicsOptimizationCoordinator.restore(context,game,discovered,gameId)
                     else GraphicsOptimizationCoordinator.apply(context,game,discovered,gameId,
                         requireNotNull(source),runtime,requireNotNull(selected), reviewedProfile = requireNotNull(evidence)) { task.ensureActive(); AiGameGate.check() }
@@ -167,16 +165,15 @@ internal fun UniversalGraphicsAnalysis(context: Context, root: File, prefix: Fil
                 backupRecheck = withContext(graphicsIo) {
                     try {
                         val game = UnitySetup.resolve(root,context.filesDir)
-                        val discovered = resolveGraphicsPrefix(context,game,prefix,gameId).path
-                        require(discovered == resolvedPrefix)
-                        if (GraphicsOptimizationCoordinator.hasBackup(context,game,discovered,gameId))
-                            BackupRecheck.PRESENT else BackupRecheck.NONE
+                        val resolved = resolveGraphicsPrefix(context,game,prefix,gameId)
+                        if (resolved != snapshot?.resolution) GraphicsBackupCheck(null,GraphicsBackupIssue.PREFIX)
+                        else GraphicsOptimizationCoordinator.inspectBackup(context,game,resolved,gameId,prefix)
                     } catch (cancelled: CancellationException) { throw cancelled }
-                      catch (_: Exception) { BackupRecheck.UNKNOWN }
+                      catch (_: Exception) { GraphicsBackupCheck(null,GraphicsBackupIssue.STORAGE) }
                 }
-                status = "설정 변경 또는 복원을 끝내지 못했어요. $detail " + when (backupRecheck) {
-                    BackupRecheck.PRESENT -> "복원용 백업을 확인했어요. 먼저 원복하세요."
-                    BackupRecheck.NONE -> if (reviewStale) "활성 백업 기록이 없어요. 설정을 다시 분석하세요."
+                status = "설정 변경 또는 복원을 끝내지 못했어요. $detail " + when (backupRecheck?.present) {
+                    true -> "복원용 백업을 확인했어요. 먼저 원복하세요."
+                    false -> if (reviewStale) "활성 백업 기록이 없어요. 설정을 다시 분석하세요."
                         else "활성 백업 기록이 없어요. 다시 분석하거나 변경안을 확인해 재시도하세요."
                     else -> "백업 상태를 확인하지 못해 적용과 복원을 계속 보류해요."
                 }
@@ -220,7 +217,7 @@ internal fun UniversalGraphicsAnalysis(context: Context, root: File, prefix: Fil
             }
             if (!modelReady && !fastProfile) Text("AI 추천에는 검증된 내장 모델이 필요해요.")
             for (goal in GraphicsGoal.entries) {
-                Button(enabled = !busy && (fastProfile || modelReady) && !sessionRunning && data.fields.isNotEmpty() && !backup && !backupUnknown,
+                Button(enabled = !busy && (fastProfile || modelReady) && !sessionRunning && data.fields.isNotEmpty(),
                     onClick = { start(goal) }, modifier = Modifier.testTag("generic_graphics_${goal.name.lowercase()}")) {
                     Text(if (fastProfile) "전체 추천 · ${goal.title}" else "AI 추천 · ${goal.title}")
                 }
@@ -240,17 +237,23 @@ internal fun UniversalGraphicsAnalysis(context: Context, root: File, prefix: Fil
             Text("${it.field.current} → ${it.proposed} · ${it.displayReason()}")
         }
         if (!recommendations.isNullOrEmpty() && !busy) {
-            Text("위 게임 파일과 검증된 게임별 실행 설정만 백업 후 함께 변경해요. 공유 드라이버는 변경하지 않아요. 실측 FPS 없음.",
+            Text(if (backup || backupUnknown || failedScan || reviewStale) "추천안 검토 전용 · 지금은 설정을 변경할 수 없어요."
+                else "위 게임 파일과 검증된 게임별 실행 설정만 백업 후 함께 변경해요. 공유 드라이버는 변경하지 않아요. 실측 FPS 없음.",
                 color = MaterialTheme.colorScheme.onSurfaceVariant)
             val hasGameChange = recommendations.orEmpty().any { !it.field.kind.startsWith("runtime_") }
             if (!hasGameChange) Text("게임 내부 설정 추천이 없어 통합 최적화를 적용하지 않아요.")
-            Button(enabled = !busy && !sessionRunning && !backup && !backupUnknown && !reviewStale && hasGameChange, onClick = { applyOrRestore(false) },
+            Button(enabled = !busy && !sessionRunning && !backup && !backupUnknown && !failedScan && !reviewStale && hasGameChange, onClick = { applyOrRestore(false) },
                 modifier = Modifier.testTag("generic_graphics_apply")) { Text("검토한 게임 설정 일괄 적용") }
         }
-        if (backup && !backupUnknown) Text("이전 AI 설정을 먼저 원복하면 새 추천을 받을 수 있어요.")
-        if (backup) Button(enabled = !busy && !sessionRunning && !backupUnknown, onClick = { applyOrRestore(true) },
+        if (backup && !backupUnknown) Text("이전 AI 설정을 먼저 원복해야 새 추천을 적용할 수 있어요. 추천은 읽기 전용으로 볼 수 있어요.")
+        if (backup) Button(enabled = !busy && !sessionRunning && !backupUnknown && !failedScan, onClick = { applyOrRestore(true) },
             modifier = Modifier.testTag("generic_graphics_restore")) { Text("AI 게임 설정 원복") }
-        if (snapshot != null && backupUnknown && !busy) Text("이전 설정 백업 경로를 확인할 수 없어 적용과 복원을 보류했어요.")
+        if (snapshot != null && backupUnknown && !busy) {
+            Text("적용과 복원은 보류했어요. " +
+                (checked.issue ?: GraphicsBackupIssue.STORAGE).guidance + " 확인 후 설정 다시 분석을 누르세요.",
+                modifier = Modifier.testTag("generic_graphics_backup_issue"))
+        }
+        if (snapshot != null && failedScan && !busy) Text("이전 분석 결과예요. 설정 다시 분석으로 현재 상태를 확인하세요.")
         if (busy) LinearProgressIndicator(Modifier.fillMaxWidth())
         if (job?.id != null) {
             Text("다른 앱을 사용해도 분석을 계속해요. 이 게임의 최적화 화면에서 결과를 확인하세요.")
@@ -265,7 +268,7 @@ internal fun UniversalGraphicsAnalysis(context: Context, root: File, prefix: Fil
         if (completion.isNotBlank()) Text(completion)
         val message = status.ifBlank { job?.message.orEmpty() }
         if (message.isNotBlank()) Text(message, color = MaterialTheme.colorScheme.onSurfaceVariant)
-        TextButton(enabled = !busy && !sessionRunning, onClick = { start(null) }) { Text("설정 다시 분석") }
+        TextButton(enabled = !busy && !sessionRunning, modifier = Modifier.testTag("generic_graphics_rescan"), onClick = { start(null) }) { Text("설정 다시 분석") }
         HorizontalDivider()
     }
 }

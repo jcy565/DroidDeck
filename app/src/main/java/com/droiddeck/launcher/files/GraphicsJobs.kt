@@ -16,7 +16,8 @@ internal data class GraphicsSnapshot(
     val report: GraphicsInventory.Report,
     val runtime: List<GraphicsOptimizationCoordinator.RuntimeOption>,
     val evidence: GraphicsRunEvidence,
-    val backup: Boolean?
+    val backup: Boolean?,
+    val backupIssue: GraphicsBackupIssue? = null
 )
 internal data class GraphicsReview(val snapshot: GraphicsSnapshot, val changes: List<GraphicsInventory.Recommendation>?, val limited: Boolean = false,
     val coverage: List<GraphicsProfileScoring.Evaluation>? = null, val measure: Boolean = false)
@@ -92,10 +93,8 @@ internal object GraphicsJobs {
                 task.event(WorkStage.RUNTIME)
                 val runtime = GraphicsOptimizationCoordinator.options(app,key.gameId,fresh.fields.size+1)
                 val profile = RuntimeReview.evidence(app,key.gameId)
-                val existing = runCatching {
-                    GraphicsOptimizationCoordinator.hasBackup(app,selected,discovered,key.gameId)
-                }.getOrNull()
-                val snapshot = GraphicsSnapshot(resolution,fresh,runtime,profile,existing)
+                val backup = GraphicsOptimizationCoordinator.inspectBackup(app,selected,resolution,key.gameId,key.prefix)
+                val snapshot = GraphicsSnapshot(resolution,fresh,runtime,profile,backup.present,backup.issue)
                 check()
                 if (goal != null) task.progress("추천 대상 설정 재확인 중")
                 if (goal == null) {
@@ -103,7 +102,9 @@ internal object GraphicsJobs {
                         throw AppEventLog.ModelFailure(AppEventLog.Hint.GRAPHICS_STALE)
                     return@work GraphicsReview(snapshot,null,measure=measure)
                 }
-                if (snapshot != previous || existing != false)
+                // Backup metadata controls writes, never the read-only ranking.
+                // All input files, prefix, runtime fields and evidence must still match.
+                if (previous?.copy(backup=snapshot.backup,backupIssue=snapshot.backupIssue) != snapshot)
                     throw AppEventLog.ModelFailure(AppEventLog.Hint.GRAPHICS_STALE)
                 val originals = runtime.map { it.field } + fresh.fields
                 if (fastProfile) {
@@ -193,7 +194,7 @@ internal object GraphicsJobs {
                 jobs.finish(task,review,message, when {
                     message == CANCELLED -> WorkStage.CANCELLED
                     review == null -> WorkStage.FAILED
-                    review.changes.orEmpty().any { !it.field.kind.startsWith("runtime_") } -> WorkStage.REVIEW
+                    review.snapshot.backup == false && review.changes.orEmpty().any { !it.field.kind.startsWith("runtime_") } -> WorkStage.REVIEW
                     else -> WorkStage.DONE
                 })
             }

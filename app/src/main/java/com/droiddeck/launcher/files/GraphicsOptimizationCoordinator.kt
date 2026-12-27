@@ -12,6 +12,17 @@ import java.nio.file.LinkOption.NOFOLLOW_LINKS
 import org.json.JSONArray
 import org.json.JSONObject
 
+internal enum class GraphicsBackupIssue(val guidance: String) {
+    PREFIX("게임 전용 프로필이 불명확해요. 등록한 저장소와 Proton 경로를 확인하세요."),
+    LOCATION("이전 백업의 설정 경로가 현재 경로와 달라요. 원래 설치 위치와 프로필을 연결하세요."),
+    STORAGE("백업 폴더를 안전하게 읽지 못했어요. 저장소 연결과 접근 권한을 확인하세요."),
+    JOURNAL("백업 기록이나 원본 사본을 검증하지 못했어요. 기존 백업을 삭제하지 마세요."),
+    TARGET("적용 후 설정이 바뀌었어요. 다른 편집을 확인하고 기존 백업을 보존하세요."),
+    RUNTIME("이전 실행 설정 기록과 현재 값을 확인할 수 없어요. 게임별 해상도와 FPS 상한을 확인하세요.")
+}
+internal class BackupBlocked(val issue: GraphicsBackupIssue) : IllegalStateException(issue.guidance)
+internal data class GraphicsBackupCheck(val present: Boolean?, val issue: GraphicsBackupIssue? = null)
+
 /** Joins local graphics file recommendations to existing, verified per-game runtime adapters.
  * Never changes global driver/compositor settings. The FPS field is a cap, not measured speed.
  */
@@ -53,24 +64,27 @@ internal object GraphicsOptimizationCoordinator {
     }
 
     private fun receipt(context: Context, root: File, gameId: String?) =
-        File(context.noBackupFilesDir,"graphics-runtime-" + KoreanProperties.digest(root.canonicalPath+"|"+gameId.orEmpty()))
+        File(UniversalGraphicsChanges.anchor(context.noBackupFilesDir),"graphics-runtime-" + KoreanProperties.digest(root.canonicalPath+"|"+gameId.orEmpty()))
     private fun load(context: Context, root: File, gameId: String?): JSONObject? {
         val file=receipt(context,root,gameId)
-        if (!file.exists()) return null
+        if (Files.notExists(file.toPath(),NOFOLLOW_LINKS)) return null
         require(Files.isRegularFile(file.toPath(),NOFOLLOW_LINKS) && file.length() in 1..8192L)
         return JSONObject(ContentTransactions.read(file,8192).decodeToString(throwOnInvalidSequence=true)).also {
+            require(it.has("resolution") || it.has("fps"))
+            if (it.has("resolution")) it.getJSONObject("resolution")
+            if (it.has("fps")) it.getJSONObject("fps")
             require(it.getString("root") == root.canonicalPath && it.getString("id") == gameId.orEmpty())
         }
     }
     private fun save(context: Context, root: File, id: String, plan: RuntimePlan) {
         val file=receipt(context,root,id)
-        check(!file.exists())
+        check(Files.notExists(file.toPath(),NOFOLLOW_LINKS))
         val record=JSONObject().put("root",root.canonicalPath).put("id",id)
         plan.resolution?.let { p ->
             record.put("resolution",JSONObject().put("before",p.before.height).put("after",p.after.height))
         }
         plan.fps?.let { p -> record.put("fps",JSONObject().put("key",p.key).put("before",p.before).put("after",p.after)) }
-        ContentTransactions.atomic(file,record.toString().toByteArray()) { check(!file.exists()) }
+        ContentTransactions.atomic(file,record.toString().toByteArray()) { check(Files.notExists(file.toPath(),NOFOLLOW_LINKS)) }
     }
 
     private fun idle() {
@@ -79,7 +93,30 @@ internal object GraphicsOptimizationCoordinator {
     fun hasBackup(context: Context, root: File, prefix: File?, id: String?): Boolean {
         // Invalid/changed paths throw rather than silently hiding a backup.
         val fileBackup=UniversalGraphicsChanges.hasBackup(context.noBackupFilesDir,root,prefix,id)
-        return fileBackup || load(context,root,id)!=null
+        val receipt = load(context,root,id)
+        return fileBackup || receipt != null
+    }
+
+    fun inspectBackup(context: Context, root: File, resolution: GraphicsInventory.PrefixResolution,
+                      id: String?, supplied: File?): GraphicsBackupCheck {
+        if (resolution.status in setOf(GraphicsInventory.PrefixStatus.AMBIGUOUS,
+                GraphicsInventory.PrefixStatus.ROOTS_UNAVAILABLE) || (supplied != null && resolution.path == null))
+            return GraphicsBackupCheck(null,GraphicsBackupIssue.PREFIX)
+        var issue = GraphicsBackupIssue.STORAGE
+        return try {
+            val base = context.noBackupFilesDir
+            val files = UniversalGraphicsChanges.hasBackup(base,root,resolution.path,id)
+            if (files) {
+                issue = GraphicsBackupIssue.JOURNAL
+                UniversalGraphicsChanges.verifyRestore(base,root,resolution.path,id)
+            }
+            issue = GraphicsBackupIssue.RUNTIME
+            val receipt = load(context,root,id)
+            if (receipt != null) restoreRuntimePlans(context,root,id)
+            GraphicsBackupCheck(files || receipt != null)
+        } catch (cancelled: java.util.concurrent.CancellationException) { throw cancelled }
+          catch (blocked: BackupBlocked) { GraphicsBackupCheck(null,blocked.issue) }
+          catch (_: Exception) { GraphicsBackupCheck(null,issue) }
     }
 
     private fun restoreRuntimePlans(context: Context, root: File, id: String?): RuntimePlan {
