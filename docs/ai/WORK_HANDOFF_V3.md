@@ -1968,6 +1968,11 @@ unit_attempt=2
 
 - **97 동일 버전 재검증 사전등록** canonical nonforce exact lease FF 성공 `3cc5715ea38073c8ae06b196ea9b5e13af94779d`, ai-quality-apk-check push attempt1 **build 52033372663, unit 52033372527, native 52033372577, model 52033372529, XR 52033372528** (release script 변경으로 XR 추가 실행), 별도 clean branch XR 52033324694는 배포 gate 아님. `dot-preview97-pack-retry-ready` relay SHA **60259938acb69ade5a11bf7a4929ae9aa4cab96a** → 기존 PR #4 github-actions[bot] exact receipt `DROIDDECK_CI_COMPLETE_V1\ncommit=3cc5715ea38073c8ae06b196ea9b5e13af94779d\nbuild=52033372663:<conclusion>\nunit_tests=52033372527:<conclusion>\nnative=52033372577:<conclusion>\nmodel=52033372529:<conclusion>\nxr=52033372528:<conclusion>`. 실제 다섯 run terminal 독립 확인, XML·모델 host·XR·실물 ZIP/APK artifact/서명 및 별도 final verifier 확인 후만 public catalog97로 갱신, 기존 96 불변. 97에 전체 점수 포함, 실제 FPS 보정과 대화창 미완료.
 
+## 2026-12-27 09:56 KST · 공식 0.9.0 우선 통합 검토
+
+- 공식 stable [0.9.0](https://github.com/Droid-Deck/DroidDeck/releases/tag/0.9.0), 발표 2026-12-24 20:51 UTC (12-25 05:51 KST), 정확한 태그 commit **c7231bb6b5937b17510cadb86012bca36dca0b0d**. 현재 97 retry `3cc5715ea38073c8ae06b196ea9b5e13af94779d`의 app/build.gradle versionName "0.8.0085", tools/offline-ai/upstream-base **e922a4ad2d1b83b38f9a2c8c64b88ba2974ae474**. 그 upstream base에서 공식 tag까지 GitHub compare **620 commits ahead, 0 behind**, 300-file API cap 도달, build/workflows 포함 대규모 변경. 현재 공식 0.9.0 통합 완료 아님. 기존 main의 upstream watch는 merge conflict나 workflow 변경 시 안전하게 중단, 자동 승격 금지. 이전 후보 branch 12-14 작성. 사용자 공식 업데이트 상태 문의에 사실 안내 완료.
+- 공식 릴리스 자체 안내: 메모리/발열/프레임 처리 개선, 지원 기기 Steam UI GPU 메모리 감소, Nexus Mods 등. 0.8.0085→0.9.0 save states 호환 불가, 게임 내 정상 저장은 유지 안내. 이 변경을 우선 통합 과제로 기록: 97 검증 완료/별도 정확한 stable base 확인 후 대규모 Codex 작업에서 실제 merge conflict 감사, 앱 AI 기능/파일 경로/보존된 사용자 서명·일반 게임 저장/공식 UI 및 라이브러리 유지 검증. main 및 public catalog 무단 변경 금지. 비검증 전환·기존 파일 삭제 금지. 현재 97 packaging 결과 대기 및 기존 P0 채팅창 문제 별도 유지.
+
 ## 최신 인계 · 2026-12-20 KST
 
 - **최우선 · 정식 49 900204728cacba8a37f22508f3646b7d707f9ea6 실기 채팅·한패 실패 제보**. 원인 미확정. 신규 포맷·최적화 보류. 아래는 소스 추적이며 실제 모델·폰 검증 아님. Preview 50 격리 2007342513fea4f614d62896cfe33a1c1f439bf8 runs 여전히 0, 승격 금지.
