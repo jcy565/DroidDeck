@@ -12,6 +12,8 @@
 
 ## 현재 체크포인트 (사실, 완료 아님)
 
+- 2026-12-27 10:26 KST: 통합 52036609675 Kotlin backend GC overhead OOM (compiler heap 4GiB), XML 미생성. clean 16946c3c5b0c0606fd3baf81f196d10edf760d4d Kotlin daemon 6GiB build-host 설정만 추가, isolated 52037971351 재검사 중. 앱/실기 및 배포 미완료, 기존 96 유지.
+
 - 2026-12-27 10:14 KST: 사용자 97 단독 배포 취소. 후기 97 5종 성공 및 6843 unit 통과는 검증 소스로만 사용. 공식 0.9.0과 실제 9개 충돌 해결한 clean c1ede6f5dfbedadbadf5987cdbff90682e208b82, exact merge parents/트리 검증. 호스트 관련 421/421 통과, isolated Android 52036609675 시작. 정식/공개96 불변, 실제 기기·APK 및 모든 기능 확인 후 배포, 항목 미완료.
 
 - 2026-12-27 09:58 KST: 사용자 공식 업데이트 통합 요청. 0.9.0 tag c7231bb6b5937b17510cadb86012bca36dca0b0d 검증, 실제 merge-tree 9개 충돌 (380 AI / 620 upstream commits), AI data/signing/UI/기존 공식 기능 및 기존 정상 게임 저장 유지, 세이브 스테이트 공식 경고 적용, 별도 branch에서 통합 검증 예정. 공식 버전 미통합, 체크리스트 완료 아님.
