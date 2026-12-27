@@ -2046,6 +2046,12 @@ unit_attempt=2
 
 - 이전 Codex 채팅 clean d81a90a54a05de7bc64171131cd760eba0062e2b는 완료, 독립 Android CI 52044071247 진행. 새 독립 Codex 작업 실제 수락: exact 98 base 99139ab11156c946bc1af6dc1d7181515db47b3e, branch codex-after090-graphics-measured-feedback. 실제 같은 게임/환경/설정 프로필 관측 가능한 FPS/memory/thermal evidence만 비교, 모호한 측정 또는 FPS 상한은 근거 제외, 추정·실측 구별, 게임 중 AI 금지/원본 보호/승인·복원 유지. 새 모델/유료 API 금지, canonical 98 및 chat 후보 불변. 소스/실제 테스트 보고 대기. 장치 실행이나 성능 측정 성공은 아직 없음.
 
+
+## 2026-12-27 11:42 KST · 98 실기 그래픽 추천 버튼 비활성 제보 최우선
+
+- 사용자 S23+ 98 위쳐3 팝업: 확인 설정 파일 8개·항목12개·게임 전용 Proton/등록 게임 프로필 확인·후보 user.settings/dx12user.settings, 실제 이용 파일 미확인. 전체 추천 성능/균형/화질 3개 disabled, 하단 정확한 문구 "이전 설정 백업 경로를 확인할 수 없어 적용과 복원을 보류했어요." 2.4GB available. 98 실제 UI 진입 확인, 추천/적용 성공 아님. RAM/모델 실패로 단정 금지. 현재 코드 GraphicsJobs.hasBackup runCatching getOrNull 및 snapshot check existing != false, UniversalGraphicsAnalysis.backupUnknown gating이 읽기 전용 추천까지 막는 것 확인. 실제 경로 확인 실패 이유는 미확인. 사용자 백업/데이터 삭제 금지.
+- 실측 후속 Codex clean **e2f86c935c801f9ce4e7a2cd022c5700abe8ab29** branch codex-after090-graphics-measured-feedback, exact parent canonical98, 7 source +3 test remote diff 확인. Codex 보고 host 44 + simulated integrated 1 pass / partial Compose compile, Android SDK 부재, 실제 FPS 미측정. 10s warmup/30s sample, same game/environment/config proof and comparable play segment acknowledgement; memory-only, profile score still estimated. 실기/Android pending. 이 변경에서 이어 별도 branch codex-after090-graphics-backup-recovery을 쓰도록 새 prioritized Codex turn actual admission started. 안전한 읽기 전용 추천을 backup unknown/present에서 독립; apply/restore 기존 안전검사 보존 및 자세한 경로 진단/재검사. 실제 사용 화면의 버튼/추천/blocked writes tests 요구. 새 build 전까지 98 유지, chat entry isolated unit 52044071247 still in progress. 사용자 원본/백업 경로 공유 또는 삭제 불필요. 
+
 ## 최신 인계 · 2026-12-20 KST
 
 - **최우선 · 정식 49 900204728cacba8a37f22508f3646b7d707f9ea6 실기 채팅·한패 실패 제보**. 원인 미확정. 신규 포맷·최적화 보류. 아래는 소스 추적이며 실제 모델·폰 검증 아님. Preview 50 격리 2007342513fea4f614d62896cfe33a1c1f439bf8 runs 여전히 0, 승격 금지.
