@@ -9,6 +9,19 @@ internal object KoreanAiTranslator {
     data class Draft(val text: String, val provider: String)
     private val boldMarker = Regex("\\*\\*")
 
+    /** Worker/session or model prerequisites affect the whole batch, not a single source row. */
+    internal fun blocksBatch(hint: AppEventLog.Hint): Boolean = when (hint) {
+        AppEventLog.Hint.MEMORY, AppEventLog.Hint.WORKER_LOW_MEMORY,
+        AppEventLog.Hint.WORKER_TIMEOUT, AppEventLog.Hint.ENGINE_DEADLINE,
+        AppEventLog.Hint.BUDGET, AppEventLog.Hint.ENGINE_RSS, AppEventLog.Hint.PEAK,
+        AppEventLog.Hint.WORKER_START, AppEventLog.Hint.WORKER_BINDING, AppEventLog.Hint.WORKER_PROTOCOL,
+        AppEventLog.Hint.WORKER_NATIVE_CRASH, AppEventLog.Hint.WORKER_CRASH,
+        AppEventLog.Hint.WORKER_DIED, AppEventLog.Hint.WORKER_LOST, AppEventLog.Hint.WORKER_STOP,
+        AppEventLog.Hint.NATIVE, AppEventLog.Hint.ENGINE_LOAD, AppEventLog.Hint.ENGINE_CONTEXT,
+        AppEventLog.Hint.ENGINE_CANCELLED, AppEventLog.Hint.MODEL_FILE, AppEventLog.Hint.NO_MODEL -> true
+        else -> false
+    }
+
     fun translate(source: String, local: () -> String, plan: (() -> String)? = null,
                   free: (() -> String)? = null): Draft {
         return translateRoutes(source, local.takeIf { source.length <= 2200 }, plan, free)

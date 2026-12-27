@@ -341,12 +341,17 @@ internal object KoreanBuild {
                 v
             } catch (e: CancellationException) { throw e }
             catch (e: Exception) {
-                if (firstFailure == null) firstFailure = AppEventLog.hint(e).takeUnless { it == AppEventLog.Hint.UNKNOWN }
-                    ?: AppEventLog.Hint.NO_DRAFT
+                val hint = AppEventLog.hint(e).takeUnless { it == AppEventLog.Hint.UNKNOWN } ?: AppEventLog.Hint.NO_DRAFT
+                if (firstFailure == null) firstFailure = hint
                 failed++
                 counts(review.ready.size + added, failed)
-                if (++consecutive >= 3) break
+                if (KoreanAiTranslator.blocksBatch(hint) || ++consecutive >= 3) break
                 continue
+            } catch (_: OutOfMemoryError) {
+                if (firstFailure == null) firstFailure = AppEventLog.Hint.MEMORY
+                failed++
+                counts(review.ready.size + added, failed)
+                break
             }
             check()
             require(GamePatchStore.readTarget(GamePatchStore.source(root,path)).contentEquals(original)) {

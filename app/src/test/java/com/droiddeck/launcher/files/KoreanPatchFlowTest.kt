@@ -1008,6 +1008,44 @@ class KoreanPatchFlowTest {
         assertEquals(List(3) { choice }, calls)
     }
 
+    @Test fun reviewBatchStopsAfterWorkerMemoryExitAndRetriesOnlyUnsavedRows() {
+        val root = temp.newFolder("review-worker-pressure")
+        val path = "dialogue.properties"
+        val original = "a=Find {name}\nb=Wait %d\nc=Return to camp"
+        val source = root.resolve(path).apply { writeText(original) }
+        val calls = java.util.concurrent.CopyOnWriteArrayList<String>()
+        val hint = com.droiddeck.launcher.session.AppEventLog.Hint.WORKER_LOW_MEMORY
+        compose.setContent {
+            DroidDeckTheme {
+                KoreanPatchDialog(root, path, { line ->
+                    calls.add(line)
+                    when (line) {
+                        "Find {name}" -> "{name} 찾기"
+                        "Wait %d" -> if (calls.size == 2)
+                            throw com.droiddeck.launcher.session.AppEventLog.ModelFailure(hint)
+                        else "%d 대기"
+                        "Return to camp" -> "야영지로 돌아가기"
+                        else -> error("Unexpected source")
+                    }
+                }, close = {})
+            }
+        }
+        tap(batch)
+        awaitText("이번 작업 · AI 생성 1개 · 새로 저장 1개 · 실패 1개\n이 파일 · 유효한 저장본 1개 · 검토 필요 2개\n번역 첫 실패 [DD-PATCH-TRANSLATE-WORKER_LOW_MEMORY] · ${hint.title}\nAI 작업 중단 [DD-PATCH-TRANSLATE-WORKER_LOW_MEMORY] · 저장된 초안은 유지돼요. 이후 남은 항목을 이어갈 수 있어요.")
+        assertEquals(listOf("Find {name}", "Wait %d"), calls)
+        val file = KoreanBuild.projectFile(org.robolectric.RuntimeEnvironment.getApplication().filesDir, root, path)
+        val partial = file.inputStream().use { KoreanProperties.decode(it, path) }
+        assertEquals(setOf("a"), partial.rows.keys)
+        assertArrayEquals(original.toByteArray(), source.readBytes())
+        tap(batch)
+        awaitText("이번 작업 · AI 생성 2개 · 새로 저장 2개 · 실패 0개\n이 파일 · 유효한 저장본 3개 · 검토 필요 0개\n설치 전에 번역 품질을 확인하세요.")
+        assertEquals(listOf("Find {name}", "Wait %d", "Wait %d", "Return to camp"), calls)
+        val done = file.inputStream().use { KoreanProperties.decode(it, path) }
+        assertEquals(partial.rows.getValue("a"), done.rows.getValue("a"))
+        assertEquals(setOf("a", "b", "c"), done.rows.keys)
+        assertArrayEquals(original.toByteArray(), source.readBytes())
+    }
+
     @Test fun resumedBatchLeavesExistingKoreanAndNumbersForManualReview() {
         val root = temp.newFolder("mixed-dialogue")
         val path = "dialogue.properties"

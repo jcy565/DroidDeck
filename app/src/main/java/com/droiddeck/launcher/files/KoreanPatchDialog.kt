@@ -212,7 +212,18 @@ internal fun KoreanPatchDialog(root: File, path: String, localKorean: (String) -
                     var success = 0
                     var failed = 0
                     var firstFailure: AppEventLog.Hint? = null
+                    var blockedRemaining: AppEventLog.Hint? = null
                     var generated = 0
+                    fun failedRow(hint: AppEventLog.Hint, position: Int, hasMore: Boolean): Boolean {
+                        if (firstFailure == null) firstFailure = hint
+                        failed++
+                        if (!KoreanAiTranslator.blocksBatch(hint)) return false
+                        // Keep the failed row at the head of the next retry. Previously
+                        // the review dialog could launch the broken worker up to 10 times.
+                        nextBatch = position
+                        if (hasMore) blockedRemaining = hint
+                        return true
+                    }
                     fun counts(): String {
                         val saved = review.ready.size
                         return "이번 작업 · AI 생성 ${generated}개 · 새로 저장 ${success}개 · 실패 ${failed}개\n이 파일 · 유효한 저장본 ${saved}개 · 검토 필요 ${entries.size - saved}개"
@@ -234,10 +245,14 @@ internal fun KoreanPatchDialog(root: File, path: String, localKorean: (String) -
                         }
                         catch (e: CancellationException) { throw e }
                         catch (e: Exception) {
-                            if (firstFailure == null) firstFailure = AppEventLog.hint(e).takeUnless { it == AppEventLog.Hint.UNKNOWN }
+                            val hint = AppEventLog.hint(e).takeUnless { it == AppEventLog.Hint.UNKNOWN }
                                 ?: AppEventLog.Hint.NO_DRAFT
-                            failed++
+                            if (failedRow(hint, position, i < pending.lastIndex)) break
                             continue
+                        }
+                        catch (_: OutOfMemoryError) {
+                            failedRow(AppEventLog.Hint.MEMORY, position, i < pending.lastIndex)
+                            break
                         }
                         AiGameGate.check(epoch)
                         persist(project.copy(rows = project.rows + (item.key to KoreanProperties.Translation(KoreanProperties.digest(item.source), translated.text))))
@@ -256,8 +271,14 @@ internal fun KoreanPatchDialog(root: File, path: String, localKorean: (String) -
                     }
                     AppEventLog.record(ctx, AppEventLog.Work.PATCH, AppEventLog.Step.TRANSLATE, result, hint)
                     val failureCode = AppEventLog.errorCode(AppEventLog.Work.PATCH, AppEventLog.Step.TRANSLATE, result, hint)
+                    val blocked = blockedRemaining
+                    val blockedCode = blocked?.let {
+                        if (it != hint) AppEventLog.record(ctx, AppEventLog.Work.PATCH, AppEventLog.Step.TRANSLATE, result, it)
+                        AppEventLog.errorCode(AppEventLog.Work.PATCH, AppEventLog.Step.TRANSLATE, result, it)
+                    }
                     message = counts() + (failureCode?.let { "\n번역 첫 실패 [$it] · ${hint.title}" } ?: "") + "\n" + when {
                         stopBatch -> "중단했어요. 다음 작업에서 저장되지 않은 항목을 이어갈 수 있어요."
+                        blocked != null -> "AI 작업 중단 [$blockedCode] · 저장된 초안은 유지돼요. 이후 남은 항목을 이어갈 수 있어요."
                         failed > 0 && !localReady() -> "내장 모델을 설치하거나 직접 입력하세요."
                         failed > 0 -> "실패한 항목은 다시 시도하거나 직접 편집하세요."
                         else -> "설치 전에 번역 품질을 확인하세요."

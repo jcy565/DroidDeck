@@ -271,6 +271,29 @@ class KoreanBuildTest {
             assertTrue(runCatching { LanguageTable.parse(path,invalid) }.isFailure)
     }
 
+    @Test fun directDraftStopsAtModelPressureAndResumesWithoutRepeatingSavedRows() = fixture { root, work ->
+        val original = "a=Find {name}\nb=Wait %d\nc=Return to camp"
+        val file = File(root, "strings.properties").apply { writeText(original) }
+        val calls = mutableListOf<String>()
+        val hint = com.droiddeck.launcher.session.AppEventLog.Hint.WORKER_LOW_MEMORY
+        val first = KoreanBuild.draft(root, work, file.name, {}, {}) { line ->
+            calls += line
+            if (line == "Find {name}") "{name} 찾기" else throw com.droiddeck.launcher.session.AppEventLog.ModelFailure(hint)
+        }
+        assertEquals(listOf("Find {name}", "Wait %d"), calls)
+        assertEquals(1, first.ready)
+        assertEquals(1, first.failed)
+        assertEquals(hint, first.firstFailure)
+        val second = KoreanBuild.draft(root, work, file.name, {}, {}) { line ->
+            calls += line
+            if (line == "Wait %d") "%d 대기" else "야영지로 돌아가기"
+        }
+        assertEquals(listOf("Find {name}", "Wait %d", "Wait %d", "Return to camp"), calls)
+        assertEquals(3, second.ready)
+        assertEquals(2, second.added)
+        assertEquals(original, file.readText())
+    }
+
     @Test fun failureSummaryPreservesSafeReasonWithoutRawGameText() = fixture { root, work ->
         val original = "line=Unique untranslated phrase with {name}"
         val file = File(root, "strings.properties").apply { writeText(original) }

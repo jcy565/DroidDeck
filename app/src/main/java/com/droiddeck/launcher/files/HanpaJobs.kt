@@ -213,17 +213,10 @@ internal object HanpaJobs {
         val reason = when (error.reason) {
             AppEventLog.Hint.MEMORY, AppEventLog.Hint.WORKER_LOW_MEMORY -> MEMORY
             AppEventLog.Hint.WORKER_TIMEOUT, AppEventLog.Hint.ENGINE_DEADLINE -> TIMEOUT
-            // These are worker/session or model prerequisites, not a bad translation row.
-            // Stop at the verified checkpoint rather than starting the same broken worker
-            // again for subsequent rows. Preserve the exact cause (RSS isn't proof of OOM).
-            AppEventLog.Hint.BUDGET, AppEventLog.Hint.ENGINE_RSS, AppEventLog.Hint.PEAK,
-            AppEventLog.Hint.WORKER_START, AppEventLog.Hint.WORKER_BINDING, AppEventLog.Hint.WORKER_PROTOCOL,
-            AppEventLog.Hint.WORKER_NATIVE_CRASH, AppEventLog.Hint.WORKER_CRASH,
-            AppEventLog.Hint.WORKER_DIED, AppEventLog.Hint.WORKER_LOST, AppEventLog.Hint.WORKER_STOP,
-            AppEventLog.Hint.NATIVE, AppEventLog.Hint.ENGINE_LOAD, AppEventLog.Hint.ENGINE_CONTEXT,
-            AppEventLog.Hint.ENGINE_CANCELLED, AppEventLog.Hint.MODEL_FILE, AppEventLog.Hint.NO_MODEL ->
+            else -> {
+                if (!KoreanAiTranslator.blocksBatch(error.reason)) return
                 "한패 제작 중단 · ${error.reason.title} 저장된 초안은 유지돼요."
-            else -> return
+            }
         }
         task.checkActive()
         val code = AppEventLog.errorCode(AppEventLog.Work.PATCH,step,AppEventLog.Result.FAILED,error.reason)
