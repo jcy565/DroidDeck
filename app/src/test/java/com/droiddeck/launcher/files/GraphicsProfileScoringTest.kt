@@ -53,6 +53,33 @@ class GraphicsProfileScoringTest {
         assertTrue(low.evaluations.all { it.field in fields })
     }
 
+    @Test fun runtimeResolutionMatchesCompleteDimensionsNotOnlyHeight() {
+        val runtime = GraphicsInventory.Field(100,"DroidDeck 실행 설정","고정 실행 해상도",
+            "고정 실행 해상도","1080","runtime_resolution","a".repeat(64),listOf("720"))
+        fun observe(id: Int, file: String, size: String) = GraphicsInventory.Field(id,"prefix",file,
+            "Viewport/Resolution",size,"resolution_pair","b".repeat(64),emptyList())
+        fun plan(vararg fields: GraphicsInventory.Field) =
+            GraphicsProfileScoring.plan(listOf(*fields,runtime),GraphicsGoal.PERFORMANCE,small)
+        fun selected(plan: GraphicsProfileScoring.Plan) = plan.evaluations.single { it.field.id == runtime.id }
+        val wide = observe(1,"user.settings","1920x1080")
+        val tall = observe(2,"dx12user.settings","1920x1200")
+        val normal = plan(wide)
+        assertEquals("720",selected(normal).choice)
+        assertEquals("1280x720",normal.evaluations.single { it.field.id==1 }.choice)
+        val different = plan(tall)
+        assertEquals("1152x720",different.evaluations.single { it.field.id==2 }.choice)
+        assertEquals("1080",selected(different).choice)
+        assertFalse(different.changes.any { it.field.id==runtime.id })
+        val conflicting = plan(wide,tall)
+        assertEquals("1080",selected(conflicting).choice)
+        assertFalse(conflicting.changes.any { it.field.id==runtime.id })
+        val incomplete = GraphicsInventory.Field(3,"game","display.ini","ResolutionHeight",
+            "720","height","c".repeat(64),emptyList())
+        val partial = plan(wide,incomplete)
+        assertEquals("1080",selected(partial).choice)
+        assertFalse(partial.changes.any { it.field.id==runtime.id })
+    }
+
     @Test fun existingAiSingleResponseStillRejectsMoreThanSixRows() {
         val root=temp.newFolder("model-limit").canonicalFile
         root.resolve("graphics.ini").writeText(listOf("ShadowQuality","TextureQuality","EffectsQuality",

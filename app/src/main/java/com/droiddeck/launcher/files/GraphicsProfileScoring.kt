@@ -96,9 +96,28 @@ internal object GraphicsProfileScoring {
             rank(it,resolutionTarget,1080.0,"출력 픽셀 부하와 선명도 절충 예상",::height)
         }
         val gameResolutionChanged = evaluations.values.any { it.choice != it.field.current }
-        val selectedHeights = evaluations.values.filter {
-            it.field.kind in setOf("height","resolution_pair")
-        }.mapNotNull { height(it.choice)?.toInt() }.distinct()
+        // Runtime height represents a fixed 16:9 render size. Height alone
+        // cannot establish agreement with a 16:10, 4:3 or incomplete game pair.
+        val selectedSizes = mutableListOf<Pair<Int,Int>>()
+        var incompleteResolution = false
+        for ((_, pair) in directed.filter { it.kind in setOf("width","height") }.groupBy { it.scope to it.file }) {
+            val width = pair.singleOrNull { it.kind == "width" }?.let { evaluations[it.id]?.choice?.toIntOrNull() }
+            val height = pair.singleOrNull { it.kind == "height" }?.let { evaluations[it.id]?.choice?.toIntOrNull() }
+            if (pair.size != 2 || width == null || height == null || width <= 0 || height <= 0)
+                incompleteResolution = true
+            else selectedSizes += width to height
+        }
+        for (field in directed.filter { it.kind == "resolution_pair" }) {
+            val parts = evaluations[field.id]?.choice?.split('x').orEmpty()
+            val width = parts.getOrNull(0)?.toIntOrNull()
+            val height = parts.getOrNull(1)?.toIntOrNull()
+            if (parts.size != 2 || width == null || height == null || width <= 0 || height <= 0)
+                incompleteResolution = true
+            else selectedSizes += width to height
+        }
+        val runtimeHeight = selectedSizes.distinct().singleOrNull()?.takeIf {
+            !incompleteResolution && it.first * 9 == it.second * 16
+        }?.second
         for (f in directed) {
             if (f.id in evaluations) continue
             val k = key(f)
@@ -127,9 +146,9 @@ internal object GraphicsProfileScoring {
                         if(f.current.toDoubleOrNull()?.let {it>2}==true)100.0 else 1.0,
                         "렌더 배율의 픽셀 부하와 선명도 절충 예상",String::toDoubleOrNull)
                 "runtime_resolution" -> {
-                    if (selectedHeights.size==1 && selectedHeights.single().toString() in f.choices)
-                        rank(f,selectedHeights.single().toDouble(),1080.0,"게임 내부 해상도와 실행 해상도 일치",String::toDoubleOrNull)
-                    else hold(f,"게임 내부 해상도와 일치하는 실행값을 확인하지 못해 유지")
+                    if (runtimeHeight != null && runtimeHeight.toString() in f.choices)
+                        rank(f,runtimeHeight.toDouble(),1080.0,"게임 내부 해상도와 실행 해상도 일치",String::toDoubleOrNull)
+                    else hold(f,"완전한 동일 화면비·해상도의 실행값을 확인하지 못해 유지")
                 }
                 // A frame cap is not a rendering-cost measurement. Avoid forcing
                 // an unrelated cap without measured performance or explicit choice.
