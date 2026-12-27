@@ -1940,6 +1940,12 @@ unit_attempt=2
 
 - 사전등록 PR #4 봇 영수증 **8107066331**, SHA `5098c3a06fc04893d68444cc2c82712725832153`, branch dot-after96-eos-stale-fixtures-check, push unit run **52027773447** attempt 1 success 독립 확인. 실제 XML artifact **17942989005**, 8,290,900 B, SHA256 `08832d1cad243251cda76be19057ea7bbfb2a30c7a76cab1f3cb627ec24f4cb7` 일치, CRC 정상. **843 suites / 6841 total / 6840 passed / 1 skip / 0 fail/error.** UnitySetupDiagnosis 8/8, GraphicsIni 3/3, GraphicsInventory 22/22, GraphicsJob 6/6, RendererUserSettings 2/2, UniversalGraphicsFlow 7/7, AiModelRetention 2/2, ModelForegroundFlow 3/3. Clean `96b5b3284201eff1bd40be8eda62ec485214681f` 검증된 97 기본 후보: XUnity Crying Suns 진단, EOS SDK 설정, 모델 삭제, 그래픽 백업 확인. 실기 XUnity 실행/파일 변경은 미확인. 빠른 전체 점수 통합 run 52028188165 진행 확인; 동일 97 번들에 반영 가능하면 포함하고 실패가 지속되면 기본 검증 후보로 97 패키징. 버전/배포/공개 키 아직 변경 없음.
 
+## 2026-12-27 09:08 KST · 사용자 요청: 배포 속도 단축 (검사 유지)
+
+- 실제 96 canonical run 52022143159 APK workflow 26분, Compile APK job 17분(Gradle build 11분), Xbox backend 8분, component 준비 6분. Android unit 52022143071 12분, native 52022143047 2분, model 52022143060 10분이 이미 병렬. 최종 다운로드 검증 52025298128 약 28초. 기존 격리 APK 패키징·검증과 canonical APK 패키징·검증에서 동일 앱 바이너리의 전체 빌드가 중복되던 것이 주 비용.
+- 사용자 요청에 맞춰 **97부터 가능한 경우 중복 전체 APK 빌드를 제거**: 사전 등록 독립 Android unit 실제 통과 및 정확한 clean source/version 준비 후, 보호된 main/안정 릴리스 대신 기존 전용 `ai-quality-apk-check`에서 non-force fast-forward lease로 단 한 번 최종 후보 APK/build+unit+native+model 네 검사를 병렬 실행. 공개 카탈로그는 독립 검증이 모두 성공하고 실제 artifact/ZIP/APK digest, CI 인증서, ABI·manifest·사용자 업데이트 검증, 실측 XML이 확인될 때까지 **96의 정확한 commit/run/artifact를 유지**. main 한정 sign/announce/catalog/packs 조건 확인됨. 공개 정식 릴리스/개인 서명키는 변경하지 않는다. 기존 앱은 고정 catalog artifact를 사용, 96의 다운로드는 유지. 실패 시 공개 카탈로그 갱신 금지·해당 후보 검사 수정, 최신 검증 증거와 정확한 버전 유지. 외부 legacy 조회 fallback은 공개 카탈로그가 없을 때만 동작하므로 기존 카탈로그 삭제 금지. 재검증·보안·배포 출처 검증 생략 금지, 새 유료 러너/유료 API 없음.
+- 현재 canonical 23f3b330517385d00dab38254db2e9b4002e7d62, catalog96 고정. 97 기본 검증 clean 96b5b328..., 전체 점수 후보 df90d168... 검사 52028188165 진행 중. 해당 후보 결과 확인 후 97 한 번만 버전 예약 및 단일 canonical package 실행; 두 후보 동시 배포 금지.
+
 ## 최신 인계 · 2026-12-20 KST
 
 - **최우선 · 정식 49 900204728cacba8a37f22508f3646b7d707f9ea6 실기 채팅·한패 실패 제보**. 원인 미확정. 신규 포맷·최적화 보류. 아래는 소스 추적이며 실제 모델·폰 검증 아님. Preview 50 격리 2007342513fea4f614d62896cfe33a1c1f439bf8 runs 여전히 0, 승격 금지.
