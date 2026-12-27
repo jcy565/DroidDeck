@@ -12,6 +12,8 @@
 
 ## 현재 체크포인트 (사실, 완료 아님)
 
+- 2026-12-27 09:28 KST: 전체 설정 점수 52029982425, receipt 8107484120, Android 6843 pass/1 skip/0 failure, 신규 3/3. 다음 clean 5a91b49f54d5b3279e4cd091690cf4d606fdda83에서 97 기준 소스 통합 완료. 97 공개 검증 대기; 실제 FPS·게임 설정 및 기기 검증 미완료, F 항목 유지.
+
 - 2026-12-27 09:14 KST: 점수 추천 52028188165 실제 XML 6840 pass/3 fail/1 skip, 신규 3건 JVM Android JSONObject stub 실패. Robolectric API34 fixture 변경 후 [후속 통합 검사](https://github.com/jcy565/DroidDeck/actions/runs/52029982425). 대기 지연 최소를 위해 97 기본 검증 후보 버전 예약, canonical 단일 패키징 [APK](https://github.com/jcy565/DroidDeck/actions/runs/52030042726), [unit](https://github.com/jcy565/DroidDeck/actions/runs/52030042662), [native](https://github.com/jcy565/DroidDeck/actions/runs/52030042718), [model](https://github.com/jcy565/DroidDeck/actions/runs/52030042728) 병렬 시작. 96 공개 유지, 97 점수 추천과 대화창 수정 미포함, 실제 유효성 검사 후 공개.
 
 
