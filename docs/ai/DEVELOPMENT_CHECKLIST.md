@@ -12,6 +12,8 @@
 
 ## 현재 체크포인트 (사실, 완료 아님)
 
+- 2026-12-27 10:35 KST: Kotlin daemon 6GiB 적용 후 0.9.0 본 앱 compileReleaseKotlin 성공. 통합 SelfInstallerTest의 copy() fixture 컴파일 오류를 실제 Apk 생성자로 변경 (production 불변). clean ef08ddeb42c3329efd14b32a85e65cd34c014526, isolated 52038756408 재검사. 정식 96 유지, 97 단독 배포 금지.
+
 - 2026-12-27 10:26 KST: 통합 52036609675 Kotlin backend GC overhead OOM (compiler heap 4GiB), XML 미생성. clean 16946c3c5b0c0606fd3baf81f196d10edf760d4d Kotlin daemon 6GiB build-host 설정만 추가, isolated 52037971351 재검사 중. 앱/실기 및 배포 미완료, 기존 96 유지.
 
 - 2026-12-27 10:14 KST: 사용자 97 단독 배포 취소. 후기 97 5종 성공 및 6843 unit 통과는 검증 소스로만 사용. 공식 0.9.0과 실제 9개 충돌 해결한 clean c1ede6f5dfbedadbadf5987cdbff90682e208b82, exact merge parents/트리 검증. 호스트 관련 421/421 통과, isolated Android 52036609675 시작. 정식/공개96 불변, 실제 기기·APK 및 모든 기능 확인 후 배포, 항목 미완료.
