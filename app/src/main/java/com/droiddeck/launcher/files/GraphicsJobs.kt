@@ -21,7 +21,7 @@ internal data class GraphicsSnapshot(
 )
 internal data class GraphicsReview(val snapshot: GraphicsSnapshot, val changes: List<GraphicsInventory.Recommendation>?, val limited: Boolean = false,
     val coverage: List<GraphicsProfileScoring.Evaluation>? = null, val measure: Boolean = false,
-    val aiReviewed: Int? = null, val aiFallback: Boolean = false)
+    val aiReviewed: Int? = null, val aiFallback: Boolean = false, val aiFallbackCause: String? = null)
 internal typealias GraphicsTask = LocalJobCoordinator<GraphicsTarget, GraphicsReview>.Task
 
 internal object GraphicsJobs {
@@ -142,11 +142,19 @@ internal object GraphicsJobs {
                             GraphicsProfileScoring.refine(baseline,originals,goal,offered,output)
                         }
                     } catch (cancelled: CancellationException) { throw cancelled }
-                      catch (error: Exception) {
+                      catch (error: OutOfMemoryError) {
+                          // Local allocation failure is not a worker kill. The completed
+                          // read-only baseline is already available; never start another inference.
                           check()
-                          GraphicsDiagnostics.fail(app,AppEventLog.Step.GRAPHICS_RECOMMEND,error)
+                          val cause = runCatching { GraphicsDiagnostics.fail(app,AppEventLog.Step.GRAPHICS_RECOMMEND,error) }
+                              .getOrDefault("메모리 부족 [DD-GRAPHICS-GRAPHICS_RECOMMEND-MEMORY]")
                           return@work GraphicsReview(snapshot,baseline.changes,fresh.partial,baseline.evaluations,
-                              aiReviewed=0,aiFallback=true)
+                              aiReviewed=0,aiFallback=true,aiFallbackCause=cause)
+                      } catch (error: Exception) {
+                          check()
+                          val cause = GraphicsDiagnostics.fail(app,AppEventLog.Step.GRAPHICS_RECOMMEND,error)
+                          return@work GraphicsReview(snapshot,baseline.changes,fresh.partial,baseline.evaluations,
+                              aiReviewed=0,aiFallback=true,aiFallbackCause=cause)
                       }
                     check()
                     return@work GraphicsReview(snapshot,refined.changes,fresh.partial,refined.evaluations,aiReviewed=offered.size)
@@ -204,7 +212,8 @@ internal object GraphicsJobs {
                 review = value
                 when {
                     value.changes == null -> ""
-                    value.aiFallback -> "AI 보완 실패 · 전체 빠른 평가 결과만 표시해요. 설정 변경 없음."
+                    value.aiFallback -> "AI 보완 실패 · 전체 빠른 평가 결과만 표시해요. 설정 변경 없음." +
+                        value.aiFallbackCause?.let { "\n$it" }.orEmpty()
                     value.aiReviewed != null -> "전체 평가 완료 · AI 보완 검토 ${value.aiReviewed}개 · 아직 변경하지 않았어요."
                     value.coverage != null -> if (value.changes.isEmpty()) "확인된 모든 설정 검토 완료 · 변경안 없음" else "확인된 모든 설정 추천 완료 · 아직 변경하지 않았어요."
                     value.changes.isEmpty() -> "확실한 변경안을 찾지 못했어요."
@@ -212,7 +221,13 @@ internal object GraphicsJobs {
                     else -> "추천안 생성 완료 · 아직 변경하지 않았어요."
                 }
             } catch (_: CancellationException) { CANCELLED }
-            catch (_: OutOfMemoryError) { MEMORY }
+            catch (error: OutOfMemoryError) {
+                val step = if (jobs.states.value[task.key]?.message == SCAN) AppEventLog.Step.GRAPHICS_SCAN
+                    else AppEventLog.Step.GRAPHICS_RECOMMEND
+                val diagnostic = runCatching { GraphicsDiagnostics.fail(context,step,error) }
+                    .getOrDefault("[DD-GRAPHICS-${step.name}-MEMORY]")
+                "$MEMORY\n$diagnostic"
+            }
             catch (error: Exception) {
                 val step = if (jobs.states.value[task.key]?.message == SCAN) AppEventLog.Step.GRAPHICS_SCAN
                     else AppEventLog.Step.GRAPHICS_RECOMMEND

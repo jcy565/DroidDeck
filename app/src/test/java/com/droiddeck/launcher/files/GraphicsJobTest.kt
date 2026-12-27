@@ -202,6 +202,42 @@ class GraphicsJobTest {
         assertEquals("ShadowQuality=4",file.readText())
         GraphicsJobs.jobs.forget(key)
     }
+    @Test fun hybridLocalAllocationFailurePreservesRankedBaselineAndTypedDiagnostic() {
+        val key = GraphicsTarget(temp.newFolder("hybrid-local-memory").canonicalFile,null,null)
+        val file = key.root.resolve("graphics.ini").apply {
+            writeText(listOf("ShadowQuality","TextureQuality","EffectsQuality","PostProcessQuality",
+                "FoliageQuality","ViewDistanceQuality","AntiAliasingQuality","ReflectionQuality","GraphicsQuality")
+                .joinToString("\n") { "$it=4" })
+        }
+        val original = file.readBytes()
+        val calls = AtomicInteger()
+        val code = "DD-GRAPHICS-GRAPHICS_RECOMMEND-MEMORY"
+        try {
+            val oom: (String,String) -> String = { _,_ ->
+                calls.incrementAndGet()
+                throw OutOfMemoryError("PRIVATE_GAME_PATH")
+            }
+            assertNull(GraphicsJobs.start(app,key,true,null,null,oom))
+            val before = requireNotNull(finished(key).result).snapshot
+            assertNull(GraphicsJobs.start(app,key,true,before,GraphicsGoal.PERFORMANCE,oom,
+                fastProfile=false,hybrid=true))
+            val state = finished(key)
+            val review = requireNotNull(state.result)
+            assertTrue(review.aiFallback)
+            assertEquals(0,review.aiReviewed)
+            assertEquals(1,calls.get())
+            assertTrue(state.message.contains(code))
+            assertFalse(state.message.contains("PRIVATE_GAME_PATH"))
+            assertFalse(state.message.contains("WORKER_LOW_MEMORY"))
+            assertEquals(before.report.fields.size,requireNotNull(review.coverage).size)
+            assertTrue(requireNotNull(review.changes).size > 6)
+            val log = requireNotNull(com.droiddeck.launcher.session.AppEventLog.read(app))
+            assertTrue(log.contains(code))
+            assertFalse(log.contains("PRIVATE_GAME_PATH"))
+            assertArrayEquals(original,file.readBytes())
+        } finally { GraphicsJobs.jobs.forget(key) }
+    }
+
     @Test fun hybridDetailedReviewKeepsFullBaselineWhenModelReturnsInvalidPlan() {
         val key=GraphicsTarget(temp.newFolder("hybrid-fallback").canonicalFile,null,null)
         val file=key.root.resolve("graphics.ini").apply {
