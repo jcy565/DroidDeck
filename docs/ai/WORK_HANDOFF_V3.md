@@ -2015,6 +2015,12 @@ unit_attempt=2
 - 공식 0.9.0/AI code98 exact canonical **99139ab11156c946bc1af6dc1d7181515db47b3e** build/unit/native/model 진행 중, XR **52040909719 success** 확인. 98 배포 검증은 그대로 진행; 이미 통합된 공식 코드 중복 병합 또는 canonical APK 재실행 금지. 
 - 승인된 기존 Codex 작업에 실제 사용자 P0 **"대화창 자체가 안 열림"** 수정 지시 수락 및 실행 확인. 정확한 98 base에서 독립 `codex-after090-chat-entry-repair` branch 예정, LibraryPage 일반 채팅 + GameDetail/GameAiPanel 게임 채팅 실제 route·UI/scroll/focus 검증, 모델/외부 연결과 무관한 진입, 실패 시 입력/안내 보존, 실제 entry-point UI 테스트. 0.9.0 배포를 이 별도 작업 때문에 중지하지 않는다. 98 source/ref/main/release 개인 키 변경 금지. 아직 소스 결과·실기 미확인. Codex 작업과 Dot의 canonical 검증 중복 금지.
 
+## 2026-12-27 11:08 KST · 사용자 배포 시간 최소화 요청: 다음 빌드 native cache 후보
+
+- 현재 98 공식0.9.0 단일 canonical build 52040909699는 source/host tests/Xbox/prepared components 모두 성공, Compile APK add-on packs 진행. 사용자 요청 "배포하는데 시간을 최대한으로 줄여 앞으로". 신규 공식 소스는 처음 native 변경이 많아 캐시 미스; 이미 중복 APK 빌드 제거. 97 성공 job 실측 단계 간 시간: dirt 약9s, upscale bridges 17s, shader pipeline replayer 30s, LSFG DSP 11s, 총 67s. 98 및 미래 러너 실제 시간은 다를 수 있음.
+- **별도 clean 후보 c7dacf45216205c1a747e3983ee9218799199d70** branch dot-after98-native-recipe-cache, parent exact 98 **99139ab11156c946bc1af6dc1d7181515db47b3e**. 새 `tools/components/verified-recipe-cache.py`, 6 host regression tests, build.yml의 4 recipes를 캐시 hit 검증/미스 or 검증 실패 재생성으로 변경. 4 recipes의 source identity+정확한 runner image version+검증 코드 해시를 key로 구성, GitHub-hosted canonical push only, fallback/mirror restore keys 없음. 고정 registry 출력과 records만 cache, symlink/path escape/누락/변경 SHA/실행 mode/record inventory 거부 및 rebuild. 기존 broad runtime cache에서 4 native 결과 제외하여 교차 오염 방지, cache key version bump. 이후 기존 pack()은 현재 source tree의 모든 output digest와 recipes를 새로 기록, 기존 독립 unpack/APK/서명 검증 전부 유지. 개인 key/data/main 및 현재 98 배포에는 변경 없음.
+- 실제 local helper regression **6/6 통과**, YAML 구조/기존 pack 검증 유지 검사 통과. 실 GitHub cache cold/warm 동작 및 실제 절약 시간은 미측정. 현재 98 최종 빌드 중 중복 APK 금지. 다음 후속 후보에서 workflow 적용시 cold cache 비용 및 실제 hit/rebuild 시간을 검증하고 효과 기록. 대화창 Codex 별도 작업과 겹치지 않음.
+
 ## 최신 인계 · 2026-12-20 KST
 
 - **최우선 · 정식 49 900204728cacba8a37f22508f3646b7d707f9ea6 실기 채팅·한패 실패 제보**. 원인 미확정. 신규 포맷·최적화 보류. 아래는 소스 추적이며 실제 모델·폰 검증 아님. Preview 50 격리 2007342513fea4f614d62896cfe33a1c1f439bf8 runs 여전히 0, 승격 금지.
