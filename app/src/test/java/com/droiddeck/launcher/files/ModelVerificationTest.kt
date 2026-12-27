@@ -97,6 +97,27 @@ class ModelVerificationTest {
         assertEquals("2/3 · 숫자 변수 번역 · 이번 단계 2초 · 전체 5초", state.label(6600L))
     }
 
+    @Test fun verifiedProgressExtendsOnlyTheActiveSampleUntilHardLimit() {
+        val deadline = VerificationDeadline(210_000L, 630_000L, 0L)
+        assertFalse(deadline.observe(WorkStage.LOAD, 30L, 90_000L))
+        assertTrue(deadline.observe(WorkStage.INPUT, null, 180_000L))
+        assertTrue(deadline.observe(WorkStage.CONTEXT, null, 190_000L))
+        assertTrue(deadline.observe(WorkStage.PROMPT, 32L, 250_000L))
+        assertFalse(deadline.observe(WorkStage.PROMPT, 32L, 350_000L))
+        assertFalse(deadline.observe(WorkStage.CONTEXT, null, 360_000L))
+        assertFalse(deadline.observe(WorkStage.GENERATE, 385L, 400_000L))
+        assertTrue(deadline.observe(WorkStage.GENERATE, 0L, 420_000L))
+        assertTrue(deadline.observe(WorkStage.GENERATE, 10L, 620_000L))
+        assertFalse(deadline.expired(629_999L))
+        assertTrue(deadline.expired(630_000L))
+        assertFalse(deadline.observe(WorkStage.GENERATE, 11L, 630_000L))
+        val stalled = VerificationDeadline(210_000L, 630_000L, 0L)
+        assertTrue(stalled.observe(WorkStage.PROMPT, 32L, 100_000L))
+        assertFalse(stalled.observe(WorkStage.PROMPT, 32L, 309_999L))
+        assertTrue(stalled.expired(310_000L))
+        assertFalse(stalled.observe(WorkStage.PROMPT, 64L, 310_000L))
+    }
+
     @Test fun verificationWatchStopsOnlyTheBoundRequest() {
         for (cancel in listOf(false, true)) {
             val stopped = java.util.concurrent.CountDownLatch(1)
