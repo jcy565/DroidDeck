@@ -222,6 +222,40 @@ class ModelForegroundTest {
         assertTrue(task.job.isCancelled)
     }
 
+    @Test fun verificationNotificationUsesCurrentSamplesMeasuredNativeProgressWithoutStaleCounters() {
+        val firstReady = CountDownLatch(1)
+        val next = CountDownLatch(1)
+        val secondReady = CountDownLatch(1)
+        val finish = CountDownLatch(1)
+        val ticket = start(ModelAction.VERIFY) { _,_,_ ->
+            verifying(VerificationStep.NAME,1000)
+            inferenceEvent(WorkStage.LOAD)
+            inferenceEvent(WorkStage.PROMPT,40)
+            inferenceEvent(WorkStage.GENERATE,7)
+            firstReady.countDown()
+            check(next.await(10,TimeUnit.SECONDS))
+            verifying(VerificationStep.COUNT,2000)
+            secondReady.countDown()
+            check(finish.await(10,TimeUnit.SECONDS))
+            inferenceEvent(WorkStage.GENERATE,3)
+        }
+        jobs.execute(ticket) {}
+        try {
+            assertTrue(firstReady.await(5,TimeUnit.SECONDS))
+            val first = requireNotNull(jobs.notification(ticket,1500)).message
+            assertTrue(first.contains("1/3"))
+            assertTrue(first.contains("출력 생성 7토큰"))
+            next.countDown()
+            assertTrue(secondReady.await(5,TimeUnit.SECONDS))
+            val second = requireNotNull(jobs.notification(ticket,2500)).message
+            assertTrue(second.contains("2/3"))
+            assertFalse(second.contains("7토큰"))
+        } finally { next.countDown(); finish.countDown() }
+        drain(ticket)
+        val entries = requireNotNull(owner.state.value.log).entries
+        assertEquals(listOf(7L,3L),entries.filter { it.stage == WorkStage.GENERATE }.map { it.count })
+    }
+
     @Test fun completedPartAndAllVerificationStagesPrecedeSavingAndCannotSelectAnotherProfile() {
         val data = "synthetic model fixture".toByteArray()
         val model = AiModelCatalog.light.copy(size=data.size.toLong(),sha=ContentTransactions.hash(data),

@@ -272,7 +272,8 @@ internal object ModelDownloads {
                 AiGameGate.check(epoch)
                 step = AppEventLog.Step.VERIFY
                 verifying(VerificationStep.PREPARE)
-                val peakRss = OfflineAi.testCandidate(ctx, candidate, { verifying(it) }) { owner.ensureActive() }
+                val peakRss = OfflineAi.testCandidateObserved(ctx, candidate, { verifying(it) },
+                    { owner.ensureActive() }) { stage,count -> inferenceEvent(stage,count) }
                 verifying(VerificationStep.SAVE)
                 owner.ensureActive()
                 AiGameGate.check(epoch)

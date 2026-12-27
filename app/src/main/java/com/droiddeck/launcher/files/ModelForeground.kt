@@ -186,7 +186,10 @@ internal class ModelForeground(private val owner: ModelTransfer) {
         val state = owner.state.value
         val message = when {
             state.paused -> "모델 작업 중지 중"
-            state.verification != null -> state.verification.label(now)
+            state.verification != null -> state.verification.label(now) +
+                (state.log?.entries?.lastOrNull()?.takeIf {
+                    it.stage in setOf(WorkStage.LOAD, WorkStage.INPUT, WorkStage.CONTEXT, WorkStage.PROMPT, WorkStage.GENERATE)
+                }?.let { " · " + it.stage.label + (it.count?.let { count -> " $count${it.stage.unit}" } ?: "") } ?: "")
             state.percent != null -> "모델 다운로드 · ${state.percent}%"
             state.downloading -> "모델 파일 확인 및 다운로드 준비 중"
             ticket.action == ModelAction.CONVERSATION -> state.log?.entries?.lastOrNull()?.let {

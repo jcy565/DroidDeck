@@ -460,15 +460,28 @@ Java_com_droiddeck_launcher_files_AiNative_generate(JNIEnv* env, jobject,
     return generate_bytes(env,path,prompt,context_size,nanbeige_cache,verification,nullptr);
 }
 
-extern "C" JNIEXPORT jbyteArray JNICALL
-Java_com_droiddeck_launcher_files_AiNative_generateObserved(JNIEnv* env, jobject, jbyteArray path,
-        jbyteArray prompt, jint context_size, jboolean nanbeige_cache, jobject receiver) {
+static jbyteArray generate_observed(JNIEnv* env, jbyteArray path, jbyteArray prompt,
+        jint context_size, jboolean nanbeige_cache, jboolean verification, jobject receiver) {
     auto cls = env->GetObjectClass(receiver);
     if (!cls) return nullptr;
     auto report = env->GetMethodID(cls, "report", "(II)V");
     if (!report) return nullptr;
     Progress progress{env, receiver, report};
-    return generate_bytes(env,path,prompt,context_size,nanbeige_cache,JNI_FALSE,&progress);
+    return generate_bytes(env,path,prompt,context_size,nanbeige_cache,verification,&progress);
+}
+
+extern "C" JNIEXPORT jbyteArray JNICALL
+Java_com_droiddeck_launcher_files_AiNative_generateObserved(JNIEnv* env, jobject, jbyteArray path,
+        jbyteArray prompt, jint context_size, jboolean nanbeige_cache, jobject receiver) {
+    return generate_observed(env,path,prompt,context_size,nanbeige_cache,JNI_FALSE,receiver);
+}
+
+// Same verified model session and bounded probes, with per-request counters.
+// Do not pass a stack callback to the retained mmap model's load parameters.
+extern "C" JNIEXPORT jbyteArray JNICALL
+Java_com_droiddeck_launcher_files_AiNative_generateVerificationObserved(JNIEnv* env, jobject, jbyteArray path,
+        jbyteArray prompt, jint context_size, jboolean nanbeige_cache, jobject receiver) {
+    return generate_observed(env,path,prompt,context_size,nanbeige_cache,JNI_TRUE,receiver);
 }
 
 extern "C" JNIEXPORT void JNICALL

@@ -250,13 +250,18 @@ internal object OfflineAi {
             .let { if (it.lowMemory) 0L else it.availMem }
     }
 
-    @Synchronized
     fun testCandidate(context: Context, model: AiModelCatalog.Model,
-                      progress: (VerificationStep) -> Unit = {}, checkpoint: () -> Unit = {}): Long {
+                      progress: (VerificationStep) -> Unit = {}, checkpoint: () -> Unit = {}): Long =
+        testCandidateObserved(context, model, progress, checkpoint, null)
+
+    @Synchronized
+    fun testCandidateObserved(context: Context, model: AiModelCatalog.Model,
+                              progress: (VerificationStep) -> Unit, checkpoint: () -> Unit,
+                              observed: ((WorkStage,Long?) -> Unit)?): Long {
         val epoch = AiGameGate.epoch()
         AiGameGate.check(epoch)
         val gate = { checkpoint(); AiGameGate.check(epoch) }
-        return AiWorkerClient.verify(context, gate) { worker ->
+        return AiWorkerClient.verify(context, gate, observed) { worker ->
             verifySamples(gate, progress) { question, source, translation ->
                 val output = modelCheck(Hint.INFERENCE) {
                     analyze(context, question, source, translation = translation, mod = !translation,

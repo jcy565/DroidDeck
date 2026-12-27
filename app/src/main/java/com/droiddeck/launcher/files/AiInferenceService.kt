@@ -19,6 +19,8 @@ internal object AiNative {
     external fun generate(modelPath: ByteArray, prompt: ByteArray, contextSize: Int, nanbeigeCache: Boolean, verification: Boolean): ByteArray
     external fun generateObserved(modelPath: ByteArray, prompt: ByteArray, contextSize: Int,
                                   nanbeigeCache: Boolean, progress: NativeProgress): ByteArray
+    external fun generateVerificationObserved(modelPath: ByteArray, prompt: ByteArray, contextSize: Int,
+                                               nanbeigeCache: Boolean, progress: NativeProgress): ByteArray
     external fun lastPeakRss(): Long
     external fun setNativeCancelled(value: Boolean)
 }
@@ -51,11 +53,11 @@ class AiInferenceService : Service() {
                     val quantized = data.readInt() != 0
                     val verification = data.readInt() != 0
                     val monitor = if (data.dataAvail() > 0) data.readStrongBinder() else null
-                    require(!verification || monitor == null)
                     AiNative.setNativeCancelled(false)
                     val output = try {
                         val bytes = path.absolutePath.toByteArray(Charsets.UTF_8)
                         if (monitor == null) AiNative.generate(bytes, prompt, context, quantized, verification)
+                        else if (verification) AiNative.generateVerificationObserved(bytes,prompt,context,quantized,InferenceProgress.sender(monitor))
                         else AiNative.generateObserved(bytes,prompt,context,quantized,InferenceProgress.sender(monitor))
                     } finally { peak = AiNative.lastPeakRss() }
                     require(output.size <= 65536)

@@ -106,14 +106,15 @@ internal object AiWorkerClient {
                  progress: ((WorkStage,Long?) -> Unit)? = null): Result =
         withWorker(context, null, progress) { it.generate(path, prompt, contextSize, quantized) }
 
-    fun verify(context: Context, checkpoint: () -> Unit, samples: (Request) -> Long): Long =
+    fun verify(context: Context, checkpoint: () -> Unit,
+               progress: ((WorkStage,Long?) -> Unit)? = null, samples: (Request) -> Long): Long =
         recoverVerification(checkpoint, onRetry = {
             AppEventLog.record(context,
                 AppEventLog.Work.MODEL,
                 AppEventLog.Step.VERIFY,
                 AppEventLog.Result.WAIT, it)
         }) { completed ->
-            withWorker(context, checkpoint) { request ->
+            withWorker(context, checkpoint, progress) { request ->
                 samples(Request { path, prompt, size, quantized ->
                     request.generate(path, prompt, size, quantized).also { completed() }
                 })
