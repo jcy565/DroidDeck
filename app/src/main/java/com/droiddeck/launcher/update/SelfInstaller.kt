@@ -27,11 +27,19 @@ object SelfInstaller {
     fun permissionIntent(context: Context): Intent =
         Intent(Settings.ACTION_MANAGE_UNKNOWN_APP_SOURCES, Uri.parse("package:${context.packageName}"))
 
-    @Synchronized
     fun download(context: Context, apk: AppUpdates.Apk, progress: (Int) -> Unit): File =
-        AiGameGate.work { fetch(context, apk, progress) }
+        download(context, apk, progress, ::validateDownloaded)
 
-    private fun fetch(context: Context, apk: AppUpdates.Apk, progress: (Int) -> Unit): File {
+    @Synchronized
+    internal fun download(
+        context: Context,
+        apk: AppUpdates.Apk,
+        progress: (Int) -> Unit,
+        validate: (Context, File, AppUpdates.Apk) -> Unit,
+    ): File = AiGameGate.work { fetch(context, apk, progress, validate) }
+
+    private fun fetch(context: Context, apk: AppUpdates.Apk, progress: (Int) -> Unit,
+                      validate: (Context, File, AppUpdates.Apk) -> Unit): File {
         if (!AppUpdates.validAsset(apk.name, apk.url) ||
             !AppUpdates.validSigner(BuildConfig.RELEASE_SIGNER, listOf(apk.signerSha256)) ||
             apk.packageName != context.packageName || apk.size <= 0 ||
@@ -43,6 +51,13 @@ object SelfInstaller {
         dir.listFiles()?.filter { it.name.startsWith("transfer-") && it.name.endsWith(".part.apk") }
             ?.forEach { it.delete() }
         dir.mkdirs()
+        val ready = File(dir, apk.name)
+        if (cachedDownloadValid(context, ready, apk, validate)) {
+            AiGameGate.check()
+            pruneOldReleaseCache(dir, apk.name)
+            progress(100)
+            return ready
+        }
         check(dir.usableSpace > apk.size + 16777216L) { "저장 공간 부족" }
         val target = File.createTempFile("transfer-", ".part.apk", dir)
         try {
@@ -75,21 +90,40 @@ object SelfInstaller {
             if (!apk.sha256.equals(Hashes.sha256(target), ignoreCase = true)) {
                 throw IOException(context.getString(R.string.selfinst_checksum_mismatch))
             }
-            validateDownloaded(context, target, apk)
-            val ready = File(dir, apk.name)
+            validate(context, target, apk)
             AiGameGate.check()
-            if (ready.exists()) {
-                require(apk.sha256.equals(Hashes.sha256(ready), ignoreCase = true))
-                target.delete()
-                return ready
-            }
+            // Only replace this exact validated, pinned release cache entry, after the new bytes pass all checks.
             java.nio.file.Files.move(target.toPath(), ready.toPath(),
-                java.nio.file.StandardCopyOption.ATOMIC_MOVE)
+                java.nio.file.StandardCopyOption.ATOMIC_MOVE, java.nio.file.StandardCopyOption.REPLACE_EXISTING)
+            pruneOldReleaseCache(dir, apk.name)
             return ready
         } catch (e: Exception) {
             FileUtils.delete(target)
             throw e
         }
+    }
+
+    private fun pruneOldReleaseCache(dir: File, current: String) {
+        val releaseCache = Regex("^DroidDeck-AI-[0-9a-f]{40}\\.apk(?:\\.resume\\.properties)?$")
+        dir.listFiles()?.filter { it.isFile && releaseCache.matches(it.name) &&
+            it.name != current && it.name != "$current.resume.properties" }?.forEach { it.delete() }
+    }
+
+    private fun cachedDownloadValid(
+        context: Context,
+        target: File,
+        apk: AppUpdates.Apk,
+        validate: (Context, File, AppUpdates.Apk) -> Unit,
+    ): Boolean {
+        if (!target.isFile || apk.sha256.isBlank()) return false
+        if (apk.size > 0 && target.length() != apk.size) return false
+        val actual = runCatching { Hashes.sha256(target) }
+            .onFailure { FileUtils.delete(target) }
+            .getOrNull() ?: return false
+        if (!apk.sha256.equals(actual, ignoreCase = true)) return false
+        return runCatching { validate(context, target, apk) }
+            .onFailure { FileUtils.delete(target) }
+            .isSuccess
     }
 
     private fun validateDownloaded(context: Context, file: File, apk: AppUpdates.Apk) {

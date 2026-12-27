@@ -6,7 +6,7 @@
 #include <stdint.h>
 #include <vulkan/vulkan.h>
 
-// Deep copies of call arguments live in a per-record arena of chunks.
+// A command buffer's begin record owns the copies of its commands and their arguments.
 struct dc_chunk;
 struct dc {
   struct dc_chunk *head;
@@ -19,6 +19,7 @@ void *dc_bytes(struct dc *a, const void *p, size_t n);
 const char *dc_str(struct dc *a, const char *s);
 const char *const *dc_strs(struct dc *a, const char *const *s, size_t n);
 void dc_unknown(VkStructureType type);
+const void *dc_chain(struct dc *a, const void *p);
 void dc_free(struct dc *a);
 
 // One recorded call. Creating calls also remember which allocation of the call each handle came from.
@@ -45,8 +46,25 @@ struct shim_rec {
   uint64_t import_ino;               // memory imported from a dma-buf: that buffer's inode
   struct shim_steer *steer;          // a call that made objects it did not return (the physical devices of
   size_t nsteer;                     // a count query): its allocations, which its replay is steered to
+  struct shim_rec **modules;
+  size_t nmodules;
+  size_t needed;
+  int gone;
 };
 
+struct shim_command {
+  int cmd;
+  VkResult replay_result;
+  struct shim_command *next;
+};
+
+struct shim_commands {
+  struct dc *arena;
+  struct shim_command *first, *last;
+};
+
+void *shim_cmd_new(int cmd, size_t size, uint64_t owner, struct shim_commands **commands);
+void shim_cmd_recorded(struct shim_commands *commands, struct shim_command *r, VkResult res);
 void *shim_rec_new(int cmd, size_t size, uint64_t owner);
 void shim_enter(void);
 void shim_enter_cmd(int cmd);

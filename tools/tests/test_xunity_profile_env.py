@@ -36,6 +36,17 @@ class XUnityProfileEnvironmentTest(unittest.TestCase):
         self.assertEqual(APPLY({}, config, "42")[KEY], "dxgi=b")
         self.assertEqual(config["shared"][KEY], "dinput8=n,b")
 
+    def test_official_winepath_fix_and_xunity_loader_coexist(self):
+        config = {"version": 1, "games": {"42": {FLAG: "1", "WINEPATH": r"C:\custom"},
+                                          "43": {"WINEPATH": r"C:\other"}}}
+        fixes = {"WINEPATH": r"Z:\local", KEY: "mscoree=n,b"}
+        selected = APPLY({}, config, "42", fixes)
+        self.assertEqual(r"C:\custom;Z:\local", selected["WINEPATH"])
+        self.assertEqual("mscoree=n,b;winhttp.dll=n,b", selected[KEY])
+        self.assertNotIn(FLAG, selected)
+        self.assertEqual(r"C:\other", APPLY({}, config, "43")["WINEPATH"])
+        self.assertNotIn(KEY, APPLY({}, config, "43"))
+
     def test_existing_matching_rule_never_duplicated_and_conflicts_are_unchanged(self):
         config = {"version": 1, "games": {"42": {FLAG: "1"}}}
         for value in ("WINHTTP.dll=native,builtin", "winhttp=b", "*winhttp=n,b",
