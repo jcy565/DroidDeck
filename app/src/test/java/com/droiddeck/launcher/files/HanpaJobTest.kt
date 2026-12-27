@@ -350,9 +350,14 @@ class HanpaJobTest {
         val original = "a=Find {name}\nb=Collect {n}"
         val source = key.root.resolve("en.properties").apply { writeText(original) }
         try {
+            val project = KoreanBuild.projectFile(app.filesDir,key.root,source.name)
+            assertNull(start(key,null))
+            val fresh = done(key).result!!
+            assertTrue(fresh.needsModel)
+            assertTrue(fresh.summaries.isEmpty())
+            assertFalse(project.exists())
             assertNull(start(key) { if ("{name}" in it) "{name} 찾기" else "{n} 수집" })
             assertEquals(2,done(key).result!!.summaries.single().ready)
-            val project = KoreanBuild.projectFile(app.filesDir,key.root,source.name)
             val stored = project.readBytes()
             HanpaJobs.jobs.forget(key)
             assertNull(start(key,null))

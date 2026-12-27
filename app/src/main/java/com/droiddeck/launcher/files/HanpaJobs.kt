@@ -161,6 +161,10 @@ internal object HanpaJobs {
                 for ((index, target) in batch.withIndex()) {
                     check()
                     require(GamePatchStore.findMatchingBackup(root,target.path,backups) == null)
+                    // Without a model, automatic recovery can inspect a previously saved
+                    // project or exact reference, but must not seed a new glossary-only draft.
+                    if (mode == HanpaMode.AUTOMATIC && translate == null && target.reference == null &&
+                        !KoreanBuild.projectFile(app.filesDir,root,target.path).isFile) continue
                     val ready = completed.sumOf { it.ready }
                     val failures = completed.sumOf { it.failed }
                     completed += KoreanBuild.draftWithCounts(root,app.filesDir,scan,target,::check,{},guarded) { saved, failed ->
@@ -175,7 +179,7 @@ internal object HanpaJobs {
                     check()
                 }
                 val missing = mode == HanpaMode.AUTOMATIC && translate == null &&
-                    completed.any { it.ready < it.total }
+                    (completed.size < batch.size || completed.any { it.ready < it.total })
                 HanpaReview(task.id,scan,already,missing,completed,mode)
             }
         }
