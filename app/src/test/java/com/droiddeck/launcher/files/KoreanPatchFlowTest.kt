@@ -808,12 +808,13 @@ class KoreanPatchFlowTest {
         compose.onNodeWithText("한글 패치 제작").assertDoesNotExist()
     }
 
-    private fun pickerFor(document: File) =
+    private fun pickerFor(document: File, beforeResult: () -> Unit = {}) =
         object : ActivityResultRegistryOwner {
             override val activityResultRegistry = object : ActivityResultRegistry() {
                 override fun <I, O> onLaunch(requestCode: Int, contract: ActivityResultContract<I, O>, input: I,
                                              options: ActivityOptionsCompat?) {
                     if (input is String) assertEquals(document.name, input)
+                    beforeResult()
                     dispatchResult(requestCode, Uri.fromFile(document))
                 }
             }
@@ -1168,6 +1169,49 @@ class KoreanPatchFlowTest {
         assertFalse(file.exists())
         assertEquals("a=Open {name}",source.readText())
         compose.onNodeWithText("번역 저장").assertIsNotEnabled()
+    }
+
+    @Test fun reviewExportRejectsSourceChangedWhilePickerIsOpenThenExportsOnlyCurrentRows() {
+        val root = temp.newFolder("review-export-source-change")
+        val path = "dialogue.properties"
+        val original = "a=Find {name}\nb=Wait %d"
+        val changed = "a=Find {name}\nb=Open %d"
+        val source = root.resolve(path).apply { writeText(original) }
+        val file = KoreanBuild.projectFile(org.robolectric.RuntimeEnvironment.getApplication().filesDir,root,path)
+        val originalProject = KoreanProperties.Project(path,mapOf(
+            "a" to KoreanProperties.Translation(KoreanProperties.digest("Find {name}"),"{name} 찾기"),
+            "b" to KoreanProperties.Translation(KoreanProperties.digest("Wait %d"),"%d 대기")
+        ))
+        file.parentFile!!.mkdirs()
+        val saved = KoreanProperties.encode(originalProject)
+        file.writeBytes(saved)
+        val document = temp.newFile("translation.ddko")
+        val sentinel = byteArrayOf(4,1,6,1)
+        document.writeBytes(sentinel)
+        val picker = pickerFor(document) {
+            // Simulate a game update arriving after the user opened the document picker.
+            source.writeText(changed)
+        }
+        compose.setContent {
+            CompositionLocalProvider(LocalActivityResultRegistryOwner provides picker) {
+                DroidDeckTheme {
+                    KoreanPatchDialog(root,path,{ error("Export must not invoke AI") },close = {})
+                }
+            }
+        }
+        awaitText("현재 버전에 맞는 번역 2 / 2 · 현재 1번째")
+        tap("패치 내보내기")
+        awaitText("게임 언어 파일이 바뀌었습니다. 원문을 확인한 뒤 다시 미리보세요.")
+        assertArrayEquals(sentinel,document.readBytes())
+        assertArrayEquals(saved,file.readBytes())
+        assertEquals(changed,source.readText())
+        compose.onNodeWithText("패치를 내보냈습니다.").assertDoesNotExist()
+        tap("패치 내보내기")
+        awaitText("패치를 내보냈습니다.")
+        val exported = document.inputStream().use { KoreanProperties.decode(it,path) }
+        assertEquals(originalProject.rows.filterKeys { it == "a" },exported.rows)
+        assertArrayEquals(saved,file.readBytes())
+        assertEquals(changed,source.readText())
     }
 
     @Test fun singleReviewMemoryFailureKeepsSavedProjectAndAllowsExplicitRetry() {

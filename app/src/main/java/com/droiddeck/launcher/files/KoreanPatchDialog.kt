@@ -60,7 +60,7 @@ internal fun KoreanPatchDialog(root: File, path: String, localKorean: (String) -
     var busy by remember { mutableStateOf(true) }
     // Native callbacks run on the worker/IO thread, never mutate Compose state there.
     val nativeLog = remember(root,path) { MutableStateFlow<WorkLog?>(null) }
-    val observedLog by nativeLog.collectAsState()
+    val observedLog by nativeLog.collectAsState(context = Dispatchers.Main.immediate)
     val entry = entries.getOrNull(index)
     val review by remember { derivedStateOf { KoreanDrafts.review(entries, project) } }
     fun edit(i: Int) {
@@ -169,10 +169,16 @@ internal fun KoreanPatchDialog(root: File, path: String, localKorean: (String) -
         }
     val export = rememberLauncherForActivityResult(ActivityResultContracts.CreateDocument("application/octet-stream")) { uri ->
         if (uri != null) act {
+            // The platform document picker can outlive the source snapshot we displayed.
+            // Re-read it after selection and again before creating/writing export contents.
+            val expected = source
+            checkPreviewSource(expected)
+            val ready = review.ready
+            require(ready.isNotEmpty()) { "현재 버전에 맞는 번역이 없습니다." }
+            val exported = project.copy(rows = ready)
+            val bytes = withContext(Dispatchers.IO) { KoreanProperties.encode(exported) }
+            checkPreviewSource(expected)
             withContext(Dispatchers.IO) {
-                val review = KoreanDrafts.review(entries, project)
-                require(review.ready.isNotEmpty()) { "현재 버전에 맞는 번역이 없습니다." }
-                val bytes = KoreanProperties.encode(project.copy(rows = review.ready))
                 requireNotNull(ctx.contentResolver.openOutputStream(uri, "wt")).use { it.write(bytes) }
             }
             message = "패치를 내보냈습니다."
