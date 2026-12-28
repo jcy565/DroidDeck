@@ -12,6 +12,8 @@
 
 ## 현재 체크포인트 (사실, 완료 아님)
 
+- **2026-12-28 19:10 KST · AI130 공개:** 0.9.0 code130, f969ad4ba740266dc87879728a96000c0debce35. D04/G05 개별 한패의 원문·최신 수정·용어 보호, 외부 경로 전송 전에 현재 원문 확인. Android 8,704 통과·1 스킵·실패 0, JNI·Q4/Q6 호스트·실제 APK 전송·서명 검증. [APK](https://nightly.link/jcy565/DroidDeck/suites/141332057786/artifacts/18038149484), Galaxy 실기 미검증.
+
 - **2026-12-28 18:20 KST · AI129 공개:** 0.9.0 code129, 6783dda12277219e1db274a1a0a56bc09e7baba5. D04/G05 검증된 한패 일괄 용어 재사용·이름 누락 거부·원본 보존, 개별 번역 후속 변경은 검증 재발로 보류. Android 8,700 통과/1 스킵/0 실패, 실제 호스트 Q4/Q6·JNI·생산 전송·익명 ZIP·서명 검증. [APK](https://nightly.link/jcy565/DroidDeck/suites/141310201506/artifacts/18037736475), Galaxy 실기 미검증.
 
 - **2026-12-28 16:29 KST · AI128 공개 배포:** 0.9.0 code128, 1d2f925189cd7069bc18d8a2a9e85ee91acac325. F04 기기 자원별 균형 추천 목표와 허용값·AI 보완안 검증 일치, 기존 720p/품질2 고정 중간값 차단 해결. Android 8,698 통과/1 스킵/0 실패, JNI·호스트 Q4/Q6 모델, 실제 생산/익명 다운로드·서명 통과. [APK](https://nightly.link/jcy565/DroidDeck/suites/141266704571/artifacts/18031580061). 실기 설치/기능/실측 FPS 미검증, 관련 항목 유지.
