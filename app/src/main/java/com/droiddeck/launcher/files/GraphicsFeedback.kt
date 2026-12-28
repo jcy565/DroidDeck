@@ -8,6 +8,7 @@ internal class GraphicsFeedback(private val now: () -> Long = System::nanoTime) 
     companion object {
         val local = GraphicsFeedback()
         private const val SECOND = 1_000_000_000L
+        private const val RESOURCE_INTERVAL = 5 * SECOND
     }
 
     data class Output(val engine: String, val width: Int, val height: Int, val milliHz: Int,
@@ -17,16 +18,24 @@ internal class GraphicsFeedback(private val now: () -> Long = System::nanoTime) 
     data class Resources(val freeMiB: Long?, val thermal: Int?)
     private data class Profile(val key: GraphicsTarget, val snapshot: GraphicsSnapshot)
     private data class Run(val session: String, val output: Output, val fps: Double,
-                           val begin: Resources, val end: Resources) {
+                           val samples: List<Resources>) {
+        private val begin = samples.first()
+        private val end = samples.last()
+        private val free = samples.mapNotNull { it.freeMiB }
+        private val thermal = samples.mapNotNull { it.thermal }
+        private fun freeRange() = if (free.size == samples.size) "${free.minOrNull()}–${free.maxOrNull()}" else "미확인"
+        private fun thermalRange() = if (thermal.size == samples.size) "${thermal.minOrNull()}–${thermal.maxOrNull()}" else "미확인"
         fun label() = String.format(Locale.ROOT, "%.1f FPS", fps) +
-            " · 여유 RAM ${begin.freeMiB ?: "미확인"}→${end.freeMiB ?: "미확인"} MiB · 발열 단계 ${begin.thermal ?: "미확인"}→${end.thermal ?: "미확인"}"
-        fun stable(): Boolean = begin.thermal != null && begin.thermal == end.thermal &&
-            begin.freeMiB != null && end.freeMiB != null &&
-            kotlin.math.abs(begin.freeMiB - end.freeMiB) <= 512
+            " · 여유 RAM ${begin.freeMiB ?: "미확인"}→${end.freeMiB ?: "미확인"} MiB · 발열 단계 ${begin.thermal ?: "미확인"}→${end.thermal ?: "미확인"}" +
+            " · ${samples.size}개 표본 범위 RAM ${freeRange()} MiB / 발열 ${thermalRange()}"
+        // Endpoint equality does not establish that RAM/thermal conditions stayed
+        // comparable during the frame window. Check every observed sample.
+        fun stable(): Boolean = samples.size >= 2 && thermal.size == samples.size &&
+            thermal.distinct().size == 1 && free.size == samples.size &&
+            requireNotNull(free.maxOrNull()) - requireNotNull(free.minOrNull()) <= 512
         fun comparable(other: Run): Boolean = stable() && other.stable() && output == other.output &&
             begin.thermal == other.begin.thermal &&
-            kotlin.math.abs(requireNotNull(begin.freeMiB) - requireNotNull(other.begin.freeMiB)) <= 512 &&
-            kotlin.math.abs(requireNotNull(end.freeMiB) - requireNotNull(other.end.freeMiB)) <= 512
+            (free + other.free).let { requireNotNull(it.maxOrNull()) - requireNotNull(it.minOrNull()) <= 512 }
     }
     data class View(val text: String, val canArm: Boolean = false, val pending: Boolean = false,
                     val confirm: Boolean = false)
@@ -35,7 +44,8 @@ internal class GraphicsFeedback(private val now: () -> Long = System::nanoTime) 
     private var armedAt = 0L
     private var first: Frame? = null
     private var start: Frame? = null
-    private var startResources: Resources? = null
+    private val resourceSamples = mutableListOf<Resources>()
+    private var lastResourceAt = 0L
     private var last: Frame? = null
     private var candidate: Run? = null
     private var verified = false
@@ -68,7 +78,8 @@ internal class GraphicsFeedback(private val now: () -> Long = System::nanoTime) 
         collecting = false
         first = null
         start = null
-        startResources = null
+        resourceSamples.clear()
+        lastResourceAt = 0L
         last = null
         candidate = null
         verified = false
@@ -113,15 +124,23 @@ internal class GraphicsFeedback(private val now: () -> Long = System::nanoTime) 
         if (baseline == null) {
             if (frame.time - requireNotNull(first).time >= 10 * SECOND) {
                 start = frame
-                startResources = resources()
+                resourceSamples.add(resources())
+                lastResourceAt = frame.time
             }
             return
         }
         val elapsed = frame.time - baseline.time
-        if (elapsed < 30 * SECOND) return
+        if (elapsed < 30 * SECOND) {
+            if (frame.time - lastResourceAt >= RESOURCE_INTERVAL) {
+                resourceSamples.add(resources())
+                lastResourceAt = frame.time
+            }
+            return
+        }
         val fps = (frame.count - baseline.count) * 1e9 / elapsed
         if (fps !in 1.0..1000.0 || runs.any { it.session == frame.session }) return reject()
-        candidate = Run(frame.session,frame.output,fps,requireNotNull(startResources),resources())
+        resourceSamples.add(resources())
+        candidate = Run(frame.session,frame.output,fps,resourceSamples.toList())
         collecting = false
     }
 
@@ -163,7 +182,7 @@ internal class GraphicsFeedback(private val now: () -> Long = System::nanoTime) 
                 val run = runs.single()
                 "Gamescope 30초 실측 · ${run.label()}\n" + if (run.stable())
                     "비슷한 자원 상태와 같은 출력에서 한 번 더 측정하세요."
-                else "측정 시작·종료 자원 상태가 다르거나 미확인이라 비교하지 않아요."
+                else "측정 중 RAM·발열 표본이 크게 달라지거나 미확인이라 비교하지 않아요."
             }
             else -> {
                 val out = runs.last().output

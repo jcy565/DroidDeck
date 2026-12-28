@@ -21,7 +21,8 @@ class GraphicsFeedbackTest {
     private val end = GraphicsFeedback.Resources(2300,1)
     private fun play(id: String, fps: Int = 25, display: GraphicsFeedback.Output = output,
                      resources: GraphicsFeedback.Resources = end, seconds: Int = 41,
-                     startResources: GraphicsFeedback.Resources = resources) {
+                     startResources: GraphicsFeedback.Resources = resources,
+                     middleResources: GraphicsFeedback.Resources? = null) {
         book.arm(key,scan)
         val stats = FrameStats()
         val delta = 1_000_000_000L / fps
@@ -29,7 +30,7 @@ class GraphicsFeedbackTest {
         repeat(seconds * fps) {
             time += delta
             stats.add(delta,time)
-            book.observe(GraphicsFeedback.Frame(id,"123",42,60,display,stats.count,time)) { if (resourceReads++ == 0) startResources else resources }
+            book.observe(GraphicsFeedback.Frame(id,"123",42,60,display,stats.count,time)) { when (resourceReads++) { 0 -> startResources; 2 -> middleResources ?: resources; else -> resources } }
         }
     }
     private fun accept() {
@@ -108,6 +109,20 @@ class GraphicsFeedbackTest {
         play("unknown-start",resources=end.copy(thermal=2),startResources=end.copy(thermal=null)); accept()
         assertFalse(book.view(key,scan).text.contains("이전"))
     }
+    @Test fun intermediateThermalOrMemorySpikesAreNotHiddenByMatchingEndpoints() {
+        play("first"); accept()
+        play("heat-spike",middleResources=end.copy(thermal=3)); accept()
+        val heat = book.view(key,scan).text
+        assertTrue(heat,heat.contains("발열 단계 1→1") && heat.contains("발열 1–3") && heat.contains("비교하지 않아요"))
+        assertFalse(heat.contains("이전"))
+        play("memory-spike",middleResources=end.copy(freeMiB=1600)); accept()
+        val memory = book.view(key,scan).text
+        assertTrue(memory,memory.contains("2300→2300") && memory.contains("1600–2300") && memory.contains("비교하지 않아요"))
+        play("unknown-mid",middleResources=end.copy(thermal=null)); accept()
+        assertFalse(book.view(key,scan).text.contains("이전"))
+        assertTrue(book.view(key,scan).text.contains("발열 미확인"))
+    }
+
     @Test fun noGameFramesAndNoPostRunRescanNeverBecomeVerifiedHistory() {
         book.arm(key,scan)
         book.recheck(key,scan)
