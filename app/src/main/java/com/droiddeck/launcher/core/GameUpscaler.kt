@@ -166,6 +166,17 @@ object GameUpscaler {
         val ms: Float? get() = if (npu) npuMs else gpuMs
     }
 
+    /** A configured engine is not evidence of inference. Derive the live label only from fresh layer telemetry. */
+    enum class LiveUse { NOT_REPORTED, OFF, STANDBY, GPU, NPU }
+
+    fun liveUse(status: Status?): LiveUse = when {
+        status == null -> LiveUse.NOT_REPORTED
+        !status.enabled -> LiveUse.OFF
+        !status.active -> LiveUse.STANDBY
+        status.npu -> LiveUse.NPU
+        else -> LiveUse.GPU
+    }
+
     fun parseStatus(text: String): Status? {
         val values = text.lineSequence().mapNotNull { line ->
             val eq = line.indexOf('=')

@@ -639,7 +639,14 @@
     <string name="npu_no_upscaler">No upscaler</string>
     <string name="npu_manage">Manage</string>
     <string name="npu_filter_all">All · %1$d</string>
-    <string name="npu_filter_active">Active · %1$d</string>
+    <string name="npu_filter_active">Configured · %1$d</string>
+    <string name="npu_configured">Configured</string>
+    <string name="npu_live_npu">NPU active</string>
+    <string name="npu_live_gpu">GPU active</string>
+    <string name="npu_live_standby">Standby</string>
+    <string name="npu_live_off">Layer off</string>
+    <string name="npu_live_unreported">No live upscaler data</string>
+    <string name="npu_live_hint">The setting is saved, but active upscaling is not verified. Start the game and enable its matching upscaler (DLSS, FSR or XeSS). Check this page again.</string>
     <string name="npu_filter_off">Off · %1$d</string>
     <string name="npu_games_none">No games</string>
     <string name="npu_state">State</string>

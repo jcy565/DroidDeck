@@ -306,14 +306,19 @@ private fun TwoColumns(first: @Composable ColumnScope.() -> Unit, second: @Compo
 }
 
 @Composable
-private fun StatePill(running: Boolean, active: Boolean, noUpscaler: Boolean) {
+private fun StatePill(status: GameUpscaler.Status?, configured: Boolean, noUpscaler: Boolean) {
     val pal = LocalPalette.current
     val colors = MaterialTheme.colorScheme
-    when {
-        running -> TagPill(stringResource(R.string.npu_running), pal.signal)
-        active -> TagPill(stringResource(R.string.npu_active), pal.good)
-        noUpscaler -> TagPill(stringResource(R.string.npu_no_upscaler), colors.onSurfaceVariant)
-        else -> TagPill(stringResource(R.string.game_upscaler_off), colors.onSurfaceVariant)
+    when (GameUpscaler.liveUse(status)) {
+        GameUpscaler.LiveUse.NPU -> TagPill(stringResource(R.string.npu_live_npu), pal.good)
+        GameUpscaler.LiveUse.GPU -> TagPill(stringResource(R.string.npu_live_gpu), pal.signal)
+        GameUpscaler.LiveUse.STANDBY -> TagPill(stringResource(R.string.npu_live_standby), pal.warning)
+        GameUpscaler.LiveUse.OFF -> TagPill(stringResource(R.string.npu_live_off), colors.onSurfaceVariant)
+        GameUpscaler.LiveUse.NOT_REPORTED -> when {
+            configured -> TagPill(stringResource(R.string.npu_configured), colors.onSurfaceVariant)
+            noUpscaler -> TagPill(stringResource(R.string.npu_no_upscaler), colors.onSurfaceVariant)
+            else -> TagPill(stringResource(R.string.game_upscaler_off), colors.onSurfaceVariant)
+        }
     }
 }
 
@@ -424,7 +429,7 @@ private fun NpuOverview(
             SettingsGroup(stringResource(R.string.npu_now)) {
                 val current = live?.let { l -> games.firstOrNull { it.profileKey == l.scope }?.let { it to l } }
                 if (current == null) {
-                    SettingsRow(stringResource(R.string.npu_running_now), null) { ValueText(stringResource(R.string.npu_no_game), dim = true) }
+                    SettingsRow(stringResource(R.string.npu_running_now), null) { ValueText(stringResource(R.string.npu_live_unreported), dim = true, lines = 2) }
                 } else {
                     val (running, now) = current
                     val choice = choices[running.profileKey]
@@ -437,24 +442,24 @@ private fun NpuOverview(
                             Column(Modifier.weight(1f)) {
                                 Text(running.name, fontSize = 15.sp, fontWeight = FontWeight.Bold, color = colors.onBackground, maxLines = 1, overflow = TextOverflow.Ellipsis)
                                 Text(
-                                    listOfNotNull(now.status.backendTag.takeIf { it.isNotEmpty() } ?: choice?.let { engineShown(it.engine, state) }, "${dims(now.status.render)} → ${dims(now.status.output)}".takeIf { now.status.output.isNotEmpty() })
+                                    listOfNotNull(now.status.backendTag.takeIf { it.isNotEmpty() }, "${dims(now.status.render)} → ${dims(now.status.output)}".takeIf { now.status.output.isNotEmpty() })
                                         .joinToString(" · "),
                                     fontSize = 12.5.sp, color = colors.onSurfaceVariant, maxLines = 2, overflow = TextOverflow.Ellipsis,
                                 )
                             }
-                            StatePill(running = true, active = true, noUpscaler = false)
+                            StatePill(now.status, configured = choice != null, noUpscaler = false)
                             Chevron()
                         }
                         Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.fillMaxWidth().padding(start = 10.dp, end = 10.dp, bottom = 10.dp)) {
-                            LiveTile(if (now.status.npu) ms(now.status.npuMs) else "–", stringResource(R.string.npu_ms), Modifier.weight(1f))
-                            LiveTile(ms(now.status.gpuMs), stringResource(R.string.npu_gpu_ms), Modifier.weight(1f))
+                            LiveTile(if (GameUpscaler.liveUse(now.status) == GameUpscaler.LiveUse.NPU) ms(now.status.npuMs) else "–", stringResource(R.string.npu_ms), Modifier.weight(1f))
+                            LiveTile(if (now.status.active && now.status.enabled) ms(now.status.gpuMs) else "–", stringResource(R.string.npu_gpu_ms), Modifier.weight(1f))
                             LiveTile(dims(now.status.output).ifEmpty { "–" }, stringResource(R.string.npu_output), Modifier.weight(1f))
                         }
                     }
                 }
             }
             SettingsGroup(stringResource(R.string.npu_upscaling)) {
-                SettingsRow(stringResource(R.string.npu_active), null) { ValueText(active.toString()) }
+                SettingsRow(stringResource(R.string.npu_configured), null) { ValueText(active.toString()) }
                 SettingsRow(stringResource(R.string.game_upscaler_off), null) { ValueText((games.size - active).toString()) }
                 SettingsRow(stringResource(R.string.content_games), null) { SecondaryButton(stringResource(R.string.npu_manage), onClick = onGames) }
             }
@@ -538,7 +543,7 @@ private fun NpuGames(
                                     Text(g.name, fontSize = 14.5.sp, fontWeight = FontWeight.Bold, color = colors.onBackground, maxLines = 1, overflow = TextOverflow.Ellipsis)
                                     if (line.isNotEmpty()) Text(line, fontSize = 12.5.sp, color = colors.onSurfaceVariant, maxLines = 1, overflow = TextOverflow.Ellipsis)
                                 }
-                                StatePill(running = live?.scope == g.profileKey && choice != null, active = choice != null, noUpscaler = scan?.isEmpty() == true)
+                                StatePill(live?.takeIf { it.scope == g.profileKey }?.status, configured = choice != null, noUpscaler = scan?.isEmpty() == true)
                                 // A game whose folder has none of the DLLs the bridges replace can only be switched off.
                                 ToggleSwitch(choice != null, enabled = ready && (choice != null || canSwitchOn(g, scans)), label = g.name) { on -> onToggle(g, on) }
                             }
@@ -643,10 +648,21 @@ private fun NpuGamePage(
         second = {
             SettingsGroup(stringResource(R.string.npu_status)) {
                 SettingsRow(stringResource(R.string.npu_state), null) {
-                    StatePill(running = live != null && on, active = on, noUpscaler = scan?.isEmpty() == true)
+                    StatePill(live?.status, configured = on, noUpscaler = scan?.isEmpty() == true)
                 }
-                if (live != null && on) SettingsRow(stringResource(R.string.npu_running_now), null) {
-                    ValueText(stringResource(R.string.npu_live, if (live.status.npu) ms(live.status.npuMs) else "–", ms(live.status.gpuMs)))
+                SettingsRow(stringResource(R.string.npu_running_now), null) {
+                    val use = GameUpscaler.liveUse(live?.status)
+                    if (live != null && (use == GameUpscaler.LiveUse.GPU || use == GameUpscaler.LiveUse.NPU))
+                        ValueText(stringResource(R.string.npu_live, if (use == GameUpscaler.LiveUse.NPU) ms(live.status.npuMs) else "–", ms(live.status.gpuMs)))
+                    else ValueText(stringResource(when (use) {
+                        GameUpscaler.LiveUse.OFF -> R.string.npu_live_off
+                        GameUpscaler.LiveUse.STANDBY -> R.string.npu_live_standby
+                        else -> R.string.npu_live_unreported
+                    }), dim = true, lines = 2)
+                }
+                if (on && GameUpscaler.liveUse(live?.status) in setOf(GameUpscaler.LiveUse.STANDBY, GameUpscaler.LiveUse.NOT_REPORTED)) {
+                    Text(stringResource(R.string.npu_live_hint), fontSize = 13.sp,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.padding(12.dp))
                 }
                 if (scan != null) SettingsRow(stringResource(R.string.npu_game_has), null) {
                     if (scan.isEmpty()) ValueText(stringResource(R.string.npu_none_found), dim = true)

@@ -5159,7 +5159,14 @@
     <string name="npu_no_upscaler">업스케일러 없음</string>
     <string name="npu_manage">관리</string>
     <string name="npu_filter_all">전체 · %1$d</string>
-    <string name="npu_filter_active">사용 중 · %1$d</string>
+    <string name="npu_filter_active">설정됨 · %1$d</string>
+    <string name="npu_configured">설정됨</string>
+    <string name="npu_live_npu">NPU 작동 중</string>
+    <string name="npu_live_gpu">GPU 작동 중</string>
+    <string name="npu_live_standby">작동 대기</string>
+    <string name="npu_live_off">레이어 꺼짐</string>
+    <string name="npu_live_unreported">실시간 업스케일 정보 없음</string>
+    <string name="npu_live_hint">설정은 저장됐지만 실제 업스케일 작동은 확인되지 않았어요. 게임을 실행해 해당 업스케일러(DLSS, FSR 또는 XeSS)를 켜고 다시 확인하세요.</string>
     <string name="npu_filter_off">끔 · %1$d</string>
     <string name="npu_games_none">게임 없음</string>
     <string name="npu_state">상태</string>

@@ -119,6 +119,18 @@ class GameUpscalerTest {
             GameUpscaler.controlText(GameUpscaler.Engine.FSR4_LITE_GPU, 55, npuSync = false, enabled = true))
     }
 
+    @Test fun liveUseOnlyReportsNpuForActiveEnabledLayerTelemetry() {
+        val standby = GameUpscaler.parseStatus("layer=1\nactive=0\nnpu=0\nreason=standby\n")!!
+        assertEquals(GameUpscaler.LiveUse.NOT_REPORTED, GameUpscaler.liveUse(null))
+        assertEquals(GameUpscaler.LiveUse.STANDBY, GameUpscaler.liveUse(standby))
+        assertEquals(GameUpscaler.LiveUse.STANDBY, GameUpscaler.liveUse(standby.copy(npu = true)))
+        assertEquals(GameUpscaler.LiveUse.OFF, GameUpscaler.liveUse(standby.copy(enabled = false)))
+        assertEquals(GameUpscaler.LiveUse.OFF, GameUpscaler.liveUse(standby.copy(enabled = false, active = true, npu = true)))
+        assertEquals(GameUpscaler.LiveUse.GPU, GameUpscaler.liveUse(standby.copy(active = true)))
+        assertEquals(GameUpscaler.LiveUse.NPU, GameUpscaler.liveUse(standby.copy(active = true, npu = true)))
+        assertEquals(GameUpscaler.LiveUse.NOT_REPORTED, GameUpscaler.liveUse(GameUpscaler.parseStatus("active=1\nnpu=1\n")))
+    }
+
     @Test fun theLayersStatusFileParses() {
         val status = GameUpscaler.parseStatus(
             "layer=1\nengine=fsr4\nbackend=fsr4_1_lite_gpu\nbackend_tag=FSR4.1-Lite-GPU\nactive=1\nnpu=0\n" +
