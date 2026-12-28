@@ -42,6 +42,20 @@ internal object KoreanAiTranslator {
         return translateRoutes(source, segmented, plan, free)
     }
 
+    /** Apply validated review terminology only to the local route, never an external request.
+     * Short hints span a whole line; long segmented input is left unchanged. */
+    fun reviewPart(source: String, part: String, line: KoreanDrafts.Memory.Line,
+                   local: (String) -> String): String {
+        val input = if (part == source) line.input else part
+        val output = local(input)
+        AppEventLog.modelCheck(AppEventLog.Hint.NO_DRAFT) {
+            require(line.required.all { output.contains(it) })
+            if (line.required.isNotEmpty() && line.input.any { it in 'A'..'Z' || it in 'a'..'z' })
+                require(output.trim() != line.input)
+        }
+        return output
+    }
+
     private fun sentenceGroups(source: String): List<Pair<String, String>>? {
         // Do not split markup, multiline text, or a single unsplittable sentence.
         if (source.length !in 2201..4096 || source != source.trim() ||

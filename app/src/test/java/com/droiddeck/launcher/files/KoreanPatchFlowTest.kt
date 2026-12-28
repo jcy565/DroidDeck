@@ -1597,6 +1597,63 @@ class KoreanPatchFlowTest {
         assertEquals("a=Return {name}",source.readText())
     }
 
+    @Test fun singleReviewUsesCurrentTermsAndRejectsConcurrentCorrection() {
+        val root = temp.newFolder("review-single-terms")
+        val path = "dialogue.properties"
+        val original = "items.crown=Silver Crown\ndialogue.glow=The Silver Crown gleams."
+        val source = root.resolve(path).apply { writeText(original) }
+        val file = KoreanBuild.projectFile(org.robolectric.RuntimeEnvironment.getApplication().filesDir,root,path)
+        fun withTerm(term: String) = KoreanProperties.Project(path,mapOf("items.crown" to
+            KoreanProperties.Translation(KoreanProperties.digest("Silver Crown"),term)))
+        val first = withTerm("은빛 왕관")
+        val newer = withTerm("은색 왕관")
+        val latest = withTerm("백은 왕관")
+        file.parentFile!!.mkdirs()
+        KoreanProperties.save(file,first)
+        val calls = java.util.concurrent.CopyOnWriteArrayList<String>()
+        compose.setContent {
+            DroidDeckTheme {
+                KoreanPatchDialog(root,path,{ line ->
+                    calls.add(line)
+                    when (calls.size) {
+                        1 -> {
+                            KoreanProperties.save(file,latest)
+                            "은색 왕관이 빛난다."
+                        }
+                        2 -> "보물이 빛난다."
+                        else -> "백은 왕관이 빛난다."
+                    }
+                },close = {})
+            }
+        }
+        awaitText("현재 버전에 맞는 번역 1 / 2 · 현재 2번째")
+        KoreanProperties.save(file,newer)
+        tap("이 항목 AI 번역")
+        awaitText(ReviewBatchRunner.PROJECT_CHANGED)
+        assertTrue(calls.isEmpty())
+        tap("이 항목 AI 번역")
+        compose.waitUntil(10_000) {
+            calls.size == 1 && ReviewBatchRunner.readProject(file,path) == latest &&
+                compose.onAllNodes(hasText("이 항목 AI 번역") and isEnabled()).fetchSemanticsNodes().size == 1
+        }
+        awaitText(ReviewBatchRunner.PROJECT_CHANGED)
+        compose.onNodeWithText("번역 저장").assertIsNotEnabled()
+        assertEquals(latest,ReviewBatchRunner.readProject(file,path))
+        tap("이 항목 AI 번역")
+        awaitText("번역 실패 [DD-PATCH-TRANSLATE-NO_DRAFT] · 사용할 수 있는 번역을 얻지 못했어요.")
+        assertEquals(latest,ReviewBatchRunner.readProject(file,path))
+        tap("이 항목 AI 번역")
+        awaitText("내장 AI 초안 · 번역문을 확인한 뒤 저장하세요.")
+        assertEquals(latest,ReviewBatchRunner.readProject(file,path))
+        tap("번역 저장")
+        awaitText("현재 버전에 맞는 번역 2 / 2 · 현재 2번째")
+        assertEquals(listOf("The 은색 왕관 gleams.","The 백은 왕관 gleams.","The 백은 왕관 gleams."),calls)
+        val saved = ReviewBatchRunner.readProject(file,path)
+        assertEquals(latest.rows.getValue("items.crown"),saved.rows.getValue("items.crown"))
+        assertEquals("백은 왕관이 빛난다.",saved.rows.getValue("dialogue.glow").value)
+        assertEquals(original,source.readText())
+    }
+
     @Test fun reviewBatchStopsAfterWorkerMemoryExitAndRetriesOnlyUnsavedRows() {
         val root = temp.newFolder("review-worker-pressure")
         val path = "dialogue.properties"
