@@ -12,6 +12,8 @@
 
 ## 현재 체크포인트 (사실, 완료 아님)
 
+- **2026-12-28 14:35 KST · 0.9.0 AI 126 공개:** 한패 검토 최대10개 오프라인 초안 제작 foreground 서비스(화면 닫기/재진입/알림 취소/현재 행 저장 후 중단) 및 원문·최신 저장본 보호와 실제 진행 로그. Android 8,694 통과·1 스킵·0 실패, 실제 Q4/Q6 host·APK 전송/서명 검증. [정식 검사](https://github.com/jcy565/DroidDeck/actions/runs/52229963478), [APK](https://github.com/jcy565/DroidDeck/actions/runs/52232545261). 실제 Galaxy 화면꺼짐/다른 앱/한글 표시 미확인. B08/D04 유지.
+
 - **2026-12-28 13:31 KST · 0.9.0 AI 125 공개:** 한패 가져오기·내보내기·미리보기·설치 시 원문/최신 저장 초안 충돌 검출 및 기존 수정본 보존. 실제 Android 8,690 통과·1 스킵·0 실패, 동일 소스 Epic 호스트 검사 1회 재검증 통과. [정식 검사](https://github.com/jcy565/DroidDeck/actions/runs/52220672026), [APK 전송·서명](https://github.com/jcy565/DroidDeck/actions/runs/52224621958), Galaxy 실기 미확인.
 
 - **2026-12-28 12:17 KST · 0.9.0 AI 124 공개:** 한패 검토 중 원본 바뀌면 이전 정상 번역 유지하며 중단하고, 저장 직전 재확인. 한패/채팅/모델 백그라운드 상태 UI 처리 Main 보강. 실제 단위 8,687 통과·1 스킵·0 실패, 실제 호스트 모델 Q4/Q6, APK ARM64 v2/v3·직접/익명 전송 검증. [정식 검사](https://github.com/jcy565/DroidDeck/actions/runs/52213056663), [최종 전송](https://github.com/jcy565/DroidDeck/actions/runs/52215523947). S23+ 실제 실행·한패/채팅 성공 미확인, 항목 완료 처리 금지.
