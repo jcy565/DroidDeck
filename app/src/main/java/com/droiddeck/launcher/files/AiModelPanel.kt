@@ -129,7 +129,13 @@ internal class ModelTransfer(private val scope: CoroutineScope) {
     @Synchronized fun inferenceEvent(stage: WorkStage, count: Long? = null) {
         val old = current.value
         if (!old.busy || old.paused || old.log == null) return
-        require(stage in setOf(WorkStage.PREPARE, WorkStage.LOAD, WorkStage.INPUT, WorkStage.CONTEXT,
+        if (stage == WorkStage.INTEGRITY) {
+            // The actual conversation probe forwards local-file progress before native
+            // inference. Do not reject a legitimate cold-cache hash as an AI failure.
+            // A saved-model verification has its own FILE progress path.
+            if (old.verification != null || count == null || count !in 0L..100L ||
+                old.log.entries.lastOrNull()?.stage !in setOf(WorkStage.PREPARE, WorkStage.INTEGRITY)) return
+        } else require(stage in setOf(WorkStage.PREPARE, WorkStage.LOAD, WorkStage.INPUT, WorkStage.CONTEXT,
             WorkStage.PROMPT, WorkStage.GENERATE, WorkStage.ANSWER, WorkStage.DONE, WorkStage.FAILED))
         current.value = old.copy(log = old.log.record(stage,count))
     }

@@ -374,4 +374,56 @@ class ModelForegroundTest {
         assertArrayEquals(corrupted,file.readBytes())
         assertFalse(HighQualityAiModel.tested(app,model))
     }
+
+    @Test fun conversationProbeAcceptsColdModelHashBeforeNativeInference() {
+        val data = ByteArray(2 * 1024 * 1024 + 119) { (it % 83).toByte() }
+        val model = AiModelCatalog.light.copy(size=data.size.toLong(),sha=ContentTransactions.hash(data))
+        val file = app.noBackupFilesDir.resolve("offline-ai").apply { mkdirs() }
+            .resolve("${model.sha}.gguf").apply { writeBytes(data) }
+        lateinit var ticket: ModelForeground.Ticket
+        val hashEntered = CountDownLatch(1)
+        val continueHash = CountDownLatch(1)
+        val finished = CountDownLatch(1)
+        val seen = mutableListOf<Long>()
+        val afterHash = AtomicBoolean()
+        assertTrue(jobs.conversation(app,true,
+            launch={ _,t -> ticket=t }, selected={ model }, tested={ _,_ -> true },
+            infer={ _,_,_,progress ->
+                progress(WorkStage.INTEGRITY,-1)
+                progress(WorkStage.INTEGRITY,101)
+                val verified = HighQualityAiModel.verifiedFileObserved(app,model,{}, { count ->
+                    progress(WorkStage.INTEGRITY,count)
+                    seen += count
+                    if (count in 1L..99L && hashEntered.count > 0) {
+                        hashEntered.countDown()
+                        check(continueHash.await(10,TimeUnit.SECONDS))
+                    }
+                })
+                assertEquals(file,verified)
+                afterHash.set(true)
+                progress(WorkStage.LOAD,30)
+                progress(WorkStage.INTEGRITY,99) // cannot move back to a completed phase
+                progress(WorkStage.GENERATE,7)
+                "안녕하세요."
+            }))
+        ticket.job.invokeOnCompletion { finished.countDown() }
+        jobs.execute(ticket) {}
+        try {
+            assertTrue(hashEntered.await(5,TimeUnit.SECONDS))
+            assertTrue(requireNotNull(jobs.notification(ticket,1000)).message.contains("무결성 확인"))
+            val current = requireNotNull(owner.state.value.log).entries.last()
+            assertEquals(WorkStage.INTEGRITY,current.stage)
+            assertTrue(requireNotNull(current.count) in 1L..99L)
+            assertFalse(afterHash.get())
+        } finally { continueHash.countDown() }
+        assertTrue(finished.await(10,TimeUnit.SECONDS))
+        assertTrue(afterHash.get())
+        assertEquals(0L,seen.first())
+        assertEquals(100L,seen.last())
+        assertTrue(owner.state.value.message.contains("실제 기기 대화 시험 성공"))
+        val log = requireNotNull(owner.state.value.log)
+        assertEquals(100L,log.entries.single { it.stage == WorkStage.INTEGRITY }.count)
+        assertTrue(log.entries.any { it.stage == WorkStage.DONE })
+        assertFalse(log.entries.any { it.stage == WorkStage.FAILED })
+    }
 }
