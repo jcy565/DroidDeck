@@ -330,19 +330,24 @@ internal object KoreanDrafts {
         } catch (_: IllegalArgumentException) { false }
     }
 
-    // Rebuild only from current matching rows. Removed keys and other senses cannot seed a retry.
-    fun suggest(entries: List<KoreanProperties.Entry>, index: Int, project: KoreanProperties.Project): String? {
-        val source = entries[index].source
+    // Rebuild only from current, valid rows. Removed keys, stale versions and
+    // ambiguous senses must not seed the reopened review's translation memory.
+    internal fun memory(entries: List<KoreanProperties.Entry>, project: KoreanProperties.Project): Memory {
         val memory = Memory(project.path)
-        val sense = memory.sense(entries,index)
-        val fingerprint = KoreanProperties.digest(source)
-        entries.forEachIndexed { i, other ->
-            if (other.source == source && memory.sense(entries,i) == sense) {
-                project.rows[other.key]?.takeIf { it.fingerprint == fingerprint }
-                    ?.let { memory.remember(source,it.value,sense) }
+        val ready = review(entries,project).ready
+        entries.forEachIndexed { i, entry ->
+            ready[entry.key]?.let {
+                memory.remember(entry.source,it.value,memory.sense(entries,i))
+                memory.term(entry,it.value)
             }
         }
-        return memory.suggest(source,sense) ?: memory.line(entries,index).suggestion
+        return memory
+    }
+
+    fun suggest(entries: List<KoreanProperties.Entry>, index: Int, project: KoreanProperties.Project): String? {
+        val source = entries[index].source
+        val memory = memory(entries,project)
+        return memory.suggest(source,memory.sense(entries,index)) ?: memory.line(entries,index).suggestion
     }
 
     fun suggest(source: String, project: KoreanProperties.Project): String? {

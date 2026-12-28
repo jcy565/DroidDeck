@@ -206,6 +206,19 @@ class KoreanDraftsTest {
         assertNull(KoreanDrafts.Memory(empty.path).suggest(source))
     }
 
+    @Test fun reopenedReviewUsesOnlyCurrentUnambiguousTerms() {
+        val original = "items.crown=Silver Crown\nquest.find=Find the Silver Crown.\n"
+        val entries = LanguageTable.parse(empty.path,original)
+        val row = KoreanProperties.Translation(KoreanProperties.digest("Silver Crown"),"은빛 왕관")
+        val project = empty.copy(rows=mapOf("items.crown" to row))
+        assertEquals("은빛 왕관을 찾으세요.",KoreanDrafts.suggest(entries,1,project))
+        val stale = project.copy(rows=mapOf("items.crown" to row.copy(fingerprint=KoreanProperties.digest("Old Crown"))))
+        assertNull(KoreanDrafts.suggest(entries,1,stale))
+        val conflict = LanguageTable.parse(empty.path,original + "items.crown2=Silver Crown\n")
+        val competing = project.copy(rows=project.rows + ("items.crown2" to row.copy(value="은제 왕관")))
+        assertNull(KoreanDrafts.suggest(conflict,1,competing))
+    }
+
     @Test fun referenceFillsMissingKeysWithoutOverwritingOrBreakingVariables() {
         val path = "Demo/localizedText_en.json"
         val reference = "Demo/localizedText_ko.json"

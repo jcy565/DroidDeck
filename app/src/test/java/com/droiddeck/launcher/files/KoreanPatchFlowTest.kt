@@ -1453,6 +1453,44 @@ class KoreanPatchFlowTest {
         assertEquals(original,source.readText())
     }
 
+    @Test fun reviewBatchReusesValidatedLearnedTermsAndRejectsDroppedNames() {
+        val root = temp.newFolder("review-runner-terms")
+        val path = "dialogue.properties"
+        val original = "items.crown=Silver Crown\nquest.find=Find the Silver Crown.\n" +
+            "dialogue.glow=The Silver Crown gleams.\ndialogue.loss=The Silver Crown vanished."
+        val source = root.resolve(path).apply { writeText(original) }
+        val app = org.robolectric.RuntimeEnvironment.getApplication()
+        val file = KoreanBuild.projectFile(app.filesDir,root,path)
+        val calls = mutableListOf<String>()
+        val initial = KoreanProperties.Project(path,emptyMap())
+        val result = ReviewBatchRunner.run(app,root,path,original,initial,0,AiGameGate.epoch(),true,
+            checkActive = {},stopAfterRow = { false },progress = {}) { line ->
+            calls += line
+            when(line) {
+                "Silver Crown" -> "은빛 왕관"
+                "The 은빛 왕관 gleams." -> "은빛 왕관이 빛난다."
+                "The 은빛 왕관 vanished." -> "보물이 사라졌다."
+                else -> error("unexpected input")
+            }
+        }
+        val rows = ReviewBatchRunner.readProject(file,path).rows
+        assertEquals(setOf("items.crown","quest.find","dialogue.glow"),rows.keys)
+        assertEquals("은빛 왕관을 찾으세요.",rows.getValue("quest.find").value)
+        assertEquals("은빛 왕관이 빛난다.",rows.getValue("dialogue.glow").value)
+        assertEquals(listOf("Silver Crown","The 은빛 왕관 gleams.","The 은빛 왕관 vanished."),calls)
+        assertEquals(WorkStage.FAILED,result.outcome)
+        assertEquals(original,source.readText())
+        val project = ReviewBatchRunner.readProject(file,path)
+        val retry = ReviewBatchRunner.run(app,root,path,original,project,0,AiGameGate.epoch(),true,
+            checkActive = {},stopAfterRow = { false },progress = {}) { line ->
+            assertEquals("The 은빛 왕관 vanished.",line)
+            "은빛 왕관이 사라졌다."
+        }
+        assertEquals(WorkStage.DONE,retry.outcome)
+        assertEquals("은빛 왕관이 사라졌다.",ReviewBatchRunner.readProject(file,path).rows.getValue("dialogue.loss").value)
+        assertEquals(original,source.readText())
+    }
+
     @Test fun reviewInstallRequiresFreshPreviewWhenSavedProjectChanges() {
         val root = temp.newFolder("review-project-preview")
         val path = "dialogue.properties"

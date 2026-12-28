@@ -37,6 +37,7 @@ internal object ReviewBatchRunner {
             revalidate()
             val entries = LanguageTable.parse(path,expected)
             val pending = KoreanDrafts.pending(entries,project,start,automatic = true)
+            val memory = KoreanDrafts.memory(entries,project)
             var next = start
             var success = 0
             var failed = 0
@@ -61,11 +62,20 @@ internal object ReviewBatchRunner {
                 val item = entries[position]
                 next = (position + 1) % entries.size
                 progress("오프라인 번역 ${i + 1} / ${pending.size}\n${counts()}")
+                val line = memory.line(entries,position)
+                val sense = memory.sense(entries,position)
+                val suggestion = memory.suggest(item.source,sense) ?: line.suggestion
                 val translated = try {
-                    val suggestion = KoreanDrafts.suggest(entries,position,project)
                     val candidate = suggestion?.let { KoreanAiTranslator.Draft(it,"번역 메모리 · 용어집") }
-                        ?: if (modelReady) KoreanAiTranslator.translateLocal(item.source,local)
-                        else throw AppEventLog.ModelFailure(AppEventLog.Hint.NO_MODEL)
+                        ?: if (modelReady) KoreanAiTranslator.translateLocal(item.source,{ part ->
+                            check()
+                            val input = if (part == item.source) line.input else part
+                            val output = local(input)
+                            require(line.required.all { output.contains(it) })
+                            if (line.required.isNotEmpty() && line.input.any { it in 'A'..'Z' || it in 'a'..'z' })
+                                require(output.trim() != line.input)
+                            output
+                        }) else throw AppEventLog.ModelFailure(AppEventLog.Hint.NO_MODEL)
                     LanguageTable.validateReplacement(path,item.source,candidate.text)
                     if (suggestion == null) generated++
                     candidate
@@ -90,6 +100,9 @@ internal object ReviewBatchRunner {
                     throw e
                 }
                 project = updated
+                // Learn only after validation and the durable compare-and-save.
+                if (line.suggestion == null) memory.remember(item.source,translated.text,sense)
+                memory.term(item,translated.text)
                 success++
             }
             revalidate()
