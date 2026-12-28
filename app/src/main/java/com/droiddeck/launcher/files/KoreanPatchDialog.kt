@@ -116,6 +116,7 @@ internal fun KoreanPatchDialog(root: File, path: String, localKorean: (String) -
     suspend fun checkPreviewSource(expected: String) {
         val current = readSource()
         if (current != expected) {
+            nextBatch = 0
             refresh(current)
             error("게임 언어 파일이 바뀌었습니다. 원문을 확인한 뒤 다시 미리보세요.")
         }
@@ -233,6 +234,8 @@ internal fun KoreanPatchDialog(root: File, path: String, localKorean: (String) -
                     // Batch processing is strictly offline. External transfer requires per-item approval.
                     val epoch = AiGameGate.epoch()
                     AiGameGate.check(epoch)
+                    val expected = source
+                    checkPreviewSource(expected)
                     batching = true
                     stopBatch = false
                     preview = null
@@ -261,6 +264,9 @@ internal fun KoreanPatchDialog(root: File, path: String, localKorean: (String) -
                         val item = entries[position]
                         nextBatch = (position + 1) % entries.size
                         currentCoroutineContext().ensureActive()
+                        // A changed source invalidates this batch's positions and text.
+                        // Keep already saved rows, refresh the review and stop the old batch.
+                        if (i > 0) checkPreviewSource(expected)
                         message = "오프라인 번역 ${i + 1} / ${pending.size}\n${counts()}"
                         val translated = try {
                             val suggestion = KoreanDrafts.suggest(entries, position, project)
@@ -282,6 +288,7 @@ internal fun KoreanPatchDialog(root: File, path: String, localKorean: (String) -
                             break
                         }
                         AiGameGate.check(epoch)
+                        checkPreviewSource(expected)
                         persist(project.copy(rows = project.rows + (item.key to KoreanProperties.Translation(KoreanProperties.digest(item.source), translated.text))))
                         success++
                     }
@@ -372,6 +379,9 @@ internal fun KoreanPatchDialog(root: File, path: String, localKorean: (String) -
                     }) { Text("다음 번역 대상") }
                 }
                 fun saveEntry(advance: Boolean) = act {
+                    // Both manual and AI drafts refer to the source displayed in this review.
+                    // Do not save a newly stale row as though it were current.
+                    checkPreviewSource(source)
                     LanguageTable.validateReplacement(path, entry.source, draft)
                     val row = KoreanProperties.Translation(KoreanProperties.digest(entry.source), draft)
                     val next = project.copy(rows = project.rows + (entry.key to row))

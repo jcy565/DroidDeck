@@ -1108,6 +1108,65 @@ class KoreanPatchFlowTest {
         assertEquals(original, source.readText())
     }
 
+    @Test fun reviewBatchStopsOnChangedSourceAndPreservesEarlierRows() {
+        val root = temp.newFolder("review-batch-source-change")
+        val path = "dialogue.properties"
+        val source = root.resolve(path).apply { writeText("a=Find {name}\nb=Wait %d\nc=Return to camp") }
+        val changed = "a=Find {name}\nb=Open %d\nc=Return to camp"
+        val file = KoreanBuild.projectFile(org.robolectric.RuntimeEnvironment.getApplication().filesDir,root,path)
+        val calls = java.util.concurrent.CopyOnWriteArrayList<String>()
+        compose.setContent {
+            DroidDeckTheme {
+                KoreanPatchDialog(root,path,{ line ->
+                    calls.add(line)
+                    when (line) {
+                        "Find {name}" -> "{name} 찾기"
+                        "Wait %d" -> {
+                            source.writeText(changed)
+                            "%d 대기"
+                        }
+                        else -> error("Batch should stop before later rows")
+                    }
+                }, close = {})
+            }
+        }
+        tap(batch)
+        awaitText("게임 언어 파일이 바뀌었습니다. 원문을 확인한 뒤 다시 미리보세요.")
+        awaitText("현재 버전에 맞는 번역 1 / 3 · 현재 1번째")
+        assertEquals(listOf("Find {name}","Wait %d"),calls)
+        val saved = file.inputStream().use { KoreanProperties.decode(it,path) }
+        assertEquals(setOf("a"),saved.rows.keys)
+        assertEquals("{name} 찾기",saved.rows.getValue("a").value)
+        assertEquals(changed,source.readText())
+        compose.onNodeWithText(batch).assertIsEnabled()
+    }
+
+    @Test fun reviewSaveRejectsSourceChangedAfterDraftWasProduced() {
+        val root = temp.newFolder("review-save-source-change")
+        val path = "dialogue.properties"
+        val source = root.resolve(path).apply { writeText("a=Find {name}") }
+        val file = KoreanBuild.projectFile(org.robolectric.RuntimeEnvironment.getApplication().filesDir,root,path)
+        val calls = java.util.concurrent.CopyOnWriteArrayList<String>()
+        compose.setContent {
+            DroidDeckTheme {
+                KoreanPatchDialog(root,path,{ line ->
+                    calls.add(line)
+                    "{name} 찾기"
+                }, close = {})
+            }
+        }
+        tap("이 항목 AI 번역")
+        awaitText("내장 AI 초안 · 번역문을 확인한 뒤 저장하세요.")
+        source.writeText("a=Open {name}")
+        tap("번역 저장")
+        awaitText("게임 언어 파일이 바뀌었습니다. 원문을 확인한 뒤 다시 미리보세요.")
+        awaitText("Open {name}")
+        assertEquals(listOf("Find {name}"),calls)
+        assertFalse(file.exists())
+        assertEquals("a=Open {name}",source.readText())
+        compose.onNodeWithText("번역 저장").assertIsNotEnabled()
+    }
+
     @Test fun singleReviewMemoryFailureKeepsSavedProjectAndAllowsExplicitRetry() {
         val root = temp.newFolder("review-single-pressure")
         val path = "dialogue.properties"
