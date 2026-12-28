@@ -24,17 +24,34 @@ internal object LocalGameAdvisor {
         }
     }
 
-    fun diagnose(log: String): String {
+    /** Exact known tokens only, not a guess about a game or health of a driver. */
+    fun knownLogFindings(log: String): List<String> {
         val signals = listOf(
+            "GPU does not meet minimal requirements. Support for DirectX 12 is required." to "DX12 장치 요구 사항 오류입니다. 실제 실행 Proton·VKD3D·드라이버와 기능 수준을 확인하세요. 해상도를 낮춰도 해결된다는 근거는 없습니다.",
+            "No available D3D12 adapter found" to "D3D12 장치를 찾지 못했다는 기록입니다. 현재 GPU 성능 부족으로 단정하지 말고 실제 실행 환경을 확인하세요.",
+            "D3D FeatureLevel 12.0 is required" to "D3D12 기능 수준 12_0 요구 사항입니다. 기능 수준을 임의로 강제하지 마세요.",
             "VK_ERROR_OUT_OF_DEVICE_MEMORY" to "GPU 메모리 할당 실패가 기록됐습니다. 같은 장면에서 텍스처 품질을 한 단계 낮춰 비교하세요.",
             "reason LOW_MEMORY" to "Android의 메모리 부족 종료 기록입니다. 기록 시각과 게임 종료 시각을 비교하세요.",
             "VK_ERROR_DEVICE_LOST" to "Vulkan 장치 연결 손실이 기록됐습니다. 드라이버 버전과 최초 오류 시각을 확인하세요.",
             "DXGI_ERROR_DEVICE_REMOVED" to "DirectX 장치 손실이 기록됐습니다. DXVK 또는 VKD3D 로그의 첫 오류를 확인하세요."
         )
-        return signals.filter { log.contains(it.first, ignoreCase = true) }
-            .joinToString("\n") { (signal, advice) -> "$signal · $advice" }
-            .ifBlank { "알려진 오류 신호가 없습니다. 검은 화면의 원인은 이 로그만으로 확정하기 어렵습니다." }
+        val matched = signals.filter { log.contains(it.first, ignoreCase = true) }
+        return buildList {
+            addAll(matched.map { (signal, advice) -> "$signal · $advice" })
+            val dx12 = matched.any { (signal, _) -> signal.contains("D3D12") || signal.contains("DirectX 12") || signal.contains("FeatureLevel") }
+            if (dx12 && log.contains("DroidDeck-Bionic", ignoreCase = true)) {
+                add("Bionic 이름도 로그에서 발견됐습니다. 실제 실행 Proton을 확인하고, NPU를 끈 상태로 게임별 기존 일반 Proton을 선택해 다른 설정을 유지한 채 비교하세요. Bionic이 원인이라고 확정하지 않습니다.")
+            }
+            if (log.contains("Reporting feature level 12_0 without Tiled Resources Tier 2.", ignoreCase = true)) {
+                add("VKD3D 기능 수준 보정 기록이 있습니다. 실제 게임 실행 또는 NPU 작동 성공을 의미하지는 않습니다.")
+            }
+        }
     }
+
+    fun diagnose(log: String): String =
+        knownLogFindings(log).joinToString("\n").ifBlank {
+            "알려진 오류 신호가 없습니다. 검은 화면의 원인은 이 로그만으로 확정하기 어렵습니다."
+        }
 
     private const val UNREAL = "/Script/Engine.GameUserSettings"
 

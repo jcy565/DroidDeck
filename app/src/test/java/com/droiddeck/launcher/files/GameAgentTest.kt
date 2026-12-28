@@ -47,6 +47,26 @@ class GameAgentTest {
         assertEquals(2, count)
     }
 
+    @Test fun logReadKeepsRecognizedDx12EvidenceBeforeShutdownNoise() {
+        val root = Files.createTempDirectory("fixture").toFile()
+        try {
+            File(root, "game.log").writeText(
+                "DroidDeck-Bionic-19.6-r160-Proton\nNo available D3D12 adapter found\n" + "shutdown line\n".repeat(100))
+            var calls = 0
+            val result = GameAgent.run(root, "game", {}, {}) { prompt ->
+                if (calls++ == 0) """{"tool":"read_log","id":1}"""
+                else {
+                    assertTrue(prompt.contains("No available D3D12 adapter found"))
+                    assertTrue(prompt.contains("일반 Proton"))
+                    assertFalse(prompt.contains("shutdown line"))
+                    "실제 실행 Proton을 확인하세요."
+                }
+            }
+            assertEquals(2, calls)
+            assertNull(result.review)
+        } finally { root.deleteRecursively() }
+    }
+
     @Test fun previewAndRestore() {
         val root = Files.createTempDirectory("fixture").toFile()
         try {

@@ -172,7 +172,12 @@ internal object GameAgent {
                                 require((ext == "log") == (call.tool == "read_log"))
                                 val text = if (ext == "log") RecentGameLog.read(file) else LocalGameAdvisor.decode(GamePatchStore.readTarget(file))
                                 allowContent(text)
-                                if (ext == "log") text.takeLast(700) else text.take(700)
+                                if (ext == "log") {
+                                    val findings = LocalGameAdvisor.knownLogFindings(text)
+                                    // Prefer fixed diagnostics from the whole bounded read; an error can precede shutdown noise.
+                                    if (findings.isNotEmpty()) findings.joinToString("\n").take(700)
+                                    else RecentGameLog.localExcerpt(text).takeLast(700)
+                                } else text.take(700)
                             }
                             else -> {
                                 require(when (call.tool) {
