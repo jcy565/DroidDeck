@@ -75,6 +75,9 @@ internal fun GameAiPanel(title: String, root: File, sessionRunning: Boolean, ide
     // collection on Android Main rather than inheriting an arbitrary composition dispatcher.
     val hanpaStates by HanpaJobs.jobs.states.collectAsState(context = Dispatchers.Main.immediate)
     val hanpa = if (general) null else hanpaStates[hanpaKey]
+    val reviewBatches by ReviewBatchJobs.jobs.states.collectAsState(context = Dispatchers.Main.immediate)
+    val reviewBatch = if (general) null else (reviewBatches.entries.lastOrNull { it.key.root == root && it.value.id != null }
+        ?: reviewBatches.entries.lastOrNull { it.key.root == root })
     val chatStates by ChatJobs.jobs.states.collectAsState(context = Dispatchers.Main.immediate)
     val turnState = chatStates[store.key]
     val witcher = steamId == WitcherCalibration.APP
@@ -83,7 +86,11 @@ internal fun GameAiPanel(title: String, root: File, sessionRunning: Boolean, ide
     val gameReview = turnState?.result?.game?.answer?.review
     var checking by remember(store) { mutableStateOf(false) }
     val busy by remember(hanpaKey,general,store) {
-        derivedStateOf { panelBusy || checking || chatStates[store.key]?.id != null || (!general && hanpaStates[hanpaKey]?.id != null) }
+        derivedStateOf {
+            panelBusy || checking || chatStates[store.key]?.id != null ||
+                (!general && (hanpaStates[hanpaKey]?.id != null ||
+                    reviewBatches.any { it.key.root == root && it.value.id != null }))
+        }
     }
     var scan by remember(store) { mutableIntStateOf(1) }
     var report by remember(store) { mutableStateOf<FolderUsage.Report?>(null) }
@@ -390,6 +397,9 @@ internal fun GameAiPanel(title: String, root: File, sessionRunning: Boolean, ide
             ChatJobs.jobs.cancel(turnState?.id,"게임 실행으로 대화를 중단했어요.")
             presented = null
             HanpaJobs.jobs.cancel(hanpa?.id,HanpaJobs.CANCELLED)
+            reviewBatch?.takeIf { !general && it.key.root == root }?.let {
+                ReviewBatchJobs.jobs.cancel(it.value.id,ReviewBatchJobs.CANCELLED)
+            }
             limit = null; draft = null; projects = emptyList(); reviewQueue = emptyList()
             local = null; cloud = null; undoTarget = null; discovered = emptyList(); resources = null; studio = null; modStudio = null; recovery = null
             routed = null; chooseTask = false; optimize = false; scan = 0
@@ -481,6 +491,22 @@ internal fun GameAiPanel(title: String, root: File, sessionRunning: Boolean, ide
             } else if (!panelBusy && !sessionRunning) {
                 val status = remember(hanpaKey,hanpa) { hanpa?.message ?: HanpaJobs.previous(context,hanpaKey) }
                 if (status.isNotBlank()) Text(status)
+            }
+            if (!sessionRunning) reviewBatch?.let { (target,status) ->
+                Text("한패 검토 · ${target.path.substringAfterLast('/')}")
+                Text(status.message)
+                status.log?.let { WorkLogView(it,status.id != null) }
+                if (status.id != null) LinearProgressIndicator(Modifier.fillMaxWidth())
+                TextButton(enabled = !panelBusy && gameReview == null && draft == null && limit == null, onClick = {
+                    // Reopen the exact reviewed file; the dialog reloads the current source and saved rows.
+                    examined = null
+                    projects = emptyList()
+                    reviewQueue = emptyList()
+                    studio = target.path
+                }) { Text("한패 초안 작업 다시 열기") }
+                if (status.id != null) TextButton(enabled = !status.stopping,onClick = {
+                    ReviewBatchJobs.jobs.cancel(status.id,ReviewBatchJobs.CANCELLED)
+                }) { Text("한패 초안 작업 중지") }
             }
             if (hasResourceBackup) {
                 SecondaryButton(text = "리소스 복원 검토", enabled = canStart, onClick = { resources = StudioTool.HISTORY to "" })

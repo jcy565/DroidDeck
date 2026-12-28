@@ -15,6 +15,7 @@ class CancelGraphicsReceiver : BroadcastReceiver() {
     override fun onReceive(context: Context, intent: Intent) {
         GraphicsJobs.jobs.cancel(intent.action, GraphicsJobs.CANCELLED)
         HanpaJobs.jobs.cancel(intent.action, HanpaJobs.CANCELLED)
+        ReviewBatchJobs.jobs.cancel(intent.action,ReviewBatchJobs.CANCELLED)
         ModelDownloads.foreground.cancel(intent.action,null)
         UnityJobs.cancel(intent.action)
         ChatJobs.jobs.cancel(intent.action,ChatJobs.CANCELLED)
@@ -25,7 +26,7 @@ class CancelGraphicsReceiver : BroadcastReceiver() {
 class GraphicsAnalysisService : Service() {
     private val main = Handler(Looper.getMainLooper())
     private val manager get() = requireNotNull(getSystemService(NotificationManager::class.java))
-    private enum class Kind { GRAPHICS, HANPA, MODEL, UNITY, CHAT }
+    private enum class Kind { GRAPHICS, HANPA, REVIEW_BATCH, MODEL, UNITY, CHAT }
     private class Run(val id: String, val title: String, val kind: Kind,
                       val state: () -> LocalJobCoordinator.State<*>?,
                       val cancel: (String?) -> Unit,
@@ -48,6 +49,11 @@ class GraphicsAnalysisService : Service() {
             return Run(task.id, "내장 AI 모델", Kind.MODEL,
                 { models.notification(task,SystemClock.elapsedRealtime()) },
                 { models.cancel(task.id,it) }, { models.execute(task,it) }, { models.fail(task) })
+        }
+        ReviewBatchJobs.jobs.pending(id)?.let { task ->
+            return Run(task.id,"한패 검토 · 오프라인 초안",Kind.REVIEW_BATCH,{ ReviewBatchJobs.jobs.states.value[task.key] },
+                { ReviewBatchJobs.jobs.cancel(task.id,it ?: ReviewBatchJobs.CANCELLED) },
+                { ReviewBatchJobs.execute(app,task,it) },{ ReviewBatchJobs.failStart(app,task) })
         }
         HanpaJobs.jobs.pending(id)?.let { task ->
             return Run(task.id, "오프라인 한패 제작", Kind.HANPA, { HanpaJobs.jobs.states.value[task.key] },
@@ -112,14 +118,14 @@ class GraphicsAnalysisService : Service() {
                             elapsed >= UnityJobs.LIMIT -> "시간 초과 · 설치 상태를 다시 확인하세요."
                             else -> null
                         }
-                        Kind.HANPA -> HanpaJobs.stopReason(SessionState.running,memory.lowMemory,memory.availMem,memory.threshold,elapsed)
+                        Kind.HANPA, Kind.REVIEW_BATCH -> HanpaJobs.stopReason(SessionState.running,memory.lowMemory,memory.availMem,memory.threshold,elapsed)
                         Kind.GRAPHICS -> GraphicsJobs.stopReason(SessionState.running,memory.lowMemory,memory.availMem,memory.threshold,elapsed,state.log)
                         Kind.MODEL -> ModelForeground.stopReason(SessionState.running,memory.lowMemory,memory.availMem,memory.threshold,elapsed)
                     }
                 }.getOrDefault(when (task.kind) {
                     Kind.CHAT -> ChatJobs.MEMORY
                     Kind.UNITY -> UnityJobs.MEMORY
-                    Kind.HANPA -> HanpaJobs.MEMORY
+                    Kind.HANPA, Kind.REVIEW_BATCH -> HanpaJobs.MEMORY
                     Kind.GRAPHICS -> GraphicsJobs.MEMORY
                     Kind.MODEL -> ModelForeground.MEMORY
                 })
@@ -153,7 +159,7 @@ class GraphicsAnalysisService : Service() {
             // Release on completion, cancellation/termination, and service destruction.
             wake?.acquire(when (task.kind) {
                 Kind.GRAPHICS -> GraphicsJobs.SERVICE_LIMIT
-                Kind.HANPA -> HanpaJobs.LIMIT
+                Kind.HANPA, Kind.REVIEW_BATCH -> HanpaJobs.LIMIT
                 Kind.CHAT -> ChatJobs.LIMIT
                 Kind.UNITY -> UnityJobs.LIMIT
                 Kind.MODEL -> ModelForeground.LIMIT

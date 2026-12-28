@@ -40,9 +40,11 @@ class KoreanPatchFlowTest {
     @get:Rule val compose = createRobolectricComposeRule()
     @get:Rule val temp = TemporaryFolder()
     private val hanpaServices = HanpaServiceFixture()
+    private val reviewBatchServices = ReviewBatchServiceFixture()
     private val explicitGraphicsFixtureRoots = mutableListOf<File>()
     @org.junit.After fun finishFixtureScan() {
         hanpaServices.close(temp.root)
+        reviewBatchServices.close(temp.root)
         finishUndeliveredGraphicsScan(temp.root)
         // The Witcher fixtures are placed under the mock Steam library, not TemporaryFolder.
         // Drain only those targets owned by this test before Robolectric drops their watchdog.
@@ -66,6 +68,7 @@ class KoreanPatchFlowTest {
         if (text in setOf("한패 만들기","기존 한패 검토 · 가져오기","검색한 언어 파일 모두 보기","제작·이어하기"))
             compose.runOnIdle { hanpaServices.dispatch(temp.root,expected) }
         if (text == "이 게임에 번역 도구 설치") compose.runOnIdle { dispatchUnityService() }
+        if (text == batch) compose.runOnIdle { reviewBatchServices.dispatch(temp.root) }
     }
 
     @Test fun manualSelectionCompletesWhileClosedAndReopensOnlyTheChosenDraft() {
@@ -1260,6 +1263,101 @@ class KoreanPatchFlowTest {
         val result = file.inputStream().use { KoreanProperties.decode(it,path) }
         assertEquals(latest.rows.getValue("a"),result.rows.getValue("a"))
         assertEquals(incoming.rows.getValue("b"),result.rows.getValue("b"))
+        assertEquals(original,source.readText())
+    }
+
+    @Test fun reviewBatchForegroundSurvivesClosingAndReopensFromGamePanel() {
+        val root = temp.newFolder("review-batch-detach")
+        val path = "dialogue.properties"
+        val original = "a=Find {name}\nb=Wait %d"
+        val source = root.resolve(path).apply { writeText(original) }
+        val visible = mutableStateOf(true)
+        val entered = java.util.concurrent.CountDownLatch(1)
+        val release = java.util.concurrent.CountDownLatch(1)
+        val calls = java.util.concurrent.CopyOnWriteArrayList<String>()
+        val local: (String) -> String = { line ->
+            calls.add(line)
+            if (line == "Find {name}") {
+                entered.countDown()
+                check(release.await(15,java.util.concurrent.TimeUnit.SECONDS))
+                "{name} 찾기"
+            } else "%d 대기"
+        }
+        compose.setContent {
+            DroidDeckTheme {
+                if (visible.value) KoreanPatchDialog(root,path,local,close = { visible.value = false })
+                else Column(Modifier.verticalScroll(rememberScrollState())) {
+                    GameAiPanel("Detached review",root,false,localKorean = local)
+                }
+            }
+        }
+        val key = ReviewBatchTarget(root,path)
+        tap(batch)
+        try {
+            compose.waitUntil(10_000) { entered.count == 0L }
+            val id = requireNotNull(ReviewBatchJobs.jobs.states.value[key]?.id)
+            compose.onNodeWithText("닫기").assertIsEnabled().performClick()
+            awaitText("한패 초안 작업 다시 열기")
+            assertEquals(id,ReviewBatchJobs.jobs.states.value[key]?.id)
+            assertEquals(original,source.readText())
+        } finally { release.countDown() }
+        compose.waitUntil(10_000) {
+            ReviewBatchJobs.jobs.states.value[key]?.let { it.id == null && it.result != null } == true
+        }
+        tap("한패 초안 작업 다시 열기")
+        awaitText("현재 버전에 맞는 번역 2 / 2 · 현재 1번째")
+        awaitText("이번 작업 · AI 생성 2개 · 새로 저장 2개 · 실패 0개\n이 파일 · 유효한 저장본 2개 · 검토 필요 0개\n설치 전에 번역 품질을 확인하세요.")
+        assertEquals(listOf("Find {name}","Wait %d"),calls)
+        assertEquals(original,source.readText())
+        val app = org.robolectric.RuntimeEnvironment.getApplication()
+        val saved = ReviewBatchRunner.readProject(KoreanBuild.projectFile(app.filesDir,root,path),path)
+        assertEquals(setOf("a","b"),saved.rows.keys)
+        compose.onNodeWithText("백업 후 설치").assertDoesNotExist()
+    }
+
+    @Test fun reviewBatchNotificationCancellationKeepsCompletedRowsAndBlocksLateResult() {
+        val root = temp.newFolder("review-batch-notification-cancel")
+        val path = "dialogue.properties"
+        val original = "a=Find {name}\nb=Wait %d"
+        val source = root.resolve(path).apply { writeText(original) }
+        val entered = java.util.concurrent.CountDownLatch(1)
+        val release = java.util.concurrent.CountDownLatch(1)
+        val calls = java.util.concurrent.CopyOnWriteArrayList<String>()
+        compose.setContent {
+            DroidDeckTheme {
+                KoreanPatchDialog(root,path,{ line ->
+                    calls.add(line)
+                    if (line == "Find {name}") "{name} 찾기" else {
+                        if (calls.size == 2) {
+                            entered.countDown()
+                            check(release.await(15,java.util.concurrent.TimeUnit.SECONDS))
+                        }
+                        "%d 대기"
+                    }
+                },close = {})
+            }
+        }
+        val key = ReviewBatchTarget(root,path)
+        val app = org.robolectric.RuntimeEnvironment.getApplication()
+        val file = KoreanBuild.projectFile(app.filesDir,root,path)
+        tap(batch)
+        try {
+            compose.waitUntil(10_000) { entered.count == 0L }
+            assertEquals(setOf("a"),ReviewBatchRunner.readProject(file,path).rows.keys)
+            val id = requireNotNull(ReviewBatchJobs.jobs.states.value[key]?.id)
+            compose.runOnIdle { CancelGraphicsReceiver().onReceive(app,android.content.Intent().setAction(id)) }
+        } finally { release.countDown() }
+        awaitText(ReviewBatchJobs.CANCELLED)
+        awaitText("현재 버전에 맞는 번역 1 / 2 · 현재 2번째")
+        val saved = ReviewBatchRunner.readProject(file,path)
+        assertEquals(setOf("a"),saved.rows.keys)
+        assertEquals(original,source.readText())
+        tap(batch)
+        awaitText("현재 버전에 맞는 번역 2 / 2 · 현재 2번째")
+        assertEquals(listOf("Find {name}","Wait %d","Wait %d"),calls)
+        val done = ReviewBatchRunner.readProject(file,path)
+        assertEquals(saved.rows.getValue("a"),done.rows.getValue("a"))
+        assertEquals(setOf("a","b"),done.rows.keys)
         assertEquals(original,source.readText())
     }
 

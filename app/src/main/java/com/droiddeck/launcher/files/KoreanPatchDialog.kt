@@ -54,13 +54,19 @@ internal fun KoreanPatchDialog(root: File, path: String, localKorean: (String) -
     var message by remember { mutableStateOf("") }
     var preview by remember { mutableStateOf<KoreanDrafts.Preview?>(null) }
     var backup by remember { mutableStateOf<File?>(null) }
-    var batching by remember { mutableStateOf(false) }
-    var stopBatch by remember { mutableStateOf(false) }
-    val stopRequested = remember(root,path) { java.util.concurrent.atomic.AtomicBoolean(false) }
-    val batchMessage = remember(root,path) { MutableStateFlow("") }
-    val batchProgress by batchMessage.collectAsState(context = Dispatchers.Main.immediate)
-    var nextBatch by remember { mutableIntStateOf(0) }
-    var busy by remember { mutableStateOf(true) }
+    val batchKey = remember(root,path) { ReviewBatchTarget(root,path) }
+    val batchStates by ReviewBatchJobs.jobs.states.collectAsState(context = Dispatchers.Main.immediate)
+    val batchState = batchStates[batchKey]
+    val batching = batchState?.id != null
+    val terminalBatch = batchState?.takeIf { it.id == null }
+    var loadedBatch by remember(root,path) { mutableStateOf<String?>(null) }
+    var initialized by remember(root,path) { mutableStateOf(false) }
+    val reloadPending = terminalBatch?.log?.id?.let { it != loadedBatch } == true
+    var stopBatch by remember(root,path) { mutableStateOf(false) }
+    var nextBatch by remember(root,path) { mutableIntStateOf(0) }
+    var localBusy by remember(root,path) { mutableStateOf(true) }
+    val busy = localBusy || batching || reloadPending
+    val lifecycle = androidx.compose.ui.platform.LocalLifecycleOwner.current.lifecycle
     // Native callbacks run on the worker/IO thread, never mutate Compose state there.
     val nativeLog = remember(root,path) { MutableStateFlow<WorkLog?>(null) }
     val observedLog by nativeLog.collectAsState(context = Dispatchers.Main.immediate)
@@ -79,7 +85,7 @@ internal fun KoreanPatchDialog(root: File, path: String, localKorean: (String) -
     }
     fun act(block: suspend () -> Unit) {
         if (busy) return
-        busy = true
+        localBusy = true
         nativeLog.value = null
         // Return to Android's main thread after file I/O before changing dialog state.
         scope.launch(Dispatchers.Main.immediate) {
@@ -87,7 +93,7 @@ internal fun KoreanPatchDialog(root: File, path: String, localKorean: (String) -
             catch (e: CancellationException) { throw e }
             catch (e: ChatGptPlanAi.LoginFailure) { message = e.label }
             catch (e: Exception) { message = e.localizedMessage ?: "작업에 실패했습니다." }
-            finally { busy = false; batching = false }
+            finally { localBusy = false }
         }
     }
     suspend fun persist(next: KoreanProperties.Project) {
@@ -152,7 +158,38 @@ internal fun KoreanPatchDialog(root: File, path: String, localKorean: (String) -
                 refresh(reviewed)
             } catch (e: CancellationException) { throw e }
             catch (e: Exception) { message = e.localizedMessage ?: "프로젝트를 열 수 없습니다." }
-            finally { busy = false }
+            finally {
+                localBusy = false
+                initialized = true
+                if (batchState == null && message.isBlank())
+                    message = ReviewBatchJobs.previous(ctx.applicationContext,batchKey)
+            }
+        }
+    }
+    // The foreground service can finish while this dialog is absent. Re-read the
+    // durable project and current original before enabling editing or installing.
+    LaunchedEffect(root,path,initialized,terminalBatch?.log?.id) {
+        val completed = terminalBatch ?: return@LaunchedEffect
+        val ticket = completed.log?.id ?: return@LaunchedEffect
+        if (!initialized || ticket == loadedBatch) return@LaunchedEffect
+        withContext(Dispatchers.Main.immediate) {
+            localBusy = true
+            try {
+                project = withContext(Dispatchers.IO) { ReviewBatchRunner.readProject(projectFile,path) }
+                val result = completed.result
+                nextBatch = result?.next ?: 0
+                refresh(fallback = if (result == null || result.refreshFromStart) 0 else index)
+                message = completed.message
+            } catch (e: CancellationException) { throw e }
+            catch (e: Exception) {
+                entries = emptyList()
+                preview = null
+                backup = null
+                message = e.localizedMessage ?: "저장된 초안을 다시 열어 주세요."
+            } finally {
+                loadedBatch = ticket
+                localBusy = false
+            }
         }
     }
     fun translatePart(part: String): String {
@@ -220,7 +257,10 @@ internal fun KoreanPatchDialog(root: File, path: String, localKorean: (String) -
         }
     }
     val scroll = rememberScrollState()
-    PatchReviewWindow(busy, close) {
+    PatchReviewWindow(localBusy || reloadPending, {
+        if (!batching && !reloadPending) ReviewBatchJobs.dismiss(ctx.applicationContext,batchKey)
+        close()
+    }) {
         Column(Modifier.fillMaxWidth().verticalScroll(scroll)) {
             Text(if (coverage == null) path.substringAfterLast('/') else path, style = MaterialTheme.typography.titleMedium)
             coverage?.let { Text(it) }
@@ -230,14 +270,15 @@ internal fun KoreanPatchDialog(root: File, path: String, localKorean: (String) -
             }
             if (showDetails) Text(path, style = MaterialTheme.typography.bodySmall)
             if (busy) LinearProgressIndicator()
-            observedLog?.let { WorkLogView(it,busy) }
+            (observedLog ?: batchState?.log)?.let { WorkLogView(it,busy) }
             if (batching) {
-                Text(batchProgress)
-                TextButton(enabled = !stopBatch, onClick = {
+                Text(batchState?.message.orEmpty())
+                Text("화면을 닫거나 다른 앱을 사용해도 제작을 계속해요. 이 게임에서 다시 확인할 수 있어요.")
+                TextButton(enabled = !stopBatch && batchState?.stopping != true, onClick = {
                     stopBatch = true
-                    stopRequested.set(true)
+                    ReviewBatchJobs.requestStop(batchState?.id)
                 }) {
-                    Text(if (stopBatch) "중단 요청됨" else "현재 항목 저장 후 중단")
+                    Text(if (stopBatch || batchState?.stopping == true) "중단 요청됨" else "현재 항목 저장 후 중단")
                 }
             }
             if (entry != null && backup == null) {
@@ -260,31 +301,19 @@ internal fun KoreanPatchDialog(root: File, path: String, localKorean: (String) -
                 }
                 if (pending.isEmpty() && completed < entries.size)
                     Text("남은 항목은 한국어가 포함됐거나 글자가 없어 자동 번역에서 제외했어요. 직접 검토할 수 있어요.")
-                Button(enabled = !busy && !dirty && pending.isNotEmpty(), onClick = { act {
-                    val epoch = AiGameGate.epoch()
-                    val expected = source
-                    val initial = project
-                    val start = nextBatch
-                    val fallback = index
-                    val ready = localReady()
-                    val job = currentCoroutineContext()[Job]
-                    batching = true
-                    stopBatch = false
-                    stopRequested.set(false)
-                    batchMessage.value = "번역할 내용을 확인하고 있어요."
-                    preview = null
-                    val result = withContext(Dispatchers.IO) {
-                        ReviewBatchRunner.run(ctx.applicationContext,root,path,expected,initial,start,epoch,ready,
-                            checkActive = { job?.ensureActive() },
-                            stopAfterRow = stopRequested::get,
-                            progress = { batchMessage.value = it },
-                            local = ::translatePart)
+                Button(enabled = !busy && !dirty && pending.isNotEmpty(), onClick = {
+                    if (!busy) {
+                        val visible = lifecycle.currentState.isAtLeast(androidx.lifecycle.Lifecycle.State.STARTED)
+                        val error = ReviewBatchJobs.start(ctx.applicationContext,batchKey,visible,source,project,
+                            nextBatch,localReady(),localKorean,observedLocal)
+                        if (error == null) {
+                            stopBatch = false
+                            nativeLog.value = null
+                            preview = null
+                            consent = false
+                        } else message = error
                     }
-                    project = withContext(Dispatchers.IO) { ReviewBatchRunner.readProject(projectFile,path) }
-                    nextBatch = result.next
-                    refresh(fallback = if (result.refreshFromStart) 0 else fallback)
-                    message = result.message
-                } }) { Text("AI 초안 만들기 · 최대 10개") }
+                }) { Text("AI 초안 만들기 · 최대 10개") }
                 if (hasReference && referencePath != null) {
                     Text("기존 한국어 파일은 읽기만 하고 그대로 둡니다.")
                     TextButton(enabled = !busy && !dirty, onClick = { act {

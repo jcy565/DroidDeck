@@ -98,3 +98,51 @@ internal fun finishUndeliveredGraphicsScan(directory: java.io.File) {
         jobs.forget(key)
     }
 }
+
+/** Dispatch the real service for reviewed-file batches, without a test-only execution path. */
+internal class ReviewBatchServiceFixture {
+    private val started = mutableListOf<Pair<ReviewBatchTask,GraphicsAnalysisService>>()
+
+    fun dispatch(directory: java.io.File) {
+        val app = RuntimeEnvironment.getApplication()
+        val jobs = ReviewBatchJobs.jobs
+        val task = jobs.states.value.values.mapNotNull { jobs.pending(it.id) }
+            .single { it.key.root.canonicalFile.startsWith(directory.canonicalFile) }
+        try {
+            val intent = requireNotNull(shadowOf(app).nextStartedService)
+            assertEquals(GraphicsAnalysisService::class.java.name,intent.component!!.className)
+            assertEquals(task.id,intent.action)
+            org.junit.Assert.assertNull(intent.extras)
+            val service = Robolectric.buildService(GraphicsAnalysisService::class.java).create().get()
+            shadowOf(requireNotNull(service.getSystemService(ActivityManager::class.java))).setMemoryInfo(
+                ActivityManager.MemoryInfo().apply {
+                    totalMem = 8L shl 30
+                    availMem = 3L shl 30
+                    threshold = 512L shl 20
+                })
+            service.onStartCommand(intent,0,1)
+            assertNotNull("Service did not attach the review batch worker",task.worker)
+            started += task to service
+        } finally {
+            if (jobs.pending(task.id) === task) ReviewBatchJobs.failStart(app,task)
+        }
+    }
+
+    fun close(directory: java.io.File) {
+        val app = RuntimeEnvironment.getApplication()
+        val jobs = ReviewBatchJobs.jobs
+        val missed = jobs.states.value.values.mapNotNull { jobs.pending(it.id) }
+            .filter { it.key.root.canonicalFile.startsWith(directory.canonicalFile) }
+        missed.forEach { ReviewBatchJobs.failStart(app,it) }
+        started.forEach { (_,service) -> service.onDestroy() }
+        started.forEach { (task,_) ->
+            val thread = requireNotNull(task.worker)
+            thread.join(10_000)
+            org.junit.Assert.assertFalse("Review batch worker did not exit",thread.isAlive)
+            org.junit.Assert.assertNotEquals(task.id,jobs.states.value[task.key]?.id)
+        }
+        jobs.states.value.keys.filter { it.root.canonicalFile.startsWith(directory.canonicalFile) }
+            .forEach { ReviewBatchJobs.dismiss(app,it) }
+        assertEquals("Undispatched review batch request at teardown",0,missed.size)
+    }
+}
