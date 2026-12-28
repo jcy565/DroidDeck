@@ -10,8 +10,11 @@ import androidx.compose.runtime.snapshots.Snapshot
 import org.robolectric.RuntimeEnvironment
 import org.robolectric.Shadows.shadowOf
 import kotlin.coroutines.ContinuationInterceptor
+import kotlin.coroutines.CoroutineContext
+import kotlin.coroutines.EmptyCoroutineContext
 
-fun createRobolectricComposeRule() = createComposeRule().also {
+fun createRobolectricComposeRule(effectContext: CoroutineContext = EmptyCoroutineContext) =
+    createComposeRule(effectContext = effectContext).also {
     RingVeil.reset()
     val context = RuntimeEnvironment.getApplication()
     shadowOf(context.packageManager).addActivityIfNotPresent(

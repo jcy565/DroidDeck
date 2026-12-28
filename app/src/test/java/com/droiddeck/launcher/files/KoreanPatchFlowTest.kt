@@ -32,12 +32,15 @@ import org.robolectric.annotation.Config
 import org.robolectric.annotation.GraphicsMode
 import java.io.File
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.test.StandardTestDispatcher
 
 @RunWith(RobolectricTestRunner::class)
 @Config(sdk = [34], application = Application::class, qualifiers = "w420dp-h860dp-port")
 @GraphicsMode(GraphicsMode.Mode.NATIVE)
 class KoreanPatchFlowTest {
-    @get:Rule val compose = createRobolectricComposeRule()
+    // Queue Compose work rather than allowing a background service StateFlow event to
+    // resume the unconfined test recomposer on the hanpa-draft worker thread.
+    @get:Rule val compose = createRobolectricComposeRule(StandardTestDispatcher())
     @get:Rule val temp = TemporaryFolder()
     private val hanpaServices = HanpaServiceFixture()
     private val explicitGraphicsFixtureRoots = mutableListOf<File>()
