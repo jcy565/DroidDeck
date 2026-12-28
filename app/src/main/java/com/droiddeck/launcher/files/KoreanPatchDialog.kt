@@ -437,6 +437,9 @@ internal fun KoreanPatchDialog(root: File, path: String, localKorean: (String) -
                     val savedProject = project
                     val snapshotEntries = entries
                     val position = index
+                    // Clear a previous terminal result before beginning this request, so
+                    // an old conflict or failure cannot appear to be the new result.
+                    message = ""
                     checkPreviewSource(expected)
                     checkProjectSnapshot(savedProject)
                     fun reportFailure(hint: AppEventLog.Hint) {

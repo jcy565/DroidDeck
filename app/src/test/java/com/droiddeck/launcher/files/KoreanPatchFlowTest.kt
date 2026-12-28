@@ -1611,13 +1611,16 @@ class KoreanPatchFlowTest {
         file.parentFile!!.mkdirs()
         KoreanProperties.save(file,first)
         val calls = java.util.concurrent.CopyOnWriteArrayList<String>()
+        val entered = java.util.concurrent.CountDownLatch(1)
+        val release = java.util.concurrent.CountDownLatch(1)
         compose.setContent {
             DroidDeckTheme {
                 KoreanPatchDialog(root,path,{ line ->
                     calls.add(line)
                     when (calls.size) {
                         1 -> {
-                            KoreanProperties.save(file,latest)
+                            entered.countDown()
+                            check(release.await(15,java.util.concurrent.TimeUnit.SECONDS))
                             "은색 왕관이 빛난다."
                         }
                         2 -> "보물이 빛난다."
@@ -1631,12 +1634,21 @@ class KoreanPatchFlowTest {
         tap("이 항목 AI 번역")
         awaitText(ReviewBatchRunner.PROJECT_CHANGED)
         assertTrue(calls.isEmpty())
+        awaitText("The Silver Crown gleams.")
+        assertEquals(newer,ReviewBatchRunner.readProject(file,path))
         tap("이 항목 AI 번역")
-        compose.waitUntil(10_000) {
-            calls.size == 1 && ReviewBatchRunner.readProject(file,path) == latest &&
-                compose.onAllNodes(hasText("이 항목 AI 번역") and isEnabled()).fetchSemanticsNodes().size == 1
-        }
+        try {
+            compose.waitUntil(10_000) { entered.count == 0L }
+            assertEquals(listOf("The 은색 왕관 gleams."),calls.toList())
+            KoreanProperties.save(file,latest)
+        } catch (e: Throwable) {
+            println("Review fixture calls: " + calls.toList() + "; project: " + ReviewBatchRunner.readProject(file,path))
+            throw e
+        } finally { release.countDown() }
         awaitText(ReviewBatchRunner.PROJECT_CHANGED)
+        compose.waitUntil(10_000) {
+            compose.onAllNodes(hasText("이 항목 AI 번역") and isEnabled()).fetchSemanticsNodes().size == 1
+        }
         compose.onNodeWithText("번역 저장").assertIsNotEnabled()
         assertEquals(latest,ReviewBatchRunner.readProject(file,path))
         tap("이 항목 AI 번역")
