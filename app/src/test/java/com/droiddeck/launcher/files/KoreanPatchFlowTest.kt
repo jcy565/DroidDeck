@@ -1304,6 +1304,7 @@ class KoreanPatchFlowTest {
         compose.waitUntil(10_000) {
             ReviewBatchJobs.jobs.states.value[key]?.let { it.id == null && it.result != null } == true
         }
+        assertEquals(WorkStage.DONE,ReviewBatchJobs.jobs.states.value[key]?.log?.entries?.last()?.stage)
         tap("한패 초안 작업 다시 열기")
         awaitText("현재 버전에 맞는 번역 2 / 2 · 현재 1번째")
         awaitText("이번 작업 · AI 생성 2개 · 새로 저장 2개 · 실패 0개\n이 파일 · 유효한 저장본 2개 · 검토 필요 0개\n설치 전에 번역 품질을 확인하세요.")
@@ -1313,6 +1314,49 @@ class KoreanPatchFlowTest {
         val saved = ReviewBatchRunner.readProject(KoreanBuild.projectFile(app.filesDir,root,path),path)
         assertEquals(setOf("a","b"),saved.rows.keys)
         compose.onNodeWithText("백업 후 설치").assertDoesNotExist()
+    }
+
+    @Test fun reviewBatchCooperativeStopSavesCurrentRowAndReportsCancelled() {
+        val root = temp.newFolder("review-batch-cooperative-stop")
+        val path = "dialogue.properties"
+        val original = "a=Find {name}\nb=Wait %d"
+        val source = root.resolve(path).apply { writeText(original) }
+        val entered = java.util.concurrent.CountDownLatch(1)
+        val release = java.util.concurrent.CountDownLatch(1)
+        val calls = java.util.concurrent.CopyOnWriteArrayList<String>()
+        compose.setContent {
+            DroidDeckTheme {
+                KoreanPatchDialog(root,path,{ line ->
+                    calls.add(line)
+                    if (line == "Find {name}") {
+                        entered.countDown()
+                        check(release.await(15,java.util.concurrent.TimeUnit.SECONDS))
+                        "{name} 찾기"
+                    } else "%d 대기"
+                },close = {})
+            }
+        }
+        val key = ReviewBatchTarget(root,path)
+        val app = org.robolectric.RuntimeEnvironment.getApplication()
+        val file = KoreanBuild.projectFile(app.filesDir,root,path)
+        tap(batch)
+        try {
+            compose.waitUntil(10_000) { entered.count == 0L }
+            tap("현재 항목 저장 후 중단")
+        } finally { release.countDown() }
+        awaitText("이번 작업 · AI 생성 1개 · 새로 저장 1개 · 실패 0개\n이 파일 · 유효한 저장본 1개 · 검토 필요 1개\n중단했어요. 다음 작업에서 저장되지 않은 항목을 이어갈 수 있어요.")
+        assertEquals(WorkStage.CANCELLED,ReviewBatchJobs.jobs.states.value[key]?.log?.entries?.last()?.stage)
+        val saved = ReviewBatchRunner.readProject(file,path)
+        assertEquals(setOf("a"),saved.rows.keys)
+        assertEquals(listOf("Find {name}"),calls)
+        tap(batch)
+        awaitText("현재 버전에 맞는 번역 2 / 2 · 현재 2번째")
+        assertEquals(WorkStage.DONE,ReviewBatchJobs.jobs.states.value[key]?.log?.entries?.last()?.stage)
+        val done = ReviewBatchRunner.readProject(file,path)
+        assertEquals(saved.rows.getValue("a"),done.rows.getValue("a"))
+        assertEquals(setOf("a","b"),done.rows.keys)
+        assertEquals(listOf("Find {name}","Wait %d"),calls)
+        assertEquals(original,source.readText())
     }
 
     @Test fun reviewBatchNotificationCancellationKeepsCompletedRowsAndBlocksLateResult() {
@@ -1349,6 +1393,7 @@ class KoreanPatchFlowTest {
         } finally { release.countDown() }
         awaitText(ReviewBatchJobs.CANCELLED)
         awaitText("현재 버전에 맞는 번역 1 / 2 · 현재 2번째")
+        assertEquals(WorkStage.CANCELLED,ReviewBatchJobs.jobs.states.value[key]?.log?.entries?.last()?.stage)
         val saved = ReviewBatchRunner.readProject(file,path)
         assertEquals(setOf("a"),saved.rows.keys)
         assertEquals(original,source.readText())
@@ -1387,6 +1432,7 @@ class KoreanPatchFlowTest {
             }
         }
         assertEquals(ReviewBatchRunner.PROJECT_CHANGED,result.message)
+        assertEquals(WorkStage.FAILED,result.outcome)
         assertTrue(result.refreshFromStart)
         assertEquals(listOf("Find {name}","Wait %d"),calls)
         assertEquals(2,progress.size)

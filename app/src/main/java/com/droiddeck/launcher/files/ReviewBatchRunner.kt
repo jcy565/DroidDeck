@@ -10,7 +10,8 @@ import kotlinx.coroutines.CancellationException
 internal object ReviewBatchRunner {
     const val SOURCE_CHANGED = "게임 언어 파일이 바뀌었습니다. 원문을 확인한 뒤 다시 미리보세요."
     const val PROJECT_CHANGED = "다른 화면에서 초안이 변경됐어요. 최신 초안을 확인하고 다시 시도하세요."
-    data class Result(val next: Int, val message: String, val refreshFromStart: Boolean = false)
+    data class Result(val next: Int, val message: String, val refreshFromStart: Boolean = false,
+                      val outcome: WorkStage = WorkStage.DONE)
     private class Changed(val label: String) : Exception(label)
 
     private fun readSource(root: File, path: String) =
@@ -92,8 +93,9 @@ internal object ReviewBatchRunner {
                 success++
             }
             revalidate()
+            val stopped = stopAfterRow()
             val result = when {
-                stopAfterRow() -> AppEventLog.Result.STOPPED
+                stopped -> AppEventLog.Result.STOPPED
                 failed == 0 -> AppEventLog.Result.DONE
                 success > 0 -> AppEventLog.Result.PARTIAL
                 else -> AppEventLog.Result.FAILED
@@ -107,14 +109,18 @@ internal object ReviewBatchRunner {
                 AppEventLog.errorCode(AppEventLog.Work.PATCH,AppEventLog.Step.TRANSLATE,result,it)
             }
             Result(next,counts() + (failureCode?.let { "\n번역 첫 실패 [$it] · ${hint.title}" } ?: "") + "\n" + when {
-                stopAfterRow() -> "중단했어요. 다음 작업에서 저장되지 않은 항목을 이어갈 수 있어요."
+                stopped -> "중단했어요. 다음 작업에서 저장되지 않은 항목을 이어갈 수 있어요."
                 blocked != null -> "AI 작업 중단 [$blockedCode] · 저장된 초안은 유지돼요. 이후 남은 항목을 이어갈 수 있어요."
                 failed > 0 && !modelReady -> "내장 모델을 설치하거나 직접 입력하세요."
                 failed > 0 -> "실패한 항목은 다시 시도하거나 직접 편집하세요."
                 else -> "설치 전에 번역 품질을 확인하세요."
+            },outcome = when {
+                stopped -> WorkStage.CANCELLED
+                failed > 0 -> WorkStage.FAILED
+                else -> WorkStage.DONE
             })
         } catch (changed: Changed) {
-            Result(0,changed.label,refreshFromStart = true)
+            Result(0,changed.label,refreshFromStart = true,outcome = WorkStage.FAILED)
         }
     }
 }

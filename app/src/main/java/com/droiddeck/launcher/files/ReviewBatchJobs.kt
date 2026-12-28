@@ -101,11 +101,7 @@ internal object ReviewBatchJobs {
             catch (_: Exception) { FAILED }
             stops.remove(task.id)
             mark(app,task.key,if (result == null || task.cancellation != null) "stopped" else "review")
-            jobs.finish(task,result,message,when {
-                message == CANCELLED -> WorkStage.CANCELLED
-                result == null -> WorkStage.FAILED
-                else -> WorkStage.DONE
-            })
+            jobs.finish(task,result,message,result?.outcome ?: if (message == CANCELLED) WorkStage.CANCELLED else WorkStage.FAILED)
             finished()
         },"hanpa-review-batch")
         if (jobs.attach(task,thread)) thread.start()
