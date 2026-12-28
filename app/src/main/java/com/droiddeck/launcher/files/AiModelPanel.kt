@@ -88,8 +88,9 @@ internal class ModelTransfer(private val scope: CoroutineScope) {
     }
 
     @Synchronized fun downloading() {
-        current.value = current.value.copy(verification = null, downloading = true,
-            log = current.value.log?.record(WorkStage.DOWNLOAD))
+        val old = current.value
+        if (old.busy && !old.paused) current.value = old.copy(verification = null, downloading = true,
+            progress = null, percent = null, log = old.log?.record(WorkStage.DOWNLOAD))
     }
 
     @Synchronized fun downloadProgress(percent: Int, bytes: Long, speed: Double) {
@@ -260,19 +261,32 @@ internal object ModelDownloads {
                     if (checkOnly && (cm.activeNetwork == null || cm.isActiveNetworkMetered)) {
                         status("자동 다운로드는 비종량제 연결에서만 진행합니다."); return@run false
                     }
-                    step = AppEventLog.Step.DOWNLOAD
-                    downloading()
-                    status("${candidate.name} 다운로드 및 검증 중")
-                    val started = System.nanoTime()
+                    var started = 0L
                     var initial = -1
                     var nextNetworkCheck = 0L
-                    HighQualityAiModel.transfer(ctx, candidate, checkpoint = {
+                    HighQualityAiModel.transferObserved(ctx, candidate, checkpoint = {
                         owner.ensureActive()
                         if (checkOnly && android.os.SystemClock.elapsedRealtime() >= nextNetworkCheck) {
                             if (cm.activeNetwork == null || cm.isActiveNetworkMetered)
                                 throw CancellationException("비종량제 연결 종료")
                             nextNetworkCheck = android.os.SystemClock.elapsedRealtime() + 1000L
                         }
+                    }, onTransfer = {
+                        owner.ensureActive()
+                        AiGameGate.check(epoch)
+                        step = AppEventLog.Step.DOWNLOAD
+                        downloading()
+                        status("${candidate.name} 다운로드 및 검증 중")
+                        started = System.nanoTime()
+                    }, integrity = { count ->
+                        owner.ensureActive()
+                        AiGameGate.check(epoch)
+                        if (count == 0L) {
+                            step = AppEventLog.Step.VERIFY
+                            verifying(VerificationStep.FILE)
+                            status("${candidate.name} 저장된 파일 확인 중")
+                        }
+                        integrityProgress(count)
                     }) { pct ->
                         owner.ensureActive()
                         if (initial < 0) initial = pct

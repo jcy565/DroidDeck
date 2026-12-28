@@ -293,4 +293,85 @@ class ModelForegroundTest {
         assertEquals(AiModelCatalog.initial,AiModelCatalog.selected(app))
         assertFalse(jobs.request(app,ModelAction.UPDATE,true,true,{ _,_ -> fail() }) { _,_,_ -> fail() })
     }
+
+    @Test fun installedUnverifiedModelShowsActualHashAndDoesNotStartTransfer() {
+        val data = ByteArray(2 * 1024 * 1024 + 37) { (it % 97).toByte() }
+        val model = AiModelCatalog.light.copy(size=data.size.toLong(),sha=ContentTransactions.hash(data),
+            url="https://invalid.invalid/fixture")
+        val file = app.noBackupFilesDir.resolve("offline-ai").apply { mkdirs() }
+            .resolve("${model.sha}.gguf").apply { writeBytes(data) }
+        val observed = mutableListOf<Long>()
+        val entered = CountDownLatch(1)
+        val release = CountDownLatch(1)
+        val ticket = start(ModelAction.LIGHT) { job,_,_ ->
+            HighQualityAiModel.transferObserved(app,model,{ job.ensureActive() },
+                { error("verified local file must not enter network transfer") },
+                { count ->
+                    if (count == 0L) verifying(VerificationStep.FILE)
+                    integrityProgress(count)
+                    observed += count
+                    if (count in 1L..99L && entered.count > 0) {
+                        entered.countDown()
+                        check(release.await(10,TimeUnit.SECONDS))
+                    }
+                }) { error("no download") }
+            status("local file checked")
+        }
+        jobs.execute(ticket) {}
+        try {
+            assertTrue(entered.await(5,TimeUnit.SECONDS))
+            assertEquals(VerificationStep.FILE,owner.state.value.verification?.step)
+            assertFalse(owner.state.value.downloading)
+            val message = requireNotNull(jobs.notification(ticket,1000)).message
+            assertTrue(message.contains("무결성 확인"))
+            assertTrue(requireNotNull(owner.state.value.percent) in 1..99)
+        } finally { release.countDown() }
+        drain(ticket)
+        assertEquals("local file checked",owner.state.value.message)
+        assertEquals(0L,observed.first())
+        assertEquals(100L,observed.last())
+        assertTrue(observed.zipWithNext().all { (a,b) -> a < b })
+        assertArrayEquals(data,file.readBytes())
+        assertFalse(HighQualityAiModel.tested(app,model))
+        assertFalse(requireNotNull(owner.state.value.log).entries.any { it.stage == WorkStage.DOWNLOAD })
+    }
+
+    @Test fun corruptInstalledHashNeverReports100AndDownloadPhaseClearsIntegrityProgress() {
+        val data = ByteArray(2 * 1024 * 1024 + 91) { (it % 89).toByte() }
+        val model = AiModelCatalog.light.copy(size=data.size.toLong(),sha=ContentTransactions.hash(data),
+            url="https://invalid.invalid/fixture")
+        val corrupted = data.copyOf().also { it[0] = 127.toByte() }
+        val file = app.noBackupFilesDir.resolve("offline-ai").apply { mkdirs() }
+            .resolve("${model.sha}.gguf").apply { writeBytes(corrupted) }
+        val seen = mutableListOf<Long>()
+        val reachedTransfer = AtomicBoolean()
+        val ticket = start(ModelAction.LIGHT) { job,_,_ ->
+            val sentinel = IllegalStateException("stop before network")
+            val error = runCatching {
+                HighQualityAiModel.transferObserved(app,model,{ job.ensureActive() },
+                    {
+                        assertTrue(requireNotNull(state.value.percent) in 1..99)
+                        downloading()
+                        assertNull(state.value.percent)
+                        assertNull(state.value.progress)
+                        assertNull(state.value.verification)
+                        assertTrue(state.value.downloading)
+                        reachedTransfer.set(true)
+                        throw sentinel
+                    },
+                    { count ->
+                        if (count == 0L) verifying(VerificationStep.FILE)
+                        integrityProgress(count)
+                        seen += count
+                    }) { error("no download") }
+            }.exceptionOrNull()
+            assertSame(sentinel,error)
+        }
+        jobs.execute(ticket) {}
+        drain(ticket)
+        assertTrue(reachedTransfer.get())
+        assertTrue(seen.isNotEmpty() && seen.all { it < 100L })
+        assertArrayEquals(corrupted,file.readBytes())
+        assertFalse(HighQualityAiModel.tested(app,model))
+    }
 }

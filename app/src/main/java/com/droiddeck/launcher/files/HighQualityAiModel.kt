@@ -148,9 +148,19 @@ internal object HighQualityAiModel {
         transfer(context, model, {}, progress)
 
     @Synchronized
-    fun transfer(context: Context, model: AiModelCatalog.Model, checkpoint: () -> Unit, progress: (Int) -> Unit) = AiGameGate.work {
+    fun transfer(context: Context, model: AiModelCatalog.Model, checkpoint: () -> Unit, progress: (Int) -> Unit) =
+        transferObserved(context, model, checkpoint, {}, null, progress)
+
+    // A completed local file can skip network, but reading its SHA after a process
+    // restart may take time. Expose that distinct, measured phase before transfer.
+    @Synchronized
+    internal fun transferObserved(context: Context, model: AiModelCatalog.Model, checkpoint: () -> Unit,
+                                  onTransfer: () -> Unit, integrity: ((Long) -> Unit)?,
+                                  progress: (Int) -> Unit) = AiGameGate.work {
         checkpoint()
-        if (verifiedFile(context, model, checkpoint) != null) return@work
+        if (verifiedFileObserved(context, model, checkpoint, integrity) != null) return@work
+        checkpoint()
+        onTransfer()
         val dir = directory(context)
         if (Files.notExists(dir.toPath(),NOFOLLOW_LINKS) && !dir.mkdirs()) throw ModelFailure(Hint.TRANSFER)
         if (!Files.isDirectory(dir.toPath(),NOFOLLOW_LINKS)) throw ModelFailure(Hint.MODEL_FILE)
