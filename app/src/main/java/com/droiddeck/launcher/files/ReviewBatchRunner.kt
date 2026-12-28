@@ -69,7 +69,12 @@ internal object ReviewBatchRunner {
                     val candidate = suggestion?.let { KoreanAiTranslator.Draft(it,"번역 메모리 · 용어집") }
                         ?: if (modelReady) KoreanAiTranslator.translateLocal(item.source,{ part ->
                             check()
-                            KoreanAiTranslator.reviewPart(item.source,part,line,local)
+                            val input = if (part == item.source) line.input else part
+                            val output = local(input)
+                            require(line.required.all { output.contains(it) })
+                            if (line.required.isNotEmpty() && line.input.any { it in 'A'..'Z' || it in 'a'..'z' })
+                                require(output.trim() != line.input)
+                            output
                         }) else throw AppEventLog.ModelFailure(AppEventLog.Hint.NO_MODEL)
                     LanguageTable.validateReplacement(path,item.source,candidate.text)
                     if (suggestion == null) generated++

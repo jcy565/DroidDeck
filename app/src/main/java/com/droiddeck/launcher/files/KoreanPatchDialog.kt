@@ -207,14 +207,10 @@ internal fun KoreanPatchDialog(root: File, path: String, localKorean: (String) -
             nativeLog.update { it?.record(WorkStage.ENDED) }
         }
     }
-    suspend fun translate(e: KoreanProperties.Entry, snapshot: List<KoreanProperties.Entry>,
-                          position: Int, saved: KoreanProperties.Project, approvedPlan: Boolean,
-                          approvedFree: Boolean, freeKey: String): KoreanAiTranslator.Draft =
+    suspend fun translate(e: KoreanProperties.Entry, approvedPlan: Boolean, approvedFree: Boolean, freeKey: String): KoreanAiTranslator.Draft =
         withContext(Dispatchers.IO) {
-            check(snapshot[position] == e)
-            val line = KoreanDrafts.memory(snapshot,saved).line(snapshot,position)
             KoreanAiTranslator.translateLocal(e.source,
-                local = { part -> KoreanAiTranslator.reviewPart(e.source,part,line,::translatePart) },
+                local = ::translatePart,
                 plan = if (approvedPlan && runCatching { plan.account().let { it.connected && !it.paused } }.getOrDefault(false)) ({
                     plan.analyze(KoreanAiTranslator.QUESTION, e.source, translation = true)
                 }) else null,
@@ -434,21 +430,14 @@ internal fun KoreanPatchDialog(root: File, path: String, localKorean: (String) -
                     // A reviewed row may have changed while the dialog was open.
                     // Do not send stale source text to any provider, even with consent.
                     val expected = source
-                    val savedProject = project
-                    val snapshotEntries = entries
-                    val position = index
-                    // Clear a previous terminal result before beginning this request, so
-                    // an old conflict or failure cannot appear to be the new result.
-                    message = ""
                     checkPreviewSource(expected)
-                    checkProjectSnapshot(savedProject)
                     fun reportFailure(hint: AppEventLog.Hint) {
                         val result = AppEventLog.Result.FAILED
                         AppEventLog.record(ctx, AppEventLog.Work.PATCH, AppEventLog.Step.TRANSLATE, result, hint)
                         message = "번역 실패 [${AppEventLog.errorCode(AppEventLog.Work.PATCH, AppEventLog.Step.TRANSLATE, result, hint)}] · ${hint.title}"
                     }
                     val translation = try {
-                        val value = translate(entry,snapshotEntries,position,savedProject,approvedPlan,approvedFree,key.trim())
+                        val value = translate(entry, approvedPlan, approvedFree, key.trim())
                         AppEventLog.modelCheck(AppEventLog.Hint.NO_DRAFT) {
                             LanguageTable.validateReplacement(path, entry.source, value.text)
                         }
@@ -464,11 +453,10 @@ internal fun KoreanPatchDialog(root: File, path: String, localKorean: (String) -
                         reportFailure(AppEventLog.Hint.MEMORY)
                         return@act
                     }
-                    account = withContext(Dispatchers.IO) { runCatching { plan.account() }.getOrDefault(account) }
-                    checkProjectSnapshot(savedProject)
                     checkPreviewSource(expected)
                     draft = translation.text
                     preview = null
+                    account = withContext(Dispatchers.IO) { runCatching { plan.account() }.getOrDefault(account) }
                     message = translation.provider + " 초안 · 번역문을 확인한 뒤 저장하세요."
                 } }) { Text("이 항목 AI 번역") }
                 TextButton(enabled = !busy && !dirty, onClick = { import.launch(arrayOf("*/*")) }) { Text("패치 가져오기") }
