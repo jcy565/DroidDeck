@@ -652,6 +652,13 @@
     <string name="npu_output">Output</string>
     <string name="npu_live">NPU %1$s ms · GPU %2$s ms</string>
     <string name="npu_game_profile">Game profile</string>
+    <string name="npu_bionic_still_selected">The NPU upscaler is off, but this game still uses DroidDeck-Bionic. Change Proton in the game profile if it fails to start.</string>
+    <string name="npu_return_proton">Return to %1$s</string>
+    <string name="npu_return_default">Default (%1$s)</string>
+    <string name="npu_return_proton_body">Restore this game’s Proton choice to %1$s? No game files or saves are changed. Restart Steam before launching.</string>
+    <string name="npu_return_confirm">Restore Proton</string>
+    <string name="npu_return_saved">Previous Proton choice restored. Restart Steam before launching.</string>
+    <string name="npu_return_unavailable">The choice changed, a game is running or the previous Proton is unavailable. Review the game profile.</string>
     <string name="npu_reset">Reset upscaler</string>
     <string name="npu_reset_title">Reset %1$s\'s upscaler?</string>
     <string name="npu_reset_body">The upscaler for this game is switched off.</string>

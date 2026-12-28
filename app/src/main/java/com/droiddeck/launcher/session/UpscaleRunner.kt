@@ -138,7 +138,10 @@ object UpscaleRunner {
         val dir = ProtonExtras.installed(context, tool) ?: return@runCatching Result.FAILED to null
         val proton = ComponentsManager.protons(context).firstOrNull { !it.valve && it.dir.name == dir }
             ?: return@runCatching Result.FAILED to null
-        ProtonDefault.requestGame(context, scope, proton)
+        // Recheck even when already installed, and compare the original pick
+        // atomically. Do not overwrite a different manual choice after download.
+        if (!wantsNpu(context, scope) || !ProtonDefault.requestNpuGame(context,scope,pick,proton))
+            return@runCatching Result.NOT_WANTED to null
         Log.i(TAG, "upscaler NPU engine: $scope now starts with $dir (was ${current ?: "the default"})")
         Result.MOVED to null
     }.getOrElse {

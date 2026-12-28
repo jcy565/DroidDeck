@@ -16,12 +16,15 @@ object ProtonDefault {
     private const val DIR = "root/.local/share/droiddeck-compat"
     private const val GAMES = "games.json"
     private const val BUILDS = "builds.json"
+    private const val NPU_MOVES = "upscaler-proton-return"
 
     data class Tool(val name: String, val display: String, val dir: String, val valve: Boolean)
     data class Request(val seq: Long, val valve: Boolean, val dir: String)
     data class State(val default: String?, val applied: Long, val live: Boolean, val pending: String?, val tools: List<Tool>,
                      val source: String? = null)
     data class GameChoice(val valve: Boolean, val dir: String)
+    internal data class NpuReturn(val scope: String, val previous: GameChoice?, val automatic: GameChoice,
+                                  val target: GameChoice, val display: String)
 
     enum class Outcome { LIVE, NEXT_START, NOT_RUNNABLE }
 
@@ -209,12 +212,21 @@ object ProtonDefault {
         editGames(dir(context)) { movedGames(it, from, to) }
     }
 
-    private inline fun editGames(d: File, edit: (Map<String, GameChoice?>) -> Map<String, GameChoice?>?): Boolean {
+    private inline fun editGames(d: File, strict: Boolean = false,
+                                 edit: (Map<String, GameChoice?>) -> Map<String, GameChoice?>?): Boolean {
         d.mkdirs()
         // The guest uses lockf on the same stable file. Both writers replace games.json by rename.
         RandomAccessFile(File(d, "games.lock"), "rw").use { file ->
             file.channel.lock().use {
-                val choices = edit(parseGames(read(File(d, GAMES)))) ?: return false
+                val gamesFile = File(d, GAMES)
+                val text = read(gamesFile)
+                val parsed = parseGames(text)
+                if (strict && !Files.notExists(gamesFile.toPath())) {
+                    val raw = runCatching { JSONObject(text ?: "") }.getOrNull()
+                    if (raw?.optInt("version",0) != 1 || raw?.optJSONObject("games")?.length() != parsed.size)
+                        return false
+                }
+                val choices = edit(parsed) ?: return false
                 writeGames(d, choices)
                 return true
             }
@@ -244,10 +256,81 @@ object ProtonDefault {
         return editGames(dir(context)) { if (scope in it) null else it + (scope to null) }
     }
 
+    private fun npuMoves(context: Context) = context.getSharedPreferences(NPU_MOVES,Context.MODE_PRIVATE)
+
+    private fun encodeChoice(choice: GameChoice?) = choice?.let {
+        JSONObject().put("valve",it.valve).put("dir",it.dir)
+    } ?: JSONObject.NULL
+
+    private fun decodeChoice(value: Any?): GameChoice? {
+        val o = value as? JSONObject ?: return null
+        val v = o.opt("valve") as? Boolean ?: return null
+        return o.optString("dir").takeIf { it.isNotEmpty() }?.let { GameChoice(v,it) }
+    }
+
+    private fun moveReceipt(context: Context, scope: String): Pair<GameChoice?,GameChoice>? {
+        val raw = runCatching { JSONObject(npuMoves(context).getString(scope,null) ?: "") }.getOrNull() ?: return null
+        if (!raw.has("previous") || raw.optInt("version",0) != 1) return null
+        val previous = if (raw.isNull("previous")) null else decodeChoice(raw.opt("previous")) ?: return null
+        val automatic = decodeChoice(raw.opt("automatic")) ?: return null
+        if (automatic.valve || !ComponentsManager.bionicTool(automatic.dir) ||
+            previous?.let { !it.valve && ComponentsManager.bionicTool(it.dir) } == true) return null
+        return previous to automatic
+    }
+
+    /** The background NPU installer may finish after the user manually chose a different Proton.
+     * Compare the original game pick under the same lock and record the exact automated move. */
+    @Synchronized
+    internal fun requestNpuGame(context: Context, scope: String, expected: GameChoice?,
+                                proton: ComponentsManager.Proton): Boolean {
+        require(GameEnvironment.validScope(scope))
+        val automatic = GameChoice(proton.valve,proton.dir.name)
+        if (automatic.valve || !ComponentsManager.bionicTool(automatic.dir) || expected == automatic ||
+            expected?.let { !it.valve && ComponentsManager.bionicTool(it.dir) } == true) return false
+        return editGames(dir(context),strict = true) { existing ->
+            if (existing[scope] != expected) return@editGames null
+            val receipt = JSONObject().put("version",1).put("previous",encodeChoice(expected))
+                .put("automatic",encodeChoice(automatic))
+            if (!npuMoves(context).edit().putString(scope,receipt.toString()).commit()) return@editGames null
+            existing + (scope to automatic)
+        }
+    }
+
+    /** Offer only a recorded move that still points at the precise automatically selected tool.
+     * A missing prior tool or unknown/default Bionic selection is never replaced by a guess. */
+    internal fun npuReturn(context: Context, scope: String,
+                           installed: List<ComponentsManager.Proton> = ComponentsManager.protons(context)): NpuReturn? {
+        if (!GameEnvironment.validScope(scope)) return null
+        val (previous,automatic) = moveReceipt(context,scope) ?: return null
+        if (gameChoice(context,scope) != automatic) return null
+        val target = previous ?: defaultChoice(context)?.let { GameChoice(it.first,it.second) } ?: return null
+        if (!target.valve && ComponentsManager.bionicTool(target.dir)) return null
+        val proton = installed.firstOrNull { it.valve == target.valve && it.dir.name == target.dir } ?: return null
+        if (!listed(state(context),target)) return null
+        return NpuReturn(scope,previous,automatic,target,proton.name)
+    }
+
+    /** Explicit confirmation only; preserve manual changes, active sessions, or a newly enabled NPU engine. */
+    @Synchronized
+    internal fun restoreNpuGame(context: Context, scope: String, shown: NpuReturn,
+                                installed: List<ComponentsManager.Proton> = ComponentsManager.protons(context)): Boolean {
+        val config = runCatching { GameEnvironmentStore.read(context) }.getOrNull() ?: return false
+        if (SessionState.running || com.droiddeck.launcher.core.GameUpscaler.choice(config,scope)?.engine?.npu == true ||
+            npuReturn(context,scope,installed) != shown) return false
+        val restored = editGames(dir(context),strict = true) { existing ->
+            if (existing[scope] != shown.automatic) null else existing + (scope to shown.previous)
+        }
+        if (restored) npuMoves(context).edit().remove(scope).commit()
+        return restored
+    }
+
     @Synchronized
     fun requestGame(context: Context, scope: String, proton: ComponentsManager.Proton?): Outcome {
         require(GameEnvironment.validScope(scope))
         val choice = proton?.let { GameChoice(it.valve, it.dir.name) }
+        // Any explicit user choice supersedes automatic history, including choosing Bionic again.
+        if (npuMoves(context).contains(scope))
+            check(npuMoves(context).edit().remove(scope).commit()) { "Could not clear previous NPU Proton choice" }
         editGames(dir(context)) { it + (scope to choice) }
         val state = state(context)
         val tool = proton?.let { selected -> state.tools.firstOrNull { it.valve == selected.valve && it.dir == selected.dir.name } }

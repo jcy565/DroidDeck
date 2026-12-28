@@ -233,4 +233,89 @@ class ProtonDefaultTest {
         assertFalse(ProtonDefault.requestDefaultIfAbsent(context, "1280930"))
         assertEquals(ProtonDefault.GameChoice(false, "GE-Proton11-7"), ProtonDefault.gameChoice(context, "1280930"))
     }
+    @Test
+    fun automaticNpuMoveRestoresExactPriorChoiceOnlyOnExplicitRequest() {
+        val context = RuntimeEnvironment.getApplication()
+        val file = File(LinuxRuntime.rootDir(context), "root/.local/share/droiddeck-compat/games.json")
+        file.parentFile?.deleteRecursively()
+        val normal = proton("DroidDeck-Proton-11-19.10",false)
+        val bionic = proton("DroidDeck-Bionic-19.6-r160",false)
+        val others = proton("GE-Proton11-7",false)
+        ProtonDefault.requestGame(context,"42",normal)
+        ProtonDefault.requestGame(context,"43",others)
+        val old = ProtonDefault.gameChoice(context,"42")
+        assertTrue(ProtonDefault.requestNpuGame(context,"42",old,bionic))
+        val choices = listOf(normal,bionic,others)
+        val offer = requireNotNull(ProtonDefault.npuReturn(context,"42",choices))
+        assertEquals(old,offer.previous)
+        assertEquals(ProtonDefault.GameChoice(false,bionic.dir.name),ProtonDefault.gameChoice(context,"42"))
+        assertTrue(ProtonDefault.restoreNpuGame(context,"42",offer,choices))
+        assertEquals(old,ProtonDefault.gameChoice(context,"42"))
+        assertEquals(ProtonDefault.GameChoice(false,others.dir.name),ProtonDefault.gameChoice(context,"43"))
+        assertNull(ProtonDefault.npuReturn(context,"42",choices))
+        assertFalse(ProtonDefault.restoreNpuGame(context,"42",offer,choices))
+    }
+
+    @Test
+    fun automaticNpuMoveDoesNotClobberNewManualPickOrGuessMissingPrior() {
+        val context = RuntimeEnvironment.getApplication()
+        val file = File(LinuxRuntime.rootDir(context), "root/.local/share/droiddeck-compat/games.json")
+        file.parentFile?.deleteRecursively()
+        val old = proton("DroidDeck-Proton-11-19.10",false)
+        val bionic = proton("DroidDeck-Bionic-19.6-r160",false)
+        val manual = proton("GE-Proton11-7",false)
+        ProtonDefault.requestGame(context,"42",old)
+        val expected = ProtonDefault.gameChoice(context,"42")
+        ProtonDefault.requestGame(context,"42",manual)
+        assertFalse(ProtonDefault.requestNpuGame(context,"42",expected,bionic))
+        assertEquals(ProtonDefault.GameChoice(false,manual.dir.name),ProtonDefault.gameChoice(context,"42"))
+        assertNull(ProtonDefault.npuReturn(context,"42",listOf(old,bionic,manual)))
+        assertTrue(ProtonDefault.requestNpuGame(context,"42",ProtonDefault.gameChoice(context,"42"),bionic))
+        assertNull(ProtonDefault.npuReturn(context,"42",listOf(old,bionic)))
+        val shown = requireNotNull(ProtonDefault.npuReturn(context,"42",listOf(old,bionic,manual)))
+        // Explicitly choosing Bionic again invalidates the automatic history.
+        ProtonDefault.requestGame(context,"42",bionic)
+        assertNull(ProtonDefault.npuReturn(context,"42",listOf(old,bionic,manual)))
+        assertFalse(ProtonDefault.restoreNpuGame(context,"42",shown,listOf(old,bionic,manual)))
+        assertEquals(ProtonDefault.GameChoice(false,bionic.dir.name),ProtonDefault.gameChoice(context,"42"))
+    }
+
+    @Test
+    fun automaticNpuReturnRestoresInheritanceAndRejectsChangedDefaultAfterReview() {
+        val context = RuntimeEnvironment.getApplication()
+        val d = File(LinuxRuntime.rootDir(context),"root/.local/share/droiddeck-compat")
+        d.deleteRecursively()
+        d.mkdirs()
+        File(d,"state.json").writeText(state)
+        val ordinary = proton("Proton 11.0 (ARM64)",true)
+        val experimental = proton("Proton Experimental (ARM64)",true)
+        val bionic = proton("DroidDeck-Bionic-19.6-r160",false)
+        val installed = listOf(ordinary,experimental,bionic)
+        ProtonDefault.requestGame(context,"42",null)
+        assertTrue(ProtonDefault.requestNpuGame(context,"42",null,bionic))
+        val offer = requireNotNull(ProtonDefault.npuReturn(context,"42",installed))
+        assertNull(offer.previous)
+        assertEquals(ProtonDefault.GameChoice(true,ordinary.dir.name),offer.target)
+        ProtonDefault.request(context,experimental)
+        assertFalse(ProtonDefault.restoreNpuGame(context,"42",offer,installed))
+        val updated = requireNotNull(ProtonDefault.npuReturn(context,"42",installed))
+        assertEquals(ProtonDefault.GameChoice(true,experimental.dir.name),updated.target)
+        assertTrue(ProtonDefault.restoreNpuGame(context,"42",updated,installed))
+        assertTrue(ProtonDefault.hasGameRequest(context,"42"))
+        assertNull(ProtonDefault.gameChoice(context,"42"))
+    }
+
+    @Test
+    fun badMappingIsNotReplacedByAutomaticNpuMove() {
+        val context = RuntimeEnvironment.getApplication()
+        val d = File(LinuxRuntime.rootDir(context),"root/.local/share/droiddeck-compat")
+        d.deleteRecursively()
+        d.mkdirs()
+        val file = File(d,"games.json")
+        val bad = """{"version":1,"games":{"42":{"valve":"false","dir":"invalid"}}}"""
+        file.writeText(bad)
+        assertFalse(ProtonDefault.requestNpuGame(context,"42",null,proton("DroidDeck-Bionic-19.6-r160",false)))
+        assertEquals(bad,file.readText())
+    }
+
 }

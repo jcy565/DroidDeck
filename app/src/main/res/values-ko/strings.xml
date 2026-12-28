@@ -5172,6 +5172,13 @@
     <string name="npu_output">출력</string>
     <string name="npu_live">NPU %1$s ms · GPU %2$s ms</string>
     <string name="npu_game_profile">게임 프로필</string>
+    <string name="npu_bionic_still_selected">NPU 업스케일러는 꺼져 있지만 이 게임은 여전히 DroidDeck-Bionic을 사용해요. 실행이 안 되면 게임 프로필에서 Proton을 변경하세요.</string>
+    <string name="npu_return_proton">%1$s(으)로 돌아가기</string>
+    <string name="npu_return_default">기본값(%1$s)</string>
+    <string name="npu_return_proton_body">이 게임의 Proton 선택을 %1$s(으)로 복원할까요? 게임 파일과 세이브는 변경하지 않아요. 실행 전에 Steam을 다시 시작하세요.</string>
+    <string name="npu_return_confirm">Proton 복원</string>
+    <string name="npu_return_saved">이전 Proton 선택을 복원했어요. 게임 실행 전에 Steam을 다시 시작하세요.</string>
+    <string name="npu_return_unavailable">설정이 바뀌었거나 게임이 실행 중이거나 이전 Proton을 사용할 수 없어요. 게임 프로필을 확인하세요.</string>
     <string name="npu_reset">업스케일러 초기화</string>
     <string name="npu_reset_title">%1$s의 업스케일러를 초기화하시겠습니까?</string>
     <string name="npu_reset_body">이 게임의 업스케일러가 꺼집니다.</string>

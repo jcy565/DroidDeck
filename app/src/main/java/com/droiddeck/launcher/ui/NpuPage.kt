@@ -36,6 +36,7 @@ import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
@@ -64,6 +65,7 @@ import com.droiddeck.launcher.session.UpscaleComponent
 import com.droiddeck.launcher.session.UpscaleNpuCache
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import java.util.Locale
 
@@ -105,14 +107,14 @@ private fun readNpuInfo(): NpuInfo {
 }
 
 /** The Proton a game starts with, by its shown name, and whether that is the default (the game has no pick). */
-private data class ProtonShown(val name: String, val isDefault: Boolean)
+private data class ProtonShown(val name: String, val isDefault: Boolean, val bionic: Boolean)
 
 private fun protonShown(context: android.content.Context, scope: String): ProtonShown? {
     val own = ProtonDefault.gameChoice(context, scope)
     val pick = own?.let { it.valve to it.dir } ?: ProtonDefault.defaultChoice(context) ?: return null
     val tool = ProtonDefault.state(context).tools.firstOrNull { it.valve == pick.first && it.dir == pick.second }
     val name = tool?.display?.takeIf { it.isNotEmpty() } ?: pick.second.ifEmpty { tool?.name.orEmpty() }
-    return name.takeIf { it.isNotEmpty() }?.let { ProtonShown(it, own == null) }
+    return name.takeIf { it.isNotEmpty() }?.let { ProtonShown(it,own == null,!pick.first && pick.second.startsWith("DroidDeck-Bionic")) }
 }
 
 /**
@@ -564,8 +566,23 @@ private fun NpuGamePage(
     val upscale = config?.let { GameUpscaler.choice(it, scope) }
     val ready = config != null && !saving
     var confirmReset by remember(scope) { mutableStateOf(false) }
-    val proton by produceState<ProtonShown?>(null, scope) {
-        value = withContext(Dispatchers.IO) { runCatching { protonShown(appContext, scope) }.getOrNull() }
+    var confirmReturn by remember(scope) { mutableStateOf<ProtonDefault.NpuReturn?>(null) }
+    var restoreMessage by remember(scope) { mutableIntStateOf(0) }
+    var returning by remember(scope) { mutableStateOf(false) }
+    var protonRevision by remember(scope) { mutableIntStateOf(0) }
+    val worker = rememberCoroutineScope()
+    val proton by produceState<ProtonShown?>(null,scope,config,saving,protonRevision) {
+        // A Bionic download can finish after the NPU choice was saved.
+        while (true) {
+            value = withContext(Dispatchers.IO) { runCatching { protonShown(appContext,scope) }.getOrNull() }
+            if (upscale?.engine?.npu != true || value?.bionic == true) break
+            delay(1000)
+        }
+    }
+    val returnOffer by produceState<ProtonDefault.NpuReturn?>(null,scope,config,saving,proton,protonRevision) {
+        value = if (config != null && upscale?.engine?.npu != true && proton?.bionic == true) withContext(Dispatchers.IO) {
+            runCatching { ProtonDefault.npuReturn(appContext,scope) }.getOrNull()
+        } else null
     }
     val lastOutput by produceState<Pair<Int, Int>?>(null, scope, live != null) {
         value = withContext(Dispatchers.IO) { runCatching { UpscaleComponent.lastOutput(appContext, scope) }.getOrNull() }
@@ -643,6 +660,19 @@ private fun NpuGamePage(
                     ValueText(proton?.let { if (it.isDefault) "${it.name} · $defaultLabel" else it.name } ?: stringResource(R.string.comp_game_use_general), lines = 2)
                 }
             }
+            if (ready && upscale?.engine?.npu != true && proton?.bionic == true) {
+                Text(stringResource(R.string.npu_bionic_still_selected),fontSize = 13.sp,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,modifier = Modifier.padding(top = 8.dp))
+                returnOffer?.takeIf { it.scope == scope }?.let { offer ->
+                    val target = if (offer.previous == null)
+                        stringResource(R.string.npu_return_default,offer.display) else offer.display
+                    SecondaryButton(stringResource(R.string.npu_return_proton,target),enabled = !returning && !saving) {
+                        confirmReturn = offer
+                    }
+                }
+            }
+            if (restoreMessage != 0) Text(stringResource(restoreMessage),fontSize = 13.sp,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,modifier = Modifier.padding(top = 8.dp))
             Row(
                 verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp),
                 modifier = Modifier.padding(top = 14.dp),
@@ -652,6 +682,27 @@ private fun NpuGamePage(
             }
         },
     )
+    confirmReturn?.let { offer ->
+        val target = if (offer.previous == null) stringResource(R.string.npu_return_default,offer.display) else offer.display
+        ConfirmDialog(stringResource(R.string.npu_return_proton,target),
+            stringResource(R.string.npu_return_proton_body,target),stringResource(R.string.npu_return_confirm),
+            onConfirm = {
+                confirmReturn = null
+                returning = true
+                restoreMessage = 0
+                worker.launch {
+                    try {
+                        val restored = withContext(Dispatchers.IO) {
+                            runCatching { ProtonDefault.restoreNpuGame(appContext,scope,offer) }.getOrDefault(false)
+                        }
+                        restoreMessage = if (restored) R.string.npu_return_saved else R.string.npu_return_unavailable
+                    } finally {
+                        returning = false
+                        protonRevision++
+                    }
+                }
+            }, onDismiss = { confirmReturn = null })
+    }
     if (confirmReset && !saving) ConfirmDialog(
         stringResource(R.string.npu_reset_title, game.name), stringResource(R.string.npu_reset_body), stringResource(R.string.npu_reset),
         onConfirm = { confirmReset = false; pick(null) }, onDismiss = { confirmReset = false },
