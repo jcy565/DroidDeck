@@ -63,6 +63,26 @@ class ModelVerificationTest {
         assertEquals(4_000_000_000L, OfflineAi.RAM_BUDGET_BYTES)
     }
 
+    @Test fun afterIntegrityReadFreshRamControlsContextAndRejectsLowMemoryBeforeWorker() {
+        var ram = 4_000_000_000L
+        var checkpoints = 0
+        fun schedule() = OfflineAi.freshContextSchedule({ checkpoints++ }, { ram }, true, false)
+        assertEquals(listOf(4096,2048,1024), schedule())
+        ram = 2_150_000_000L
+        assertEquals(listOf(1024), schedule())
+        ram = 0L // Android low-memory condition is represented as zero.
+        expect(Hint.MEMORY) { schedule() }
+        ram = (1L shl 30) - 1
+        expect(Hint.MEMORY) { schedule() }
+        ram = 1L shl 30
+        assertEquals(listOf(1024), schedule())
+        assertEquals(5, checkpoints)
+        val cancelled = CancellationException()
+        assertSame(cancelled, runCatching {
+            OfflineAi.freshContextSchedule({ throw cancelled }, { error("RAM read after cancellation") }, true, false)
+        }.exceptionOrNull())
+    }
+
     @Test fun workerRepliesKeepStrictRssAndNeverLogProviderText() {
         fun reply(peak: Long, error: String? = null) = OfflineAi.checkedReply(
             AiWorkerClient.Result("fixture".toByteArray(), peak, error))
