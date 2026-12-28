@@ -119,6 +119,12 @@ class GuestDnsServerTest {
                 Thread.sleep(20)
             } catch (_: ConnectException) {
                 refused = true
+            } catch (e: java.net.SocketException) {
+                // The host can reset an in-flight TCP handshake while the listener closes.
+                // A reset is not evidence of refusal: retry until the port actually refuses,
+                // and preserve the original deadline and thread termination assertions.
+                if (e.message != "Connection reset by peer") throw e
+                Thread.sleep(20)
             }
         }
         assertTrue(refused)
