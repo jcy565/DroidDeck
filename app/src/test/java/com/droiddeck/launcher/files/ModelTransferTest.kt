@@ -136,6 +136,41 @@ class ModelTransferTest {
     private fun digestOf(bytes: ByteArray) = java.security.MessageDigest.getInstance("SHA-256")
         .digest(bytes).joinToString("") { "%02x".format(it.toInt() and 255) }
 
+    @Test fun savedModelIntegrityReportsOnlyRealProgressUntilTheNextStageOrPause() = runBlocking {
+        val owner = ModelTransfer(this)
+        val next = CompletableDeferred<Unit>()
+        val job = requireNotNull(owner.prepare(false, "fixture") {
+            verifying(VerificationStep.FILE, 1000L)
+            integrityProgress(0L)
+            integrityProgress(32L)
+            next.await()
+            verifying(VerificationStep.PREPARE, 2000L)
+            integrityProgress(100L) // late, must not reset current stage
+            awaitCancellation()
+        })
+        job.start()
+        yield()
+        val file = owner.state.value
+        assertEquals(32, file.percent)
+        assertEquals(32L, file.log?.entries?.last()?.count)
+        assertEquals(WorkStage.INTEGRITY, file.log?.entries?.last()?.stage)
+        assertTrue(file.progress.orEmpty().contains("32%"))
+        for (invalid in listOf(-1L, 31L, 32L, 101L)) owner.integrityProgress(invalid)
+        assertSame(file, owner.state.value)
+        owner.integrityProgress(100L)
+        assertEquals(100, owner.state.value.percent)
+        next.complete(Unit)
+        yield()
+        assertEquals(VerificationStep.PREPARE, owner.state.value.verification?.step)
+        assertNull(owner.state.value.percent)
+        assertNull(owner.state.value.progress)
+        assertEquals(WorkStage.TEST, owner.state.value.log?.entries?.last()?.stage)
+        owner.pause()
+        owner.integrityProgress(100L)
+        job.join()
+        assertEquals(WorkStage.CANCELLED, owner.state.value.log?.entries?.last()?.stage)
+    }
+
     @Test fun verificationContinuesWhileTabIsAbsentWithoutSecondJob() = runBlocking {
         val owner = ModelTransfer(this)
         val next = CompletableDeferred<Unit>()

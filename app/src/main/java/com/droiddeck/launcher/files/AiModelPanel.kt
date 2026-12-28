@@ -112,6 +112,17 @@ internal class ModelTransfer(private val scope: CoroutineScope) {
             verification = VerificationProgress(step, old.verification?.started ?: now, now))
     }
 
+    // Local file hashing is not a Binder inference event. Accept only observed
+    // percentage during the current FILE stage; never invent a cached check.
+    @Synchronized fun integrityProgress(percent: Long) {
+        val old = current.value
+        if (!old.busy || old.paused || old.verification?.step != VerificationStep.FILE ||
+            percent !in 0L..100L || percent <= (old.percent?.toLong() ?: -1L)) return
+        current.value = old.copy(percent = percent.toInt(),
+            progress = "저장된 모델 무결성 확인 · $percent%",
+            log = old.log?.record(WorkStage.INTEGRITY, percent))
+    }
+
     // Binder events contain only known stages and observed counters. A cancelled
     // transfer must not accept a late native callback or display stale progress.
     @Synchronized fun inferenceEvent(stage: WorkStage, count: Long? = null) {
@@ -212,7 +223,8 @@ internal object ModelDownloads {
                     if (HighQualityAiModel.tested(ctx,candidate)) {
                         step = AppEventLog.Step.VERIFY
                         verifying(VerificationStep.FILE)
-                        HighQualityAiModel.verifiedFile(ctx,candidate) { owner.ensureActive(); AiGameGate.check(epoch) } != null
+                        HighQualityAiModel.verifiedFileObserved(ctx,candidate,
+                            { owner.ensureActive(); AiGameGate.check(epoch) }, { count -> integrityProgress(count) }) != null
                     } else false
                 }
 
@@ -239,7 +251,8 @@ internal object ModelDownloads {
                     step = AppEventLog.Step.VERIFY
                     verifying(VerificationStep.FILE)
                     val file = AiGameGate.work {
-                        HighQualityAiModel.verifiedFile(ctx, candidate) { owner.ensureActive(); AiGameGate.check(epoch) }
+                        HighQualityAiModel.verifiedFileObserved(ctx, candidate,
+                            { owner.ensureActive(); AiGameGate.check(epoch) }, { count -> integrityProgress(count) })
                     }
                     if (file == null) throw AppEventLog.ModelFailure(AppEventLog.Hint.MODEL_FILE)
                 } else {
@@ -444,7 +457,10 @@ internal fun AiModelPanel(sessionRunning: Boolean, onReadyChanged: (Boolean) -> 
         val verification = state.verification
         when {
             state.paused && busy -> Text("작업을 중지하고 있어요.")
-            verification != null -> VerificationStatus(verification)
+            verification != null -> {
+                VerificationStatus(verification)
+                if (verification.step == VerificationStep.FILE) state.progress?.let { Text(it) }
+            }
             status.isNotBlank() -> Text(status)
         }
     }
