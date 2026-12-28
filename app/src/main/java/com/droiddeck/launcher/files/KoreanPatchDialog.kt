@@ -121,6 +121,20 @@ internal fun KoreanPatchDialog(root: File, path: String, localKorean: (String) -
             error("게임 언어 파일이 바뀌었습니다. 원문을 확인한 뒤 다시 미리보세요.")
         }
     }
+    // A separate review or background producer may have saved newer corrections.
+    // Refresh the displayed project instead of exporting or installing an old snapshot.
+    suspend fun checkProjectSnapshot(expected: KoreanProperties.Project) {
+        val current = withContext(Dispatchers.IO) {
+            if (projectFile.exists()) projectFile.inputStream().use { KoreanProperties.decode(it,path) }
+            else KoreanProperties.Project(path,emptyMap())
+        }
+        if (current != expected) {
+            project = current
+            nextBatch = 0
+            refresh()
+            error("다른 화면에서 초안이 변경됐어요. 최신 초안을 확인하고 다시 시도하세요.")
+        }
+    }
     LaunchedEffect(root, path) {
         withContext(Dispatchers.Main.immediate) {
             try {
@@ -172,11 +186,14 @@ internal fun KoreanPatchDialog(root: File, path: String, localKorean: (String) -
             // The platform document picker can outlive the source snapshot we displayed.
             // Re-read it after selection and again before creating/writing export contents.
             val expected = source
+            val saved = project
             checkPreviewSource(expected)
+            checkProjectSnapshot(saved)
             val ready = review.ready
             require(ready.isNotEmpty()) { "현재 버전에 맞는 번역이 없습니다." }
-            val exported = project.copy(rows = ready)
+            val exported = saved.copy(rows = ready)
             val bytes = withContext(Dispatchers.IO) { KoreanProperties.encode(exported) }
+            checkProjectSnapshot(saved)
             checkPreviewSource(expected)
             withContext(Dispatchers.IO) {
                 requireNotNull(ctx.contentResolver.openOutputStream(uri, "wt")).use { it.write(bytes) }
@@ -189,9 +206,13 @@ internal fun KoreanPatchDialog(root: File, path: String, localKorean: (String) -
             val incoming = withContext(Dispatchers.IO) {
                 requireNotNull(ctx.contentResolver.openInputStream(uri)).use { KoreanProperties.decode(it, path) }
             }
-            checkPreviewSource(source)
-            val result = KoreanDrafts.mergeImport(entries, project, incoming)
+            val expected = source
+            val saved = project
+            checkPreviewSource(expected)
+            checkProjectSnapshot(saved)
+            val result = KoreanDrafts.mergeImport(entries, saved, incoming)
             if (result.added > 0) {
+                checkPreviewSource(expected)
                 persist(result.project)
                 if (entries.isNotEmpty()) resumeReview(index)
             }
@@ -477,7 +498,11 @@ internal fun KoreanPatchDialog(root: File, path: String, localKorean: (String) -
                     val original = source
                     val savedProject = project
                     checkPreviewSource(original)
-                    preview = withContext(Dispatchers.Default) { KoreanDrafts.preview(original, savedProject) }
+                    checkProjectSnapshot(savedProject)
+                    val proposed = withContext(Dispatchers.Default) { KoreanDrafts.preview(original, savedProject) }
+                    checkProjectSnapshot(savedProject)
+                    checkPreviewSource(original)
+                    preview = proposed
                 } }) { Text("설치 미리보기") }
                 preview?.takeUnless { dirty }?.let { proposed ->
                     var page by remember(proposed) { mutableIntStateOf(0) }
@@ -513,10 +538,20 @@ internal fun KoreanPatchDialog(root: File, path: String, localKorean: (String) -
                     if (proposed.rendered != proposed.source) {
                         TextButton(enabled = !busy && !dirty, onClick = { act {
                             preview = null
+                            val saved = project
                             checkPreviewSource(proposed.source)
+                            checkProjectSnapshot(saved)
                             withContext(Dispatchers.IO) { synchronized(SessionState.startLock) {
                                 stopped()
-                                GamePatchStore.apply(root, path, proposed.source.toByteArray(), proposed.rendered.toByteArray(), backups)
+                                // In-process draft writers use the same lock. A new correction
+                                // must not arrive between this final comparison and installation.
+                                synchronized(KoreanProperties) {
+                                    val current = if (projectFile.exists())
+                                        projectFile.inputStream().use { KoreanProperties.decode(it,path) }
+                                    else KoreanProperties.Project(path,emptyMap())
+                                    check(current == saved) { "다른 화면에서 초안이 변경됐어요. 파일을 다시 열어 주세요." }
+                                    GamePatchStore.apply(root, path, proposed.source.toByteArray(), proposed.rendered.toByteArray(), backups)
+                                }
                             } }
                             onVerified(true)
                             refresh()

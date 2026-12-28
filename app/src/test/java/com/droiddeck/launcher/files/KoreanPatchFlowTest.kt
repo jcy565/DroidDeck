@@ -1214,6 +1214,90 @@ class KoreanPatchFlowTest {
         assertEquals(changed,source.readText())
     }
 
+    @Test fun reviewExportAndImportRejectNewerSavedCorrectionsFromAnotherScreen() {
+        val root = temp.newFolder("review-project-picker")
+        val path = "dialogue.properties"
+        val original = "a=Find {name}\nb=Wait %d"
+        val source = root.resolve(path).apply { writeText(original) }
+        val file = KoreanBuild.projectFile(org.robolectric.RuntimeEnvironment.getApplication().filesDir,root,path)
+        val first = KoreanProperties.Project(path,mapOf("a" to
+            KoreanProperties.Translation(KoreanProperties.digest("Find {name}"),"{name} 찾기")))
+        file.parentFile!!.mkdirs()
+        KoreanProperties.save(file,first)
+        val newer = first.copy(rows = first.rows + ("a" to first.rows.getValue("a").copy(value = "{name} 발견")))
+        val document = temp.newFile("translation.ddko")
+        val sentinel = byteArrayOf(4,1,6,1)
+        document.writeBytes(sentinel)
+        var selection = 0
+        val picker = pickerFor(document) {
+            if (selection++ == 0) KoreanProperties.save(file,newer)
+        }
+        compose.setContent {
+            CompositionLocalProvider(LocalActivityResultRegistryOwner provides picker) {
+                DroidDeckTheme {
+                    KoreanPatchDialog(root,path,{ error("Picker must not invoke AI") },close = {})
+                }
+            }
+        }
+        awaitText("현재 버전에 맞는 번역 1 / 2 · 현재 2번째")
+        tap("패치 내보내기")
+        awaitText("다른 화면에서 초안이 변경됐어요. 최신 초안을 확인하고 다시 시도하세요.")
+        assertArrayEquals(sentinel,document.readBytes())
+        assertEquals(newer,file.inputStream().use { KoreanProperties.decode(it,path) })
+        tap("패치 내보내기")
+        awaitText("패치를 내보냈습니다.")
+        assertEquals(newer,document.inputStream().use { KoreanProperties.decode(it,path) })
+        val incoming = first.copy(rows = first.rows + ("b" to
+            KoreanProperties.Translation(KoreanProperties.digest("Wait %d"),"%d 대기")))
+        document.writeBytes(KoreanProperties.encode(incoming))
+        val latest = newer.copy(rows = newer.rows + ("a" to newer.rows.getValue("a").copy(value = "{name} 발견하기")))
+        KoreanProperties.save(file,latest)
+        tap("패치 가져오기")
+        awaitText("다른 화면에서 초안이 변경됐어요. 최신 초안을 확인하고 다시 시도하세요.")
+        assertEquals(latest,file.inputStream().use { KoreanProperties.decode(it,path) })
+        tap("패치 가져오기")
+        awaitText("현재 버전에 맞는 번역 2 / 2 · 현재 2번째")
+        val result = file.inputStream().use { KoreanProperties.decode(it,path) }
+        assertEquals(latest.rows.getValue("a"),result.rows.getValue("a"))
+        assertEquals(incoming.rows.getValue("b"),result.rows.getValue("b"))
+        assertEquals(original,source.readText())
+    }
+
+    @Test fun reviewInstallRequiresFreshPreviewWhenSavedProjectChanges() {
+        val root = temp.newFolder("review-project-preview")
+        val path = "dialogue.properties"
+        val original = "a=Find {name}"
+        val source = root.resolve(path).apply { writeText(original) }
+        val file = KoreanBuild.projectFile(org.robolectric.RuntimeEnvironment.getApplication().filesDir,root,path)
+        file.parentFile!!.mkdirs()
+        val first = KoreanProperties.Project(path,mapOf("a" to
+            KoreanProperties.Translation(KoreanProperties.digest("Find {name}"),"{name} 찾기")))
+        KoreanProperties.save(file,first)
+        compose.setContent {
+            DroidDeckTheme {
+                KoreanPatchDialog(root,path,{ error("Preview must not invoke AI") },close = {})
+            }
+        }
+        awaitText("현재 버전에 맞는 번역 1 / 1 · 현재 1번째")
+        tap("설치 미리보기")
+        awaitText("+ {name} 찾기")
+        val newer = first.copy(rows = first.rows + ("a" to first.rows.getValue("a").copy(value = "{name} 발견")))
+        KoreanProperties.save(file,newer)
+        tap("백업 후 설치")
+        awaitText("다른 화면에서 초안이 변경됐어요. 최신 초안을 확인하고 다시 시도하세요.")
+        assertEquals(original,source.readText())
+        assertEquals(newer,file.inputStream().use { KoreanProperties.decode(it,path) })
+        compose.onNodeWithText("백업 후 설치").assertDoesNotExist()
+        tap("설치 미리보기")
+        awaitText("+ {name} 발견")
+        tap("백업 후 설치")
+        awaitText("패치를 적용했습니다. 게임에서 표시를 확인하세요.")
+        assertEquals("a={name} 발견",source.readText())
+        tap("패치 제거 · 원본 복원")
+        awaitText("원본으로 복원했습니다.")
+        assertEquals(original,source.readText())
+    }
+
     @Test fun singleReviewMemoryFailureKeepsSavedProjectAndAllowsExplicitRetry() {
         val root = temp.newFolder("review-single-pressure")
         val path = "dialogue.properties"
