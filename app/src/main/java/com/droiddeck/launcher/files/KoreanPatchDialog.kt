@@ -56,6 +56,9 @@ internal fun KoreanPatchDialog(root: File, path: String, localKorean: (String) -
     var backup by remember { mutableStateOf<File?>(null) }
     var batching by remember { mutableStateOf(false) }
     var stopBatch by remember { mutableStateOf(false) }
+    val stopRequested = remember(root,path) { java.util.concurrent.atomic.AtomicBoolean(false) }
+    val batchMessage = remember(root,path) { MutableStateFlow("") }
+    val batchProgress by batchMessage.collectAsState(context = Dispatchers.Main.immediate)
     var nextBatch by remember { mutableIntStateOf(0) }
     var busy by remember { mutableStateOf(true) }
     // Native callbacks run on the worker/IO thread, never mutate Compose state there.
@@ -96,7 +99,7 @@ internal fun KoreanPatchDialog(root: File, path: String, localKorean: (String) -
     suspend fun readSource() = withContext(Dispatchers.IO) {
         LocalGameAdvisor.decode(GamePatchStore.readTarget(GamePatchStore.source(root, path)))
     }
-    suspend fun refresh(current: String? = null) {
+    suspend fun refresh(current: String? = null, fallback: Int = 0) {
         preview = null
         val text = current ?: readSource()
         val parsed = LanguageTable.parse(path, text)
@@ -111,7 +114,7 @@ internal fun KoreanPatchDialog(root: File, path: String, localKorean: (String) -
         source = text
         backup = matching
         hasReference = referenceAvailable
-        if (entries.isNotEmpty()) resumeReview(0)
+        if (entries.isNotEmpty()) resumeReview(fallback.coerceIn(entries.indices))
     }
     suspend fun checkPreviewSource(expected: String) {
         val current = readSource()
@@ -152,28 +155,25 @@ internal fun KoreanPatchDialog(root: File, path: String, localKorean: (String) -
             finally { busy = false }
         }
     }
+    fun translatePart(part: String): String {
+        val observed = observedLocal
+        if (observed == null) return localKorean(part)
+        nativeLog.update {
+            (it ?: WorkLog(java.util.UUID.randomUUID().toString())).record(WorkStage.PREPARE)
+        }
+        val observer = HanpaInferenceObserver { stage, count ->
+            nativeLog.update { it?.record(stage,count) }
+        }
+        try { return observed(part,observer::report) }
+        finally {
+            observer.close()
+            nativeLog.update { it?.record(WorkStage.ENDED) }
+        }
+    }
     suspend fun translate(e: KoreanProperties.Entry, approvedPlan: Boolean, approvedFree: Boolean, freeKey: String): KoreanAiTranslator.Draft =
         withContext(Dispatchers.IO) {
             KoreanAiTranslator.translateLocal(e.source,
-                local = { part ->
-                    val observed = observedLocal
-                    if (observed == null) localKorean(part) else {
-                        // Each actual native invocation (including long-text segments)
-                        // has its own observer and a clearly separated phase sequence.
-                        nativeLog.update {
-                            (it ?: WorkLog(java.util.UUID.randomUUID().toString())).record(WorkStage.PREPARE)
-                        }
-                        val observer = HanpaInferenceObserver { stage, count ->
-                            nativeLog.update { it?.record(stage,count) }
-                        }
-                        try {
-                            observed(part,observer::report)
-                        } finally {
-                            observer.close()
-                            nativeLog.update { it?.record(WorkStage.ENDED) }
-                        }
-                    }
-                },
+                local = ::translatePart,
                 plan = if (approvedPlan && runCatching { plan.account().let { it.connected && !it.paused } }.getOrDefault(false)) ({
                     plan.analyze(KoreanAiTranslator.QUESTION, e.source, translation = true)
                 }) else null,
@@ -232,8 +232,11 @@ internal fun KoreanPatchDialog(root: File, path: String, localKorean: (String) -
             if (busy) LinearProgressIndicator()
             observedLog?.let { WorkLogView(it,busy) }
             if (batching) {
-                Text(message)
-                TextButton(enabled = !stopBatch, onClick = { stopBatch = true }) {
+                Text(batchProgress)
+                TextButton(enabled = !stopBatch, onClick = {
+                    stopBatch = true
+                    stopRequested.set(true)
+                }) {
                     Text(if (stopBatch) "중단 요청됨" else "현재 항목 저장 후 중단")
                 }
             }
@@ -258,92 +261,29 @@ internal fun KoreanPatchDialog(root: File, path: String, localKorean: (String) -
                 if (pending.isEmpty() && completed < entries.size)
                     Text("남은 항목은 한국어가 포함됐거나 글자가 없어 자동 번역에서 제외했어요. 직접 검토할 수 있어요.")
                 Button(enabled = !busy && !dirty && pending.isNotEmpty(), onClick = { act {
-                    // Batch processing is strictly offline. External transfer requires per-item approval.
                     val epoch = AiGameGate.epoch()
-                    AiGameGate.check(epoch)
                     val expected = source
-                    checkPreviewSource(expected)
+                    val initial = project
+                    val start = nextBatch
+                    val fallback = index
+                    val ready = localReady()
+                    val job = currentCoroutineContext()[Job]
                     batching = true
                     stopBatch = false
+                    stopRequested.set(false)
+                    batchMessage.value = "번역할 내용을 확인하고 있어요."
                     preview = null
-                    var success = 0
-                    var failed = 0
-                    var firstFailure: AppEventLog.Hint? = null
-                    var blockedRemaining: AppEventLog.Hint? = null
-                    var generated = 0
-                    fun failedRow(hint: AppEventLog.Hint, position: Int, hasMore: Boolean): Boolean {
-                        if (firstFailure == null) firstFailure = hint
-                        failed++
-                        if (!KoreanAiTranslator.blocksBatch(hint)) return false
-                        // Keep the failed row at the head of the next retry. Previously
-                        // the review dialog could launch the broken worker up to 10 times.
-                        nextBatch = position
-                        if (hasMore) blockedRemaining = hint
-                        return true
+                    val result = withContext(Dispatchers.IO) {
+                        ReviewBatchRunner.run(ctx.applicationContext,root,path,expected,initial,start,epoch,ready,
+                            checkActive = { job?.ensureActive() },
+                            stopAfterRow = stopRequested::get,
+                            progress = { batchMessage.value = it },
+                            local = ::translatePart)
                     }
-                    fun counts(): String {
-                        val saved = review.ready.size
-                        return "이번 작업 · AI 생성 ${generated}개 · 새로 저장 ${success}개 · 실패 ${failed}개\n이 파일 · 유효한 저장본 ${saved}개 · 검토 필요 ${entries.size - saved}개"
-                    }
-                    for ((i, position) in pending.withIndex()) {
-                        if (stopBatch) break
-                        AiGameGate.check(epoch)
-                        val item = entries[position]
-                        nextBatch = (position + 1) % entries.size
-                        currentCoroutineContext().ensureActive()
-                        // A changed source invalidates this batch's positions and text.
-                        // Keep already saved rows, refresh the review and stop the old batch.
-                        if (i > 0) checkPreviewSource(expected)
-                        message = "오프라인 번역 ${i + 1} / ${pending.size}\n${counts()}"
-                        val translated = try {
-                            val suggestion = KoreanDrafts.suggest(entries, position, project)
-                            val candidate = suggestion?.let { KoreanAiTranslator.Draft(it, "번역 메모리 · 용어집") }
-                                ?: if (localReady()) translate(item, false, false, "") else throw AppEventLog.ModelFailure(AppEventLog.Hint.NO_MODEL)
-                            LanguageTable.validateReplacement(path, item.source, candidate.text)
-                            if (suggestion == null) generated++
-                            candidate
-                        }
-                        catch (e: CancellationException) { throw e }
-                        catch (e: Exception) {
-                            val hint = AppEventLog.hint(e).takeUnless { it == AppEventLog.Hint.UNKNOWN }
-                                ?: AppEventLog.Hint.NO_DRAFT
-                            if (failedRow(hint, position, i < pending.lastIndex)) break
-                            continue
-                        }
-                        catch (_: OutOfMemoryError) {
-                            failedRow(AppEventLog.Hint.MEMORY, position, i < pending.lastIndex)
-                            break
-                        }
-                        AiGameGate.check(epoch)
-                        checkPreviewSource(expected)
-                        persist(project.copy(rows = project.rows + (item.key to KoreanProperties.Translation(KoreanProperties.digest(item.source), translated.text))))
-                        success++
-                    }
-                    resumeReview(index)
-                    val result = when {
-                        stopBatch -> AppEventLog.Result.STOPPED
-                        failed == 0 -> AppEventLog.Result.DONE
-                        success > 0 -> AppEventLog.Result.PARTIAL
-                        else -> AppEventLog.Result.FAILED
-                    }
-                    val hint = when {
-                        failed == 0 -> AppEventLog.Hint.NONE
-                        else -> firstFailure ?: AppEventLog.Hint.NO_DRAFT
-                    }
-                    AppEventLog.record(ctx, AppEventLog.Work.PATCH, AppEventLog.Step.TRANSLATE, result, hint)
-                    val failureCode = AppEventLog.errorCode(AppEventLog.Work.PATCH, AppEventLog.Step.TRANSLATE, result, hint)
-                    val blocked = blockedRemaining
-                    val blockedCode = blocked?.let {
-                        if (it != hint) AppEventLog.record(ctx, AppEventLog.Work.PATCH, AppEventLog.Step.TRANSLATE, result, it)
-                        AppEventLog.errorCode(AppEventLog.Work.PATCH, AppEventLog.Step.TRANSLATE, result, it)
-                    }
-                    message = counts() + (failureCode?.let { "\n번역 첫 실패 [$it] · ${hint.title}" } ?: "") + "\n" + when {
-                        stopBatch -> "중단했어요. 다음 작업에서 저장되지 않은 항목을 이어갈 수 있어요."
-                        blocked != null -> "AI 작업 중단 [$blockedCode] · 저장된 초안은 유지돼요. 이후 남은 항목을 이어갈 수 있어요."
-                        failed > 0 && !localReady() -> "내장 모델을 설치하거나 직접 입력하세요."
-                        failed > 0 -> "실패한 항목은 다시 시도하거나 직접 편집하세요."
-                        else -> "설치 전에 번역 품질을 확인하세요."
-                    }
+                    project = withContext(Dispatchers.IO) { ReviewBatchRunner.readProject(projectFile,path) }
+                    nextBatch = result.next
+                    refresh(fallback = if (result.refreshFromStart) 0 else fallback)
+                    message = result.message
                 } }) { Text("AI 초안 만들기 · 최대 10개") }
                 if (hasReference && referencePath != null) {
                     Text("기존 한국어 파일은 읽기만 하고 그대로 둡니다.")

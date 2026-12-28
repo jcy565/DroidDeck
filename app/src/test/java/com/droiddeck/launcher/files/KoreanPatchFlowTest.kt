@@ -1263,6 +1263,52 @@ class KoreanPatchFlowTest {
         assertEquals(original,source.readText())
     }
 
+    @Test fun reviewBatchRunnerKeepsNewerCorrectionAndPriorCheckpointWithoutDialog() {
+        val root = temp.newFolder("review-runner-conflict")
+        val path = "dialogue.properties"
+        val original = "a=Find {name}\nb=Wait %d\nc=Return to camp"
+        val source = root.resolve(path).apply { writeText(original) }
+        val app = org.robolectric.RuntimeEnvironment.getApplication()
+        val file = KoreanBuild.projectFile(app.filesDir,root,path)
+        val calls = mutableListOf<String>()
+        val progress = mutableListOf<String>()
+        val initial = KoreanProperties.Project(path,emptyMap())
+        val result = ReviewBatchRunner.run(app,root,path,original,initial,0,AiGameGate.epoch(),true,
+            checkActive = {},stopAfterRow = { false },progress = { progress.add(it) }) { line ->
+            calls.add(line)
+            when (line) {
+                "Find {name}" -> "{name} 찾기"
+                "Wait %d" -> {
+                    val checkpoint = ReviewBatchRunner.readProject(file,path)
+                    assertEquals(setOf("a"),checkpoint.rows.keys)
+                    KoreanProperties.saveCurrent(file,checkpoint,checkpoint.copy(rows = checkpoint.rows +
+                        ("a" to checkpoint.rows.getValue("a").copy(value = "{name} 발견"))))
+                    "%d 대기"
+                }
+                else -> error("Must not translate after a concurrent correction")
+            }
+        }
+        assertEquals(ReviewBatchRunner.PROJECT_CHANGED,result.message)
+        assertTrue(result.refreshFromStart)
+        assertEquals(listOf("Find {name}","Wait %d"),calls)
+        assertEquals(2,progress.size)
+        val saved = ReviewBatchRunner.readProject(file,path)
+        assertEquals(setOf("a"),saved.rows.keys)
+        assertEquals("{name} 발견",saved.rows.getValue("a").value)
+        assertEquals(original,source.readText())
+        val retried = ReviewBatchRunner.run(app,root,path,original,saved,result.next,AiGameGate.epoch(),true,
+            checkActive = {},stopAfterRow = { false },progress = {}) { line ->
+            calls.add(line)
+            if (line == "Wait %d") "%d 대기" else "야영지로 돌아가기"
+        }
+        assertTrue(retried.message.contains("새로 저장 2개"))
+        assertEquals(listOf("Find {name}","Wait %d","Wait %d","Return to camp"),calls)
+        val done = ReviewBatchRunner.readProject(file,path)
+        assertEquals(saved.rows.getValue("a"),done.rows.getValue("a"))
+        assertEquals(setOf("a","b","c"),done.rows.keys)
+        assertEquals(original,source.readText())
+    }
+
     @Test fun reviewInstallRequiresFreshPreviewWhenSavedProjectChanges() {
         val root = temp.newFolder("review-project-preview")
         val path = "dialogue.properties"
