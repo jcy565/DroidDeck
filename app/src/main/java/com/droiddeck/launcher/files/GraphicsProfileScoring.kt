@@ -20,7 +20,8 @@ internal object GraphicsProfileScoring {
     data class Evaluation(val field: GraphicsInventory.Field, val choice: String,
                           val currentScore: Int?, val proposedScore: Int?, val reason: String)
     data class Plan(val evaluations: List<Evaluation>, val changes: List<GraphicsInventory.Recommendation>,
-                    val balancedTargets: Map<Int,Double> = emptyMap())
+                    val balancedTargets: Map<Int,Double> = emptyMap(),
+                    val refinementBounds: Map<Int,List<String>> = emptyMap())
     fun observations(context: Context): Device {
         val info = android.app.ActivityManager.MemoryInfo()
         context.getSystemService(android.app.ActivityManager::class.java)?.getMemoryInfo(info)
@@ -230,7 +231,21 @@ internal object GraphicsProfileScoring {
         }).toString()
         val changes = GraphicsInventory.parseProposal(raw,directed,strictChoices=true,combined=true)
             .map { c -> c.copy(field=originals.single { it.id==c.field.id }) }
-        return Plan(evaluated,changes,balancedTargets)
+        // The model sees bounded choices, not a license to sacrifice the visual
+        // clarity preserved by the local score or increase cost during resource pressure.
+        // All observed fields still have their original local evaluation.
+        val refinementBounds = evaluated.mapNotNull { row ->
+            if (row.choice == row.field.current || row.field.kind != "quality") return@mapNotNull null
+            val target = row.choice.toDoubleOrNull() ?: return@mapNotNull null
+            val clarity = key(row.field) in setOf("texturequality","texturedetail","antialiasingquality")
+            if (!clarity && !device.constrained) return@mapNotNull null
+            val choices = directed.single { it.id == row.field.id }.choices.filter { candidate ->
+                val value = candidate.toDoubleOrNull() ?: return@filter false
+                (!clarity || value >= target) && (!device.constrained || value <= target)
+            }
+            row.field.id to choices
+        }.toMap()
+        return Plan(evaluated,changes,balancedTargets,refinementBounds)
     }
     /** Only let the model refine independently ranked, verified choices. Coupled
      * resolution/scale/FPS and renderer switches remain in the validated local plan.
@@ -240,7 +255,10 @@ internal object GraphicsProfileScoring {
         return plan.evaluations.filter { row ->
             row.choice != row.field.current && row.currentScore != null &&
                 row.field.kind in setOf("quality","toggle")
-        }.map { directed.getValue(it.field.id) }
+        }.map { row ->
+            val field = directed.getValue(row.field.id)
+            plan.refinementBounds[field.id]?.let { field.copy(choices=it) } ?: field
+        }.filter { it.choices.isNotEmpty() }
     }
 
     fun refine(plan: Plan, originals: List<GraphicsInventory.Field>, goal: GraphicsGoal,
@@ -248,7 +266,9 @@ internal object GraphicsProfileScoring {
         val allowed = refinementFields(plan,originals,goal)
         require(offered.all { it in allowed } && offered.map { it.id }.distinct().size == offered.size)
         val changes = GraphicsInventory.parseProposal(raw,offered,strictChoices=true)
-        val byId = changes.associateBy { it.field.id }
+        // Repeating the exact already-scored choice is not new AI evidence.
+        val selected = plan.evaluations.associate { it.field.id to it.choice }
+        val byId = changes.filter { it.proposed != selected[it.field.id] }.associateBy { it.field.id }
         val evaluations = plan.evaluations.map { row ->
             val override = byId[row.field.id] ?: return@map row
             row.copy(choice=override.proposed,currentScore=null,proposedScore=null,
@@ -265,7 +285,7 @@ internal object GraphicsProfileScoring {
         }).toString()
         val validated = GraphicsInventory.parseProposal(merged,directed,strictChoices=true,combined=true)
             .map { change -> change.copy(field=originals.single { it.id==change.field.id }) }
-        return Plan(evaluations,validated,plan.balancedTargets)
+        return Plan(evaluations,validated,plan.balancedTargets,plan.refinementBounds)
     }
 
 }

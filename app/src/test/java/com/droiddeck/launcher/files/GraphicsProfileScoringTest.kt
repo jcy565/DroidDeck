@@ -228,6 +228,45 @@ class GraphicsProfileScoringTest {
             .filter { it.kind in setOf("width","height") }.all { it.choices.isEmpty() })
     }
 
+    @Test fun hybridCannotUndercutClarityOrIncreasePressureBoundQuality() {
+        val root = temp.newFolder("hybrid-resource-guard").canonicalFile
+        val original = "TextureQuality=4\nAntiAliasingQuality=4\nShadowQuality=4\nEffectsQuality=4\n"
+        val file = root.resolve("graphics.ini").apply { writeText(original) }
+        val fields = GraphicsInventory.inspect(root,null,null).fields
+        val goal = GraphicsGoal.PERFORMANCE
+        val warm = GraphicsProfileScoring.plan(fields,goal,small)
+        val offered = GraphicsProfileScoring.refinementFields(warm,fields,goal)
+        fun field(name: String) = offered.single { it.key == name }
+        fun raw(f: GraphicsInventory.Field, v: String) =
+            """{"changes":[{"id":${f.id},"value":"$v","reason":"검토"}]}"""
+        val texture = field("TextureQuality")
+        val aa = field("AntiAliasingQuality")
+        val shadow = field("ShadowQuality")
+        assertEquals(listOf("2"),texture.choices)
+        assertEquals(listOf("2"),aa.choices)
+        assertTrue("0" in shadow.choices)
+        assertFalse("3" in shadow.choices)
+        for ((f,v) in listOf(texture to "0",aa to "0",shadow to "3",texture to "3")) {
+            assertTrue(runCatching { GraphicsProfileScoring.refine(warm,fields,goal,offered,raw(f,v)) }.isFailure)
+        }
+        val repeated = GraphicsProfileScoring.refine(warm,fields,goal,offered,raw(texture,"2"))
+        assertEquals(warm.evaluations,repeated.evaluations)
+        assertEquals(warm.changes,repeated.changes)
+        val refined = GraphicsProfileScoring.refine(warm,fields,goal,offered,raw(shadow,"0"))
+        assertEquals("0",refined.evaluations.single { it.field.id == shadow.id }.choice)
+        assertEquals(warm.evaluations.filter { it.field.id != shadow.id },
+            refined.evaluations.filter { it.field.id != shadow.id })
+        assertEquals(fields.map { it.id },refined.evaluations.map { it.field.id })
+        assertEquals(original,file.readText())
+        val cool = GraphicsProfileScoring.plan(fields,goal,large)
+        val coolChoices = GraphicsProfileScoring.refinementFields(cool,fields,goal)
+        assertTrue("3" in coolChoices.single { it.key == "TextureQuality" }.choices)
+        assertFalse("0" in coolChoices.single { it.key == "TextureQuality" }.choices)
+        val noRam = GraphicsProfileScoring.plan(fields,goal,small.copy(freeMiB=1300))
+        assertEquals(listOf("1"),GraphicsProfileScoring.refinementFields(noRam,fields,goal)
+            .single { it.key == "TextureQuality" }.choices)
+    }
+
     @Test fun existingAiSingleResponseStillRejectsMoreThanSixRows() {
         val root=temp.newFolder("model-limit").canonicalFile
         root.resolve("graphics.ini").writeText(listOf("ShadowQuality","TextureQuality","EffectsQuality",
