@@ -16,9 +16,17 @@ internal class GraphicsFeedback(private val now: () -> Long = System::nanoTime) 
                      val output: Output, val count: Long, val time: Long)
     data class Resources(val freeMiB: Long?, val thermal: Int?)
     private data class Profile(val key: GraphicsTarget, val snapshot: GraphicsSnapshot)
-    private data class Run(val session: String, val output: Output, val fps: Double, val end: Resources) {
+    private data class Run(val session: String, val output: Output, val fps: Double,
+                           val begin: Resources, val end: Resources) {
         fun label() = String.format(Locale.ROOT, "%.1f FPS", fps) +
-            " · 종료 시 여유 RAM ${end.freeMiB ?: "미확인"} MiB · 발열 단계 ${end.thermal ?: "미확인"}"
+            " · 여유 RAM ${begin.freeMiB ?: "미확인"}→${end.freeMiB ?: "미확인"} MiB · 발열 단계 ${begin.thermal ?: "미확인"}→${end.thermal ?: "미확인"}"
+        fun stable(): Boolean = begin.thermal != null && begin.thermal == end.thermal &&
+            begin.freeMiB != null && end.freeMiB != null &&
+            kotlin.math.abs(begin.freeMiB - end.freeMiB) <= 512
+        fun comparable(other: Run): Boolean = stable() && other.stable() && output == other.output &&
+            begin.thermal == other.begin.thermal &&
+            kotlin.math.abs(requireNotNull(begin.freeMiB) - requireNotNull(other.begin.freeMiB)) <= 512 &&
+            kotlin.math.abs(requireNotNull(end.freeMiB) - requireNotNull(other.end.freeMiB)) <= 512
     }
     data class View(val text: String, val canArm: Boolean = false, val pending: Boolean = false,
                     val confirm: Boolean = false)
@@ -27,6 +35,7 @@ internal class GraphicsFeedback(private val now: () -> Long = System::nanoTime) 
     private var armedAt = 0L
     private var first: Frame? = null
     private var start: Frame? = null
+    private var startResources: Resources? = null
     private var last: Frame? = null
     private var candidate: Run? = null
     private var verified = false
@@ -59,6 +68,7 @@ internal class GraphicsFeedback(private val now: () -> Long = System::nanoTime) 
         collecting = false
         first = null
         start = null
+        startResources = null
         last = null
         candidate = null
         verified = false
@@ -101,14 +111,17 @@ internal class GraphicsFeedback(private val now: () -> Long = System::nanoTime) 
         last = frame
         val baseline = start
         if (baseline == null) {
-            if (frame.time - requireNotNull(first).time >= 10 * SECOND) start = frame
+            if (frame.time - requireNotNull(first).time >= 10 * SECOND) {
+                start = frame
+                startResources = resources()
+            }
             return
         }
         val elapsed = frame.time - baseline.time
         if (elapsed < 30 * SECOND) return
         val fps = (frame.count - baseline.count) * 1e9 / elapsed
         if (fps !in 1.0..1000.0 || runs.any { it.session == frame.session }) return reject()
-        candidate = Run(frame.session,frame.output,fps,resources())
+        candidate = Run(frame.session,frame.output,fps,requireNotNull(startResources),resources())
         collecting = false
     }
 
@@ -128,9 +141,7 @@ internal class GraphicsFeedback(private val now: () -> Long = System::nanoTime) 
         if (now() - armedAt > 1800 * SECOND) return reject()
         if (!verified || profile != Profile(key,scan)) return
         val old = runs.lastOrNull()
-        if (old != null && (old.output != run.output || old.end.thermal == null ||
-                old.end.thermal != run.end.thermal || old.end.freeMiB == null || run.end.freeMiB == null ||
-                kotlin.math.abs(old.end.freeMiB - run.end.freeMiB) > 512)) runs.clear()
+        if (old != null && !old.comparable(run)) runs.clear()
         runs.add(run)
         if (runs.size > 2) runs.removeAt(0)
         reset()
@@ -148,7 +159,12 @@ internal class GraphicsFeedback(private val now: () -> Long = System::nanoTime) 
         val matched = profile == Profile(key,scan)
         val history = when {
             !matched || runs.isEmpty() -> "실측 필요 · 현재 점수는 목표 적합도 추정이에요."
-            runs.size == 1 -> "Gamescope 30초 실측 · ${runs.single().label()}\n비슷한 자원 상태와 같은 출력에서 한 번 더 측정하세요."
+            runs.size == 1 -> {
+                val run = runs.single()
+                "Gamescope 30초 실측 · ${run.label()}\n" + if (run.stable())
+                    "비슷한 자원 상태와 같은 출력에서 한 번 더 측정하세요."
+                else "측정 시작·종료 자원 상태가 다르거나 미확인이라 비교하지 않아요."
+            }
             else -> {
                 val out = runs.last().output
                 val delta = String.format(Locale.ROOT, "%+.1f FPS", runs.last().fps - runs.first().fps)

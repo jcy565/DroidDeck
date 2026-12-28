@@ -20,14 +20,16 @@ class GraphicsFeedbackTest {
     private val output = GraphicsFeedback.Output("DXVK",1280,720,60000,1280 to 720,0f,true)
     private val end = GraphicsFeedback.Resources(2300,1)
     private fun play(id: String, fps: Int = 25, display: GraphicsFeedback.Output = output,
-                     resources: GraphicsFeedback.Resources = end, seconds: Int = 41) {
+                     resources: GraphicsFeedback.Resources = end, seconds: Int = 41,
+                     startResources: GraphicsFeedback.Resources = resources) {
         book.arm(key,scan)
         val stats = FrameStats()
         val delta = 1_000_000_000L / fps
+        var resourceReads = 0
         repeat(seconds * fps) {
             time += delta
             stats.add(delta,time)
-            book.observe(GraphicsFeedback.Frame(id,"123",42,60,display,stats.count,time)) { resources }
+            book.observe(GraphicsFeedback.Frame(id,"123",42,60,display,stats.count,time)) { if (resourceReads++ == 0) startResources else resources }
         }
     }
     private fun accept() {
@@ -89,6 +91,21 @@ class GraphicsFeedbackTest {
         play("d",resources=end.copy(thermal=3,freeMiB=3200)); accept()
         assertFalse(book.view(key,scan).text.contains("이전"))
         play("e",resources=end.copy(thermal=null)); accept()
+        assertFalse(book.view(key,scan).text.contains("이전"))
+    }
+    @Test fun heatOrMemoryChangingDuringTheWindowCannotBeComparedEvenWhenEndMatches() {
+        play("stable",resources=end.copy(thermal=2)); accept()
+        play("warming",resources=end.copy(thermal=2),startResources=end.copy(thermal=0)); accept()
+        val warm = book.view(key,scan).text
+        assertTrue(warm,warm.contains("발열 단계 0→2") && warm.contains("비교하지 않아요"))
+        assertFalse(warm.contains("이전"))
+        play("stable-again",resources=end.copy(thermal=2)); accept()
+        assertFalse(book.view(key,scan).text.contains("이전"))
+        play("memory-drop",resources=end.copy(thermal=2),startResources=end.copy(thermal=2,freeMiB=3300)); accept()
+        val memory = book.view(key,scan).text
+        assertTrue(memory,memory.contains("3300→2300") && memory.contains("비교하지 않아요"))
+        assertFalse(memory.contains("이전"))
+        play("unknown-start",resources=end.copy(thermal=2),startResources=end.copy(thermal=null)); accept()
         assertFalse(book.view(key,scan).text.contains("이전"))
     }
     @Test fun noGameFramesAndNoPostRunRescanNeverBecomeVerifiedHistory() {
