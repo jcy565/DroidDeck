@@ -97,14 +97,22 @@ internal object HighQualityAiModel {
 
     private fun hex(digest: ByteArray) = digest.joinToString("") { "%02x".format(it.toInt() and 255) }
 
-    @Synchronized
     fun verifiedFile(context: Context, model: AiModelCatalog.Model = AiModelCatalog.selected(context),
-                     checkpoint: () -> Unit = {}): File? {
+                     checkpoint: () -> Unit = {}): File? =
+        verifiedFileObserved(context,model,checkpoint,null)
+
+    @Synchronized
+    internal fun verifiedFileObserved(context: Context, model: AiModelCatalog.Model,
+                                      checkpoint: () -> Unit, progress: ((Long) -> Unit)?): File? {
         val file = target(context, model)
         if (!installed(context, model)) return null
         val stamp = file.length() to file.lastModified()
         if (verified[model.sha] != stamp) {
             val md = MessageDigest.getInstance("SHA-256")
+            var bytes = 0L
+            var lastPercent = 0L
+            checkpoint()
+            progress?.invoke(0L)
             Files.newInputStream(file.toPath(),NOFOLLOW_LINKS).buffered().use { input ->
                 val buf = ByteArray(1024 * 1024)
                 while (true) {
@@ -113,14 +121,24 @@ internal object HighQualityAiModel {
                     val n = input.read(buf)
                     if (n < 0) break
                     md.update(buf, 0, n)
+                    bytes += n
+                    // 100 is reserved for verified SHA, not merely the last byte read.
+                    val percent = (bytes.toDouble() / stamp.first * 100.0).toLong().coerceIn(0L,99L)
+                    if (percent > lastPercent) {
+                        lastPercent = percent
+                        progress?.invoke(percent)
+                    }
                 }
             }
-            if (hex(md.digest()) != model.sha) {
+            checkpoint()
+            if (bytes != stamp.first || !installed(context,model) ||
+                file.lastModified() != stamp.second || hex(md.digest()) != model.sha) {
                 verified.remove(model.sha)
                 context.getSharedPreferences(TEST_PREFS, Context.MODE_PRIVATE).edit().remove(model.sha).commit()
                 return null
             }
             verified[model.sha] = stamp
+            progress?.invoke(100L)
         }
         return file
     }

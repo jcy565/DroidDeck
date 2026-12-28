@@ -193,7 +193,10 @@ internal object OfflineAi {
             val profile = testModel ?: AiModelCatalog.selected(context)
             if (testModel != null && !HighQualityAiModel.installed(context, profile)) throw ModelFailure(Hint.MODEL_FILE)
             if (testModel == null && !HighQualityAiModel.tested(context, profile)) throw ModelFailure(Hint.NO_MODEL)
-            val high = HighQualityAiModel.verifiedFile(context, profile) ?: throw ModelFailure(Hint.MODEL_FILE)
+            val high = HighQualityAiModel.verifiedFileObserved(context, profile,
+                checkpoint = { AiGameGate.check(epoch) },
+                progress = progress?.let { receive -> { count -> receive(WorkStage.INTEGRITY,count) } }
+            ) ?: throw ModelFailure(Hint.MODEL_FILE)
             fun makeInput(data: String) = prompt(question, data, translation, mod, chat, answerOnly, resourceSelection,
                 editProbe = mod && testModel != null && verification != null,
                 countProbe = useCountProbe(translation, testModel != null, verification != null, excerpt), graphicsOptimization = graphicsOptimization).let { original ->

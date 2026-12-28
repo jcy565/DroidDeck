@@ -37,6 +37,28 @@ class AiModelRetentionTest {
         assertFalse(HighQualityAiModel.tested(context, candidate))
         assertArrayEquals(previousBytes, previous.readBytes())
     }
+    @Test fun observedIntegrityReportsRealBytesAndOnlyVerifiedHashReaches100() {
+        val context = RuntimeEnvironment.getApplication()
+        val bytes = ByteArray(2 * 1024 * 1024 + 17) { (it % 233).toByte() }
+        val sha = MessageDigest.getInstance("SHA-256").digest(bytes)
+            .joinToString("") { "%02x".format(it.toInt() and 255) }
+        val model = AiModelCatalog.initial.copy(sha = sha, size = bytes.size.toLong())
+        val dir = File(context.noBackupFilesDir,"offline-ai").apply { mkdirs() }
+        val file = File(dir,"$sha.gguf").apply { writeBytes(bytes) }
+        val counts = mutableListOf<Long>()
+        assertEquals(file,HighQualityAiModel.verifiedFileObserved(context,model,{},{ counts.add(it) }))
+        assertEquals(0L,counts.first())
+        assertEquals(100L,counts.last())
+        assertTrue(counts.any { it in 1L..98L } && counts.zipWithNext().all { (a,b) -> a < b })
+        counts.clear()
+        assertEquals(file,HighQualityAiModel.verifiedFileObserved(context,model,{},{ counts.add(it) }))
+        assertTrue(counts.isEmpty()) // validated stamp was reused, no invented work
+        val stamp = file.lastModified()
+        file.writeBytes(bytes.copyOf().apply { this[0] = 42 })
+        assertTrue(file.setLastModified(stamp + 5000L))
+        assertNull(HighQualityAiModel.verifiedFileObserved(context,model,{},{ counts.add(it) }))
+        assertTrue(counts.isNotEmpty() && counts.last() < 100L)
+    }
     @Test fun unusedModelDeletionRequiresReservationAndNeverDeletesSelectedOrUnrelatedFiles() {
         val context = RuntimeEnvironment.getApplication()
         val root = File(context.noBackupFilesDir,"offline-ai").apply { mkdirs() }

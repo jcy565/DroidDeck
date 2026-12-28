@@ -7,7 +7,7 @@ internal enum class WorkStage(val label: String, val unit: String = "") {
     INPUT("입력 처리"), CONTEXT("추론 환경 준비"), PROMPT("프롬프트 평가", "토큰"),
     GENERATE("출력 생성", "토큰"), VALIDATE("추천값 검증"), REVIEW("적용 승인 대기"),
     SCAN("번역할 파일 찾기"), SELECT_SOURCE("한글 패치 원문 선택 중"), DRAFT("검토 가능한 초안", "건"),
-    DOWNLOAD("모델 다운로드", "%"), INTEGRITY("저장된 모델 무결성 확인"), TEST("기기 검증 준비"),
+    DOWNLOAD("모델 다운로드", "%"), INTEGRITY("저장된 모델 무결성 확인", "%"), TEST("기기 검증 준비"),
     NAME("검증 1/3 · 이름 변수 번역"), COUNT("검증 2/3 · 숫자 변수 번역"), EDIT("검증 3/3 · 설정 변경 시험"),
     SAVE("검증 결과 저장"),
     UNITY_CHECK("번역 도구 상태 확인"), UNITY_ZIP("공식 번역 도구 다운로드", "%"),
