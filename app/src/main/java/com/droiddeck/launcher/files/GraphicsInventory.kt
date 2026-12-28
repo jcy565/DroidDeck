@@ -64,6 +64,18 @@ internal object GraphicsInventory {
         val h = m.groupValues[2].toInt()
         return (w to h).takeIf { w in 320..7680 && h in 200..4320 && w % 2 == 0 && h % 2 == 0 }
     }
+    /** A split resolution is actionable only when both original dimensions
+     * identify the same config section and snapshot and the new size preserves
+     * the exact aspect ratio within the supported even-pixel bounds. */
+    internal fun splitResolutionWidth(width: Field, height: Field, nextHeight: Int): Int? {
+        if (width.kind != "width" || height.kind != "height" ||
+            width.scope != height.scope || width.file != height.file || width.digest != height.digest ||
+            width.key.substringBeforeLast('/', "") != height.key.substringBeforeLast('/', "")) return null
+        val (w,h) = resolutionSize("${width.current}x${height.current}") ?: return null
+        if (nextHeight !in 200..4320 || w * nextHeight % h != 0) return null
+        val nextWidth = w * nextHeight / h
+        return nextWidth.takeIf { resolutionSize("${it}x$nextHeight") != null }
+    }
     private fun settingsAssignment(extension: String, section: String, line: String): MatchResult? =
         assignment(extension).matchEntire(line) ?: if (extension == "settings" &&
             section.equals("Viewport",true)) quotedResolution.matchEntire(line) else null
@@ -561,12 +573,16 @@ internal object GraphicsInventory {
                 }
                 "width","height" -> {
                     val pair = pairs[f.scope to f.file].orEmpty()
-                    val width = pair.singleOrNull { it.kind == "width" }?.current?.toDoubleOrNull()
-                    val height = pair.singleOrNull { it.kind == "height" }?.current?.toDoubleOrNull()
-                    if (width == null || height == null || width * 9 != height * 16) emptyList()
-                    else listOf(720,1080).filter { directed(height,it.toDouble(),720.0) }.map {
-                        (if(f.kind=="height") it else (it*16/9)).toString()
-                    }
+                    val width = pair.singleOrNull { it.kind == "width" }
+                    val height = pair.singleOrNull { it.kind == "height" }
+                    val oldHeight = height?.current?.toDoubleOrNull()
+                    if (width == null || height == null || oldHeight == null) emptyList()
+                    else listOf(540,720,900,1080).filter { directed(oldHeight,it.toDouble(),720.0) }
+                        .mapNotNull { nextH ->
+                            splitResolutionWidth(width,height,nextH)?.let { nextW ->
+                                (if (f.kind == "height") nextH else nextW).toString()
+                            }
+                        }
                 }
                 "fps" -> if (old == null || goal == GraphicsGoal.QUALITY) emptyList()
                          else listOf("30","40","45","60").filter { old == 0.0 || it.toDouble()<old }
@@ -687,9 +703,14 @@ internal object GraphicsInventory {
             Recommendation(field,proposed,reason)
         }
         val resolution = recommendations.filter { it.field.kind in setOf("width","height") }
-        for ((_, pair) in resolution.groupBy { it.field.scope to it.field.file }) {
+        for ((scopeFile, pair) in resolution.groupBy { it.field.scope to it.field.file }) {
             require(pair.map { it.field.kind }.toSet() == setOf("width","height") && pair.size == 2)
-            require(pair.single { it.field.kind == "width" }.proposed.toInt()*9 == pair.single { it.field.kind == "height" }.proposed.toInt()*16)
+            require(offered.count { it.kind in setOf("width","height") && (it.scope to it.file) == scopeFile } == 2)
+            val w = pair.single { it.field.kind == "width" }
+            val h = pair.single { it.field.kind == "height" }
+            val proposedHeight = h.proposed.toInt()
+            require(proposedHeight in setOf(540,720,900,1080) &&
+                splitResolutionWidth(w.field,h.field,proposedHeight) == w.proposed.toInt())
         }
         return recommendations
     }

@@ -117,8 +117,8 @@ internal object GraphicsProfileScoring {
             if (selected.choice == h.current) {
                 hold(w,"해상도 쌍 유지")
             } else {
-                val target = selected.choice.toInt()*16/9
-                if (target.toString() in w.choices) {
+                val target = GraphicsInventory.splitResolutionWidth(w,h,selected.choice.toInt())
+                if (target != null && target.toString() in w.choices) {
                     evaluations[w.id] = Evaluation(w,target.toString(),selected.currentScore,
                         selected.proposedScore,"세로 해상도와 함께 조절")
                 } else {
@@ -136,9 +136,12 @@ internal object GraphicsProfileScoring {
         val selectedSizes = mutableListOf<Pair<Int,Int>>()
         var incompleteResolution = false
         for ((_, pair) in directed.filter { it.kind in setOf("width","height") }.groupBy { it.scope to it.file }) {
-            val width = pair.singleOrNull { it.kind == "width" }?.let { evaluations[it.id]?.choice?.toIntOrNull() }
-            val height = pair.singleOrNull { it.kind == "height" }?.let { evaluations[it.id]?.choice?.toIntOrNull() }
-            if (pair.size != 2 || width == null || height == null || width <= 0 || height <= 0)
+            val w = pair.singleOrNull { it.kind == "width" }
+            val h = pair.singleOrNull { it.kind == "height" }
+            val width = w?.let { evaluations[it.id]?.choice?.toIntOrNull() }
+            val height = h?.let { evaluations[it.id]?.choice?.toIntOrNull() }
+            if (pair.size != 2 || w == null || h == null || width == null || height == null ||
+                GraphicsInventory.splitResolutionWidth(w,h,height) != width)
                 incompleteResolution = true
             else selectedSizes += width to height
         }

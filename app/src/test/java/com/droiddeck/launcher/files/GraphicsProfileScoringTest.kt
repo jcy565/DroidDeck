@@ -134,6 +134,45 @@ class GraphicsProfileScoringTest {
         assertFalse(partial.changes.any { it.field.id==runtime.id })
     }
 
+    @Test fun splitResolutionRetainsExactAspectAndRejectsMixedDimensions() {
+        val root = temp.newFolder("split-aspect").canonicalFile
+        val backup = temp.newFolder("split-backup").canonicalFile
+        val file = root.resolve("graphics.ini")
+        val original = "[Display]\nResolutionWidth=1920\nResolutionHeight=1200\nRenderScale=1.0\n"
+        file.writeText(original)
+        val report = GraphicsInventory.inspect(root,null,null)
+        val fields = report.fields
+        val runtime = GraphicsInventory.Field(100,"runtime","render","resolution","1080","runtime_resolution",
+            "a".repeat(64),listOf("720"))
+        val offered = GraphicsInventory.choicesForGoal(fields,GraphicsGoal.PERFORMANCE)
+        val w = offered.single { it.kind == "width" }
+        val h = offered.single { it.kind == "height" }
+        assertTrue("1152" in w.choices)
+        assertTrue("720" in h.choices)
+        assertFalse("1280" in w.choices)
+        fun raw(width: String,height: String) = """{"changes":[{"id":${w.id},"value":"$width","reason":"width"},{"id":${h.id},"value":"$height","reason":"height"}]}"""
+        // Each alternative may be valid separately; mismatched pair is never valid.
+        assertTrue("1440" in w.choices)
+        assertTrue(runCatching { GraphicsInventory.parseProposal(raw("1440","720"),offered,true) }.isFailure)
+        assertTrue(runCatching { GraphicsInventory.parseProposal(raw("1280","720"),fields) }.isFailure)
+        val plan = GraphicsProfileScoring.plan(fields + runtime,GraphicsGoal.PERFORMANCE,small)
+        assertEquals("1152",plan.evaluations.single { it.field.id==w.id }.choice)
+        assertEquals("720",plan.evaluations.single { it.field.id==h.id }.choice)
+        assertEquals("1080",plan.evaluations.single { it.field.id==runtime.id }.choice)
+        assertEquals("1.0",plan.evaluations.single { it.field.kind=="scale" }.choice)
+        val changes = plan.changes
+        UniversalGraphicsChanges.apply(backup,root,null,null,report,changes)
+        assertEquals(original.replace("1920","1152").replace("1200","720"),file.readText())
+        UniversalGraphicsChanges.restore(backup,root,null,null)
+        assertEquals(original,file.readText())
+        val unrelated = fields.map { if (it.kind=="height") it.copy(key="Graphics/ResolutionHeight") else it }
+        assertTrue(GraphicsInventory.choicesForGoal(unrelated,GraphicsGoal.PERFORMANCE)
+            .filter { it.kind in setOf("width","height") }.all { it.choices.isEmpty() })
+        val odd = fields.map { if (it.kind=="width") it.copy(current="1919") else it }
+        assertTrue(GraphicsInventory.choicesForGoal(odd,GraphicsGoal.PERFORMANCE)
+            .filter { it.kind in setOf("width","height") }.all { it.choices.isEmpty() })
+    }
+
     @Test fun existingAiSingleResponseStillRejectsMoreThanSixRows() {
         val root=temp.newFolder("model-limit").canonicalFile
         root.resolve("graphics.ini").writeText(listOf("ShadowQuality","TextureQuality","EffectsQuality",
