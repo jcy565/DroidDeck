@@ -1629,6 +1629,18 @@ class KoreanPatchFlowTest {
                 },close = {})
             }
         }
+        // A conflict refresh can move the scrolling dialog while a pointer click is
+        // delivered. Exercise the enabled control's semantics after the refresh,
+        // as other Compose tests do, and independently assert every business result.
+        fun retryReview() {
+            compose.waitForIdle()
+            compose.waitUntil(10_000) {
+                compose.onAllNodes(hasText("이 항목 AI 번역") and isEnabled()).fetchSemanticsNodes().size == 1
+            }
+            val button = compose.onNodeWithText("이 항목 AI 번역")
+            button.performScrollTo()
+            button.assertIsDisplayed().assertIsEnabled().performSemanticsAction(SemanticsActions.OnClick)
+        }
         awaitText("현재 버전에 맞는 번역 1 / 2 · 현재 2번째")
         KoreanProperties.save(file,newer)
         tap("이 항목 AI 번역")
@@ -1636,13 +1648,14 @@ class KoreanPatchFlowTest {
         assertTrue(calls.isEmpty())
         awaitText("The Silver Crown gleams.")
         assertEquals(newer,ReviewBatchRunner.readProject(file,path))
-        tap("이 항목 AI 번역")
+        retryReview()
         try {
             compose.waitUntil(10_000) { entered.count == 0L }
             assertEquals(listOf("The 은색 왕관 gleams."),calls.toList())
             KoreanProperties.save(file,latest)
         } catch (e: Throwable) {
             println("Review fixture calls: " + calls.toList() + "; project: " + ReviewBatchRunner.readProject(file,path))
+            runCatching { println(compose.onRoot().printToString()) }
             throw e
         } finally { release.countDown() }
         awaitText(ReviewBatchRunner.PROJECT_CHANGED)
@@ -1651,10 +1664,10 @@ class KoreanPatchFlowTest {
         }
         compose.onNodeWithText("번역 저장").assertIsNotEnabled()
         assertEquals(latest,ReviewBatchRunner.readProject(file,path))
-        tap("이 항목 AI 번역")
+        retryReview()
         awaitText("번역 실패 [DD-PATCH-TRANSLATE-NO_DRAFT] · 사용할 수 있는 번역을 얻지 못했어요.")
         assertEquals(latest,ReviewBatchRunner.readProject(file,path))
-        tap("이 항목 AI 번역")
+        retryReview()
         awaitText("내장 AI 초안 · 번역문을 확인한 뒤 저장하세요.")
         assertEquals(latest,ReviewBatchRunner.readProject(file,path))
         tap("번역 저장")
