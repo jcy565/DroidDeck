@@ -187,6 +187,7 @@ internal class ModelForeground(private val owner: ModelTransfer) {
         val message = when {
             state.paused -> "모델 작업 중지 중"
             state.verification != null -> state.verification.label(now) +
+                (state.percent?.takeIf { state.verification.step == VerificationStep.FILE }?.let { " · $it%" } ?: "") +
                 (state.log?.entries?.lastOrNull()?.takeIf {
                     it.stage in setOf(WorkStage.LOAD, WorkStage.INPUT, WorkStage.CONTEXT, WorkStage.PROMPT, WorkStage.GENERATE)
                 }?.let { " · " + it.stage.label + (it.count?.let { count -> " $count${it.stage.unit}" } ?: "") } ?: "")
