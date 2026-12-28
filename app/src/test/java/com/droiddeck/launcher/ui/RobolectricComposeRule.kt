@@ -6,6 +6,7 @@ import android.view.Choreographer
 import androidx.activity.ComponentActivity
 import androidx.compose.ui.platform.AndroidUiDispatcher
 import androidx.compose.ui.test.junit4.createComposeRule
+import androidx.compose.ui.test.ExperimentalTestApi
 import androidx.compose.runtime.snapshots.Snapshot
 import org.robolectric.RuntimeEnvironment
 import org.robolectric.Shadows.shadowOf
@@ -13,6 +14,7 @@ import kotlin.coroutines.ContinuationInterceptor
 import kotlin.coroutines.CoroutineContext
 import kotlin.coroutines.EmptyCoroutineContext
 
+@OptIn(ExperimentalTestApi::class)
 fun createRobolectricComposeRule(effectContext: CoroutineContext = EmptyCoroutineContext) =
     createComposeRule(effectContext = effectContext).also {
     RingVeil.reset()
