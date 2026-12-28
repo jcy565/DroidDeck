@@ -11,6 +11,7 @@
 - Codex는 큰 구현·통합, Dot은 가능한 작은 수정에 사용. 종료·한도·권한 문제를 정확히 기록하고 다음에 이어서 한다. 불필요한 승인 요구, 반복 체크·중간 보고, 작업 분산 금지. 검증을 생략하거나 약화하지 않는다.
 
 ## 현재 체크포인트 (사실, 완료 아님)
+- 2026-12-28 21:17 KST AI133 정식 배포: DX12 어댑터/기능 수준 오류의 실제 로그 신호 및 종료 전 원인 근거 보존, 일반 Proton 비교 안내. Android 8,711 pass/1skip/0fail, APK 다운로드 및 서명 검증. 실제 AI133 기기 검사 별도. [정식 검사](https://github.com/jcy565/DroidDeck/actions/runs/52293065816).
 - 2026-12-28 20:35 KST AI132 정식 배포: NPU 선택/실시간 NPU·GPU 작동·대기·꺼짐·미확인 분리. Android 8,709 pass/1skip/0fail, 실제 APK 전송·서명 확인. 실제 Galaxy 실행 및 DX12 호환 미확인. [정식 검사](https://github.com/jcy565/DroidDeck/actions/runs/52286460500).
 - 2026-12-28 19:52 KST AI131 정식 배포: NPU 선택 시 자동 이동하기 전 Proton 정확히 기록, NPU 비활성화 후 명시 승인 복귀, 새 수동 선택/누락된 항목/변경된 기본값 보호, 기존 Bionic 사용자는 선택 경고·게임 프로필 경로 제공. 실제 Android 8,708 pass/1skip/0fail, APK 다운로드 및 서명 검증 성공. 실기 DX12 호환·실제 NPU 동작은 미완료. [정식 검사](https://github.com/jcy565/DroidDeck/actions/runs/52279615088).
 
