@@ -107,6 +107,31 @@ class GraphicsProfileScoringTest {
         assertTrue(low.evaluations.all { it.field in fields })
     }
 
+    @Test fun moderateThermalPressureConstrainsBalancedTargetsWithoutSacrificingTextureOrForcingFps() {
+        val root = temp.newFolder("moderate-heat").canonicalFile
+        val original = "ResolutionWidth=1920\nResolutionHeight=1080\nShadowQuality=4\nTextureQuality=4\nAntiAliasingQuality=4\nVSync=true\nFPSLimit=60\n"
+        val file = root.resolve("graphics.ini").apply { writeText(original) }
+        val fields = GraphicsInventory.inspect(root,null,null).fields
+        val cool = GraphicsProfileScoring.plan(fields,GraphicsGoal.BALANCED,large)
+        val warmDevice = large.copy(thermal=2)
+        val warm = GraphicsProfileScoring.plan(fields,GraphicsGoal.BALANCED,warmDevice)
+        fun row(p: GraphicsProfileScoring.Plan,k: String) = p.evaluations.single { it.field.key==k }
+        assertTrue(warmDevice.thermalPressure)
+        assertFalse(large.copy(thermal=1).thermalPressure)
+        assertFalse(large.copy(thermal=null).thermalPressure)
+        assertEquals("900",row(cool,"ResolutionHeight").choice)
+        assertEquals("720",row(warm,"ResolutionHeight").choice)
+        assertEquals("1280",row(warm,"ResolutionWidth").choice)
+        assertEquals("1",row(warm,"ShadowQuality").choice)
+        assertTrue(row(warm,"ShadowQuality").reason.contains("발열"))
+        assertTrue(row(warm,"ResolutionHeight").reason.contains("발열"))
+        assertEquals("2",row(warm,"TextureQuality").choice)
+        assertEquals("2",row(warm,"AntiAliasingQuality").choice)
+        assertEquals("60",row(warm,"FPSLimit").choice)
+        assertEquals("true",row(warm,"VSync").choice)
+        assertEquals(original,file.readText())
+    }
+
     @Test fun runtimeResolutionMatchesCompleteDimensionsNotOnlyHeight() {
         val runtime = GraphicsInventory.Field(100,"DroidDeck 실행 설정","고정 실행 해상도",
             "고정 실행 해상도","1080","runtime_resolution","a".repeat(64),listOf("720"))

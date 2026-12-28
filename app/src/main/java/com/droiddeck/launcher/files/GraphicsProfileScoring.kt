@@ -10,9 +10,12 @@ import org.json.JSONObject
 internal object GraphicsProfileScoring {
     data class Device(val freeMiB: Long?, val totalMiB: Long?, val cores: Int,
                       val shortEdge: Int, val thermal: Int?) {
+        // Android PowerManager reports a status, not temperature. MODERATE already means
+        // mitigation may be active; avoid raising GPU cost even when available RAM is ample.
+        val thermalPressure: Boolean get() = (thermal ?: 0) >= 2
         val constrained: Boolean
             get() = freeMiB == null || totalMiB == null || freeMiB < 3072 ||
-                totalMiB < 6144 || cores < 5 || (thermal ?: 0) >= 3
+                totalMiB < 6144 || cores < 5 || thermalPressure
     }
     data class Evaluation(val field: GraphicsInventory.Field, val choice: String,
                           val currentScore: Int?, val proposedScore: Int?, val reason: String)
@@ -51,6 +54,8 @@ internal object GraphicsProfileScoring {
         val memoryTight = device.freeMiB == null || device.totalMiB == null ||
             device.freeMiB < 2048 || device.totalMiB < 6144
         val hot = (device.thermal ?: 0) >= 3
+        // Preserve visual clarity on moderate thermal pressure; spend less on secondary effects.
+        val heatReason = if (device.thermalPressure) "발열 상태를 고려한 " else ""
         return when (key(field)) {
             "texturequality","texturedetail" -> QualityFit(
                 if (memoryTight) 1.0 else if (goal == GraphicsGoal.QUALITY && !device.constrained) 3.0 else 2.0,
@@ -62,16 +67,16 @@ internal object GraphicsProfileScoring {
                 "계단 현상 완화와 렌더 부하 절충 예상")
             "shadowquality","shadowdetail" -> QualityFit(
                 if (goal == GraphicsGoal.PERFORMANCE) 1.0 else baseline,
-                "그림자 연산 부담 우선 감소 및 거리 표현 절충 예상")
+                heatReason + "그림자 연산 부담 우선 감소 및 거리 표현 절충 예상")
             "reflectionquality","globalilluminationquality" -> QualityFit(
                 if (goal == GraphicsGoal.PERFORMANCE) if (device.constrained) 0.0 else 1.0 else baseline,
-                "반사·간접광 렌더 비용 우선 조절 예상")
+                heatReason + "반사·간접광 렌더 비용 우선 조절 예상")
             "foliagequality","landscapequality","viewdistancequality" -> QualityFit(
                 if (goal == GraphicsGoal.PERFORMANCE && device.constrained) 1.0 else baseline,
-                "식생·거리 표현의 장면 복잡도와 부하 절충 예상")
+                heatReason + "식생·거리 표현의 장면 복잡도와 부하 절충 예상")
             "effectsquality","postprocessquality","shadingquality" -> QualityFit(
                 if (goal == GraphicsGoal.PERFORMANCE) 1.0 else baseline,
-                "효과와 후처리 비용 우선 조절 예상")
+                heatReason + "효과와 후처리 비용 우선 조절 예상")
             else -> QualityFit(baseline,"품질 단계와 기기 자원 부담 절충 예상")
         }
     }
@@ -90,6 +95,8 @@ internal object GraphicsProfileScoring {
             GraphicsGoal.QUALITY -> if (device.constrained || device.shortEdge < 900) 720.0
                 else if (device.shortEdge < 1080) 900.0 else 1080.0
         }
+        val pixelReason = if (device.thermalPressure) "발열 상태를 고려한 출력 픽셀 부하 조절 예상"
+            else "출력 픽셀 부하와 선명도 절충 예상"
         // The generic AI-only choices use a neutral midpoint. The local profile
         // must instead use its own per-axis targets, otherwise a current 720p
         // or quality level 2 is falsely treated as already optimal in balance.
@@ -124,7 +131,7 @@ internal object GraphicsProfileScoring {
                 pair.forEach { hold(it,"해상도 쌍을 확인하지 못해 유지") }
                 continue
             }
-            rank(h,resolutionTarget,1080.0,"출력 픽셀 부하 조절 예상",String::toDoubleOrNull)
+            rank(h,resolutionTarget,1080.0,pixelReason,String::toDoubleOrNull)
             val selected = evaluations.getValue(h.id)
             if (selected.choice == h.current) {
                 hold(w,"해상도 쌍 유지")
@@ -140,7 +147,7 @@ internal object GraphicsProfileScoring {
             }
         }
         directed.filter { it.kind == "resolution_pair" }.forEach {
-            rank(it,resolutionTarget,1080.0,"출력 픽셀 부하와 선명도 절충 예상",::height)
+            rank(it,resolutionTarget,1080.0,pixelReason,::height)
         }
         val gameResolutionChanged = evaluations.values.any { it.choice != it.field.current }
         // Runtime height represents a fixed 16:9 render size. Height alone
