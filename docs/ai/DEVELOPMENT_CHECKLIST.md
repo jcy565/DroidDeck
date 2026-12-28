@@ -11,6 +11,7 @@
 - Codex는 큰 구현·통합, Dot은 가능한 작은 수정에 사용. 종료·한도·권한 문제를 정확히 기록하고 다음에 이어서 한다. 불필요한 승인 요구, 반복 체크·중간 보고, 작업 분산 금지. 검증을 생략하거나 약화하지 않는다.
 
 ## 현재 체크포인트 (사실, 완료 아님)
+- 2026-12-28 22:46 KST AI135 정식 배포: 30초 FPS 표본 시작·종료 RAM/발열 차이 표시, 비교 부적합 시 실행간 FPS 비교 보류. Android 8,713 통과/1스킵/실패 0, APK 다운로드·서명 검증. 실기 동일 장면 비교 미확인. [최종 검사](https://github.com/jcy565/DroidDeck/actions/runs/52307601355).
 - 2026-12-28 22:00 KST AI134 정식 배포: 발열 중 그래픽 추천 보수화 및 화질 보존, Android 8,712 통과/1스킵/실패 0, 실제 APK 다운로드·서명 검사 성공. 기기 실측 FPS는 미확인. [최종 검사](https://github.com/jcy565/DroidDeck/actions/runs/52299774499).
 - 2026-12-28 21:17 KST AI133 정식 배포: DX12 어댑터/기능 수준 오류의 실제 로그 신호 및 종료 전 원인 근거 보존, 일반 Proton 비교 안내. Android 8,711 pass/1skip/0fail, APK 다운로드 및 서명 검증. 실제 AI133 기기 검사 별도. [정식 검사](https://github.com/jcy565/DroidDeck/actions/runs/52293065816).
 - 2026-12-28 20:35 KST AI132 정식 배포: NPU 선택/실시간 NPU·GPU 작동·대기·꺼짐·미확인 분리. Android 8,709 pass/1skip/0fail, 실제 APK 전송·서명 확인. 실제 Galaxy 실행 및 DX12 호환 미확인. [정식 검사](https://github.com/jcy565/DroidDeck/actions/runs/52286460500).
