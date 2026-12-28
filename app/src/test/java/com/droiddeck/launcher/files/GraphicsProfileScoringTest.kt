@@ -173,6 +173,36 @@ class GraphicsProfileScoringTest {
             .filter { it.kind in setOf("width","height") }.all { it.choices.isEmpty() })
     }
 
+    @Test fun balancedTargetsDoNotFreezeAtTheGenericMidpoint() {
+        val root = temp.newFolder("balanced-midpoint").canonicalFile
+        root.resolve("graphics.ini").writeText("ResolutionWidth=1280\nResolutionHeight=720\n" +
+            "ShadowQuality=2\nTextureQuality=2\nAntiAliasingQuality=2\n")
+        val fields = GraphicsInventory.inspect(root,null,null).fields
+        val tight = GraphicsProfileScoring.Device(1700,7072,8,1080,2)
+        fun selection(plan: GraphicsProfileScoring.Plan,key: String) =
+            plan.evaluations.single { it.field.key == key }.choice
+        val high = GraphicsProfileScoring.plan(fields,GraphicsGoal.BALANCED,large)
+        assertEquals("1600",selection(high,"ResolutionWidth"))
+        assertEquals("900",selection(high,"ResolutionHeight"))
+        val low = GraphicsProfileScoring.plan(fields,GraphicsGoal.BALANCED,tight)
+        assertEquals("1280",selection(low,"ResolutionWidth"))
+        assertEquals("720",selection(low,"ResolutionHeight"))
+        assertEquals("1",selection(low,"ShadowQuality"))
+        assertEquals("1",selection(low,"TextureQuality"))
+        assertEquals("2",selection(low,"AntiAliasingQuality"))
+        val offered = GraphicsProfileScoring.refinementFields(low,fields,GraphicsGoal.BALANCED)
+        assertTrue(offered.any { it.key=="ShadowQuality" && "1" in it.choices })
+        val refined = GraphicsProfileScoring.refine(low,fields,GraphicsGoal.BALANCED,offered,
+            """{"changes":[]}""")
+        assertEquals(low.changes,refined.changes)
+        assertEquals(low.balancedTargets,refined.balancedTargets)
+        val highRefined = GraphicsProfileScoring.refine(high,fields,GraphicsGoal.BALANCED,emptyList(),
+            """{"changes":[]}""")
+        assertEquals(high.changes,highRefined.changes)
+        assertTrue(GraphicsInventory.choicesForGoal(fields,GraphicsGoal.BALANCED)
+            .filter { it.kind in setOf("width","height") }.all { it.choices.isEmpty() })
+    }
+
     @Test fun existingAiSingleResponseStillRejectsMoreThanSixRows() {
         val root=temp.newFolder("model-limit").canonicalFile
         root.resolve("graphics.ini").writeText(listOf("ShadowQuality","TextureQuality","EffectsQuality",

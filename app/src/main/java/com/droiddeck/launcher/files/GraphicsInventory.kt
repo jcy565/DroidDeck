@@ -509,7 +509,8 @@ internal object GraphicsInventory {
      * The model decides which of these existing keys should change and explains why.
      * Empty alternatives are visible as "none" and cannot be selected by the model.
      */
-    internal fun choicesForGoal(fields: List<Field>, goal: GraphicsGoal): List<Field> {
+    internal fun choicesForGoal(fields: List<Field>, goal: GraphicsGoal,
+                                balancedTargets: Map<Int,Double> = emptyMap()): List<Field> {
         fun directed(old: Double, next: Double, midpoint: Double): Boolean = when (goal) {
             GraphicsGoal.PERFORMANCE -> next < old
             GraphicsGoal.QUALITY -> next > old
@@ -520,7 +521,7 @@ internal object GraphicsInventory {
             val old = f.current.toDoubleOrNull()
             val choices = when(f.kind) {
                 "quality" -> if (old != null && !overlapsIndividualQuality(f,fields))
-                    (0..maxQuality(f.key)).filter { directed(old,it.toDouble(),2.0) }.map(Int::toString)
+                    (0..maxQuality(f.key)).filter { directed(old,it.toDouble(),balancedTargets[f.id] ?: 2.0) }.map(Int::toString)
                     else emptyList()
                 "toggle" -> {
                     // Lower expensive effects for performance. Preserve the observed boolean representation.
@@ -565,7 +566,7 @@ internal object GraphicsInventory {
                     val size = resolutionSize(f.current)
                     if (size == null) emptyList() else {
                         val (w,h) = size
-                        listOf(540,720,900,1080).filter { directed(h.toDouble(),it.toDouble(),720.0) }
+                        listOf(540,720,900,1080).filter { directed(h.toDouble(),it.toDouble(),balancedTargets[f.id] ?: 720.0) }
                             .mapNotNull { nextH ->
                                 if (w * nextH % h != 0) null else "${w * nextH / h}x$nextH".takeIf { resolutionSize(it) != null }
                             }
@@ -577,7 +578,7 @@ internal object GraphicsInventory {
                     val height = pair.singleOrNull { it.kind == "height" }
                     val oldHeight = height?.current?.toDoubleOrNull()
                     if (width == null || height == null || oldHeight == null) emptyList()
-                    else listOf(540,720,900,1080).filter { directed(oldHeight,it.toDouble(),720.0) }
+                    else listOf(540,720,900,1080).filter { directed(oldHeight,it.toDouble(),balancedTargets[height.id] ?: 720.0) }
                         .mapNotNull { nextH ->
                             splitResolutionWidth(width,height,nextH)?.let { nextW ->
                                 (if (f.kind == "height") nextH else nextW).toString()
@@ -586,7 +587,7 @@ internal object GraphicsInventory {
                 }
                 "fps" -> if (old == null || goal == GraphicsGoal.QUALITY) emptyList()
                          else listOf("30","40","45","60").filter { old == 0.0 || it.toDouble()<old }
-                "runtime_resolution" -> f.choices.filter { old != null && directed(old,it.toDouble(),720.0) }
+                "runtime_resolution" -> f.choices.filter { old != null && directed(old,it.toDouble(),balancedTargets[f.id] ?: 720.0) }
                 "runtime_fps_limit" -> if(old==null || goal==GraphicsGoal.QUALITY) emptyList()
                                        else f.choices.filter { it.toDouble() > 0 && (old==0.0 || it.toDouble()<old) }
                 else -> emptyList()

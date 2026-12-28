@@ -16,7 +16,8 @@ internal object GraphicsProfileScoring {
     }
     data class Evaluation(val field: GraphicsInventory.Field, val choice: String,
                           val currentScore: Int?, val proposedScore: Int?, val reason: String)
-    data class Plan(val evaluations: List<Evaluation>, val changes: List<GraphicsInventory.Recommendation>)
+    data class Plan(val evaluations: List<Evaluation>, val changes: List<GraphicsInventory.Recommendation>,
+                    val balancedTargets: Map<Int,Double> = emptyMap())
     fun observations(context: Context): Device {
         val info = android.app.ActivityManager.MemoryInfo()
         context.getSystemService(android.app.ActivityManager::class.java)?.getMemoryInfo(info)
@@ -77,7 +78,6 @@ internal object GraphicsProfileScoring {
 
     fun plan(originals: List<GraphicsInventory.Field>, goal: GraphicsGoal, device: Device): Plan {
         require(originals.map { it.id }.distinct().size == originals.size)
-        val directed = GraphicsInventory.choicesForGoal(originals,goal)
         val evaluations = linkedMapOf<Int,Evaluation>()
         val qualityTarget = when (goal) {
             GraphicsGoal.PERFORMANCE -> if (device.constrained) 1.0 else 2.0
@@ -90,6 +90,18 @@ internal object GraphicsProfileScoring {
             GraphicsGoal.QUALITY -> if (device.constrained || device.shortEdge < 900) 720.0
                 else if (device.shortEdge < 1080) 900.0 else 1080.0
         }
+        // The generic AI-only choices use a neutral midpoint. The local profile
+        // must instead use its own per-axis targets, otherwise a current 720p
+        // or quality level 2 is falsely treated as already optimal in balance.
+        val balancedTargets = if (goal == GraphicsGoal.BALANCED) originals.mapNotNull { f ->
+            val target = when (f.kind) {
+                "quality" -> qualityFit(f,goal,device,qualityTarget).target
+                "height","resolution_pair","runtime_resolution" -> resolutionTarget
+                else -> null
+            }
+            target?.let { f.id to it }
+        }.toMap() else emptyMap()
+        val directed = GraphicsInventory.choicesForGoal(originals,goal,balancedTargets)
         fun hold(f: GraphicsInventory.Field, reason: String) {
             evaluations[f.id] = Evaluation(f,f.current,null,null,reason)
         }
@@ -211,13 +223,13 @@ internal object GraphicsProfileScoring {
         }).toString()
         val changes = GraphicsInventory.parseProposal(raw,directed,strictChoices=true,combined=true)
             .map { c -> c.copy(field=originals.single { it.id==c.field.id }) }
-        return Plan(evaluated,changes)
+        return Plan(evaluated,changes,balancedTargets)
     }
     /** Only let the model refine independently ranked, verified choices. Coupled
      * resolution/scale/FPS and renderer switches remain in the validated local plan.
      * An omitted AI row is not a new setting or proof that a value was evaluated. */
     fun refinementFields(plan: Plan, originals: List<GraphicsInventory.Field>, goal: GraphicsGoal): List<GraphicsInventory.Field> {
-        val directed = GraphicsInventory.choicesForGoal(originals,goal).associateBy { it.id }
+        val directed = GraphicsInventory.choicesForGoal(originals,goal,plan.balancedTargets).associateBy { it.id }
         return plan.evaluations.filter { row ->
             row.choice != row.field.current && row.currentScore != null &&
                 row.field.kind in setOf("quality","toggle")
@@ -237,7 +249,7 @@ internal object GraphicsProfileScoring {
         }
         // Revalidate the entire combined write plan including coupled resolution
         // axes. Keep the reason length from the original safe proposal for writes.
-        val directed = GraphicsInventory.choicesForGoal(originals,goal)
+        val directed = GraphicsInventory.choicesForGoal(originals,goal,plan.balancedTargets)
         val merged = JSONObject().put("changes",JSONArray().apply {
             evaluations.filter { it.choice != it.field.current }.forEach { row ->
                 val reason = byId[row.field.id]?.reason ?: row.reason
@@ -246,7 +258,7 @@ internal object GraphicsProfileScoring {
         }).toString()
         val validated = GraphicsInventory.parseProposal(merged,directed,strictChoices=true,combined=true)
             .map { change -> change.copy(field=originals.single { it.id==change.field.id }) }
-        return Plan(evaluations,validated)
+        return Plan(evaluations,validated,plan.balancedTargets)
     }
 
 }
