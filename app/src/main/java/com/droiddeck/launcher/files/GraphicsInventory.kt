@@ -114,6 +114,13 @@ internal object GraphicsInventory {
     ) + (heavyEffects + fsrToggles + otherUpscalerToggles).associateWith { "toggle" }
 
     data class Field(val id: Int, val scope: String, val file: String, val key: String, val current: String, val kind: String, val digest: String, val choices: List<String> = emptyList())
+    // A file-level graphics preset may overwrite individually stored quality values.
+    // Prefer concrete observed axes; a genuinely standalone preset remains eligible.
+    internal fun overlapsIndividualQuality(field: Field, fields: List<Field>): Boolean =
+        field.kind == "quality" && leafKey(field.key) == "graphicsquality" &&
+            fields.any { it.id != field.id && it.scope == field.scope && it.file == field.file &&
+                it.kind == "quality" && leafKey(it.key) != "graphicsquality" }
+
     data class Report(val fields: List<Field>, val examined: Int, val partial: Boolean, val prefixVerified: Boolean,
                       val unreadable: Int = 0, val documentsScanned: Boolean = false)
 
@@ -500,7 +507,9 @@ internal object GraphicsInventory {
         return fields.map { f ->
             val old = f.current.toDoubleOrNull()
             val choices = when(f.kind) {
-                "quality" -> if (old != null) (0..maxQuality(f.key)).filter { directed(old,it.toDouble(),2.0) }.map(Int::toString) else emptyList()
+                "quality" -> if (old != null && !overlapsIndividualQuality(f,fields))
+                    (0..maxQuality(f.key)).filter { directed(old,it.toDouble(),2.0) }.map(Int::toString)
+                    else emptyList()
                 "toggle" -> {
                     // Lower expensive effects for performance. Preserve the observed boolean representation.
                     val key = leafKey(f.key)
@@ -642,6 +651,7 @@ internal object GraphicsInventory {
             require(row.get("id").toString() == id.toString() && seen.add(id))
             val field = offered.single { it.id == id }
             require(field.kind != "observed_detail") { "Unverified range: read-only graphics observation" }
+            require(!overlapsIndividualQuality(field,offered)) { "Overall preset overlaps individual quality fields" }
             val response = row.get("value") as? String ?: error("Invalid value")
             val proposed = if (strictChoices && field.kind == "resolution_pair" && response !in field.choices)
                 requireNotNull(field.choices.singleOrNull { resolutionSize(it)?.second?.toString() == response })

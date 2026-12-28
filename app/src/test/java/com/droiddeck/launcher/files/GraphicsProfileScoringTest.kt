@@ -38,6 +38,60 @@ class GraphicsProfileScoringTest {
         assertEquals(text,file.readText())
     }
 
+    @Test fun performanceRanksEachQualityAxisAndKeepsConflictingOverallPreset() {
+        val root = temp.newFolder("independent-quality").canonicalFile
+        val backup = temp.newFolder("independent-backup").canonicalFile
+        val original = "GraphicsQuality=4\nShadowQuality=4\nTextureQuality=4\nAntiAliasingQuality=4\nReflectionQuality=4\nEffectsQuality=4\nFoliageQuality=4\nVSync=true\nFPSLimit=60\n"
+        val file = root.resolve("graphics.ini").apply { writeText(original) }
+        val report = GraphicsInventory.inspect(root,null,null)
+        val plan = GraphicsProfileScoring.plan(report.fields,GraphicsGoal.PERFORMANCE,small)
+        fun row(p: GraphicsProfileScoring.Plan,k: String) = p.evaluations.single { it.field.key == k }
+        assertEquals(report.fields.map { it.id },plan.evaluations.map { it.field.id })
+        assertEquals("1",row(plan,"ShadowQuality").choice)
+        assertEquals("2",row(plan,"TextureQuality").choice)
+        assertEquals("2",row(plan,"AntiAliasingQuality").choice)
+        assertEquals("0",row(plan,"ReflectionQuality").choice)
+        assertEquals("4",row(plan,"GraphicsQuality").choice)
+        assertNull(row(plan,"GraphicsQuality").proposedScore)
+        assertTrue(row(plan,"GraphicsQuality").reason.contains("덮을 수 있어"))
+        assertTrue(row(plan,"TextureQuality").reason.contains("선명도"))
+        assertTrue(row(plan,"AntiAliasingQuality").reason.contains("계단 현상"))
+        val squeezed = GraphicsProfileScoring.plan(report.fields,GraphicsGoal.PERFORMANCE,
+            small.copy(freeMiB = 1300,thermal = 3))
+        assertEquals("1",row(squeezed,"TextureQuality").choice)
+        assertEquals("1",row(squeezed,"AntiAliasingQuality").choice)
+        assertTrue(row(squeezed,"TextureQuality").reason.contains("메모리"))
+        assertTrue(GraphicsProfileScoring.refinementFields(plan,report.fields,GraphicsGoal.PERFORMANCE)
+            .none { it.key == "GraphicsQuality" })
+        val preset = report.fields.single { it.key == "GraphicsQuality" }
+        val raw = """{"changes":[{"id":${preset.id},"value":"1","reason":"낮은 전체 품질"}]}"""
+        assertTrue(runCatching { GraphicsInventory.parseProposal(raw,report.fields) }.isFailure)
+        assertTrue(GraphicsInventory.choicesForGoal(report.fields,GraphicsGoal.PERFORMANCE)
+            .single { it.id==preset.id }.choices.isEmpty())
+        assertEquals(original,file.readText())
+        UniversalGraphicsChanges.apply(backup,root,null,null,report,plan.changes)
+        assertTrue(file.readText().contains("TextureQuality=2"))
+        assertTrue(file.readText().contains("ShadowQuality=1"))
+        assertTrue(file.readText().contains("GraphicsQuality=4"))
+        assertTrue(file.readText().contains("FPSLimit=60"))
+        UniversalGraphicsChanges.restore(backup,root,null,null)
+        assertEquals(original,file.readText())
+    }
+
+    @Test fun standaloneOverallPresetAndUnrealScalabilityAxesRemainEligible() {
+        val root = temp.newFolder("standalone-preset").canonicalFile
+        root.resolve("graphics.ini").writeText("GraphicsQuality=4\n")
+        val one = GraphicsInventory.inspect(root,null,null).fields
+        val plan = GraphicsProfileScoring.plan(one,GraphicsGoal.PERFORMANCE,small)
+        assertEquals("1",plan.evaluations.single().choice)
+        val fields = listOf("sg.ShadowQuality","sg.TextureQuality","sg.AntiAliasingQuality","sg.ReflectionQuality")
+            .mapIndexed { i,k -> GraphicsInventory.Field(i+1,"game","GameUserSettings.ini",
+                "ScalabilityGroups/$k","4","quality","d".repeat(64)) }
+        val unreal = GraphicsProfileScoring.plan(fields,GraphicsGoal.PERFORMANCE,small)
+        assertEquals(listOf("1","2","2","0"),unreal.evaluations.map { it.choice })
+        assertTrue(unreal.changes.all { it.field.current == "4" })
+    }
+
     @Test fun devicePressureChangesRelativeRankAndResolutionAxesStayTogether() {
         val root=temp.newFolder("device").canonicalFile
         root.resolve("graphics.ini").writeText("ShadowQuality=4\nResolutionWidth=1920\nResolutionHeight=1080\nRenderScale=1.0\n")

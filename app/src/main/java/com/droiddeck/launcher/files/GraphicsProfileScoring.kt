@@ -40,6 +40,41 @@ internal object GraphicsProfileScoring {
     private fun fit(value: Double, target: Double, range: Double) =
         (100 - 100 * abs(value-target) / range).coerceIn(0.0,100.0).toInt()
 
+    private data class QualityFit(val target: Double,val reason: String)
+
+    // These are relative preferences on already verified quality axes, not
+    // hardware benchmarks. Protect visible detail before spending resources on
+    // expensive secondary effects. GPU/driver and FPS are not inferred from a name.
+    private fun qualityFit(field: GraphicsInventory.Field, goal: GraphicsGoal,
+                           device: Device, baseline: Double): QualityFit {
+        val memoryTight = device.freeMiB == null || device.totalMiB == null ||
+            device.freeMiB < 2048 || device.totalMiB < 6144
+        val hot = (device.thermal ?: 0) >= 3
+        return when (key(field)) {
+            "texturequality","texturedetail" -> QualityFit(
+                if (memoryTight) 1.0 else if (goal == GraphicsGoal.QUALITY && !device.constrained) 3.0 else 2.0,
+                if (memoryTight) "여유 메모리 부족을 고려한 텍스처 부담 감소 예상"
+                else "텍스처 선명도를 우선 보존하는 절충 예상")
+            "antialiasingquality" -> QualityFit(
+                if (goal == GraphicsGoal.QUALITY && !device.constrained) 3.0
+                else if (goal == GraphicsGoal.PERFORMANCE && (memoryTight || hot)) 1.0 else 2.0,
+                "계단 현상 완화와 렌더 부하 절충 예상")
+            "shadowquality","shadowdetail" -> QualityFit(
+                if (goal == GraphicsGoal.PERFORMANCE) 1.0 else baseline,
+                "그림자 연산 부담 우선 감소 및 거리 표현 절충 예상")
+            "reflectionquality","globalilluminationquality" -> QualityFit(
+                if (goal == GraphicsGoal.PERFORMANCE) if (device.constrained) 0.0 else 1.0 else baseline,
+                "반사·간접광 렌더 비용 우선 조절 예상")
+            "foliagequality","landscapequality","viewdistancequality" -> QualityFit(
+                if (goal == GraphicsGoal.PERFORMANCE && device.constrained) 1.0 else baseline,
+                "식생·거리 표현의 장면 복잡도와 부하 절충 예상")
+            "effectsquality","postprocessquality","shadingquality" -> QualityFit(
+                if (goal == GraphicsGoal.PERFORMANCE) 1.0 else baseline,
+                "효과와 후처리 비용 우선 조절 예상")
+            else -> QualityFit(baseline,"품질 단계와 기기 자원 부담 절충 예상")
+        }
+    }
+
     fun plan(originals: List<GraphicsInventory.Field>, goal: GraphicsGoal, device: Device): Plan {
         require(originals.map { it.id }.distinct().size == originals.size)
         val directed = GraphicsInventory.choicesForGoal(originals,goal)
@@ -122,7 +157,16 @@ internal object GraphicsProfileScoring {
             if (f.id in evaluations) continue
             val k = key(f)
             when (f.kind) {
-                "quality" -> rank(f,qualityTarget,5.0,"품질 단계와 기기 자원 부담 절충 예상",String::toDoubleOrNull)
+                "quality" -> {
+                    // An overall preset may reset individual quality values
+                    // when the game loads it. Do not propose both in one file.
+                    if (GraphicsInventory.overlapsIndividualQuality(f,directed))
+                        hold(f,"전체 프리셋이 개별 품질 설정을 덮을 수 있어 유지")
+                    else {
+                        val preference = qualityFit(f,goal,device,qualityTarget)
+                        rank(f,preference.target,5.0,preference.reason,String::toDoubleOrNull)
+                    }
+                }
                 "toggle" -> {
                     val upscaler = k.contains("fsr") || k.contains("dlss") || k.contains("xess")
                     val sync = k.contains("vsync") || k=="verticalsync"
