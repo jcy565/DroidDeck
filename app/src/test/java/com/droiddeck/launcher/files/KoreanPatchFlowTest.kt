@@ -1079,9 +1079,12 @@ class KoreanPatchFlowTest {
         }
         tap(batch)
         try {
-            compose.waitUntil(10_000) { first.count == 0L }
+            // Source revalidation completes on IO before the first row starts.
+            // Drive Compose's main-thread continuation as we do for row two.
             compose.waitUntil(10_000) {
-                compose.onAllNodesWithText("출력 생성 8토큰",substring = true).fetchSemanticsNodes().isNotEmpty()
+                val visible = compose.onAllNodesWithText("출력 생성 8토큰",substring = true)
+                    .fetchSemanticsNodes().isNotEmpty()
+                first.count == 0L && visible
             }
             compose.onNodeWithTag("work_log").assertTextContains("출력 생성 8토큰",substring = true)
             releaseFirst.countDown()
