@@ -44,6 +44,8 @@ internal class HanpaInferenceObserver(private val event: (WorkStage,Long?) -> Un
 
     @Synchronized fun report(stage: WorkStage, measured: Long?) {
         val step = when (stage) {
+            // Local hash progress precedes native load. It is not an output token count.
+            WorkStage.INTEGRITY -> 0
             WorkStage.LOAD -> 1
             WorkStage.INPUT -> 2
             WorkStage.CONTEXT -> 3
@@ -53,6 +55,7 @@ internal class HanpaInferenceObserver(private val event: (WorkStage,Long?) -> Un
         }
         val value = measured ?: 0L
         if (!active || step < phase || value < 0 ||
+            (step == 0 && (measured == null || value > 100)) ||
             (step == 1 && value > 100) || (step in 2..3 && value != 0L) ||
             (step == 4 && value > 4096) || (step == 5 && value > 384) ||
             (step == phase && value <= count)) return

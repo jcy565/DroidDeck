@@ -37,6 +37,26 @@ class HanpaJobTest {
         } finally { service.onDestroy() }
     }
 
+    @Test fun translationIntegrityProgressIsBoundedAndOnlyPrecedesNativeWork() {
+        val events = mutableListOf<Pair<WorkStage,Long?>>()
+        val observer = HanpaInferenceObserver { stage, count -> events += stage to count }
+        observer.report(WorkStage.INTEGRITY,null)
+        observer.report(WorkStage.INTEGRITY,-1)
+        observer.report(WorkStage.INTEGRITY,101)
+        observer.report(WorkStage.INTEGRITY,0)
+        observer.report(WorkStage.INTEGRITY,37)
+        observer.report(WorkStage.INTEGRITY,12)
+        observer.report(WorkStage.INTEGRITY,100)
+        observer.report(WorkStage.LOAD,null)
+        observer.report(WorkStage.INTEGRITY,100)
+        observer.report(WorkStage.GENERATE,2)
+        observer.close()
+        observer.report(WorkStage.INTEGRITY,100)
+        observer.report(WorkStage.GENERATE,3)
+        assertEquals(listOf(WorkStage.INTEGRITY to 0L, WorkStage.INTEGRITY to 37L,
+            WorkStage.INTEGRITY to 100L, WorkStage.LOAD to null, WorkStage.GENERATE to 2L),events)
+    }
+
     @Test fun nativeTranslationCountersBelongToTheCurrentRowAndSavedRowsStaySeparate() {
         val key = target()
         val original = "a=Open door\nb=Collect {n}"
@@ -48,7 +68,13 @@ class HanpaJobTest {
                 calls++
                 val value = if (text == "Open door") "문 열기" else "{n} 수집"
                 old?.invoke(WorkStage.GENERATE, 99L)
+                old?.invoke(WorkStage.INTEGRITY, 80L)
+                if (calls == 1) {
+                    report(WorkStage.INTEGRITY,40L)
+                    report(WorkStage.INTEGRITY,100L)
+                }
                 report(WorkStage.LOAD,null)
+                report(WorkStage.INTEGRITY,100L) // late native-stage hash callback, ignore
                 report(WorkStage.PROMPT,20L)
                 report(WorkStage.GENERATE,if (calls == 1) 8L else 3L)
                 report(WorkStage.GENERATE,400L) // impossible output count, do not log
@@ -61,6 +87,7 @@ class HanpaJobTest {
             assertEquals(2,calls)
             assertEquals(2,done.result!!.summaries.single().ready)
             val events = done.log!!.entries
+            assertEquals(listOf(100L),events.filter { it.stage == WorkStage.INTEGRITY }.map { it.count })
             assertEquals(listOf(8L,3L),events.filter { it.stage == WorkStage.GENERATE }.map { it.count })
             assertEquals(listOf(1L,2L),events.filter { it.stage == WorkStage.DRAFT }.map { it.count }.filterNotNull().filter { it > 0 })
             assertFalse(done.log.toString().contains("Open door"))
