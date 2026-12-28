@@ -12,6 +12,8 @@
 
 ## 현재 체크포인트 (사실, 완료 아님)
 
+- **2026-12-28 15:36 KST · AI127 공개 배포 검증:** 0.9.0 code127, 3ed7d120a2986da23e4379c6727fa838c2dda62c. F01/F03/F04 품질축 개별 평가·전체 프리셋 충돌 보류·정확한 원본 해상도 비율·실행해상도 충돌 방지. Android 8,697 통과/1 스킵/0 실패, JNI·실제 호스트 Q4/Q6 대화 및 검증 성공, 생산 다운로드/익명 ZIP/실제 서명 확인. [APK](https://nightly.link/jcy565/DroidDeck/suites/141247961802/artifacts/18027752325). 실제 Galaxy 게임·FPS·설치·한패·채팅 등 실기 확인은 별도, 해당 항목 유지.
+
 - **2026-12-28 14:35 KST · 0.9.0 AI 126 공개:** 한패 검토 최대10개 오프라인 초안 제작 foreground 서비스(화면 닫기/재진입/알림 취소/현재 행 저장 후 중단) 및 원문·최신 저장본 보호와 실제 진행 로그. Android 8,694 통과·1 스킵·0 실패, 실제 Q4/Q6 host·APK 전송/서명 검증. [정식 검사](https://github.com/jcy565/DroidDeck/actions/runs/52229963478), [APK](https://github.com/jcy565/DroidDeck/actions/runs/52232545261). 실제 Galaxy 화면꺼짐/다른 앱/한글 표시 미확인. B08/D04 유지.
 
 - **2026-12-28 13:31 KST · 0.9.0 AI 125 공개:** 한패 가져오기·내보내기·미리보기·설치 시 원문/최신 저장 초안 충돌 검출 및 기존 수정본 보존. 실제 Android 8,690 통과·1 스킵·0 실패, 동일 소스 Epic 호스트 검사 1회 재검증 통과. [정식 검사](https://github.com/jcy565/DroidDeck/actions/runs/52220672026), [APK 전송·서명](https://github.com/jcy565/DroidDeck/actions/runs/52224621958), Galaxy 실기 미확인.
