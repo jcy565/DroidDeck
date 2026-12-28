@@ -71,9 +71,11 @@ internal fun GameAiPanel(title: String, root: File, sessionRunning: Boolean, ide
     var panelBusy by remember(store) { mutableStateOf(false) }
     val lifecycle = androidx.compose.ui.platform.LocalLifecycleOwner.current.lifecycle
     val hanpaKey = remember(root,identity) { HanpaTarget(root,identity) }
-    val hanpaStates by HanpaJobs.jobs.states.collectAsState()
+    // Worker-owned StateFlows can emit on a real background thread. Keep UI snapshot
+    // collection on Android Main rather than inheriting an arbitrary composition dispatcher.
+    val hanpaStates by HanpaJobs.jobs.states.collectAsState(context = Dispatchers.Main.immediate)
     val hanpa = if (general) null else hanpaStates[hanpaKey]
-    val chatStates by ChatJobs.jobs.states.collectAsState()
+    val chatStates by ChatJobs.jobs.states.collectAsState(context = Dispatchers.Main.immediate)
     val turnState = chatStates[store.key]
     val witcher = steamId == WitcherCalibration.APP
     val launchId = gameId?.takeIf { (!witcher && steamId != 2200) || it == steamId.toString() }
@@ -215,7 +217,7 @@ internal fun GameAiPanel(title: String, root: File, sessionRunning: Boolean, ide
     }
     var showAdvanced by remember(store) { mutableStateOf(false) }
     var showModel by remember(root) { mutableStateOf(false) }
-    val transfer by ModelDownloads.state.collectAsState()
+    val transfer by ModelDownloads.state.collectAsState(context = Dispatchers.Main.immediate)
     var modelReady by remember(context, transfer.revision) { mutableStateOf(OfflineAi.available(context)) }
     var selectedTask by remember(root) { mutableStateOf<GameCommandRouter.Task?>(null) }
     var chooseTask by remember(root) { mutableStateOf(false) }
