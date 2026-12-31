@@ -3,6 +3,12 @@ on:
   schedule:
     - cron: '20 18 * * *'
   workflow_dispatch:
+    inputs:
+      release_tag:
+        description: "Explicit official release candidate (0.9.0 remains the default)"
+        type: string
+        required: true
+        default: "0.9.0"
 permissions:
   contents: write
   actions: write
@@ -23,16 +29,32 @@ jobs:
       - name: Verify official release and prepare isolated candidate
         env:
           GH_TOKEN: ${{ github.token }}
+          REQUESTED_RELEASE: ${{ inputs.release_tag || '0.9.0' }}
         shell: bash
         run: |
           set -euo pipefail
           base=$(git rev-parse HEAD)
-          tag=$(gh api repos/Droid-Deck/DroidDeck/releases/latest --jq 'select(.draft==false and .prerelease==false) | .tag_name')
+          tag=${REQUESTED_RELEASE:?Missing official release tag}
           [[ $tag =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]]
-          git fetch --no-tags https://github.com/Droid-Deck/DroidDeck.git \
+          api='https://gitlab.com/api/v4/projects/droiddeck%2FDroidDeck/releases'
+          # GitLab is the publisher's official release source. Do not send the
+          # GitHub token to it, follow redirects or trust an unverified tag.
+          get_release() {
+            curl -q --proto '=https' --fail --silent --show-error --retry 2 --connect-timeout 10 --max-time 30 "$api$1"
+          }
+          release=$(get_release "/$tag")
+          expected=$(jq -er --arg tag "$tag" 'select(.tag_name == $tag and .upcoming_release == false) | .commit.id | select(type == "string" and test("^[0-9a-f]{40}$"))' <<<"$release")
+          if [[ "$tag" == 0.9.0 ]]; then
+            test "$expected" = c7231bb6b5937b17510cadb86012bca36dca0b0d
+            test "$expected" = "$(cat tools/offline-ai/upstream-base)"
+          fi
+          if latest=$(get_release '?order_by=released_at&sort=desc&per_page=10' | jq -er '[.[] | select(.upcoming_release == false) | .tag_name | select(type == "string" and test("^[0-9]+\\.[0-9]+\\.[0-9]+$"))] | first'); then
+            echo "Latest official release: $latest · selected candidate: $tag (no automatic promotion)" >> "$GITHUB_STEP_SUMMARY"
+          fi
+          git fetch --no-tags https://gitlab.com/droiddeck/DroidDeck.git \
             "refs/tags/$tag:refs/dd/release" refs/heads/main:refs/dd/main
           upstream=$(git rev-parse 'refs/dd/release^{commit}')
-          test "$upstream" = "$(gh api "repos/Droid-Deck/DroidDeck/commits/$tag" --jq .sha)"
+          test "$upstream" = "$expected"
           git merge-base --is-ancestor "$upstream" refs/dd/main
           echo "AI $base · official $tag ($upstream)" >> "$GITHUB_STEP_SUMMARY"
           if git merge-base --is-ancestor "$upstream" "$base"; then
